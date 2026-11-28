@@ -9,7 +9,7 @@
 | # | Criterion | Status | Evidence |
 |---|---|---|---|
 | 1 | Sign up, verify email, create workspace, invite, change roles, transfer ownership with correct permissions | **Done** | API integration suites (`apps/api/test/integration/auth/*`): RBAC matrix, cross-tenant 404s, recent-auth; Playwright auth flow |
-| 2 | CI deploys via the staging stack to production | **Built, rehearsed locally; pending owner** | `.github/workflows/release.yml` + `infra/scripts/deploy.sh`. Local rehearsal 2026-11-28: staging deploy, production deploy, forced failure rolled back automatically (see below). The first real run needs `docs/OPS_SETUP.md` steps 1–6 |
+| 2 | CI deploys via the staging stack to production | **Built, partly rehearsed locally; pending owner** (see "Not verified yet") | `.github/workflows/release.yml` + `infra/scripts/deploy.sh`. Local rehearsal 2026-11-28: staging deploy, production deploy, forced failure rolled back automatically (see below). The first real run needs `docs/OPS_SETUP.md` steps 1–6 |
 | 3 | A worker job calls `AiGateway` and records cost | **Done** | `apps/worker/test/integration/ai-selftest.int.test.ts` (fake provider, `ai_runs` row with tokens and cost) |
 | 4 | A backup is restored into a temporary container | **Done locally; pending for B2** | `infra/backup/restore-drill.sh`: restore 11 s, total 30 s, all checks PASS (`infra/runbooks/restore-log.md`). Repeat against B2 after OPS_SETUP step 7 |
 | 5 | Conventions reviewed and approved | **Pending owner** | AGENTS.md, ADR-0032…0040, quality gates (ADR-0039) |
@@ -38,8 +38,28 @@
   - **production `r2` with `--force-unhealthy`:** failed the gate and **rolled back to `r1`
     automatically** (healthy, `/health/ready` version `r1`, state file `r1`), and exited 1 so CI
     flags it. 2 min 5 s.
-  - **Catch:** the first staging attempt with week-old images failed the smoke test (`/login`
+  - **Catch:** the first staging attempt with a stale web image (about 32 hours old) failed the smoke test (`/login`
     404). The gate did its job.
+
+- **Defect found after the rehearsal (2026-11-29, fixed):** `deploy.sh` called `rollout` inside
+  `if`, where bash ignores `set -e`. A failed migration was ignored: the new code started, the
+  script printed "is live" and exited 0. The rehearsal above only forced the health gate, so it
+  missed this. Every step now fails explicitly, rollback skips migrations, and six paths were
+  checked with a stubbed `docker` (success; database, migration, app, nginx and health failures).
+  The fixed script has **not** been re-run against real containers yet.
+
+## Not verified yet (never executed anywhere)
+- `.github/workflows/release.yml`: no run. The pinned Trivy action tag was not checked to exist.
+- `compose.vps.yml`: only `docker compose config`. nginx has never started with the TLS template,
+  and certbot issue/renewal has never run.
+- `bootstrap-server.sh`: `--dry-run` only, never applied to a server.
+- Backblaze B2: a local folder stood in for it. Whether rclone can upload with a key limited to
+  `writeFiles` + `listBuckets` (OPS_SETUP step 7) is an assumption. Object lock is untested.
+- Grafana Cloud, the alert rules and the `observability` / `docker-proxy` containers: the Alloy
+  config validates; nothing has shipped a log line, and the alert files were not imported.
+- Sentry in the browser and in Next.js server code: unit tests of the options only. The
+  end-to-end scrubbing proof covers the backend SDK.
+- CI on GitHub for the P0.5 and P0.6 branches: not observed.
 
 ## Follow-ups carried into Phase 1+
 - Web source-map upload to Sentry (ADR-0040).

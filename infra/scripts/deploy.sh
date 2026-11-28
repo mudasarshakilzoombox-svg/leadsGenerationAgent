@@ -108,20 +108,36 @@ smoke() {
 
 # ---- one rollout ----------------------------------------------------------------------------
 
+# APP_TOUCHED: 0 until this run starts replacing app containers. A failure before that point
+# leaves the running release exactly as it was.
+APP_TOUCHED=0
+
+# rollout <release> [skip-migrations]
+# Called from `if`, where bash ignores `set -e`: every step must fail explicitly.
 rollout() {
   CURRENT="$1"
+  local migrations="${2:-migrate}"
   log "release $CURRENT: pulling images"
-  [ "$LOCAL" = 1 ] || compose pull --quiet web api worker migrate
-  compose up -d --wait postgres valkey
-  log "release $CURRENT: migrating"
-  compose run --rm migrate
-  log "release $CURRENT: starting app containers"
-  compose up -d --no-deps api worker web
-  compose up -d --no-deps nginx
-  if [ "$ENVIRONMENT" = production ] && [ "$LOCAL" = 0 ]; then
-    compose up -d --no-deps certbot backup observability docker-proxy
+  if [ "$LOCAL" = 0 ]; then
+    compose pull --quiet web api worker migrate || { log "pull FAILED"; return 1; }
   fi
-  wait_healthy && smoke
+  compose up -d --wait postgres valkey || { log "postgres/valkey did not start"; return 1; }
+  if [ "$migrations" = skip-migrations ]; then
+    log "release $CURRENT: migrations skipped (rollback; the schema is expand-only)"
+  else
+    log "release $CURRENT: migrating"
+    compose run --rm migrate || { log "migration FAILED"; return 1; }
+  fi
+  log "release $CURRENT: starting app containers"
+  APP_TOUCHED=1
+  compose up -d --no-deps api worker web || { log "app containers did not start"; return 1; }
+  compose up -d --no-deps nginx || { log "nginx did not start"; return 1; }
+  if [ "$ENVIRONMENT" = production ] && [ "$LOCAL" = 0 ]; then
+    compose up -d --no-deps certbot backup observability docker-proxy ||
+      { log "ops containers did not start"; return 1; }
+  fi
+  wait_healthy || return 1
+  smoke || return 1
 }
 
 CURRENT_FILE="$STATE_DIR/$ENVIRONMENT.release"
@@ -142,10 +158,15 @@ if rollout "$RELEASE"; then
   exit 0
 fi
 
-log "release $RELEASE FAILED the health gate"
+log "release $RELEASE FAILED"
 if [ "$ENVIRONMENT" = staging ]; then
   compose logs --tail 80 api worker web migrate || true
   compose down
+  exit 1
+fi
+if [ "$APP_TOUCHED" = 0 ]; then
+  log "failed before any app container changed; ${previous:-nothing} keeps running, no rollback needed"
+  log "a failed migration must be resolved by hand (infra/runbooks/rollback.md)"
   exit 1
 fi
 if [ -z "$previous" ] || [ "$previous" = "$RELEASE" ]; then
@@ -154,7 +175,8 @@ if [ -z "$previous" ] || [ "$previous" = "$RELEASE" ]; then
 fi
 log "rolling back to $previous"
 FORCE_UNHEALTHY=0
-if rollout "$previous"; then
+# Never migrate on the way back: Prisma refuses to run after a failed migration (P3009).
+if rollout "$previous" skip-migrations; then
   log "rollback to $previous succeeded; production is healthy on the previous release"
 else
   log "ROLLBACK FAILED: production needs a human (infra/runbooks/rollback.md)"

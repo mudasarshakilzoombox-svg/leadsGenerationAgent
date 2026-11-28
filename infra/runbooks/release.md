@@ -25,8 +25,10 @@ about 20 minutes, most of it image builds.
    - pull, migrate, restart api/worker/web, start nginx;
    - health gate: api, worker and web healthy within 3 minutes;
    - smoke: `/health/ready` ok, `/login` 200, cross-origin POST rejected.
-   - If the health gate or smoke fails, it **rolls back to the previous release automatically**
-     and the job fails. See `rollback.md`.
+   - If the containers do not start, or the health gate or smoke fails, it **rolls back to the
+     previous release automatically** (without migrating) and the job fails. See `rollback.md`.
+   - If the pull, the database or the migration fails, it stops before touching the app
+     containers: the previous release keeps running and the job fails.
 
 ## After
 - Open `https://app.<domain>` and sign in.

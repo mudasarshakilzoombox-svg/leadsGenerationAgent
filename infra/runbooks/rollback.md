@@ -21,6 +21,18 @@ to do except find out why (Sentry, Grafana, `docker compose logs`).
 Migrations are expand-only, so older code runs against the newer schema; never roll back
 migrations. If a migration itself corrupted data, restore the database instead (`restore.md`).
 
+## A migration failed
+`deploy.sh` stops before touching the app containers, so the previous release keeps serving and
+there is nothing to roll back. Prisma records the failure and refuses further migrations (P3009)
+until it is resolved:
+1. Read the error: `docker compose -p lga logs migrate`, or re-read the Release job log.
+2. Check what was applied: `docker compose -p lga run --rm migrate pnpm exec prisma migrate status`.
+3. If the failed migration left partial changes, undo exactly those by hand, then mark it:
+   `... run --rm migrate pnpm exec prisma migrate resolve --rolled-back <migration_name>`.
+4. Fix the migration in a **new** commit and release again. Never edit an applied migration.
+
+An automatic rollback never runs migrations (the schema is expand-only).
+
 ## If the rollback also fails
 The script prints `ROLLBACK FAILED`. Then:
 - `docker compose -p lga ps` and `docker compose -p lga logs --tail 200 api worker web migrate`
