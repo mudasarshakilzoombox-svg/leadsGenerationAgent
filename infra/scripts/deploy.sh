@@ -96,14 +96,22 @@ wait_healthy() {
 
 smoke() {
   [ "$DRY_RUN" = 1 ] && return 0
-  local failed=0 body code
-  body="$(curl -fsS --max-time 10 -k "$BASE_URL/health/ready" || true)"
-  if [[ "$body" == *'"status":"ok"'* ]]; then log "smoke: /health/ready ok"; else log "smoke: /health/ready FAILED"; failed=1; fi
-  code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 -k "$BASE_URL/login" || true)"
-  if [ "$code" = 200 ]; then log "smoke: /login 200"; else log "smoke: /login returned $code"; failed=1; fi
-  code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -k -X POST -H 'Origin: https://evil.example' "$BASE_URL/api/v1/auth/logout" || true)"
-  if [ "$code" = 403 ]; then log "smoke: cross-origin POST rejected"; else log "smoke: CSRF check returned $code"; failed=1; fi
-  return $failed
+  # Through nginx, as users reach it. All three checks must pass together; retry for up to 60 s
+  # while nginx settles on the recreated containers (resolve + reload, see rollout).
+  local deadline=$((SECONDS + 60)) body code_login code_csrf
+  while :; do
+    body="$(curl -fsS --max-time 10 -k "$BASE_URL/health/ready" 2>/dev/null || true)"
+    code_login="$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 -k "$BASE_URL/login" || true)"
+    code_csrf="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -k -X POST -H 'Origin: https://evil.example' "$BASE_URL/api/v1/auth/logout" || true)"
+    if [[ "$body" == *'"status":"ok"'* ]] && [ "$code_login" = 200 ] && [ "$code_csrf" = 403 ]; then
+      log "smoke: /health/ready ok, /login 200, cross-origin POST rejected"
+      return 0
+    fi
+    [ $SECONDS -ge $deadline ] && break
+    sleep 2
+  done
+  log "smoke FAILED: /health/ready $([[ "$body" == *'"status":"ok"'* ]] && echo ok || echo failed), /login ${code_login:-none}, cross-origin POST ${code_csrf:-none} (want 403)"
+  return 1
 }
 
 # ---- one rollout ----------------------------------------------------------------------------
@@ -132,6 +140,8 @@ rollout() {
   APP_TOUCHED=1
   compose up -d --no-deps api worker web || { log "app containers did not start"; return 1; }
   compose up -d --no-deps nginx || { log "nginx did not start"; return 1; }
+  # Recreated containers have new addresses: make nginx pick them up now (no dropped connections).
+  compose exec -T nginx nginx -s reload >/dev/null 2>&1 || log "nginx reload failed (it re-resolves within 5 s anyway)"
   if [ "$ENVIRONMENT" = production ] && [ "$LOCAL" = 0 ]; then
     compose up -d --no-deps certbot backup observability docker-proxy ||
       { log "ops containers did not start"; return 1; }

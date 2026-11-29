@@ -27,11 +27,12 @@ services:
       - /var/cache/nginx
       - /var/run
       - /etc/nginx/site
-    # Pick up renewed certificates: reload every 6 h (cheap, no dropped connections).
+    # The image's entrypoint renders templates only when the command is `nginx`, so run its setup
+    # explicitly (`/docker-entrypoint.sh nginx -t` renders site.conf and tests the config), then
+    # reload every 6 h to pick up renewed certificates (cheap, no dropped connections).
+    entrypoint: ['/bin/sh', '-c']
     command:
-      - sh
-      - -c
-      - while sleep 21600; do nginx -s reload; done & exec nginx -g 'daemon off;'
+      - /docker-entrypoint.sh nginx -t && { while sleep 21600; do nginx -s reload; done & } && exec nginx -g 'daemon off;'
 
   # Renews certificates twice a day through the webroot nginx serves on port 80.
   certbot:
