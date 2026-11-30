@@ -169,6 +169,10 @@ export class AiActionPipeline {
     checks.push(checkTenancy(request.scope.workspaceId, request.context));
     if (blocked() || context.data === undefined)
       return record('CHECK_BLOCKED', { errorCode: 'CONTEXT_REJECTED' });
+    if (prompt.inputChecks) {
+      checks.push(...prompt.inputChecks(context.data));
+      if (blocked()) return record('CHECK_BLOCKED', { errorCode: 'INPUT_REJECTED' });
+    }
 
     // AIC-PRE-08: every untrusted block is sanitized and delimited here, centrally.
     const built: PromptBlock[] = prompt.buildUser(context.data);

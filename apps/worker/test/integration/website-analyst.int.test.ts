@@ -157,7 +157,12 @@ describe('Website Analyst worker', () => {
     const proof = filled.proofPoints as Array<{ sourceUrl: string }>;
     expect(proof[0]?.sourceUrl).toBe('https://northwind-analytics.example/customers');
 
-    const agent = await prisma.agentRun.findUniqueOrThrow({ where: { id: run.agentRunId } });
+    // The analysis completes first; the agent run's last steps are recorded right after.
+    let agent = await prisma.agentRun.findUniqueOrThrow({ where: { id: run.agentRunId } });
+    for (let i = 0; i < 40 && agent.status !== 'SUCCEEDED'; i++) {
+      await sleep(250);
+      agent = await prisma.agentRun.findUniqueOrThrow({ where: { id: run.agentRunId } });
+    }
     expect(agent.status).toBe('SUCCEEDED');
     expect((agent.steps as Array<{ status: string }>).map((s) => s.status)).toEqual([
       'SUCCEEDED',

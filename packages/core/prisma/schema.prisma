@@ -206,6 +206,23 @@ enum ContentOrigin {
   @@map("content_origin")
 }
 
+enum IcpGenerationStatus {
+  QUEUED
+  RUNNING
+  COMPLETED
+  FAILED
+
+  @@map("icp_generation_status")
+}
+
+/// AUTO = started by confirming the business profile (ICP-01 AC1); MANUAL = "Generate ICPs".
+enum IcpGenerationTrigger {
+  AUTO
+  MANUAL
+
+  @@map("icp_generation_trigger")
+}
+
 enum IcpStatus {
   DRAFT
   ACTIVE
@@ -630,6 +647,7 @@ enum WebhookStatus {
 
 enum AgentType {
   WEBSITE_ANALYST
+  ICP_STRATEGIST
 
   @@map("agent_type")
 }
@@ -851,6 +869,7 @@ model Workspace {
   websiteAnalyses      WebsiteAnalysis[]
   crawledPages         CrawledPage[]
   icps                 Icp[]
+  icpGenerations       IcpGeneration[]
   targetSegments       TargetSegment[]
   companies            Company[]
   contacts             Contact[]
@@ -1105,6 +1124,7 @@ model BusinessProfile {
   websiteAnalyses WebsiteAnalysis[]
   crawledPages    CrawledPage[]
   icps            Icp[]
+  icpGenerations  IcpGeneration[]
   campaigns       Campaign[]
 
   @@unique([workspaceId, id])
@@ -1222,6 +1242,8 @@ model Icp {
   status            IcpStatus     @default(DRAFT)
   version           Int           @default(1)
   previousVersionId String?       @map("previous_version_id") @db.Uuid
+  /// First version's id: every version of one ICP shares it (one ACTIVE per lineage).
+  lineageId         String        @default(dbgenerated()) @map("lineage_id") @db.Uuid
   offeringIds       String[]      @map("offering_ids") @db.Uuid
   /// { industries[], employeeRanges[], revenueRanges[], countries[], regions[], technologies[], keywords[], fundingStages[] }
   firmographics     Json          @default("{}")
@@ -1250,7 +1272,40 @@ model Icp {
 
   @@unique([workspaceId, id])
   @@index([workspaceId, businessProfileId, status])
+  @@index([workspaceId, lineageId])
+  /// Partial uniques (migration SQL): icps_one_active_per_lineage, icps_one_draft_successor.
   @@map("icps")
+}
+
+/// One ICP Strategist run (ICP-01): hints, progress, credits and the DRAFT ICPs it created.
+model IcpGeneration {
+  id                  String               @id @default(uuid(7)) @db.Uuid
+  workspaceId         String               @map("workspace_id") @db.Uuid
+  businessProfileId   String               @map("business_profile_id") @db.Uuid
+  status              IcpGenerationStatus  @default(QUEUED)
+  trigger             IcpGenerationTrigger
+  /// { bestCustomers[], dealSize, countries[], excludeCompanies[], notes } (ICP-01 AC3)
+  hints               Json                 @default("{}")
+  agentRunId          String?              @map("agent_run_id") @db.Uuid
+  creditsMilli        Int                  @default(0) @map("credits_milli")
+  creditReservationId String?              @map("credit_reservation_id")
+  icpIds              String[]             @map("icp_ids") @db.Uuid
+  errorCode           String?              @map("error_code")
+  errorMessage        String?              @map("error_message")
+  triggeredByUserId   String?              @map("triggered_by_user_id") @db.Uuid
+  startedAt           DateTime?            @map("started_at") @db.Timestamptz(3)
+  finishedAt          DateTime?            @map("finished_at") @db.Timestamptz(3)
+  createdAt           DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  workspace       Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  businessProfile BusinessProfile @relation(fields: [workspaceId, businessProfileId], references: [workspaceId, id], onDelete: Cascade)
+  agentRun        AgentRun?       @relation(fields: [workspaceId, agentRunId], references: [workspaceId, id], onDelete: NoAction)
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, businessProfileId, createdAt(sort: Desc)])
+  @@index([status, updatedAt])
+  @@map("icp_generations")
 }
 
 /// A buyer persona / segment within an ICP.
@@ -2297,6 +2352,7 @@ model AgentRun {
 
   aiRuns          AiRun[]
   websiteAnalyses WebsiteAnalysis[]
+  icpGenerations  IcpGeneration[]
 
   @@unique([workspaceId, id])
   @@index([workspaceId, entityType, entityId])

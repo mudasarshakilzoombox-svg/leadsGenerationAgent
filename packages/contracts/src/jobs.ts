@@ -26,6 +26,8 @@ export const JOB_NAMES = {
   websiteCrawl: 'website.crawl',
   /** Runs `website.extract` on the crawled pages and merges the result (entity: website_analysis). */
   websiteExtract: 'website.extract',
+  /** Runs `icp.generate` for one ICP generation (entity: icp_generation). */
+  icpGenerate: 'icp.generate',
 } as const;
 export type JobName = (typeof JOB_NAMES)[keyof typeof JOB_NAMES];
 

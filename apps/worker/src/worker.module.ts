@@ -3,6 +3,9 @@ import {
   AiModule,
   AppConfigModule,
   BusinessProfileModule,
+  DomainEventsModule,
+  IcpModule,
+  IcpWorkerModule,
   DatabaseModule,
   LoggingModule,
   MaintenanceModule,
@@ -17,6 +20,7 @@ import { WorkerHealthService } from './health/worker-health.service.js';
 import { AiSelftestProcessor } from './processors/ai-selftest.processor.js';
 import { HeartbeatProcessor } from './processors/heartbeat.processor.js';
 import { MaintenanceProcessor } from './processors/maintenance.processor.js';
+import { IcpProcessor } from './processors/icp.processor.js';
 import { WebsiteProcessor } from './processors/website.processor.js';
 import { WorkerRuntime } from './runtime/worker-runtime.js';
 
@@ -35,6 +39,9 @@ export class WorkerModule {
         AiModule.forRoot(),
         BusinessProfileModule.forRoot(),
         WebsiteAnalystModule.forRoot(),
+        DomainEventsModule.forRoot(),
+        IcpModule.forRoot(),
+        IcpWorkerModule.forRoot(),
         MaintenanceModule.forRoot(),
       ],
       providers: [
@@ -42,6 +49,7 @@ export class WorkerModule {
         AiSelftestProcessor,
         MaintenanceProcessor,
         WebsiteProcessor,
+        IcpProcessor,
         WorkerRuntime,
         WorkerHealthService,
         ...(options.healthServer === false ? [] : [HealthServer]),

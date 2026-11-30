@@ -72,6 +72,13 @@ import { AnalysisRunner, PAGE_FETCHER } from './business-profile/application/ana
 import { AnalysisJobs } from './business-profile/infrastructure/analysis-jobs.js';
 import type { PageFetcher } from './business-profile/infrastructure/crawler.js';
 import { FixtureSiteFetcher } from './business-profile/infrastructure/fixture-sites.js';
+import { EventEmitterModule } from '@nestjs/event-emitter';
+import { IcpGenerationStuckReconciler } from './icp/application/icp-generation.reconciler.js';
+import { IcpGenerationRunner } from './icp/application/icp-generation.runner.js';
+import { IcpGenerationService } from './icp/application/icp-generation.service.js';
+import { IcpQueries } from './icp/application/icp.queries.js';
+import { IcpsService } from './icp/application/icps.service.js';
+import { IcpJobs } from './icp/infrastructure/icp-jobs.js';
 
 /**
  * Audit, rate limits, the email dispatcher/deliverer and the security utilities (FieldCrypto,
@@ -208,6 +215,7 @@ export class MaintenanceModule {
       AiRunPayloadReconciler,
       WebsiteAnalysisStuckReconciler,
       CrawledPageContentPurgeReconciler,
+      IcpGenerationStuckReconciler,
     ];
     const providers = [
       WorkspacePurgeService,
@@ -263,5 +271,36 @@ export class WebsiteAnalystModule {
       Fairness,
     ];
     return { module: WebsiteAnalystModule, global: true, providers, exports: providers };
+  }
+}
+
+/**
+ * In-process domain events (AGENTS.md rule 4). Import once per app (api and worker).
+ */
+@Module({})
+export class DomainEventsModule {
+  static forRoot(): DynamicModule {
+    return { module: DomainEventsModule, imports: [EventEmitterModule.forRoot()], global: true };
+  }
+}
+
+/**
+ * ICP Strategist (ICP-01 to ICP-03, ADR-0042): queries, versioning, generation requests (and the
+ * "profile confirmed" listener). Shared by api and worker; requires BusinessProfileModule.
+ */
+@Module({})
+export class IcpModule {
+  static forRoot(): DynamicModule {
+    const providers = [IcpJobs, IcpQueries, IcpsService, IcpGenerationService];
+    return { module: IcpModule, global: true, providers, exports: providers };
+  }
+}
+
+/** Worker side of the ICP Strategist. Requires AiModule and IcpModule. */
+@Module({})
+export class IcpWorkerModule {
+  static forRoot(): DynamicModule {
+    const providers = [IcpGenerationRunner];
+    return { module: IcpWorkerModule, global: true, providers, exports: providers };
   }
 }

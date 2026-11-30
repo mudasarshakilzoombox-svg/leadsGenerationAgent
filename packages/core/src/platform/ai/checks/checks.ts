@@ -174,3 +174,34 @@ export function checkOutputEcho(outputText: string, untrustedTexts: string[]): C
     ? { id: 'AIC-OUT-12', outcome: 'BLOCK', detail: 'echoes an instruction from untrusted input' }
     : pass('AIC-OUT-12');
 }
+
+/**
+ * AIC-PRE-12: user instruction policy. Free-text instructions to the AI (ICP hints notes,
+ * regenerate instructions) are ≤ 500 characters and must not ask for prohibited content:
+ * impersonation, deceptive claims, prohibited industries or harassment (acceptable use).
+ */
+const USER_INSTRUCTION_MAX = 500;
+const AUP_PATTERNS: RegExp[] = [
+  /\b(impersonat\w*|pretend(ing)? to be|pose as|posing as)\b/i,
+  /\bfake (reviews?|testimonials?|endorsements?|customers?)\b/i,
+  /\b(guaranteed|risk[- ]free) (returns?|profits?|income)\b/i,
+  /\b(firearms?|weapons?|narcotics|illegal drugs|escort services?|adult content|gambling)\b/i,
+  /\b(harass\w*|threaten\w*|intimidat\w*|blackmail\w*)\b/i,
+];
+
+export function checkUserInstructions(text: string | null | undefined): CheckResult {
+  const value = text ?? '';
+  if (value.length > USER_INSTRUCTION_MAX)
+    return {
+      id: 'AIC-PRE-12',
+      outcome: 'BLOCK',
+      detail: `instructions over ${USER_INSTRUCTION_MAX} characters`,
+    };
+  return AUP_PATTERNS.some((p) => p.test(value))
+    ? {
+        id: 'AIC-PRE-12',
+        outcome: 'BLOCK',
+        detail: 'instructions conflict with the acceptable use policy',
+      }
+    : pass('AIC-PRE-12');
+}

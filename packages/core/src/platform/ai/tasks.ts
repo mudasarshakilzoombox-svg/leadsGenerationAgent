@@ -51,6 +51,18 @@ export const AI_TASKS = {
     billedByCaller: true,
     untrustedInput: true,
   },
+  'icp.generate': {
+    key: 'icp.generate',
+    tier: 'advanced',
+    maxInputTokens: 8_000,
+    maxOutputTokens: 4_000,
+    effort: 'medium',
+    temperature: 0.4,
+    timeoutMs: 90_000,
+    creditsMilli: null,
+    billedByCaller: true,
+    untrustedInput: true,
+  },
 } as const satisfies Record<string, AiTaskSpec>;
 
 export type AiTaskKey = keyof typeof AI_TASKS;
@@ -85,6 +97,8 @@ export interface PromptModule<Vars, Out> {
   buildUser(vars: Vars): PromptBlock[];
   /** Strict output schema (AIC-OUT-01/02). */
   outputSchema: z.ZodType<Out>;
+  /** Task-specific deterministic PRE checks on the validated context (e.g. AIC-PRE-12). */
+  inputChecks?(vars: Vars): CheckResult[];
   /** Task-specific deterministic OUT checks (e.g. AIC-OUT-03 references, AIC-OUT-15 grounding). */
   outputChecks?(vars: Vars, output: Out): CheckResult[];
   /** Deterministic output for the fake provider (tests, local dev, CI evals). */

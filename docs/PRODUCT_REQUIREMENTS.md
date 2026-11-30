@@ -318,7 +318,7 @@ Acceptance criteria (AC) are written to be testable. "User" means any role allow
 
 **ICP-01 Generate ICPs** (MVP)
 - AC1: After profile confirmation, the system proposes 1–3 ICPs within 60 seconds.
-- AC2: Each ICP includes target industries, company size range, geography (limited to allowed countries), optional technologies and keywords, 1–3 buyer personas (job titles, seniority, department, pains, goals), buying triggers, exclusions, and a plain-language **rationale**.
+- AC2: Each ICP includes target industries, company size range, geography (limited to allowed countries; *owner decision 2026-11-30, ADR-0042: any country the client chooses, with country rules applied at send time*), optional technologies and keywords, 1–3 buyer personas (job titles, seniority, department, pains, goals), buying triggers, exclusions, and a plain-language **rationale**.
 - AC3: The user can optionally provide hints before generating: best current customers (names or domains), deal size, regions, companies to exclude.
 
 **ICP-02 Edit ICP** (MVP)

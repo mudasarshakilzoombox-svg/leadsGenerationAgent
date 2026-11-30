@@ -29,9 +29,10 @@ import {
   SearchInput,
   StatusBadge,
 } from '@/components/data';
-import { ComingSoon, EmptyState, ErrorPanel, PhaseNote, TableSkeleton } from '@/components/states';
+import { ComingSoon, EmptyState, ErrorPanel, TableSkeleton } from '@/components/states';
 import { formatDate, formatDateTime, formatRelative, humanize } from '@/lib/format';
 import { PHASE } from '@/lib/navigation';
+import { ProfileIcpsSection } from './icps';
 import { useWorkspaceList } from '@/lib/use-list';
 import { useCan, useWorkspace } from '@/lib/workspace-context';
 
@@ -707,10 +708,6 @@ export function LeadListDetailView({ list }: { list: LeadListDetail }) {
 
 // ------------------------------------------------------------------ ICP builder
 
-function chips(value: unknown): string[] {
-  return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [];
-}
-
 export function IcpView({ data }: { data: IcpOverview }) {
   const { href } = useWorkspace();
   const canEdit = useCan('business.edit');
@@ -731,20 +728,9 @@ export function IcpView({ data }: { data: IcpOverview }) {
                 </Link>
               </Button>
             )}
-            <ComingSoon
-              phase={PHASE.icpEdit}
-              label="Generate ICP"
-              icon={Sparkles}
-              variant="default"
-              reason="AI generation from your confirmed business profile."
-            />
           </div>
         }
       />
-      <PhaseNote phase={PHASE.icpEdit}>
-        Businesses, offerings and brand voice are editable: open a profile. ICP generation and
-        editing arrive next.
-      </PhaseNote>
       {data.profiles.length === 0 ? (
         <EmptyState
           icon={Target}
@@ -766,7 +752,10 @@ export function IcpView({ data }: { data: IcpOverview }) {
                 {p.name}
               </h2>
               <span className="text-sm text-muted-foreground">{p.domain}</span>
-              <StatusBadge status={p.status} />
+              <StatusBadge
+                status={p.status}
+                label={p.status === 'READY' ? 'Confirmed' : undefined}
+              />
               <Button
                 variant="outline"
                 size="sm"
@@ -779,71 +768,7 @@ export function IcpView({ data }: { data: IcpOverview }) {
               </Button>
             </div>
             {p.summary && <p className="max-w-3xl text-sm text-muted-foreground">{p.summary}</p>}
-            {p.icps.length === 0 ? (
-              <EmptyState
-                icon={Target}
-                title="No ICP for this profile yet"
-                description="Generate one after the website analysis finishes."
-              />
-            ) : (
-              <div className="grid-cols-1 grid gap-4 md:grid-cols-2">
-                {p.icps.map((icp) => {
-                  const f = icp.firmographics;
-                  return (
-                    <Card key={icp.id} className="gap-4">
-                      <CardHeader className="flex flex-row items-start justify-between gap-2">
-                        <div className="space-y-1">
-                          <CardTitle className="text-base">{icp.name}</CardTitle>
-                          <CardDescription>
-                            Version {icp.version} · {icp.leadsCount} leads
-                          </CardDescription>
-                        </div>
-                        <StatusBadge status={icp.status} />
-                      </CardHeader>
-                      <CardContent className="space-y-4 text-sm">
-                        {icp.rationale && <p className="text-muted-foreground">{icp.rationale}</p>}
-                        <DetailList
-                          items={[
-                            { label: 'Industries', value: chips(f.industries).join(', ') || null },
-                            {
-                              label: 'Company size',
-                              value: chips(f.employeeRanges).join(', ') || null,
-                            },
-                            { label: 'Countries', value: chips(f.countries).join(', ') || null },
-                            { label: 'Pain points', value: icp.painPoints.join(', ') || null },
-                          ]}
-                        />
-                        {icp.segments.length > 0 && (
-                          <div className="space-y-2">
-                            <p className="text-xs text-muted-foreground">Target segments</p>
-                            <ul className="space-y-2">
-                              {icp.segments.map((s) => (
-                                <li key={s.id} className="rounded-md border p-3">
-                                  <p className="font-medium">{s.name}</p>
-                                  <p className="text-xs text-muted-foreground">
-                                    {[...s.seniorities.map(humanize), ...s.titleKeywords].join(
-                                      ' · ',
-                                    )}
-                                  </p>
-                                </li>
-                              ))}
-                            </ul>
-                          </div>
-                        )}
-                        <div className="flex flex-wrap gap-2">
-                          <ComingSoon phase={PHASE.icpEdit} label="Edit" size="sm" />
-                          <ComingSoon
-                            phase={PHASE.icpEdit}
-                            label={icp.status === 'ACTIVE' ? 'Archive' : 'Activate'}
-                            size="sm"
-                          />
-                        </div>
-                      </CardContent>
-                    </Card>
-                  );
-                })}
-              </div>
-            )}
+            <ProfileIcpsSection profileId={p.id} profileStatus={p.status} />
           </section>
         ))
       )}

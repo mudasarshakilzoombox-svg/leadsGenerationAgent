@@ -6,6 +6,8 @@
 
 > **As implemented (2026-11-29, P1.1, [ADR-0041](adr/ADR-0041-website-analyst.md)):** `website.extract` adds AIC-OUT-03 (cited page ids must be ones we sent: BLOCK) and AIC-OUT-15 (offering names and proof points must appear in the cited page, token overlap ≥ 0.8: WARN and mark unverified) through `PromptModule.outputChecks`, and the AIC-ACT-WEB gate (one effect: write the review state; suspected injection marks everything unverified). The crawler strips hidden text before it reaches the prompt and records `hidden_text_found`. Credits for the analysis are handled by the business-profile module (PRE-04 recorded as "billed by caller").
 
+
+> **As implemented (2026-11-30, P1.3, [ADR-0042](adr/ADR-0042-icp-strategist.md)):** `icp.generate` applies AIC-PRE-12 (hint notes ≤ 500 characters, acceptable-use terms; also checked at the API with a 422), AIC-OUT-03 (offering ids, BLOCK) and AIC-OUT-16 as vocabulary normalisation (unknown values dropped, WARN). **Owner decision:** ICP countries are any country the client chooses; the country-policy part of AIC-OUT-16 does not apply to ICPs (recipient-country rules apply at send time, SendPolicy). AIC-ACT-ICP: the only effect is creating DRAFT ICPs.
 ## 1. Principle
 
 > **An LLM may propose. Only deterministic code may decide and act.**

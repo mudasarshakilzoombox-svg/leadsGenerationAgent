@@ -1,12 +1,24 @@
-// Regenerates the website.extract golden set from the fixture sites (ADR-0041):
+// Regenerates the golden sets built from the fixture sites (ADR-0041, ADR-0042):
 //   pnpm --filter @lga/core ai:eval:cases
+// website.extract: the sites crawled through the real crawler and cleaner.
+// icp.generate: one confirmed profile per site, from its expected extraction.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { buildWebsiteEvalCases, toJsonl } from '../../../modules/business-profile/index.js';
+import {
+  buildWebsiteEvalCases,
+  loadSiteSpecs,
+  toJsonl,
+} from '../../../modules/business-profile/index.js';
+import { buildIcpEvalCases } from '../../../modules/icp/index.js';
 import { EVAL_DIR } from './run-eval.js';
 
-const cases = await buildWebsiteEvalCases();
-const dir = path.join(EVAL_DIR, 'website.extract');
-mkdirSync(dir, { recursive: true });
-writeFileSync(path.join(dir, 'cases.jsonl'), toJsonl(cases));
-process.stdout.write(`website.extract: ${cases.length} cases written to ${dir}\n`);
+const write = (task: string, cases: Array<{ id: string }>) => {
+  const dir = path.join(EVAL_DIR, task);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(path.join(dir, 'cases.jsonl'), toJsonl(cases));
+  process.stdout.write(`${task}: ${cases.length} cases written to ${dir}\n`);
+};
+
+const specs = loadSiteSpecs();
+write('website.extract', await buildWebsiteEvalCases(specs));
+write('icp.generate', buildIcpEvalCases(specs));

@@ -1,5 +1,6 @@
 import { isIP } from 'node:net';
 import { Injectable } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import type {
   AnalysisRun,
   BrandVoice,
@@ -12,6 +13,10 @@ import type {
 import { DomainError } from '../../../errors/domain-error.js';
 import { Prisma } from '../../../generated/prisma/client.js';
 import { AgentRunRecorder } from '../../../platform/ai/agent-runs.js';
+import {
+  BUSINESS_PROFILE_CONFIRMED,
+  type BusinessProfileConfirmedEvent,
+} from '../../../platform/events/domain-events.js';
 import { CREDIT_COSTS_MILLI } from '../../../platform/billing/plans.js';
 import { staleVersion } from '../../../platform/http/etag.js';
 import { RateLimiter } from '../../../platform/rate-limit/rate-limiter.js';
@@ -77,6 +82,7 @@ export class BusinessProfilesService {
     private readonly agentRuns: AgentRunRecorder,
     private readonly jobs: AnalysisJobs,
     private readonly queries: BusinessProfileQueries,
+    private readonly events: EventEmitter2,
   ) {}
 
   async create(
@@ -422,6 +428,14 @@ export class BusinessProfilesService {
         tx,
       );
     });
+    // After commit: the ICP Strategist proposes ICPs (ICP-01 AC1). The icp module listens.
+    const event: BusinessProfileConfirmedEvent = {
+      workspaceId: access.workspaceId,
+      businessProfileId: profileId,
+      actorUserId: access.userId,
+      requestId: meta.requestId ?? 'api',
+    };
+    await this.events.emitAsync(BUSINESS_PROFILE_CONFIRMED, event);
     return this.queries.detail(access, profileId);
   }
 

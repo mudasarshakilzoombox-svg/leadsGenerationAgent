@@ -45,3 +45,4 @@ Format: lightweight MADR (Context → Decision → Alternatives → Consequences
 | [0039](ADR-0039-quality-gates.md) | Quality gates: boundaries, ownership, Renovate, gitleaks, OpenAPI, Playwright (P0.5) | Accepted | — |
 | [0040](ADR-0040-production-operations.md) | Production operations: bootstrap, staging, release pipeline, observability, backups (P0.6) | Accepted | — |
 | [0041](ADR-0041-website-analyst.md) | Website Analyst: crawl, extract, progress, credits stub and golden set (P1.1) | Accepted | — |
+| [0042](ADR-0042-icp-strategist.md) | ICP Strategist: generations, lineages, versioning, taxonomy, all-country targeting (P1.3) | Accepted | — |

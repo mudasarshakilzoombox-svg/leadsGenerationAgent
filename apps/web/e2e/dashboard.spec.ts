@@ -41,3 +41,12 @@ test('a business profile opens for review from Project docs (BIZ-03)', async ({ 
   await expect(page.getByLabel('Summary')).toBeVisible();
   await expectNoHorizontalOverflow(page);
 });
+
+test('an ICP opens in the versioned editor from Project docs (ICP-02)', async ({ page }) => {
+  await page.goto(`/${SEED.workspace}/icp`);
+  await page.locator('a[href*="/icps/"]').first().click();
+  await expect(page).toHaveURL(/\/icps\/[0-9a-f-]{36}$/);
+  await expect(page.getByRole('form', { name: 'ICP' })).toBeVisible();
+  await expect(page.getByRole('complementary', { name: 'Version history' })).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+});

@@ -80,6 +80,13 @@ import {
   OfferingSummarySchema,
   ReorderOfferingsRequestSchema,
   UpdateOfferingRequestSchema,
+  GenerateIcpsRequestSchema,
+  IcpCompareSchema,
+  IcpDetailSchema,
+  IcpGenerationSchema,
+  IcpVersionsSchema,
+  ProfileIcpsSchema,
+  UpdateIcpRequestSchema,
 } from '@lga/contracts';
 import { z } from 'zod';
 
@@ -92,6 +99,7 @@ export type Tag =
   | 'Invitations'
   | 'Dashboard'
   | 'Business profiles'
+  | 'ICPs'
   | 'System';
 
 export interface RouteDoc {
@@ -479,6 +487,58 @@ export const ROUTE_DOCS: Record<string, RouteDoc> = {
     tag: 'Business profiles',
     summary: 'Website analysis progress: status, step and page counts',
     response: AnalysisRunSchema,
+  },
+  // ---- ICP Strategist (ICP-01..03)
+  'GET workspaces/:workspaceId/business-profiles/:profileId/icps': {
+    tag: 'ICPs',
+    summary: 'ICPs of a business (newest version of each), the latest generation and its cost',
+    response: ProfileIcpsSchema,
+  },
+  'POST workspaces/:workspaceId/business-profiles/:profileId/icp-generations': {
+    tag: 'ICPs',
+    summary:
+      'Propose 1-3 ICPs from the confirmed profile and optional hints (first 3 free, then 5 credits)',
+    body: GenerateIcpsRequestSchema,
+    response: IcpGenerationSchema,
+  },
+  'GET workspaces/:workspaceId/icp-generations/:generationId': {
+    tag: 'ICPs',
+    summary: 'ICP generation progress',
+    response: IcpGenerationSchema,
+  },
+  'GET workspaces/:workspaceId/icps/:icpId': {
+    tag: 'ICPs',
+    summary: 'One ICP version (sends an ETag)',
+    response: IcpDetailSchema,
+  },
+  'PATCH workspaces/:workspaceId/icps/:icpId': {
+    tag: 'ICPs',
+    summary: 'Edit an ICP: a draft in place, an active version as a new draft version',
+    body: UpdateIcpRequestSchema,
+    response: IcpDetailSchema,
+    ifMatch: true,
+  },
+  'POST workspaces/:workspaceId/icps/:icpId/activate': {
+    tag: 'ICPs',
+    summary: 'Activate this version (archives the active one of the same ICP)',
+    response: IcpDetailSchema,
+    ifMatch: true,
+  },
+  'POST workspaces/:workspaceId/icps/:icpId/archive': {
+    tag: 'ICPs',
+    summary: 'Archive this version',
+    response: IcpDetailSchema,
+    ifMatch: true,
+  },
+  'GET workspaces/:workspaceId/icps/:icpId/versions': {
+    tag: 'ICPs',
+    summary: 'All versions of this ICP, newest first',
+    response: IcpVersionsSchema,
+  },
+  'GET workspaces/:workspaceId/icps/:icpId/compare': {
+    tag: 'ICPs',
+    summary: 'Fields changed from the previous version',
+    response: IcpCompareSchema,
   },
   'GET workspaces/:workspaceId/icps': {
     tag: 'Dashboard',

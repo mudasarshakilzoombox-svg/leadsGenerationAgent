@@ -6,6 +6,8 @@
 
 > **As implemented (2026-11-29, P1.1, [ADR-0041](adr/ADR-0041-website-analyst.md)):** `website.extract` v1 is live (`prompts/website-extract/v1.ts`, standard tier, billed by the analysis rather than per call). The Website Analyst runs as two jobs, `website.crawl` (crawl + clean) and `website.extract` (extract + persist), chained through the analysis status. Step status and cost go to `agent_runs` through `AgentRunRecorder` (`platform/ai/agent-runs.ts`); a general `AgentRunner` is still to come. Prompt modules may declare task-level `outputChecks`. The golden set is 20 fictional sites in `packages/core/fixtures/sites/`, compiled into `test/ai-evals/website.extract/cases.jsonl` by `pnpm --filter @lga/core ai:eval:cases`; eval cases may carry an `expected` answer for the scorer.
 
+
+> **As implemented (2026-11-30, P1.3, [ADR-0042](adr/ADR-0042-icp-strategist.md)):** `icp.generate` v1 is live (advanced tier, billed by caller: the first 3 generations per profile are free, then 5 credits). The ICP Strategist runs as one `icp.generate` job on the `ai` queue (steps assemble → generate → map-filters → persist in `agent_runs`), tracked by `icp_generations`. Proposals are normalised onto the contracts taxonomy (AIC-OUT-16) and stored as DRAFT ICPs; `provider_filters` waits for the Phase 2 provider. Prompt modules may declare `inputChecks` (AIC-PRE-12). Golden set: 20 fixture profiles (`test/ai-evals/icp.generate/`), deterministic rubric.
 ## 1. Principles (recap)
 
 AI runs **inside fixed workflows**. Models never get tools with side effects. Every AI action is wrapped by `AiActionPipeline`, which applies the deterministic checks in doc 15, and every side effect is applied by deterministic code after the checks pass.

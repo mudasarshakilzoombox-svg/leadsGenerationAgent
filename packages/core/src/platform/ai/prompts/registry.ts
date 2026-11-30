@@ -1,5 +1,6 @@
 import type { PromptModule } from '../tasks.js';
 import { systemSelftestV1 } from './system-selftest/v1.js';
+import { icpGenerateV1 } from './icp-generate/v1.js';
 import { websiteExtractV1 } from './website-extract/v1.js';
 
 /**
@@ -11,6 +12,7 @@ import { websiteExtractV1 } from './website-extract/v1.js';
 const PROMPTS: Record<string, PromptModule<any, any>> = {
   [`${systemSelftestV1.task}@${systemSelftestV1.version}`]: systemSelftestV1,
   [`${websiteExtractV1.task}@${websiteExtractV1.version}`]: websiteExtractV1,
+  [`${icpGenerateV1.task}@${icpGenerateV1.version}`]: icpGenerateV1,
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

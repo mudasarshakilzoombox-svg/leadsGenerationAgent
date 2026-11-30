@@ -107,6 +107,9 @@ Real containers, `deploy.sh --local`, images built from this code on 2026-11-28:
      OpenAI `gpt-6.2-sol`: 138/140 fields accurate, 0 hallucinated offerings, US$0.18 for the set
      (`docs/reviews/evals/website.extract-v1-openai-2026-11-29.json`, ADR-0041). This supports
      confirming OpenAI. Anthropic was not run (no key).
+   - **Update 2026-11-30 (P1.3):** `icp.generate` golden set on OpenAI: 17/20 cases, mean
+     about 4.1/5 (gate ≥ 4), about 23 s per generation, US$0.33
+     (`docs/reviews/evals/icp.generate-v1-openai-2026-11-30.json`, ADR-0042).
 2. **First BYOK data provider and email verifier.** Vendor pages were read on 2026-11-29.
    "Third-party" means the price came from a review site, not the vendor, so confirm it in the
    vendor dashboard before committing.

@@ -76,6 +76,7 @@ describe('maintenance queue against real infrastructure', () => {
       'ai-run-payload-purge',
       'website-analysis-stuck',
       'crawled-page-content-purge',
+      'icp-generation-stuck',
     ]);
   });
 

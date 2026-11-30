@@ -27,6 +27,7 @@ export interface AgentStep {
 
 export const AGENT_DEFINITIONS = {
   WEBSITE_ANALYST: ['crawl', 'clean', 'extract', 'persist'],
+  ICP_STRATEGIST: ['assemble', 'generate', 'map-filters', 'persist'],
 } as const;
 export type AgentType = keyof typeof AGENT_DEFINITIONS;
 

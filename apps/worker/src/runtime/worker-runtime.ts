@@ -22,6 +22,7 @@ import { type Job, UnrecoverableError, Worker } from 'bullmq';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { AiSelftestProcessor } from '../processors/ai-selftest.processor.js';
 import { HeartbeatProcessor } from '../processors/heartbeat.processor.js';
+import { IcpProcessor } from '../processors/icp.processor.js';
 import { WebsiteProcessor } from '../processors/website.processor.js';
 import {
   MaintenanceProcessor,
@@ -54,6 +55,7 @@ export class WorkerRuntime implements OnApplicationBootstrap, OnApplicationShutd
     private readonly aiSelftest: AiSelftestProcessor,
     private readonly maintenance: MaintenanceProcessor,
     private readonly website: WebsiteProcessor,
+    private readonly icp: IcpProcessor,
     @InjectPinoLogger(WorkerRuntime.name) private readonly logger: PinoLogger,
   ) {}
 
@@ -147,6 +149,9 @@ export class WorkerRuntime implements OnApplicationBootstrap, OnApplicationShutd
     switch (job.name) {
       case JOB_NAMES.aiSelftest:
         await this.aiSelftest.handle(envelope);
+        return;
+      case JOB_NAMES.icpGenerate:
+        await this.icp.handle(job, envelope);
         return;
       default:
         throw new UnrecoverableError(`Unknown job "${job.name}" on queue ${QUEUE_NAMES.ai}`);

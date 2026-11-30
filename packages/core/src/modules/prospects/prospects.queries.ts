@@ -365,7 +365,8 @@ export class ProspectsQueries {
         status: true,
         summary: true,
         icps: {
-          where: { deletedAt: null },
+          // Archived versions are history (ADR-0042); the ICP editor shows them.
+          where: { deletedAt: null, status: { not: 'ARCHIVED' } },
           orderBy: { createdAt: 'asc' },
           select: {
             id: true,

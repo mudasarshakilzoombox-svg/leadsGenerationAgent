@@ -40,6 +40,7 @@ export const MODEL_SCOPES = {
   CrawledPage: 'tenant',
   Icp: 'tenant',
   TargetSegment: 'tenant',
+  IcpGeneration: 'tenant',
   Company: 'tenant',
   Contact: 'tenant',
   Lead: 'tenant',

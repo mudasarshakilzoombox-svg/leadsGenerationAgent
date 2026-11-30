@@ -35,6 +35,7 @@ export const MODEL_OWNERS = {
   CrawledPage: ['business-profile'],
   Icp: ['icp'],
   TargetSegment: ['icp'],
+  IcpGeneration: ['icp'],
   Company: ['prospecting', 'enrichment'],
   Contact: ['prospecting', 'enrichment', 'verification'],
   Lead: ['prospecting', 'scoring'],

@@ -33,3 +33,7 @@ tasks:
   website.extract:
     promptVersion: 1
     disabled: false
+  # ICP Strategist (ICP-01, P1.3). Advanced tier. Bump the version for any prompt change.
+  icp.generate:
+    promptVersion: 1
+    disabled: false

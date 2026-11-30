@@ -57,4 +57,11 @@ test.describe('signed in', () => {
     await page.getByLabel('Summary').waitFor();
     await expectAccessible(page);
   });
+
+  test('the ICP editor has no serious accessibility issues', async ({ page }) => {
+    await page.goto(`/${SEED.workspace}/icp`);
+    await page.locator('a[href*="/icps/"]').first().click();
+    await page.getByRole('form', { name: 'ICP' }).waitFor();
+    await expectAccessible(page);
+  });
 });

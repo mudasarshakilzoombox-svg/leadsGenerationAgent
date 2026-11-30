@@ -367,6 +367,8 @@ Columns `id`, `workspace_id`, `created_at` and `updated_at` are implied on every
 | `created_by` | enum `AI`,`USER` | |
 | `activated_at` | timestamptz | |
 
+> **As implemented (P1.3, ADR-0042):** `icps.lineage_id` (the first version's id, filled by a trigger) groups versions; partial uniques `icps_one_active_per_lineage` and `icps_one_draft_successor`. `firmographics.countries` may hold any ISO country (owner decision). `provider_filters` stays `{}` until Phase 2. New table `icp_generations` (status, trigger AUTO/MANUAL, hints, credits and reservation, agent run, created `icp_ids`, errors). `icp_personas` is implemented as `target_segments`.
+
 **`icp_personas`**: `icp_id` FK, `name` (for example "Head of Operations"), `title_keywords text[]`, `seniorities text[]`, `departments text[]`, `responsibilities`, `pain_points jsonb`, `goals jsonb`, `messaging_angles jsonb`, `priority`.
 
 ### 5.3 Prospecting and leads

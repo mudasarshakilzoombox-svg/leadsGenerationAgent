@@ -174,6 +174,8 @@ BullMQ OSS has no per-group concurrency, so fairness uses two mechanisms:
 | Webhooks | `webhook_events.status = RECEIVED` older than 5 min | Re-enqueue |
 | Inbox sync | Mailboxes `CONNECTED` with `last_synced_at` older than 15 min | Enqueue sync + raise `inbox_sync_lag` alert if repeated |
 
+**As implemented (P1.3, ADR-0042):** `icp.generate` runs on the `ai` queue (job id `icp_<generationId>`, 4 attempts, 20 s backoff); `icp_generations` holds its status. Reconciler `icp-generation-stuck` re-enqueues lost jobs and times out stalled runs (30 min). Confirming a business profile emits `business_profile.confirmed` (in-process event) and the icp module starts an AUTO generation.
+
 **As implemented (P1.1, ADR-0041):** queue `website` (concurrency 2) with `website.crawl` (job id `crawl_<analysisId>`, 5 attempts, 30 s backoff) and `website.extract` (`extract_<analysisId>`, 4 attempts, 20 s backoff). One analysis per workspace runs at a time through a Valkey lease (`platform/jobs/fairness.ts`); a busy workspace delays the job by 5–15 s without using an attempt. Reconcilers: `website-analysis-stuck` (re-enqueue after 2 min queued or 10 min without progress, FAILED `TIMEOUT` after 30 min) and `crawled-page-content-purge` (page text after `content_purge_after`).
 
 **As implemented (P0.4, ADR-0038):**
