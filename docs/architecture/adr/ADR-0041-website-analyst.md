@@ -103,6 +103,14 @@ in conflict:
   fields accurate, 0 hallucinated offerings. Mean 8.8 s per case, US$0.18 for the set.
   The report is in `docs/reviews/evals/website.extract-v1-openai-2026-11-29.json`.
 
+## Addendum (P1.2, 2026-11-30)
+- Archived profiles (`business_profiles.archived_at`) are read-only: edits, analysis, offering
+  changes and confirmation return 409 until restored. Restoring checks the plan limit under the
+  same advisory lock as creating.
+- Editing an AI offering makes it a USER offering, so the merge rules above never overwrite it.
+- Offerings are reordered with an exact-set `PUT …/offerings/order`; no drag-and-drop library
+  (owner decision: up/down buttons).
+
 ## Consequences
 - Credits are not charged anywhere until Phase 2; production refuses re-analysis until then.
 - Sites that need JavaScript fall back to manual entry or pasted text (no hosted renderer).

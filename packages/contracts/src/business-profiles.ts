@@ -108,8 +108,19 @@ export const EDITABLE_PROFILE_FIELDS = [
 export const EditableProfileFieldSchema = z.enum(EDITABLE_PROFILE_FIELDS);
 export type EditableProfileField = z.infer<typeof EditableProfileFieldSchema>;
 
+/** BIZ-05: user-set brand voice (the tone lives with the reviewed fields as `toneOfVoice`). */
+export const BrandVoiceSchema = z.strictObject({
+  /** Words and phrases drafts must not use (15 §AIC-OUT-09 `bannedPhrases`). */
+  avoidPhrases: z.array(trimmed(80)).max(50),
+  preferredCta: z.string().trim().max(200).nullable(),
+  signature: z.string().trim().max(1000).nullable(),
+});
+export type BrandVoice = z.infer<typeof BrandVoiceSchema>;
+
 export const UpdateBusinessProfileRequestSchema = z
   .strictObject({
+    name: trimmed(120),
+    brandVoice: BrandVoiceSchema.partial(),
     summary: z.string().trim().max(800).nullable(),
     valueProposition: z.string().trim().max(400).nullable(),
     industriesServed: list(20, 80),
@@ -122,18 +133,62 @@ export const UpdateBusinessProfileRequestSchema = z
   .refine((value) => Object.keys(value).length > 0, 'Change at least one field.');
 export type UpdateBusinessProfileRequest = z.infer<typeof UpdateBusinessProfileRequestSchema>;
 
+export const OfferingTypeSchema = z.enum(['PRODUCT', 'SERVICE']);
+
 export const OfferingSummarySchema = z.object({
   id: z.uuid(),
-  type: z.enum(['PRODUCT', 'SERVICE']),
+  type: OfferingTypeSchema,
   name: z.string(),
   description: z.string().nullable(),
   keyFeatures: z.array(z.string()),
   useCases: z.array(z.string()),
+  pricingNotes: z.string().nullable(),
+  /** "Ideal buyer notes" (BIZ-04 AC1). */
+  targetCustomerNotes: z.string().nullable(),
   origin: z.enum(['AI', 'USER']),
+  archived: z.boolean(),
+  sortOrder: z.int(),
   /** The latest analysis could not find this offering's name in the page it cited. */
   unverified: z.boolean(),
 });
 export type OfferingSummary = z.infer<typeof OfferingSummarySchema>;
+
+/** Most active offerings a profile may hold. */
+export const MAX_ACTIVE_OFFERINGS = 30;
+
+const optionalText = (max: number) => z.string().trim().max(max).nullable();
+
+/** BIZ-04 AC1: name, type, description, key features, use cases, ideal buyer notes. */
+export const CreateOfferingRequestSchema = z.strictObject({
+  name: trimmed(120),
+  type: OfferingTypeSchema,
+  description: optionalText(600).default(null),
+  keyFeatures: list(8, 160).default([]),
+  useCases: list(6, 160).default([]),
+  pricingNotes: optionalText(1000).default(null),
+  targetCustomerNotes: optionalText(1000).default(null),
+});
+export type CreateOfferingRequest = z.input<typeof CreateOfferingRequestSchema>;
+
+export const UpdateOfferingRequestSchema = z
+  .strictObject({
+    name: trimmed(120),
+    type: OfferingTypeSchema,
+    description: optionalText(600),
+    keyFeatures: list(8, 160),
+    useCases: list(6, 160),
+    pricingNotes: optionalText(1000),
+    targetCustomerNotes: optionalText(1000),
+    archived: z.boolean(),
+  })
+  .partial()
+  .refine((value) => Object.keys(value).length > 0, 'Change at least one field.');
+export type UpdateOfferingRequest = z.infer<typeof UpdateOfferingRequestSchema>;
+
+export const ReorderOfferingsRequestSchema = z.strictObject({
+  ids: z.array(z.uuid()).min(1).max(MAX_ACTIVE_OFFERINGS),
+});
+export type ReorderOfferingsRequest = z.infer<typeof ReorderOfferingsRequestSchema>;
 
 export const AnalysisRunSchema = z.object({
   id: z.uuid(),
@@ -169,9 +224,13 @@ export const BusinessProfileDetailSchema = z.object({
   differentiators: z.array(z.string()),
   proofPoints: z.array(ProofPointSchema),
   toneOfVoice: ToneOfVoiceSchema.nullable(),
+  brandVoice: BrandVoiceSchema,
   editedFields: z.array(EditableProfileFieldSchema),
+  /** Every offering, archived ones included (flagged), in display order. */
   offerings: z.array(OfferingSummarySchema),
   lastAnalyzedAt: z.iso.datetime().nullable(),
+  /** Archived profiles are read-only and do not count towards the plan limit. */
+  archivedAt: z.iso.datetime().nullable(),
   rowVersion: z.int().positive(),
   latestAnalysis: AnalysisRunSchema.nullable(),
   /** What the next "Analyze" costs (PRD §8.4: the first analysis per profile is free). */
@@ -184,3 +243,30 @@ export const CreateBusinessProfileResponseSchema = z.object({
   analysis: AnalysisRunSchema.nullable(),
 });
 export type CreateBusinessProfileResponse = z.infer<typeof CreateBusinessProfileResponseSchema>;
+
+// ------------------------------------------------------------------ list (BIZ-06)
+
+export const BusinessProfileListQuerySchema = z.strictObject({
+  archived: z.enum(['true', 'false']).default('false'),
+});
+
+export const BusinessProfileListItemSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  domain: z.string(),
+  websiteUrl: z.string(),
+  status: BusinessProfileStatusSchema,
+  archivedAt: z.iso.datetime().nullable(),
+  lastAnalyzedAt: z.iso.datetime().nullable(),
+  offeringsCount: z.int().nonnegative(),
+  latestAnalysisStatus: AnalysisStatusSchema.nullable(),
+  rowVersion: z.int().positive(),
+});
+export type BusinessProfileListItem = z.infer<typeof BusinessProfileListItemSchema>;
+
+export const BusinessProfileListSchema = z.object({
+  data: z.array(BusinessProfileListItemSchema),
+  /** Non-archived profiles against the plan limit (PRD §8.3). */
+  usage: z.object({ used: z.int().nonnegative(), limit: z.int().nonnegative() }),
+});
+export type BusinessProfileList = z.infer<typeof BusinessProfileListSchema>;

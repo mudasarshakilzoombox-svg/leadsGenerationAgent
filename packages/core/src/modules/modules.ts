@@ -63,6 +63,7 @@ import { CreditsService } from './billing/credits.service.js';
 import { PlanLimitPolicy } from './billing/plan-limits.js';
 import { BusinessProfileQueries } from './business-profile/application/business-profile.queries.js';
 import { BusinessProfilesService } from './business-profile/application/business-profiles.service.js';
+import { OfferingsService } from './business-profile/application/offerings.service.js';
 import {
   CrawledPageContentPurgeReconciler,
   WebsiteAnalysisStuckReconciler,
@@ -237,6 +238,7 @@ export class BusinessProfileModule {
       AnalysisJobs,
       BusinessProfileQueries,
       BusinessProfilesService,
+      OfferingsService,
     ];
     return { module: BusinessProfileModule, global: true, providers, exports: providers };
   }

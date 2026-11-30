@@ -7,6 +7,8 @@ import {
   Param,
   Patch,
   Post,
+  Put,
+  Query,
   Res,
   UseGuards,
   UseInterceptors,
@@ -16,7 +18,16 @@ import {
   type AnalyzeBusinessProfileRequest,
   AnalyzeBusinessProfileRequestSchema,
   type BusinessProfileDetail,
+  type BusinessProfileList,
+  BusinessProfileListQuerySchema,
   type CreateBusinessProfileRequest,
+  type CreateOfferingRequest,
+  CreateOfferingRequestSchema,
+  type OfferingSummary,
+  type ReorderOfferingsRequest,
+  ReorderOfferingsRequestSchema,
+  type UpdateOfferingRequest,
+  UpdateOfferingRequestSchema,
   CreateBusinessProfileRequestSchema,
   type CreateBusinessProfileResponse,
   type UpdateBusinessProfileRequest,
@@ -26,6 +37,7 @@ import {
   BusinessProfileQueries,
   BusinessProfilesService,
   formatEtag,
+  OfferingsService,
   parseIfMatch,
   type RequestMeta,
   type WorkspaceAccess,
@@ -54,7 +66,85 @@ export class BusinessProfilesController {
   constructor(
     private readonly profiles: BusinessProfilesService,
     private readonly queries: BusinessProfileQueries,
+    private readonly offerings: OfferingsService,
   ) {}
+
+  /** BIZ-06: the workspace's businesses and the plan usage (PRD §8.3). */
+  @Get('business-profiles')
+  async list(
+    @Query(new ZodValidationPipe(BusinessProfileListQuerySchema))
+    query: { archived: 'true' | 'false' },
+    @CurrentAccess() access: WorkspaceAccess,
+  ): Promise<BusinessProfileList> {
+    return this.queries.list(access, query.archived === 'true');
+  }
+
+  /** BIZ-06: archive to free a plan slot. The profile becomes read-only. */
+  @Post('business-profiles/:profileId/archive')
+  @RequirePermission('business.edit')
+  @HttpCode(200)
+  async archive(
+    @Param('profileId', UuidParamPipe) profileId: string,
+    @Headers('if-match') ifMatch: string | undefined,
+    @CurrentAccess() access: WorkspaceAccess,
+    @Meta() meta: RequestMeta,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<BusinessProfileDetail> {
+    const expected = parseIfMatch(ifMatch);
+    return withEtag(res, await this.profiles.archive(access, profileId, expected, meta));
+  }
+
+  /** Restoring takes a plan slot again (402 QUOTA_EXCEEDED at the limit). */
+  @Post('business-profiles/:profileId/unarchive')
+  @RequirePermission('business.edit')
+  @HttpCode(200)
+  async unarchive(
+    @Param('profileId', UuidParamPipe) profileId: string,
+    @Headers('if-match') ifMatch: string | undefined,
+    @CurrentAccess() access: WorkspaceAccess,
+    @Meta() meta: RequestMeta,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<BusinessProfileDetail> {
+    const expected = parseIfMatch(ifMatch);
+    return withEtag(res, await this.profiles.unarchive(access, profileId, expected, meta));
+  }
+
+  /** BIZ-04: add an offering (it belongs to the user, never overwritten by re-analysis). */
+  @Post('business-profiles/:profileId/offerings')
+  @RequirePermission('business.edit')
+  async createOffering(
+    @Param('profileId', UuidParamPipe) profileId: string,
+    @Body(new ZodValidationPipe(CreateOfferingRequestSchema)) body: CreateOfferingRequest,
+    @CurrentAccess() access: WorkspaceAccess,
+    @Meta() meta: RequestMeta,
+  ): Promise<OfferingSummary> {
+    return this.offerings.create(access, profileId, body, meta);
+  }
+
+  /** BIZ-04: edit, archive or restore an offering. */
+  @Patch('business-profiles/:profileId/offerings/:offeringId')
+  @RequirePermission('business.edit')
+  async updateOffering(
+    @Param('profileId', UuidParamPipe) profileId: string,
+    @Param('offeringId', UuidParamPipe) offeringId: string,
+    @Body(new ZodValidationPipe(UpdateOfferingRequestSchema)) body: UpdateOfferingRequest,
+    @CurrentAccess() access: WorkspaceAccess,
+    @Meta() meta: RequestMeta,
+  ): Promise<OfferingSummary> {
+    return this.offerings.update(access, profileId, offeringId, body, meta);
+  }
+
+  /** BIZ-04: the full order of the active offerings. */
+  @Put('business-profiles/:profileId/offerings/order')
+  @RequirePermission('business.edit')
+  async reorderOfferings(
+    @Param('profileId', UuidParamPipe) profileId: string,
+    @Body(new ZodValidationPipe(ReorderOfferingsRequestSchema)) body: ReorderOfferingsRequest,
+    @CurrentAccess() access: WorkspaceAccess,
+    @Meta() meta: RequestMeta,
+  ): Promise<{ data: OfferingSummary[] }> {
+    return { data: await this.offerings.reorder(access, profileId, body, meta) };
+  }
 
   @Post('business-profiles')
   @RequirePermission('business.edit')

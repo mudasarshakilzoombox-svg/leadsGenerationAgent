@@ -10,6 +10,7 @@ import {
   BusinessProfileDetailSchema,
   CreateBusinessProfileResponseSchema,
   type EditableProfileField,
+  type OfferingSummary,
   PASTED_TEXT_MAX,
   PASTED_TEXT_MIN,
   type ProofPoint,
@@ -22,36 +23,46 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@lga/
 import { Input, Textarea } from '@lga/ui/components/input';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@lga/ui/components/dialog';
+import {
   AlertTriangle,
+  Archive,
   CheckCircle2,
   ExternalLink,
   Globe,
   Plus,
   RefreshCw,
+  RotateCcw,
   Sparkles,
   Trash2,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { useFieldArray, useForm } from 'react-hook-form';
+import { useFieldArray, useForm, useWatch } from 'react-hook-form';
 import { toast } from 'sonner';
 import { z } from 'zod';
 import { PageHeader, StatusBadge } from '@/components/data';
 import { applyApiError, Field, FormMessage, SubmitButton } from '@/components/forms';
 import { JobProgress } from '@/components/job-progress';
 import {
-  ComingSoon,
   ConfirmDialog,
   ErrorPanel,
   LimitReachedPanel,
+  LockedBanner,
   PermissionPanel,
 } from '@/components/states';
 import { api, idempotencyKey } from '@/lib/api/client';
 import { ApiError, errorMessage } from '@/lib/api/errors';
-import { PHASE } from '@/lib/navigation';
 import { rememberProject } from '@/lib/project-cookie';
+import { useUnsavedGuard } from '@/lib/use-unsaved-guard';
 import { useCan, useWorkspace } from '@/lib/workspace-context';
+import { OfferingsEditor } from './offerings-editor';
 
 const ACTIVE = new Set(['QUEUED', 'CRAWLING', 'EXTRACTING']);
 export const isActive = (run: AnalysisRun | null | undefined) =>
@@ -233,6 +244,9 @@ export function BusinessProfileView({ initial }: { initial: BusinessProfileDetai
   const running = isActive(run);
   const firstFailed = run?.status === 'FAILED' && !profile.lastAnalyzedAt;
   const setProfile = (next: BusinessProfileDetail) => queryClient.setQueryData(queryKey, next);
+  const setOfferings = (offerings: OfferingSummary[]) =>
+    queryClient.setQueryData<BusinessProfileDetail>(queryKey, (p) => (p ? { ...p, offerings } : p));
+  const archived = Boolean(profile.archivedAt);
   const refresh = () => queryClient.invalidateQueries({ queryKey });
 
   return (
@@ -256,12 +270,19 @@ export function BusinessProfileView({ initial }: { initial: BusinessProfileDetai
               <ExternalLink className="size-3" aria-hidden />
               <span className="sr-only">(opens in a new tab)</span>
             </a>
-            {canEdit && !running && !firstFailed && (
+            {canEdit && !running && !firstFailed && !archived && (
               <ReanalyzeButton profile={profile} onStarted={refresh} />
             )}
+            {canEdit && !running && <ArchiveButton profile={profile} onDone={setProfile} />}
           </div>
         }
       />
+
+      {archived && (
+        <LockedBanner title="This business is archived">
+          It is read-only and does not count towards your plan. Restore it to edit or analyse it.
+        </LockedBanner>
+      )}
 
       {running && run && (
         <JobProgress
@@ -282,9 +303,102 @@ export function BusinessProfileView({ initial }: { initial: BusinessProfileDetai
       )}
 
       {(!running || profile.lastAnalyzedAt) && (
-        <ProfileReviewForm profile={profile} canEdit={canEdit && !running} onSaved={setProfile} />
+        <ProfileReviewForm
+          profile={profile}
+          canEdit={canEdit && !running && !archived}
+          onSaved={setProfile}
+          onOfferings={setOfferings}
+        />
       )}
     </div>
+  );
+}
+
+/** BIZ-06: archive frees a plan slot (with Undo); restore takes one back (limit panel on 402). */
+function ArchiveButton({
+  profile,
+  onDone,
+}: {
+  profile: BusinessProfileDetail;
+  onDone: (p: BusinessProfileDetail) => void;
+}) {
+  const { base, membership } = useWorkspace();
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [limit, setLimit] = useState<{ used: number; limit: number } | null>(null);
+  const archived = Boolean(profile.archivedAt);
+
+  const call = async (action: 'archive' | 'unarchive', rowVersion: number) => {
+    setPending(true);
+    try {
+      const next = await api(
+        `${base}/business-profiles/${profile.id}/${action}`,
+        BusinessProfileDetailSchema,
+        {
+          method: 'POST',
+          headers: { 'If-Match': `W/"${rowVersion}"` },
+        },
+      );
+      onDone(next);
+      setOpen(false);
+      router.refresh();
+      if (action === 'archive')
+        toast.success(`${profile.name} archived`, {
+          action: { label: 'Undo', onClick: () => void call('unarchive', next.rowVersion) },
+        });
+      else toast.success(`${profile.name} restored`);
+    } catch (error) {
+      if (error instanceof ApiError && error.code === 'QUOTA_EXCEEDED') {
+        const l = error.extensions.limit as { used: number; limit: number } | undefined;
+        setLimit(l ?? { used: 0, limit: 0 });
+      } else if (error instanceof ApiError && error.code === 'PRECONDITION_FAILED') {
+        toast.error('This business changed since you opened it. Reload and try again.');
+      } else toast.error(errorMessage(error));
+    } finally {
+      setPending(false);
+    }
+  };
+
+  return (
+    <>
+      <Button
+        variant="outline"
+        className="min-h-11 sm:min-h-9"
+        disabled={pending}
+        onClick={() => (archived ? void call('unarchive', profile.rowVersion) : setOpen(true))}
+      >
+        {archived ? <RotateCcw aria-hidden /> : <Archive aria-hidden />}
+        {archived ? 'Restore' : 'Archive'}
+      </Button>
+      <ConfirmDialog
+        open={open}
+        onOpenChange={setOpen}
+        title={`Archive ${profile.name}?`}
+        consequence="It becomes read-only and frees a slot on your plan. You can restore it later while you have a free slot."
+        confirmLabel="Archive"
+        onConfirm={() => void call('archive', profile.rowVersion)}
+        pending={pending}
+      />
+      <Dialog open={limit !== null} onOpenChange={(o) => !o && setLimit(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>No free business slot</DialogTitle>
+            <DialogDescription>
+              Archive another business or upgrade to restore this one.
+            </DialogDescription>
+          </DialogHeader>
+          {limit && (
+            <LimitReachedPanel
+              label="Business profile"
+              used={limit.used}
+              limit={limit.limit}
+              isOwner={membership.roleKey === 'OWNER'}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
 
@@ -480,6 +594,7 @@ const commaList = (value: string) =>
     .filter(Boolean);
 
 const ReviewFormSchema = z.object({
+  name: z.string().trim().min(1, 'Enter the business name.').max(120),
   summary: z.string().max(800, 'Keep the summary under 800 characters.'),
   valueProposition: z.string().max(400, 'Keep this under 400 characters.'),
   industriesServed: z.string(),
@@ -495,11 +610,18 @@ const ReviewFormSchema = z.object({
   ),
   toneDescription: z.string().max(300),
   toneTraits: z.string(),
+  avoidPhrases: z
+    .string()
+    .refine((v) => lines(v).length <= 50, 'Up to 50 words or phrases.')
+    .refine((v) => lines(v).every((l) => l.length <= 80), 'Keep each phrase under 80 characters.'),
+  preferredCta: z.string().max(200, 'Keep the call to action under 200 characters.'),
+  signature: z.string().max(1000, 'Keep the signature under 1,000 characters.'),
 });
 type ReviewForm = z.infer<typeof ReviewFormSchema>;
 
 function toForm(p: BusinessProfileDetail): ReviewForm {
   return {
+    name: p.name,
     summary: p.summary ?? '',
     valueProposition: p.valueProposition ?? '',
     industriesServed: p.industriesServed.join('\n'),
@@ -513,12 +635,23 @@ function toForm(p: BusinessProfileDetail): ReviewForm {
     })),
     toneDescription: p.toneOfVoice?.description ?? '',
     toneTraits: p.toneOfVoice?.traits.join(', ') ?? '',
+    avoidPhrases: p.brandVoice.avoidPhrases.join('\n'),
+    preferredCta: p.brandVoice.preferredCta ?? '',
+    signature: p.brandVoice.signature ?? '',
   };
 }
+
+export { toPatch as reviewPatch };
 
 /** Only the fields the user changed are sent, so only those are marked "edited". */
 function toPatch(values: ReviewForm, dirty: Partial<Record<keyof ReviewForm, unknown>>) {
   const patch: Record<string, unknown> = {};
+  if (dirty.name) patch.name = values.name.trim();
+  const voice: Record<string, unknown> = {};
+  if (dirty.avoidPhrases) voice.avoidPhrases = lines(values.avoidPhrases);
+  if (dirty.preferredCta) voice.preferredCta = values.preferredCta.trim() || null;
+  if (dirty.signature) voice.signature = values.signature.trim() || null;
+  if (Object.keys(voice).length) patch.brandVoice = voice;
   if (dirty.summary) patch.summary = values.summary.trim() || null;
   if (dirty.valueProposition) patch.valueProposition = values.valueProposition.trim() || null;
   if (dirty.industriesServed) patch.industriesServed = lines(values.industriesServed);
@@ -546,14 +679,18 @@ function FieldTag({ field, edited }: { field: EditableProfileField; edited: Set<
   ) : null;
 }
 
+const TRAITS = ['friendly', 'formal', 'direct', 'warm', 'playful', 'expert'];
+
 function ProfileReviewForm({
   profile,
   canEdit,
   onSaved,
+  onOfferings,
 }: {
   profile: BusinessProfileDetail;
   canEdit: boolean;
   onSaved: (p: BusinessProfileDetail) => void;
+  onOfferings: (offerings: OfferingSummary[]) => void;
 }) {
   const { base } = useWorkspace();
   const router = useRouter();
@@ -564,8 +701,10 @@ function ProfileReviewForm({
     defaultValues: toForm(profile),
   });
   const proof = useFieldArray({ control: form.control, name: 'proofPoints' });
+  const toneTraits = useWatch({ control: form.control, name: 'toneTraits' });
   const { isDirty, dirtyFields, isSubmitting, errors } = form.formState;
   const edited = new Set<string>(profile.editedFields);
+  useUnsavedGuard(isDirty && canEdit);
 
   // A newer version from the server (analysis finished, someone else saved) replaces the form
   // only while the user has no unsaved changes.
@@ -599,6 +738,7 @@ function ProfileReviewForm({
         return;
       }
       applyApiError(error, form.setError, [
+        'name',
         'summary',
         'valueProposition',
         'industriesServed',
@@ -646,6 +786,9 @@ function ProfileReviewForm({
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-5">
+          <Field label="Business name" error={errors.name?.message}>
+            {(p) => <Input {...p} disabled={disabled} {...form.register('name')} />}
+          </Field>
           <Field
             label="Summary"
             error={errors.summary?.message}
@@ -670,41 +813,7 @@ function ProfileReviewForm({
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Offerings</CardTitle>
-          <CardDescription>Products and services found on the website.</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          {profile.offerings.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No offerings yet.</p>
-          ) : (
-            <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
-              {profile.offerings.map((o) => (
-                <li key={o.id} className="rounded-md border p-3 text-sm">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-medium">{o.name}</span>
-                    <Badge variant="outline">{o.type === 'PRODUCT' ? 'Product' : 'Service'}</Badge>
-                    {o.unverified && <UnverifiedBadge />}
-                  </div>
-                  {o.description && <p className="mt-1 text-muted-foreground">{o.description}</p>}
-                  {o.keyFeatures.length > 0 && (
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      {o.keyFeatures.join(' · ')}
-                    </p>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-          <ComingSoon
-            phase={PHASE.icpEdit}
-            label="Edit offerings"
-            size="sm"
-            reason="Adding, editing and ordering offerings comes with the profile editor."
-          />
-        </CardContent>
-      </Card>
+      <OfferingsEditor profile={profile} canEdit={canEdit} onChange={onOfferings} />
 
       <Card>
         <CardHeader>
@@ -828,16 +937,92 @@ function ProfileReviewForm({
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
-            Tone of voice <FieldTag field="toneOfVoice" edited={edited} />
+            Brand voice <FieldTag field="toneOfVoice" edited={edited} />
           </CardTitle>
-          <CardDescription>How the business writes. Drafts follow it.</CardDescription>
+          <CardDescription>
+            How the business writes. Every draft for it follows this.
+          </CardDescription>
         </CardHeader>
         <CardContent className="grid grid-cols-1 gap-5 md:grid-cols-2">
-          <Field label="Description" error={errors.toneDescription?.message}>
-            {(p) => <Input {...p} disabled={disabled} {...form.register('toneDescription')} />}
+          <Field label="Tone" error={errors.toneDescription?.message}>
+            {(p) => (
+              <Input
+                {...p}
+                placeholder="Warm, plain and to the point"
+                disabled={disabled}
+                {...form.register('toneDescription')}
+              />
+            )}
           </Field>
-          <Field label="Traits" hint="Comma separated, e.g. friendly, direct">
+          <Field label="Traits" hint="Comma separated, or pick below">
             {(p) => <Input {...p} disabled={disabled} {...form.register('toneTraits')} />}
+          </Field>
+          {canEdit && (
+            <div
+              className="flex flex-wrap gap-2 md:col-span-2"
+              role="group"
+              aria-label="Add a tone trait"
+            >
+              {TRAITS.map((trait) => {
+                const current = commaList(toneTraits);
+                const on = current.some((t) => t.toLowerCase() === trait);
+                return (
+                  <Button
+                    key={trait}
+                    type="button"
+                    variant={on ? 'default' : 'outline'}
+                    size="sm"
+                    className="min-h-11 sm:min-h-8"
+                    aria-pressed={on}
+                    onClick={() =>
+                      form.setValue(
+                        'toneTraits',
+                        (on
+                          ? current.filter((t) => t.toLowerCase() !== trait)
+                          : [...current, trait]
+                        ).join(', '),
+                        { shouldDirty: true },
+                      )
+                    }
+                  >
+                    {trait}
+                  </Button>
+                );
+              })}
+            </div>
+          )}
+          <Field
+            label="Words and phrases to avoid"
+            className="md:col-span-2"
+            error={errors.avoidPhrases?.message}
+            hint="One per line. Drafts never use them."
+          >
+            {(p) => (
+              <Textarea {...p} rows={3} disabled={disabled} {...form.register('avoidPhrases')} />
+            )}
+          </Field>
+          <Field
+            label="Preferred call to action"
+            className="md:col-span-2"
+            error={errors.preferredCta?.message}
+          >
+            {(p) => (
+              <Input
+                {...p}
+                placeholder="Book a 15-minute call"
+                disabled={disabled}
+                {...form.register('preferredCta')}
+              />
+            )}
+          </Field>
+          <Field
+            label="Email signature"
+            className="md:col-span-2"
+            error={errors.signature?.message}
+          >
+            {(p) => (
+              <Textarea {...p} rows={4} disabled={disabled} {...form.register('signature')} />
+            )}
           </Field>
         </CardContent>
       </Card>

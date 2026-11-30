@@ -1,6 +1,7 @@
 // Public surface of the business-profile module (BIZ-01 to BIZ-03). Other modules import only
 // from here or from the pure ./domain/index.ts.
 export * from './application/business-profiles.service.js';
+export * from './application/offerings.service.js';
 export * from './application/business-profile.queries.js';
 export * from './application/analysis-runner.js';
 export * from './application/analysis-reconcilers.js';

@@ -33,7 +33,14 @@ for (const path of ['/login', '/signup', '/forgot-password']) {
 
 test.describe('signed in', () => {
   test.use({ storageState: OWNER_STATE });
-  for (const path of ['', '/settings', '/sequences', '/icp', '/business-profiles/new']) {
+  for (const path of [
+    '',
+    '/settings',
+    '/sequences',
+    '/icp',
+    '/business-profiles/new',
+    '/business-profiles',
+  ]) {
     test(`/${SEED.workspace}${path} has no serious accessibility issues`, async ({ page }) => {
       await page.goto(`/${SEED.workspace}${path}`);
       await page.getByRole('heading', { level: 1 }).first().waitFor();

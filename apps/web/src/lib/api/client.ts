@@ -12,7 +12,7 @@ export async function api<S extends z.ZodType>(
   path: string,
   schema: S | null,
   init: {
-    method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+    method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
     body?: unknown;
     headers?: Record<string, string>;
   } = {},

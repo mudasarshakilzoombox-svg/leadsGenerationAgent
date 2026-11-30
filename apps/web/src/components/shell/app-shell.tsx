@@ -28,6 +28,7 @@ import { cn } from '@lga/ui/lib/utils';
 import { APP_NAME } from '@lga/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import {
+  Briefcase,
   Check,
   ChevronDown,
   ChevronsUpDown,
@@ -205,6 +206,11 @@ export function ProjectSwitcher({ compact = false }: { compact?: boolean }) {
         <DropdownMenuItem asChild>
           <Link href={href('business-profiles/new')}>
             <Plus aria-hidden /> New project
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <Link href={href('business-profiles')}>
+            <Briefcase aria-hidden /> Manage businesses
           </Link>
         </DropdownMenuItem>
       </DropdownMenuContent>

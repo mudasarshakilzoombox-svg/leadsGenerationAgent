@@ -67,6 +67,7 @@ const profile = (over: Partial<BusinessProfileDetail> = {}): BusinessProfileDeta
     },
   ],
   toneOfVoice: null,
+  brandVoice: { avoidPhrases: [], preferredCta: null, signature: null },
   editedFields: ['summary'],
   offerings: [
     {
@@ -76,11 +77,16 @@ const profile = (over: Partial<BusinessProfileDetail> = {}): BusinessProfileDeta
       description: null,
       keyFeatures: [],
       useCases: [],
+      pricingNotes: null,
+      targetCustomerNotes: null,
       origin: 'AI',
+      archived: false,
+      sortOrder: 0,
       unverified: false,
     },
   ],
   lastAnalyzedAt: '2026-11-29T10:00:00.000Z',
+  archivedAt: null,
   rowVersion: 3,
   latestAnalysis: run({ status: 'COMPLETED', step: 'done' }),
   nextAnalysis: { credits: 20, free: false },
@@ -232,5 +238,119 @@ describe('profile review (BIZ-03)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Re-analyze/ }));
     expect(screen.getByText(/uses 20 credits/)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Use 20 credits' })).toBeTruthy();
+  });
+});
+
+// ------------------------------------------------------------------ P1.2 editor
+
+const offering = (id: string, name: string, over: Record<string, unknown> = {}) => ({
+  id,
+  type: 'SERVICE' as const,
+  name,
+  description: null,
+  keyFeatures: [],
+  useCases: [],
+  pricingNotes: null,
+  targetCustomerNotes: null,
+  origin: 'USER' as const,
+  archived: false,
+  sortOrder: 0,
+  unverified: false,
+  ...over,
+});
+const A = '00000000-0000-7000-8000-0000000000d1';
+const B = '00000000-0000-7000-8000-0000000000d2';
+
+describe('profile editor (P1.2)', () => {
+  it('saves brand voice changes as a brandVoice patch with If-Match (BIZ-05)', async () => {
+    fetchMock.mockImplementation((_, init) =>
+      init?.method === 'PATCH' ? json(200, profile({ rowVersion: 4 })) : json(200, profile()),
+    );
+    withWorkspace(<BusinessProfileView initial={profile()} />);
+    fireEvent.change(screen.getByLabelText('Preferred call to action'), {
+      target: { value: 'Book a 15-minute call' },
+    });
+    fireEvent.change(screen.getByLabelText('Words and phrases to avoid'), {
+      target: { value: 'synergy\n game-changer \n' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.some(([, i]) => i?.method === 'PATCH')).toBe(true),
+    );
+    const [, init] = fetchMock.mock.calls.find(([, i]) => i?.method === 'PATCH')!;
+    expect(JSON.parse(init?.body as string)).toEqual({
+      brandVoice: {
+        avoidPhrases: ['synergy', 'game-changer'],
+        preferredCta: 'Book a 15-minute call',
+      },
+    });
+  });
+
+  it('shows archived profiles read-only with a Restore action', () => {
+    withWorkspace(
+      <BusinessProfileView initial={profile({ archivedAt: '2026-11-30T10:00:00.000Z' })} />,
+    );
+    expect(screen.getByText('This business is archived')).toBeTruthy();
+    expect((screen.getByLabelText('Business name') as HTMLInputElement).disabled).toBe(true);
+    expect(screen.getByRole('button', { name: /Restore/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Re-analyze/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Add offering/ })).toBeNull();
+  });
+
+  it('reorders offerings optimistically and rolls back when the server refuses', async () => {
+    const initial = profile({
+      offerings: [offering(A, 'Audit'), offering(B, 'Training', { sortOrder: 1 })],
+    });
+    let refuse: (r: Response) => void = () => {};
+    const held = new Promise<Response>((resolve) => (refuse = resolve));
+    fetchMock.mockImplementation((_, init) => (init?.method === 'PUT' ? held : json(200, initial)));
+    withWorkspace(<BusinessProfileView initial={initial} />);
+    const names = () =>
+      screen
+        .getAllByRole('listitem')
+        .map((li) => li.textContent ?? '')
+        .filter((t) => /Audit|Training/.test(t));
+    fireEvent.click(screen.getByRole('button', { name: 'Move Training up' }));
+    await waitFor(() => expect(names()[0]).toContain('Training'));
+    refuse(
+      new Response(
+        JSON.stringify({
+          type: 'about:blank',
+          title: 'Unprocessable',
+          status: 422,
+          code: 'UNPROCESSABLE',
+          detail: 'Stale order.',
+        }),
+        { status: 422, headers: { 'content-type': 'application/problem+json' } },
+      ),
+    );
+    await waitFor(() => expect(names()[0]).toContain('Audit'));
+    const [url, init] = fetchMock.mock.calls.find(([, i]) => i?.method === 'PUT')!;
+    expect(url).toContain('/offerings/order');
+    expect(JSON.parse(init?.body as string)).toEqual({ ids: [B, A] });
+  });
+
+  it('validates the offering dialog and maps server field errors onto inputs', async () => {
+    fetchMock.mockImplementation((_, init) =>
+      init?.method === 'POST'
+        ? json(422, {
+            type: 'about:blank',
+            title: 'Unprocessable',
+            status: 422,
+            code: 'VALIDATION_FAILED',
+            detail: 'Check the fields.',
+            errors: [{ pointer: '/name', code: 'too_big', message: 'Name is too long.' }],
+          })
+        : json(200, profile()),
+    );
+    withWorkspace(<BusinessProfileView initial={profile()} />);
+    fireEvent.click(screen.getByRole('button', { name: /Add offering/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add offering', hidden: false }));
+    expect(await screen.findByText('Enter the offering name.')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Consulting' } });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Add offering' }).at(-1)!);
+    expect(await screen.findByText('Name is too long.')).toBeTruthy();
+    // The dialog's submit never reaches the profile form.
+    expect(fetchMock.mock.calls.some(([, i]) => i?.method === 'PATCH')).toBe(false);
   });
 });

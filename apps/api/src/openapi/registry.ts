@@ -74,6 +74,12 @@ import {
   CreateBusinessProfileRequestSchema,
   CreateBusinessProfileResponseSchema,
   UpdateBusinessProfileRequestSchema,
+  BusinessProfileListQuerySchema,
+  BusinessProfileListSchema,
+  CreateOfferingRequestSchema,
+  OfferingSummarySchema,
+  ReorderOfferingsRequestSchema,
+  UpdateOfferingRequestSchema,
 } from '@lga/contracts';
 import { z } from 'zod';
 
@@ -408,6 +414,42 @@ export const ROUTE_DOCS: Record<string, RouteDoc> = {
       'Add a business by its website and start the analysis (202), or enter it manually (201)',
     body: CreateBusinessProfileRequestSchema,
     response: CreateBusinessProfileResponseSchema,
+  },
+  'GET workspaces/:workspaceId/business-profiles': {
+    tag: 'Business profiles',
+    summary: 'Businesses in the workspace (active or archived) and the plan usage',
+    query: BusinessProfileListQuerySchema,
+    response: BusinessProfileListSchema,
+  },
+  'POST workspaces/:workspaceId/business-profiles/:profileId/archive': {
+    tag: 'Business profiles',
+    summary: 'Archive a business: read-only, frees a plan slot',
+    response: BusinessProfileDetailSchema,
+    ifMatch: true,
+  },
+  'POST workspaces/:workspaceId/business-profiles/:profileId/unarchive': {
+    tag: 'Business profiles',
+    summary: 'Restore an archived business (takes a plan slot)',
+    response: BusinessProfileDetailSchema,
+    ifMatch: true,
+  },
+  'POST workspaces/:workspaceId/business-profiles/:profileId/offerings': {
+    tag: 'Business profiles',
+    summary: 'Add an offering',
+    body: CreateOfferingRequestSchema,
+    response: OfferingSummarySchema,
+  },
+  'PATCH workspaces/:workspaceId/business-profiles/:profileId/offerings/:offeringId': {
+    tag: 'Business profiles',
+    summary: 'Edit, archive or restore an offering',
+    body: UpdateOfferingRequestSchema,
+    response: OfferingSummarySchema,
+  },
+  'PUT workspaces/:workspaceId/business-profiles/:profileId/offerings/order': {
+    tag: 'Business profiles',
+    summary: 'Set the order of the active offerings',
+    body: ReorderOfferingsRequestSchema,
+    response: z.object({ data: z.array(OfferingSummarySchema) }),
   },
   'GET workspaces/:workspaceId/business-profiles/:profileId': {
     tag: 'Business profiles',

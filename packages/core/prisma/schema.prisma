@@ -1092,6 +1092,8 @@ model BusinessProfile {
   /// Fields edited by a user: preserved when the website is re-analyzed (BIZ-03).
   editedFields     String[]              @map("edited_fields")
   lastAnalyzedAt   DateTime?             @map("last_analyzed_at") @db.Timestamptz(3)
+  /// Archived profiles are read-only and free a plan slot (PRD §8.3, BIZ-06).
+  archivedAt       DateTime?             @map("archived_at") @db.Timestamptz(3)
   rowVersion       Int                   @default(1) @map("row_version")
   createdAt        DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt        DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -1107,6 +1109,7 @@ model BusinessProfile {
 
   @@unique([workspaceId, id])
   @@unique([workspaceId, domain], map: "business_profiles_domain_active_key", where: raw("deleted_at IS NULL"))
+  /// Partial index for plan-limit counts: business_profiles_active_idx (migration SQL).
   @@map("business_profiles")
 }
 

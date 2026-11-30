@@ -338,7 +338,9 @@ export class InsightsQueries {
       db.inboxConnection.count({
         where: { deletedAt: null, status: { in: ['ERROR', 'DISCONNECTED', 'PAUSED'] } },
       }),
-      db.businessProfile.count({ where: { deletedAt: null, lastAnalyzedAt: { not: null } } }),
+      db.businessProfile.count({
+        where: { deletedAt: null, archivedAt: null, lastAnalyzedAt: { not: null } },
+      }),
       db.icp.count({ where: { deletedAt: null, status: 'ACTIVE' } }),
       db.lead.count(),
       db.inboxConnection.count({ where: { deletedAt: null, status: 'CONNECTED' } }),

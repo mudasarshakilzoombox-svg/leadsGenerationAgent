@@ -5,3 +5,4 @@ export * from './sitemap.js';
 export * from './pages.js';
 export * from './merge.js';
 export * from './analysis-state.js';
+export * from './offerings.js';

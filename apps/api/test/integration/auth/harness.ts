@@ -29,7 +29,7 @@ export const CHROME_UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36';
 export const STRONG_PASSWORD = 'correct horse battery staple 42';
 
-type Method = 'get' | 'post' | 'patch' | 'delete';
+type Method = 'get' | 'post' | 'patch' | 'put' | 'delete';
 
 export class Client {
   cookie: string | undefined;
@@ -73,6 +73,8 @@ export class Client {
     this.request('post', path, body ?? {}, headers);
   patch = (path: string, body: unknown, headers?: Record<string, string>) =>
     this.request('patch', path, body, headers);
+  put = (path: string, body: unknown, headers?: Record<string, string>) =>
+    this.request('put', path, body, headers);
   delete = (path: string, body?: unknown, headers?: Record<string, string>) =>
     this.request('delete', path, body, headers);
 }

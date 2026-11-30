@@ -356,7 +356,7 @@ export class ProspectsQueries {
 
   async icps(access: WorkspaceAccess): Promise<IcpOverview> {
     const profiles = await access.db.businessProfile.findMany({
-      where: { deletedAt: null },
+      where: { deletedAt: null, archivedAt: null },
       orderBy: { createdAt: 'asc' },
       select: {
         id: true,

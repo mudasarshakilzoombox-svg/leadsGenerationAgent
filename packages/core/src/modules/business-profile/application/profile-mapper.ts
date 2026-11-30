@@ -1,5 +1,6 @@
 import type {
   AnalysisRun,
+  BrandVoice,
   BusinessProfileDetail,
   EditableProfileField,
   OfferingSummary,
@@ -46,6 +47,7 @@ export const profileSelect = {
   brandVoice: true,
   editedFields: true,
   lastAnalyzedAt: true,
+  archivedAt: true,
   rowVersion: true,
 } as const;
 
@@ -64,6 +66,7 @@ export interface ProfileRow {
   brandVoice: unknown;
   editedFields: string[];
   lastAnalyzedAt: Date | null;
+  archivedAt: Date | null;
   rowVersion: number;
 }
 
@@ -104,6 +107,8 @@ export const offeringSelect = {
   description: true,
   keyFeatures: true,
   useCases: true,
+  pricingNotes: true,
+  targetCustomerNotes: true,
   origin: true,
   sortOrder: true,
   archivedAt: true,
@@ -116,6 +121,8 @@ export interface OfferingRow {
   description: string | null;
   keyFeatures: unknown;
   useCases: unknown;
+  pricingNotes: string | null;
+  targetCustomerNotes: string | null;
   origin: 'AI' | 'USER';
   sortOrder: number;
   archivedAt: Date | null;
@@ -157,6 +164,17 @@ function toneOf(brandVoice: unknown): ToneOfVoice | null {
   return {
     description: typeof tone.description === 'string' ? tone.description : '',
     traits: strings(tone.traits),
+  };
+}
+
+/** BIZ-05 user-set brand voice from `brand_voice` (the tone is read by `fieldsOf`). */
+export function brandVoiceOf(value: unknown): BrandVoice {
+  const voice = isRecord(value) ? value : {};
+  const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v : null);
+  return {
+    avoidPhrases: strings(voice.avoidPhrases),
+    preferredCta: text(voice.preferredCta),
+    signature: text(voice.signature),
   };
 }
 
@@ -233,19 +251,9 @@ export function toDetail(input: {
 }): BusinessProfileDetail {
   const fields = fieldsOf(input.profile);
   const unverified = new Set(input.unverifiedOfferingNames.map(offeringKey));
-  const offerings: OfferingSummary[] = input.offerings
-    .filter((o) => !o.archivedAt)
+  const offerings: OfferingSummary[] = [...input.offerings]
     .sort((a, b) => a.sortOrder - b.sortOrder)
-    .map((o) => ({
-      id: o.id,
-      type: o.type,
-      name: o.name,
-      description: o.description,
-      keyFeatures: strings(o.keyFeatures),
-      useCases: strings(o.useCases),
-      origin: o.origin,
-      unverified: o.origin === 'AI' && unverified.has(offeringKey(o.name)),
-    }));
+    .map((o) => toOfferingSummary(o, unverified));
   return {
     id: input.profile.id,
     name: input.profile.name,
@@ -256,10 +264,32 @@ export function toDetail(input: {
     editedFields: input.profile.editedFields.filter((f): f is EditableProfileField =>
       isEditableField(f),
     ),
+    brandVoice: brandVoiceOf(input.profile.brandVoice),
     offerings,
     lastAnalyzedAt: input.profile.lastAnalyzedAt?.toISOString() ?? null,
+    archivedAt: input.profile.archivedAt?.toISOString() ?? null,
     rowVersion: input.profile.rowVersion,
     latestAnalysis: input.latest ? toAnalysisRun(input.latest) : null,
     nextAnalysis: nextAnalysisCost(input.completedAnalyses),
+  };
+}
+
+export function toOfferingSummary(
+  o: OfferingRow,
+  unverifiedNames: ReadonlySet<string> = new Set(),
+): OfferingSummary {
+  return {
+    id: o.id,
+    type: o.type,
+    name: o.name,
+    description: o.description,
+    keyFeatures: strings(o.keyFeatures),
+    useCases: strings(o.useCases),
+    pricingNotes: o.pricingNotes,
+    targetCustomerNotes: o.targetCustomerNotes,
+    origin: o.origin,
+    archived: o.archivedAt !== null,
+    sortOrder: o.sortOrder,
+    unverified: o.origin === 'AI' && !o.archivedAt && unverifiedNames.has(offeringKey(o.name)),
   };
 }

@@ -2,6 +2,7 @@ import { isIP } from 'node:net';
 import { Injectable } from '@nestjs/common';
 import type {
   AnalysisRun,
+  BrandVoice,
   AnalyzeBusinessProfileRequest,
   BusinessProfileDetail,
   CreateBusinessProfileRequest,
@@ -22,7 +23,13 @@ import { CreditsService, limitLockKey, PlanLimitPolicy } from '../../billing/ind
 import { ACTIVE_STATUSES, editedKeys, type ProfileFields, siteScopeOf } from '../domain/index.js';
 import { contentHashOf } from '../infrastructure/html-text.js';
 import { AnalysisJobs } from '../infrastructure/analysis-jobs.js';
-import { columnsOf, fieldsOf, type ProfileRow, profileSelect } from './profile-mapper.js';
+import {
+  brandVoiceOf,
+  columnsOf,
+  fieldsOf,
+  type ProfileRow,
+  profileSelect,
+} from './profile-mapper.js';
 import { BusinessProfileQueries } from './business-profile.queries.js';
 
 const ANALYZE_LIMIT = { scope: 'ws:website-analysis', limit: 20, windowSeconds: 60 * 60 } as const;
@@ -47,7 +54,13 @@ export function parseWebsiteUrl(input: string): URL {
   return url;
 }
 
-type Tx = Parameters<Parameters<WorkspaceAccess['db']['$transaction']>[0]>[0];
+/** Archived profiles are read-only (P1.2): unarchive first. */
+export function assertNotArchived(row: { archivedAt: Date | null }): void {
+  if (row.archivedAt)
+    throw new DomainError('CONFLICT', 'This business is archived. Unarchive it to make changes.');
+}
+
+export type Tx = Parameters<Parameters<WorkspaceAccess['db']['$transaction']>[0]>[0];
 
 /**
  * Business profiles and website analysis requests (BIZ-01 to BIZ-03). API side: validates,
@@ -86,7 +99,9 @@ export class BusinessProfilesService {
     try {
       created = await access.db.$transaction(async (tx) => {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${limitLockKey(access.workspaceId, 'businessProfiles')}, 0))`;
-        const used = await tx.businessProfile.count({ where: { deletedAt: null } });
+        const used = await tx.businessProfile.count({
+          where: { deletedAt: null, archivedAt: null },
+        });
         this.limits.assertWithin(
           'businessProfiles',
           used,
@@ -148,6 +163,7 @@ export class BusinessProfilesService {
     meta: RequestMeta,
   ): Promise<AnalysisRun> {
     const profile = await this.queries.profileOrThrow(access, profileId);
+    assertNotArchived(profile);
     await this.limiter.consume(
       ANALYZE_LIMIT,
       access.workspaceId,
@@ -217,7 +233,10 @@ export class BusinessProfilesService {
     return this.queries.analysis(access, analysisId);
   }
 
-  /** Review edits (BIZ-03 AC2): every changed field is marked edited and survives re-analysis. */
+  /**
+   * Profile edits (BIZ-03 AC2, BIZ-05, P1.2): reviewed fields are marked "edited" so re-analysis
+   * keeps them; the name and the user-only brand voice fields are never touched by the AI.
+   */
   async update(
     access: WorkspaceAccess,
     profileId: string,
@@ -226,25 +245,36 @@ export class BusinessProfilesService {
     meta: RequestMeta,
   ): Promise<BusinessProfileDetail> {
     await access.db.$transaction(async (tx) => {
-      const row = (await tx.businessProfile.findFirst({
-        where: { id: profileId, workspaceId: access.workspaceId, deletedAt: null },
-        select: profileSelect,
-      })) as ProfileRow | null;
-      if (!row) throw new DomainError('NOT_FOUND', 'Business profile not found.');
-      if (row.rowVersion !== expectedVersion) throw staleVersion();
+      const row = await this.lockedProfile(tx, access, profileId, expectedVersion);
+      assertNotArchived(row);
 
+      const { name, brandVoice, ...review } = patch;
       const current = fieldsOf(row);
       // A proof point the user saved is the user's: the contract has no "unverified" marker.
-      const next: ProfileFields = { ...current, ...(patch as Partial<ProfileFields>) };
-      const changed = editedKeys(current, patch);
-      if (!changed.length) return;
+      const next: ProfileFields = { ...current, ...(review as Partial<ProfileFields>) };
+      const changed = editedKeys(current, review);
+      const voiceBefore = brandVoiceOf(row.brandVoice);
+      const voiceChanged = Object.entries(brandVoice ?? {})
+        .filter(
+          ([key, value]) =>
+            JSON.stringify(value) !== JSON.stringify(voiceBefore[key as keyof BrandVoice]),
+        )
+        .map(([key]) => `brandVoice.${key}`);
+      const nameChanged = name !== undefined && name !== row.name;
+      if (!changed.length && !voiceChanged.length && !nameChanged) return;
+
+      const voice = {
+        ...((row.brandVoice ?? {}) as Record<string, unknown>),
+        ...(brandVoice ?? {}),
+      };
       const { count } = await tx.businessProfile.updateMany({
         where: { id: profileId, workspaceId: access.workspaceId, rowVersion: expectedVersion },
         data: {
-          ...columnsOf(next, row.brandVoice),
+          ...columnsOf(next, voice),
+          ...(nameChanged ? { name } : {}),
           editedFields: [...new Set([...row.editedFields, ...changed])],
           // Entering the details by hand after a failed analysis puts the profile in review.
-          ...(row.status === 'FAILED' ? { status: 'DRAFT' as const } : {}),
+          ...(row.status === 'FAILED' && changed.length ? { status: 'DRAFT' as const } : {}),
           rowVersion: { increment: 1 },
         },
       });
@@ -256,13 +286,106 @@ export class BusinessProfilesService {
           actorUserId: access.userId,
           targetType: 'business_profile',
           targetId: profileId,
-          metadata: { fields: changed.join(',') },
+          metadata: {
+            fields: [...(nameChanged ? ['name'] : []), ...changed, ...voiceChanged].join(','),
+          },
         },
         meta,
         tx,
       );
     });
     return this.queries.detail(access, profileId);
+  }
+
+  /** BIZ-06: archiving frees a plan slot; the profile becomes read-only (PRD §8.3). */
+  async archive(
+    access: WorkspaceAccess,
+    profileId: string,
+    expectedVersion: number,
+    meta: RequestMeta,
+  ): Promise<BusinessProfileDetail> {
+    await access.db.$transaction(async (tx) => {
+      const row = await this.lockedProfile(tx, access, profileId, expectedVersion);
+      if (row.archivedAt) return;
+      const running = await tx.websiteAnalysis.count({
+        where: { businessProfileId: profileId, status: { in: [...ACTIVE_STATUSES] } },
+      });
+      if (running)
+        throw new DomainError(
+          'CONFLICT',
+          'An analysis of this business is running. Archive it when the analysis has finished.',
+        );
+      await this.setArchived(tx, access, profileId, expectedVersion, new Date(), meta);
+    });
+    return this.queries.detail(access, profileId);
+  }
+
+  /** Unarchiving takes a plan slot again: checked under the same lock as creating. */
+  async unarchive(
+    access: WorkspaceAccess,
+    profileId: string,
+    expectedVersion: number,
+    meta: RequestMeta,
+  ): Promise<BusinessProfileDetail> {
+    const limit = await this.limits.limitFor(access.workspaceId, 'businessProfiles');
+    await access.db.$transaction(async (tx) => {
+      const lockKey = limitLockKey(access.workspaceId, 'businessProfiles');
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`;
+      const row = await this.lockedProfile(tx, access, profileId, expectedVersion);
+      if (!row.archivedAt) return;
+      const used = await tx.businessProfile.count({
+        where: { deletedAt: null, archivedAt: null },
+      });
+      this.limits.assertWithin(
+        'businessProfiles',
+        used,
+        limit,
+        'Archive another business or upgrade your plan to restore this one.',
+      );
+      await this.setArchived(tx, access, profileId, expectedVersion, null, meta);
+    });
+    return this.queries.detail(access, profileId);
+  }
+
+  private async lockedProfile(
+    tx: Tx,
+    access: WorkspaceAccess,
+    profileId: string,
+    expectedVersion: number,
+  ): Promise<ProfileRow> {
+    const row = (await tx.businessProfile.findFirst({
+      where: { id: profileId, workspaceId: access.workspaceId, deletedAt: null },
+      select: profileSelect,
+    })) as ProfileRow | null;
+    if (!row) throw new DomainError('NOT_FOUND', 'Business profile not found.');
+    if (row.rowVersion !== expectedVersion) throw staleVersion();
+    return row;
+  }
+
+  private async setArchived(
+    tx: Tx,
+    access: WorkspaceAccess,
+    profileId: string,
+    expectedVersion: number,
+    archivedAt: Date | null,
+    meta: RequestMeta,
+  ): Promise<void> {
+    const { count } = await tx.businessProfile.updateMany({
+      where: { id: profileId, workspaceId: access.workspaceId, rowVersion: expectedVersion },
+      data: { archivedAt, rowVersion: { increment: 1 } },
+    });
+    if (count === 0) throw staleVersion();
+    await this.audit.record(
+      {
+        action: archivedAt ? 'business_profile.archived' : 'business_profile.unarchived',
+        workspaceId: access.workspaceId,
+        actorUserId: access.userId,
+        targetType: 'business_profile',
+        targetId: profileId,
+      },
+      meta,
+      tx,
+    );
   }
 
   /** "Looks right" (BIZ-03 AC3). ICP generation hooks onto this in P1.3. */
@@ -272,6 +395,7 @@ export class BusinessProfilesService {
     meta: RequestMeta,
   ): Promise<BusinessProfileDetail> {
     const profile = await this.queries.profileOrThrow(access, profileId);
+    assertNotArchived(profile);
     if (profile.status === 'READY') return this.queries.detail(access, profileId);
     if (profile.status !== 'DRAFT')
       throw new DomainError(

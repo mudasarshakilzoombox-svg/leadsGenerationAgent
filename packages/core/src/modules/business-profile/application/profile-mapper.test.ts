@@ -16,6 +16,7 @@ const row = (over: Partial<ProfileRow>): ProfileRow => ({
   brandVoice: {},
   editedFields: [],
   lastAnalyzedAt: null,
+  archivedAt: null,
   rowVersion: 1,
   ...over,
 });

@@ -721,6 +721,9 @@ export function IcpView({ data }: { data: IcpOverview }) {
         description="What the agent knows about your business: your website analysis, offer and ideal customer profiles (ICPs)."
         actions={
           <div className="flex flex-wrap gap-2">
+            <Button variant="outline" className="min-h-11 sm:min-h-9" asChild>
+              <Link href={href('business-profiles')}>All businesses</Link>
+            </Button>
             {canEdit && (
               <Button variant="outline" className="min-h-11 sm:min-h-9" asChild>
                 <Link href={href('business-profiles/new')}>
@@ -739,8 +742,8 @@ export function IcpView({ data }: { data: IcpOverview }) {
         }
       />
       <PhaseNote phase={PHASE.icpEdit}>
-        Website analysis is live: open a profile to review it. ICP generation and editing arrive
-        next.
+        Businesses, offerings and brand voice are editable: open a profile. ICP generation and
+        editing arrive next.
       </PhaseNote>
       {data.profiles.length === 0 ? (
         <EmptyState

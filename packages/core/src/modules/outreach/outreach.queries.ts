@@ -127,7 +127,7 @@ export class OutreachQueries {
   async projects(access: WorkspaceAccess): Promise<Projects> {
     const unread = access.db.conversation.count({ where: { isUnread: true } });
     const rows = await access.db.businessProfile.findMany({
-      where: { deletedAt: null },
+      where: { deletedAt: null, archivedAt: null },
       orderBy: [{ name: 'asc' }, { id: 'asc' }],
       take: 100,
       select: {
