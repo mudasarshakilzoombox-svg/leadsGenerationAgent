@@ -74,6 +74,8 @@ describe('maintenance queue against real infrastructure', () => {
     expect(app.get(ReconcilerRunner).keys()).toEqual([
       'workspace-purge-due',
       'ai-run-payload-purge',
+      'website-analysis-stuck',
+      'crawled-page-content-purge',
     ]);
   });
 

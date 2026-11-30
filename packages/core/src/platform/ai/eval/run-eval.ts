@@ -20,6 +20,8 @@ export const EVAL_DIR = path.resolve(AI_CONFIG_DIR, '../test/ai-evals');
 export interface EvalCase {
   id: string;
   context: unknown;
+  /** Golden answer for the task's scorer (optional: some tasks score from the context alone). */
+  expected?: unknown;
 }
 
 export interface EvalCaseResult {
@@ -57,7 +59,11 @@ export function loadCases(task: string, dir = EVAL_DIR): EvalCase[] {
       const value = JSON.parse(line) as Partial<EvalCase>;
       if (!value.id || value.context === undefined)
         throw new Error(`${file}:${index + 1}: needs "id" and "context"`);
-      return { id: value.id, context: value.context };
+      return {
+        id: value.id,
+        context: value.context,
+        ...(value.expected === undefined ? {} : { expected: value.expected }),
+      };
     });
 }
 
@@ -118,7 +124,7 @@ export async function runEval(options: {
     });
     const run = sink.runs.at(-1)!;
     const scored = result.ok
-      ? prompt.score(testCase.context, result.output)
+      ? prompt.score(testCase.context, result.output, testCase.expected)
       : { pass: false, detail: result.status };
     results.push({
       id: testCase.id,

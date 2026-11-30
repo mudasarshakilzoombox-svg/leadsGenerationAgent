@@ -33,11 +33,21 @@ for (const path of ['/login', '/signup', '/forgot-password']) {
 
 test.describe('signed in', () => {
   test.use({ storageState: OWNER_STATE });
-  for (const path of ['', '/settings', '/sequences']) {
+  for (const path of ['', '/settings', '/sequences', '/icp', '/business-profiles/new']) {
     test(`/${SEED.workspace}${path} has no serious accessibility issues`, async ({ page }) => {
       await page.goto(`/${SEED.workspace}${path}`);
       await page.getByRole('heading', { level: 1 }).first().waitFor();
       await expectAccessible(page);
     });
   }
+
+  test('a business profile review page has no serious accessibility issues', async ({ page }) => {
+    await page.goto(`/${SEED.workspace}/icp`);
+    await page
+      .getByRole('link', { name: /Review profile|Open profile/ })
+      .first()
+      .click();
+    await page.getByLabel('Summary').waitFor();
+    await expectAccessible(page);
+  });
 });

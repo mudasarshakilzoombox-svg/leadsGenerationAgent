@@ -98,6 +98,11 @@ jobs:
       - name: AI eval harness (fake provider)
         run: pnpm --filter @lga/core ai:eval system.selftest --provider fake
 
+      # website.extract golden set (ADR-0041): plumbing and rubric with the deterministic fake.
+      # The quality gate (>= 80% of fields accurate, 0 hallucinated offerings) is the real-provider run.
+      - name: AI eval website.extract (fake provider)
+        run: pnpm --filter @lga/core ai:eval website.extract --provider fake --min-pass 0.8
+
       - name: Apply migrations
         run: pnpm db:deploy
 

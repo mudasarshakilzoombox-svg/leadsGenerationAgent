@@ -103,6 +103,10 @@ Real containers, `deploy.sh --local`, images built from this code on 2026-11-28:
    - **Recommendation:** confirm OpenAI provisionally, and make the real choice in P1.1 with the
      20+ case `website.extract` golden set, running it on OpenAI (and Anthropic if you add a
      key) with `pnpm ai:eval`.
+   - **Update 2026-11-29 (P1.1):** the 20-case `website.extract` golden set passed **20/20** on
+     OpenAI `gpt-6.2-sol`: 138/140 fields accurate, 0 hallucinated offerings, US$0.18 for the set
+     (`docs/reviews/evals/website.extract-v1-openai-2026-11-29.json`, ADR-0041). This supports
+     confirming OpenAI. Anthropic was not run (no key).
 2. **First BYOK data provider and email verifier.** Vendor pages were read on 2026-11-29.
    "Third-party" means the price came from a review site, not the vendor, so confirm it in the
    vendor dashboard before committing.

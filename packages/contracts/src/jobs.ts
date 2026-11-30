@@ -7,6 +7,8 @@ export const QUEUE_NAMES = {
   ai: 'ai',
   /** Reconcilers, purges and other system upkeep. Concurrency 1 (06-background-jobs §2). */
   maintenance: 'maintenance',
+  /** Website Analyst: crawl and extract (concurrency 2, one run per workspace at a time). */
+  website: 'website',
 } as const;
 export type QueueName = (typeof QUEUE_NAMES)[keyof typeof QUEUE_NAMES];
 
@@ -20,6 +22,10 @@ export const JOB_NAMES = {
   reconcileSweep: 'reconcile.sweep',
   /** Permanently deletes one workspace whose 30-day restore window ended (PRD WS-07). */
   workspacePurge: 'workspace.purge',
+  /** Reads up to 25 pages of the profile's website through SafeFetch (entity: website_analysis). */
+  websiteCrawl: 'website.crawl',
+  /** Runs `website.extract` on the crawled pages and merges the result (entity: website_analysis). */
+  websiteExtract: 'website.extract',
 } as const;
 export type JobName = (typeof JOB_NAMES)[keyof typeof JOB_NAMES];
 

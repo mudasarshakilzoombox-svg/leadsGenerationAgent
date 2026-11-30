@@ -1,0 +1,137 @@
+{
+  "slug": "greenline-logistics",
+  "name": "Greenline Logistics",
+  "sitemap": false,
+  "pages": [
+    {
+      "path": "/",
+      "title": "Greenline Logistics | Freight forwarding for European manufacturers",
+      "description": "Greenline Logistics is a freight forwarder offering road, ocean and warehousing services for European manufacturers.",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Freight forwarding for European manufacturers",
+          "paragraphs": [
+            "Greenline Logistics moves goods for manufacturers across Europe by road and ocean, and stores them in our own warehouses. Every shipment is tracked live."
+          ]
+        },
+        {
+          "level": 2,
+          "heading": "Industries we serve",
+          "bullets": ["Automotive parts", "Chemicals", "Consumer electronics", "Furniture"]
+        },
+        {
+          "level": 2,
+          "heading": "Who we serve",
+          "bullets": [
+            "Manufacturers exporting in Europe",
+            "Logistics managers",
+            "Importers from Asia"
+          ]
+        },
+        {
+          "level": 2,
+          "heading": "Why choose Greenline Logistics",
+          "bullets": ["Own fleet of 220 trucks", "Live shipment tracking", "Low-emission routes"]
+        }
+      ]
+    },
+    {
+      "path": "/services",
+      "nav": "Services",
+      "title": "Services | Greenline Logistics",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Services",
+          "paragraphs": ["Greenline Logistics services at a glance."]
+        },
+        {
+          "level": 2,
+          "heading": "Road Freight",
+          "paragraphs": ["Full and part truckloads across 24 European countries."],
+          "bullets": ["Full truckload", "Groupage"]
+        },
+        {
+          "level": 2,
+          "heading": "Ocean Freight",
+          "paragraphs": ["Container shipping from Asia to European ports."],
+          "bullets": ["FCL and LCL", "Customs clearance"]
+        },
+        {
+          "level": 2,
+          "heading": "Contract Warehousing",
+          "paragraphs": [
+            "Storage and pick-and-pack in three warehouses in the Netherlands and Poland."
+          ],
+          "bullets": ["Pick and pack", "Bonded storage"]
+        }
+      ]
+    },
+    {
+      "path": "/about",
+      "nav": "About",
+      "title": "About | Greenline Logistics",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "About Greenline Logistics",
+          "paragraphs": [
+            "Greenline was founded in Rotterdam in 1998.",
+            "400 people run our fleet and three warehouses."
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/customers",
+      "nav": "Customers",
+      "title": "Customers | Greenline Logistics",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Customer results",
+          "paragraphs": ["What teams achieve with Greenline Logistics."]
+        },
+        {
+          "level": 2,
+          "heading": "Results",
+          "bullets": [
+            "12,000 shipments delivered every month",
+            "On-time delivery of 97%",
+            "CO2 per shipment down 22% since 2022"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/contact",
+      "nav": "Contact",
+      "title": "Contact | Greenline Logistics",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Contact us",
+          "paragraphs": ["Request a freight quote online or call our planning desk."]
+        }
+      ]
+    }
+  ],
+  "expected": {
+    "summaryKeywords": ["freight", "road", "ocean"],
+    "valuePropositionKeywords": ["europe"],
+    "offerings": ["Road Freight", "Ocean Freight", "Contract Warehousing"],
+    "industriesServed": ["Automotive parts", "Chemicals", "Consumer electronics", "Furniture"],
+    "targetMarkets": [
+      "Manufacturers exporting in Europe",
+      "Logistics managers",
+      "Importers from Asia"
+    ],
+    "differentiators": ["Own fleet of 220 trucks", "Live shipment tracking", "Low-emission routes"],
+    "proofPoints": [
+      "12,000 shipments delivered every month",
+      "On-time delivery of 97%",
+      "CO2 per shipment down 22% since 2022"
+    ]
+  }
+}

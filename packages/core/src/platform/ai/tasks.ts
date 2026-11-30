@@ -1,5 +1,5 @@
 import type { z } from 'zod';
-import type { AiEffort, AiTier } from './types.js';
+import type { AiEffort, AiTier, CheckResult } from './types.js';
 
 /**
  * AI task catalog (05-ai-orchestration §4). One entry per task key: limits are enforced before
@@ -16,8 +16,13 @@ export interface AiTaskSpec {
   /** OpenAI: sampling temperature. */
   temperature: number;
   timeoutMs: number;
-  /** Customer price in millicredits (PRD §8.4); null = always free (no reservation). */
+  /** Customer price in millicredits (PRD §8.4); null = no reservation by the pipeline. */
   creditsMilli: number | null;
+  /**
+   * Credits are reserved and settled by the calling module for the whole unit of work (e.g. one
+   * website analysis: free the first time per profile, 15 §158), not per AI call.
+   */
+  billedByCaller?: boolean;
   /** The input contains untrusted text (websites, inbound email): sanitize + injection checks. */
   untrustedInput: boolean;
 }
@@ -33,6 +38,18 @@ export const AI_TASKS = {
     timeoutMs: 20_000,
     creditsMilli: null,
     untrustedInput: false,
+  },
+  'website.extract': {
+    key: 'website.extract',
+    tier: 'standard',
+    maxInputTokens: 30_000,
+    maxOutputTokens: 3_000,
+    effort: 'low',
+    temperature: 0.2,
+    timeoutMs: 90_000,
+    creditsMilli: null,
+    billedByCaller: true,
+    untrustedInput: true,
   },
 } as const satisfies Record<string, AiTaskSpec>;
 
@@ -68,8 +85,10 @@ export interface PromptModule<Vars, Out> {
   buildUser(vars: Vars): PromptBlock[];
   /** Strict output schema (AIC-OUT-01/02). */
   outputSchema: z.ZodType<Out>;
+  /** Task-specific deterministic OUT checks (e.g. AIC-OUT-03 references, AIC-OUT-15 grounding). */
+  outputChecks?(vars: Vars, output: Out): CheckResult[];
   /** Deterministic output for the fake provider (tests, local dev, CI evals). */
   fakeOutput(vars: Vars): Out;
-  /** Eval scorer for golden cases (`pnpm ai:eval`). */
-  score(vars: Vars, output: Out): { pass: boolean; detail?: string };
+  /** Eval scorer for golden cases (`pnpm ai:eval`); `expected` is the case's golden answer. */
+  score(vars: Vars, output: Out, expected?: unknown): { pass: boolean; detail?: string };
 }

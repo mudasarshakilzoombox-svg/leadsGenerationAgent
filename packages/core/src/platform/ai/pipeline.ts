@@ -218,6 +218,8 @@ export class AiActionPipeline {
           : { id: 'AIC-PRE-04', outcome: 'BLOCK', detail: 'credits not reserved' },
       );
       if (!reservation) return record('BUDGET_BLOCKED', { errorCode: 'CREDITS_INSUFFICIENT' });
+    } else if (spec.billedByCaller) {
+      checks.push({ id: 'AIC-PRE-04', outcome: 'PASS', detail: 'billed by caller' });
     }
 
     let settled = false;
@@ -252,6 +254,7 @@ export class AiActionPipeline {
 
       // -------------------------------------------------------------- Stage 3: OUT
       checks.push(checkOutputEcho(result.text, untrustedTexts));
+      if (prompt.outputChecks) checks.push(...prompt.outputChecks(context.data, result.output));
       if (blocked())
         return record('CHECK_BLOCKED', { gateway: result, errorCode: 'OUTPUT_REJECTED' });
 

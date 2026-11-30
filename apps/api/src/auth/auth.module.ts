@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
+import { BusinessProfilesController } from '../business-profiles/business-profiles.controller.js';
 import { DashboardController } from '../dashboard/dashboard.controller.js';
 import {
   InvitationAcceptController,
@@ -24,6 +25,7 @@ import { TenantGuard } from './tenant.guard.js';
     InvitationsController,
     InvitationAcceptController,
     DashboardController,
+    BusinessProfilesController,
   ],
   providers: [TenantGuard, { provide: APP_GUARD, useClass: SessionGuard }],
 })

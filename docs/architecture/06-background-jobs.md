@@ -174,6 +174,8 @@ BullMQ OSS has no per-group concurrency, so fairness uses two mechanisms:
 | Webhooks | `webhook_events.status = RECEIVED` older than 5 min | Re-enqueue |
 | Inbox sync | Mailboxes `CONNECTED` with `last_synced_at` older than 15 min | Enqueue sync + raise `inbox_sync_lag` alert if repeated |
 
+**As implemented (P1.1, ADR-0041):** queue `website` (concurrency 2) with `website.crawl` (job id `crawl_<analysisId>`, 5 attempts, 30 s backoff) and `website.extract` (`extract_<analysisId>`, 4 attempts, 20 s backoff). One analysis per workspace runs at a time through a Valkey lease (`platform/jobs/fairness.ts`); a busy workspace delays the job by 5–15 s without using an attempt. Reconcilers: `website-analysis-stuck` (re-enqueue after 2 min queued or 10 min without progress, FAILED `TIMEOUT` after 30 min) and `crawled-page-content-purge` (page text after `content_purge_after`).
+
 **As implemented (P0.4, ADR-0038):**
 - **Framework.** A reconciler implements `Reconciler { key, description, run(): {examined, acted} }` (`packages/core/src/platform/jobs/reconciler.ts`) and is listed in `MaintenanceModule`.
 - **Sweep.** The worker registers `reconcile.sweep` on the `maintenance` queue with `upsertJobScheduler('maintenance-reconcile', every 5 min)`. `ReconcilerRunner` runs each reconciler under its own Valkey lock (`lock:reconcile:<key>`), so an overlapping sweep skips it, and one failure never stops the others.

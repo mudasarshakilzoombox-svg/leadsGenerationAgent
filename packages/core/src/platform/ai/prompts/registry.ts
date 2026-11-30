@@ -1,5 +1,6 @@
 import type { PromptModule } from '../tasks.js';
 import { systemSelftestV1 } from './system-selftest/v1.js';
+import { websiteExtractV1 } from './website-extract/v1.js';
 
 /**
  * Prompt registry (ADR-0031): `task@version` → module. The active version per task comes from
@@ -9,6 +10,7 @@ import { systemSelftestV1 } from './system-selftest/v1.js';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const PROMPTS: Record<string, PromptModule<any, any>> = {
   [`${systemSelftestV1.task}@${systemSelftestV1.version}`]: systemSelftestV1,
+  [`${websiteExtractV1.task}@${websiteExtractV1.version}`]: websiteExtractV1,
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

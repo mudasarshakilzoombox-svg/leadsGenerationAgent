@@ -170,6 +170,28 @@ enum AnalysisStatus {
   @@map("analysis_status")
 }
 
+enum AnalysisSource {
+  CRAWL
+  PASTED_TEXT
+
+  @@map("analysis_source")
+}
+
+/// Page classes the crawler prioritises (BIZ-02 AC1).
+enum PageType {
+  HOME
+  ABOUT
+  PRODUCT
+  SERVICE
+  PRICING
+  CASE_STUDY
+  BLOG
+  CONTACT
+  OTHER
+
+  @@map("page_type")
+}
+
 enum OfferingType {
   PRODUCT
   SERVICE
@@ -606,6 +628,12 @@ enum WebhookStatus {
   @@map("webhook_status")
 }
 
+enum AgentType {
+  WEBSITE_ANALYST
+
+  @@map("agent_type")
+}
+
 enum JobStatus {
   QUEUED
   RUNNING
@@ -785,28 +813,28 @@ model Role {
 // ---------------------------------------------------------------------------
 
 model Workspace {
-  id                  String          @id @default(uuid(7)) @db.Uuid
-  name                String
-  slug                String
-  legalName           String?         @map("legal_name")
-  planKey             String          @map("plan_key")
-  status              WorkspaceStatus @default(TRIALING)
+  id                   String           @id @default(uuid(7)) @db.Uuid
+  name                 String
+  slug                 String
+  legalName            String?          @map("legal_name")
+  planKey              String           @map("plan_key")
+  status               WorkspaceStatus  @default(TRIALING)
   /// Status at the moment the Owner asked for deletion; restore puts it back (ADR-0038).
   statusBeforeDeletion WorkspaceStatus? @map("status_before_deletion")
-  sendingStanding     SendingStanding @default(GOOD) @map("sending_standing")
-  standingReason      String?         @map("standing_reason")
-  trialEndsAt         DateTime?       @map("trial_ends_at") @db.Timestamptz(3)
+  sendingStanding      SendingStanding  @default(GOOD) @map("sending_standing")
+  standingReason       String?          @map("standing_reason")
+  trialEndsAt          DateTime?        @map("trial_ends_at") @db.Timestamptz(3)
   /// Required before any campaign launch (email footer).
-  physicalAddress     Json?           @map("physical_address")
-  privacyNoticeUrl    String?         @map("privacy_notice_url")
-  defaultTimezone     String          @default("UTC") @map("default_timezone")
-  settings            Json            @default("{}")
-  rowVersion          Int             @default(1) @map("row_version")
-  deletionRequestedAt DateTime?       @map("deletion_requested_at") @db.Timestamptz(3)
-  purgeAfter          DateTime?       @map("purge_after") @db.Timestamptz(3)
-  createdAt           DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt           DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
-  deletedAt           DateTime?       @map("deleted_at") @db.Timestamptz(3)
+  physicalAddress      Json?            @map("physical_address")
+  privacyNoticeUrl     String?          @map("privacy_notice_url")
+  defaultTimezone      String           @default("UTC") @map("default_timezone")
+  settings             Json             @default("{}")
+  rowVersion           Int              @default(1) @map("row_version")
+  deletionRequestedAt  DateTime?        @map("deletion_requested_at") @db.Timestamptz(3)
+  purgeAfter           DateTime?        @map("purge_after") @db.Timestamptz(3)
+  createdAt            DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt            DateTime?        @map("deleted_at") @db.Timestamptz(3)
 
   plan Plan @relation(fields: [planKey], references: [key], onDelete: NoAction)
 
@@ -821,6 +849,7 @@ model Workspace {
   businessProfiles     BusinessProfile[]
   offerings            Offering[]
   websiteAnalyses      WebsiteAnalysis[]
+  crawledPages         CrawledPage[]
   icps                 Icp[]
   targetSegments       TargetSegment[]
   companies            Company[]
@@ -854,6 +883,7 @@ model Workspace {
   auditLogs            AuditLog[]
   backgroundJobs       BackgroundJob[]
   aiRuns               AiRun[]
+  agentRuns            AgentRun[]
 
   @@unique([slug], map: "workspaces_slug_active_key", where: raw("deleted_at IS NULL"))
   @@index([status])
@@ -1071,6 +1101,7 @@ model BusinessProfile {
 
   offerings       Offering[]
   websiteAnalyses WebsiteAnalysis[]
+  crawledPages    CrawledPage[]
   icps            Icp[]
   campaigns       Campaign[]
 
@@ -1107,34 +1138,77 @@ model Offering {
 }
 
 model WebsiteAnalysis {
-  id                String         @id @default(uuid(7)) @db.Uuid
-  workspaceId       String         @map("workspace_id") @db.Uuid
-  businessProfileId String         @map("business_profile_id") @db.Uuid
-  status            AnalysisStatus @default(QUEUED)
-  pagesDiscovered   Int            @default(0) @map("pages_discovered")
-  pagesFetched      Int            @default(0) @map("pages_fetched")
+  id                  String         @id @default(uuid(7)) @db.Uuid
+  workspaceId         String         @map("workspace_id") @db.Uuid
+  businessProfileId   String         @map("business_profile_id") @db.Uuid
+  status              AnalysisStatus @default(QUEUED)
+  pagesDiscovered     Int            @default(0) @map("pages_discovered")
+  pagesFetched        Int            @default(0) @map("pages_fetched")
   /// [{ url, pageType, title, contentHash }]. Page text is not kept long term.
-  pages             Json           @default("[]")
+  pages               Json           @default("[]")
   /// Validated structured output of the website.extract AI task.
-  extraction        Json?
-  contentPurgeAfter DateTime?      @map("content_purge_after") @db.Timestamptz(3)
-  backgroundJobId   String?        @map("background_job_id") @db.Uuid
-  triggeredByUserId String?        @map("triggered_by_user_id") @db.Uuid
-  errorCode         String?        @map("error_code")
-  errorMessage      String?        @map("error_message")
-  startedAt         DateTime?      @map("started_at") @db.Timestamptz(3)
-  finishedAt        DateTime?      @map("finished_at") @db.Timestamptz(3)
-  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt         DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  extraction          Json?
+  contentPurgeAfter   DateTime?      @map("content_purge_after") @db.Timestamptz(3)
+  backgroundJobId     String?        @map("background_job_id") @db.Uuid
+  /// The agent run that tracks the crawl → clean → extract → persist steps (05 §3).
+  agentRunId          String?        @map("agent_run_id") @db.Uuid
+  /// CRAWL, or PASTED_TEXT when the user pasted text about the business (BIZ-02 AC3).
+  source              AnalysisSource @default(CRAWL)
+  /// Credits this analysis costs: 0 for the first per profile (PRD §8.4).
+  creditsMilli        Int            @default(0) @map("credits_milli")
+  /// Credit reservation held while the analysis runs (settled on success, released on failure).
+  creditReservationId String?        @map("credit_reservation_id")
+  triggeredByUserId   String?        @map("triggered_by_user_id") @db.Uuid
+  errorCode           String?        @map("error_code")
+  errorMessage        String?        @map("error_message")
+  startedAt           DateTime?      @map("started_at") @db.Timestamptz(3)
+  finishedAt          DateTime?      @map("finished_at") @db.Timestamptz(3)
+  createdAt           DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   workspace       Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   businessProfile BusinessProfile @relation(fields: [workspaceId, businessProfileId], references: [workspaceId, id], onDelete: Cascade)
   backgroundJob   BackgroundJob?  @relation(fields: [workspaceId, backgroundJobId], references: [workspaceId, id], onDelete: NoAction)
+  agentRun        AgentRun?       @relation(fields: [workspaceId, agentRunId], references: [workspaceId, id], onDelete: NoAction)
+
+  crawledPages CrawledPage[]
 
   @@unique([workspaceId, id])
   @@index([workspaceId, businessProfileId, createdAt(sort: Desc)])
   @@index([status, updatedAt])
+  /// Partial index for the content purge: website_analyses_content_purge_idx (migration SQL).
   @@map("website_analyses")
+}
+
+/// One page read by the Website Analyst. The text is purged after the analysis'
+/// content_purge_after (90 days, DATABASE_DESIGN retention); metadata and hash stay.
+model CrawledPage {
+  id                String   @id @default(uuid(7)) @db.Uuid
+  workspaceId       String   @map("workspace_id") @db.Uuid
+  analysisId        String   @map("analysis_id") @db.Uuid
+  businessProfileId String   @map("business_profile_id") @db.Uuid
+  url               String
+  pageType          PageType @map("page_type")
+  title             String?
+  /// Clean page text (≤ 100 KB). Null after the purge.
+  contentText       String?  @map("content_text")
+  /// sha256 of the clean text: unchanged pages let a re-analysis skip the LLM.
+  contentHash       String   @map("content_hash") @db.Char(64)
+  httpStatus        Int      @map("http_status")
+  /// Hidden-text CSS or attributes were stripped from this page (feeds AIC-PRE-09).
+  hiddenTextFound   Boolean  @default(false) @map("hidden_text_found")
+  fetchedAt         DateTime @default(now()) @map("fetched_at") @db.Timestamptz(3)
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  workspace       Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  analysis        WebsiteAnalysis @relation(fields: [workspaceId, analysisId], references: [workspaceId, id], onDelete: Cascade)
+  businessProfile BusinessProfile @relation(fields: [workspaceId, businessProfileId], references: [workspaceId, id], onDelete: Cascade)
+
+  @@unique([workspaceId, id])
+  @@unique([analysisId, url])
+  @@index([workspaceId, analysisId])
+  /// Partial index for the content purge: crawled_pages_with_text_idx (migration SQL).
+  @@map("crawled_pages")
 }
 
 model Icp {
@@ -2190,8 +2264,38 @@ model AiRun {
   createdAt          DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
 
   workspace Workspace? @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  agentRun  AgentRun?  @relation(fields: [workspaceId, agentRunId], references: [workspaceId, id], onDelete: Cascade)
 
   @@index([workspaceId, createdAt])
   @@index([taskKey, createdAt])
+  @@index([agentRunId])
   @@map("ai_runs")
+}
+
+/// A multi-step agent run (05-ai-orchestration §3): step status for progress and resume,
+/// total AI cost. The entity (e.g. a website analysis) holds the domain status.
+model AgentRun {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  workspaceId     String    @map("workspace_id") @db.Uuid
+  agentType       AgentType @map("agent_type")
+  status          JobStatus @default(QUEUED)
+  entityType      String    @map("entity_type")
+  entityId        String    @map("entity_id") @db.Uuid
+  /// [{ key, status, startedAt, finishedAt, errorCode }]
+  steps           Json      @default("[]")
+  totalCostMicros BigInt    @default(0) @map("total_cost_micros")
+  createdByUserId String?   @map("created_by_user_id") @db.Uuid
+  startedAt       DateTime? @map("started_at") @db.Timestamptz(3)
+  finishedAt      DateTime? @map("finished_at") @db.Timestamptz(3)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  aiRuns          AiRun[]
+  websiteAnalyses WebsiteAnalysis[]
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, entityType, entityId])
+  @@map("agent_runs")
 }

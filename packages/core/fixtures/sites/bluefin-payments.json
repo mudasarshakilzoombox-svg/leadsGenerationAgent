@@ -1,0 +1,164 @@
+{
+  "slug": "bluefin-payments",
+  "name": "Bluefin Payments",
+  "sitemap": true,
+  "pages": [
+    {
+      "path": "/",
+      "title": "Bluefin Payments | Payments infrastructure for software platforms",
+      "description": "Bluefin Payments is a payments API for software platforms that need to accept cards and pay out to sellers.",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Payments infrastructure for software platforms",
+          "paragraphs": [
+            "Bluefin Payments lets software platforms accept card payments and pay out to their sellers through one API. Go live in days, not months."
+          ]
+        },
+        {
+          "level": 2,
+          "heading": "Industries we serve",
+          "bullets": ["Marketplaces", "Vertical SaaS", "Booking platforms", "Creator platforms"]
+        },
+        {
+          "level": 2,
+          "heading": "Who we serve",
+          "bullets": ["Software platforms", "Engineering teams", "Marketplace operators"]
+        },
+        {
+          "level": 2,
+          "heading": "Why choose Bluefin Payments",
+          "bullets": [
+            "One API for pay-ins and payouts",
+            "Payouts in 40 countries",
+            "PCI DSS Level 1"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/products",
+      "nav": "Products",
+      "title": "Products | Bluefin Payments",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Products",
+          "paragraphs": ["Bluefin Payments products at a glance."]
+        },
+        {
+          "level": 2,
+          "heading": "Payments API",
+          "paragraphs": ["Accept cards, wallets and bank transfers."],
+          "bullets": ["Cards and wallets", "3D Secure"]
+        },
+        {
+          "level": 2,
+          "heading": "Payouts",
+          "paragraphs": ["Pay sellers in 40 countries in local currency."],
+          "bullets": ["Local currency payouts"]
+        },
+        {
+          "level": 2,
+          "heading": "Onboarding",
+          "paragraphs": ["Hosted seller onboarding with identity checks."],
+          "bullets": ["Identity verification"]
+        }
+      ]
+    },
+    {
+      "path": "/about",
+      "nav": "About",
+      "title": "About | Bluefin Payments",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "About Bluefin Payments",
+          "paragraphs": [
+            "Founded in Amsterdam in 2019.",
+            "Licensed as a payment institution in the EU."
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/customers",
+      "nav": "Customers",
+      "title": "Customers | Bluefin Payments",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Customer results",
+          "paragraphs": ["What teams achieve with Bluefin Payments."]
+        },
+        {
+          "level": 2,
+          "heading": "Results",
+          "bullets": [
+            "Processing $3 billion a year",
+            "99.99% API uptime",
+            "Live in 9 days for Tableside"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/pricing",
+      "nav": "Pricing",
+      "title": "Pricing | Bluefin Payments",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Pricing",
+          "paragraphs": ["Pay as you go."],
+          "bullets": [
+            "Cards: 1.4% plus 0.20 euros",
+            "Payouts: 0.25 euros each",
+            "Volume pricing available"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/contact",
+      "nav": "Contact",
+      "title": "Contact | Bluefin Payments",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Contact us",
+          "paragraphs": ["Talk to the Bluefin Payments team. We reply within one business day."]
+        }
+      ]
+    },
+    {
+      "path": "/docs",
+      "nav": "Docs",
+      "title": "Docs | Bluefin Payments",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Developer docs",
+          "paragraphs": ["REST API reference, SDKs and webhooks."]
+        }
+      ]
+    }
+  ],
+  "expected": {
+    "summaryKeywords": ["payments", "api", "platforms"],
+    "valuePropositionKeywords": ["payouts"],
+    "offerings": ["Payments API", "Payouts", "Onboarding"],
+    "industriesServed": ["Marketplaces", "Vertical SaaS", "Booking platforms", "Creator platforms"],
+    "targetMarkets": ["Software platforms", "Engineering teams", "Marketplace operators"],
+    "differentiators": [
+      "One API for pay-ins and payouts",
+      "Payouts in 40 countries",
+      "PCI DSS Level 1"
+    ],
+    "proofPoints": [
+      "Processing $3 billion a year",
+      "99.99% API uptime",
+      "Live in 9 days for Tableside"
+    ]
+  }
+}

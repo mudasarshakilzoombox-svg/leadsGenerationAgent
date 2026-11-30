@@ -1,0 +1,160 @@
+{
+  "slug": "pinecrest-accounting",
+  "name": "Pinecrest Accounting",
+  "sitemap": true,
+  "pages": [
+    {
+      "path": "/",
+      "title": "Pinecrest Accounting | Accounting for small businesses",
+      "description": "Pinecrest Accounting provides bookkeeping, tax and outsourced CFO services for small businesses.",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Accounting for small businesses",
+          "paragraphs": [
+            "Pinecrest Accounting keeps small businesses' books clean, files their taxes on time and gives owners a part-time CFO when they need one."
+          ]
+        },
+        {
+          "level": 2,
+          "heading": "Industries we serve",
+          "bullets": ["Restaurants", "Construction", "Medical practices", "E-commerce"]
+        },
+        {
+          "level": 2,
+          "heading": "Who we serve",
+          "bullets": [
+            "Small businesses with 5 to 100 employees",
+            "Business owners",
+            "Finance managers"
+          ]
+        },
+        {
+          "level": 2,
+          "heading": "Why choose Pinecrest Accounting",
+          "bullets": [
+            "Monthly flat fee",
+            "Dedicated accountant",
+            "Books closed by the 10th of every month"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/services",
+      "nav": "Services",
+      "title": "Services | Pinecrest Accounting",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Services",
+          "paragraphs": ["Pinecrest Accounting services at a glance."]
+        },
+        {
+          "level": 2,
+          "heading": "Bookkeeping",
+          "paragraphs": ["Monthly bookkeeping, reconciliations and financial statements."],
+          "bullets": ["Bank reconciliations", "Monthly reports"]
+        },
+        {
+          "level": 2,
+          "heading": "Tax Preparation",
+          "paragraphs": ["Business and owner tax returns, planning and filings."],
+          "bullets": ["Quarterly estimates", "Year-end planning"]
+        },
+        {
+          "level": 2,
+          "heading": "Outsourced CFO",
+          "paragraphs": ["Budgeting, cash flow forecasting and board reporting."],
+          "bullets": ["Cash flow forecasts", "Budget planning"]
+        }
+      ]
+    },
+    {
+      "path": "/about",
+      "nav": "About",
+      "title": "About | Pinecrest Accounting",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "About Pinecrest Accounting",
+          "paragraphs": [
+            "Founded in Denver in 2009.",
+            "Twenty-five accountants and bookkeepers serve clients in 30 states."
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/customers",
+      "nav": "Customers",
+      "title": "Customers | Pinecrest Accounting",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Customer results",
+          "paragraphs": ["What teams achieve with Pinecrest Accounting."]
+        },
+        {
+          "level": 2,
+          "heading": "Results",
+          "bullets": [
+            "Trusted by 650 small businesses",
+            "Clients save an average of 11 hours per month",
+            "Certified public accountants on every team"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/pricing",
+      "nav": "Pricing",
+      "title": "Pricing | Pinecrest Accounting",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Pricing",
+          "paragraphs": ["Flat monthly fees, no hourly billing."],
+          "bullets": [
+            "Bookkeeping: from $400 per month",
+            "Bookkeeping and tax: from $650 per month",
+            "Outsourced CFO: from $2,000 per month"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/contact",
+      "nav": "Contact",
+      "title": "Contact | Pinecrest Accounting",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Contact us",
+          "paragraphs": ["Talk to the Pinecrest Accounting team. We reply within one business day."]
+        }
+      ]
+    }
+  ],
+  "expected": {
+    "summaryKeywords": ["accounting", "small businesses", "tax"],
+    "valuePropositionKeywords": ["books"],
+    "offerings": ["Bookkeeping", "Tax Preparation", "Outsourced CFO"],
+    "industriesServed": ["Restaurants", "Construction", "Medical practices", "E-commerce"],
+    "targetMarkets": [
+      "Small businesses with 5 to 100 employees",
+      "Business owners",
+      "Finance managers"
+    ],
+    "differentiators": [
+      "Monthly flat fee",
+      "Dedicated accountant",
+      "Books closed by the 10th of every month"
+    ],
+    "proofPoints": [
+      "Trusted by 650 small businesses",
+      "Clients save an average of 11 hours per month",
+      "Certified public accountants on every team"
+    ]
+  }
+}

@@ -307,6 +307,7 @@ const STATUS_TONE: Record<string, 'success' | 'warning' | 'muted' | 'danger' | '
   APPROVED: 'success',
   COMPLETED: 'muted',
   SCHEDULED: 'brand',
+  ANALYZING: 'brand',
   PENDING_APPROVAL: 'warning',
   PENDING: 'warning',
   PAUSED: 'warning',
@@ -325,6 +326,7 @@ const STATUS_TONE: Record<string, 'success' | 'warning' | 'muted' | 'danger' | '
   INVALID: 'danger',
   DISCONNECTED: 'danger',
   CANCELED: 'danger',
+  FAILED: 'danger',
   REJECTED: 'danger',
 };
 

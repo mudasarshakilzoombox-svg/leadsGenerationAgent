@@ -1,0 +1,172 @@
+{
+  "slug": "lumen-hr",
+  "name": "Lumen HR",
+  "sitemap": true,
+  "pages": [
+    {
+      "path": "/",
+      "title": "Lumen HR | HR software for teams of 20 to 500",
+      "description": "Lumen HR is people software for small and mid-size companies: onboarding, time off and performance reviews in one place.",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "HR software for teams of 20 to 500",
+          "paragraphs": [
+            "Lumen HR replaces spreadsheets with one simple system for onboarding, time off and performance reviews. Employees use it from any phone."
+          ]
+        },
+        {
+          "level": 2,
+          "heading": "Industries we serve",
+          "bullets": ["Professional services", "Retail", "Non-profits", "Software"]
+        },
+        {
+          "level": 2,
+          "heading": "Who we serve",
+          "bullets": [
+            "Companies with 20 to 500 employees",
+            "HR managers",
+            "Founders doing HR themselves"
+          ]
+        },
+        {
+          "level": 2,
+          "heading": "Why choose Lumen HR",
+          "bullets": [
+            "Set up in one afternoon",
+            "Mobile app for every employee",
+            "Support from real HR experts"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/features",
+      "nav": "Features",
+      "title": "Features | Lumen HR",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Features",
+          "paragraphs": ["Lumen HR products at a glance."]
+        },
+        {
+          "level": 2,
+          "heading": "Onboarding",
+          "paragraphs": ["Checklists, e-signatures and welcome pages for new hires."],
+          "bullets": ["E-signature", "Equipment checklists"]
+        },
+        {
+          "level": 2,
+          "heading": "Time Off",
+          "paragraphs": ["Requests, approvals and balances with country holiday calendars."],
+          "bullets": ["Holiday calendars for 40 countries"]
+        },
+        {
+          "level": 2,
+          "heading": "Performance Reviews",
+          "paragraphs": ["Review cycles, goals and one-to-one notes."],
+          "bullets": ["Goal tracking", "360 feedback"]
+        }
+      ]
+    },
+    {
+      "path": "/about",
+      "nav": "About",
+      "title": "About | Lumen HR",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "About Lumen HR",
+          "paragraphs": [
+            "Lumen HR started in Dublin in 2018.",
+            "We are a team of 75 people who believe HR should be simple."
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/customers",
+      "nav": "Customers",
+      "title": "Customers | Lumen HR",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Customer results",
+          "paragraphs": ["What teams achieve with Lumen HR."]
+        },
+        {
+          "level": 2,
+          "heading": "Results",
+          "bullets": [
+            "Used by 2,400 companies",
+            "Onboarding time cut by 60% at Brightwater Group",
+            "4.8 out of 5 average rating from 900 reviews"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/pricing",
+      "nav": "Pricing",
+      "title": "Pricing | Lumen HR",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Pricing",
+          "paragraphs": ["Simple pricing per employee."],
+          "bullets": [
+            "Core: 4 euros per employee per month",
+            "Plus: 7 euros per employee per month",
+            "Free 14 day trial"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/contact",
+      "nav": "Contact",
+      "title": "Contact | Lumen HR",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Contact us",
+          "paragraphs": ["Talk to the Lumen HR team. We reply within one business day."]
+        }
+      ]
+    },
+    {
+      "path": "/blog/remote-onboarding-checklist",
+      "nav": "Blog",
+      "title": "A remote onboarding checklist | Lumen HR",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "A remote onboarding checklist",
+          "paragraphs": ["Ten steps to welcome remote hires in their first week."]
+        }
+      ]
+    }
+  ],
+  "expected": {
+    "summaryKeywords": ["hr", "onboarding", "time off"],
+    "valuePropositionKeywords": ["simple"],
+    "offerings": ["Onboarding", "Time Off", "Performance Reviews"],
+    "industriesServed": ["Professional services", "Retail", "Non-profits", "Software"],
+    "targetMarkets": [
+      "Companies with 20 to 500 employees",
+      "HR managers",
+      "Founders doing HR themselves"
+    ],
+    "differentiators": [
+      "Set up in one afternoon",
+      "Mobile app for every employee",
+      "Support from real HR experts"
+    ],
+    "proofPoints": [
+      "Used by 2,400 companies",
+      "Onboarding time cut by 60% at Brightwater Group",
+      "4.8 out of 5 average rating from 900 reviews"
+    ]
+  }
+}

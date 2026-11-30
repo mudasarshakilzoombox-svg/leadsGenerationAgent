@@ -68,6 +68,12 @@ import {
   UserSummarySchema,
   WorkspaceDetailSchema,
   WorkspaceSummarySchema,
+  AnalysisRunSchema,
+  AnalyzeBusinessProfileRequestSchema,
+  BusinessProfileDetailSchema,
+  CreateBusinessProfileRequestSchema,
+  CreateBusinessProfileResponseSchema,
+  UpdateBusinessProfileRequestSchema,
 } from '@lga/contracts';
 import { z } from 'zod';
 
@@ -79,6 +85,7 @@ export type Tag =
   | 'Members'
   | 'Invitations'
   | 'Dashboard'
+  | 'Business profiles'
   | 'System';
 
 export interface RouteDoc {
@@ -393,6 +400,43 @@ export const ROUTE_DOCS: Record<string, RouteDoc> = {
     tag: 'Dashboard',
     summary: 'One lead list',
     response: LeadListDetailSchema,
+  },
+  // ---- Business profiles and website analysis (BIZ-01..03)
+  'POST workspaces/:workspaceId/business-profiles': {
+    tag: 'Business profiles',
+    summary:
+      'Add a business by its website and start the analysis (202), or enter it manually (201)',
+    body: CreateBusinessProfileRequestSchema,
+    response: CreateBusinessProfileResponseSchema,
+  },
+  'GET workspaces/:workspaceId/business-profiles/:profileId': {
+    tag: 'Business profiles',
+    summary: 'Business profile for review, with offerings and the latest analysis (sends an ETag)',
+    response: BusinessProfileDetailSchema,
+  },
+  'PATCH workspaces/:workspaceId/business-profiles/:profileId': {
+    tag: 'Business profiles',
+    summary: 'Edit reviewed fields; each changed field is kept on re-analysis',
+    body: UpdateBusinessProfileRequestSchema,
+    response: BusinessProfileDetailSchema,
+    ifMatch: true,
+  },
+  'POST workspaces/:workspaceId/business-profiles/:profileId/analyze': {
+    tag: 'Business profiles',
+    summary:
+      'Re-analyse the website, or analyse pasted text (first analysis free, then 20 credits)',
+    body: AnalyzeBusinessProfileRequestSchema,
+    response: AnalysisRunSchema,
+  },
+  'POST workspaces/:workspaceId/business-profiles/:profileId/confirm': {
+    tag: 'Business profiles',
+    summary: 'Confirm the reviewed profile ("Looks right")',
+    response: BusinessProfileDetailSchema,
+  },
+  'GET workspaces/:workspaceId/analysis-runs/:runId': {
+    tag: 'Business profiles',
+    summary: 'Website analysis progress: status, step and page counts',
+    response: AnalysisRunSchema,
   },
   'GET workspaces/:workspaceId/icps': {
     tag: 'Dashboard',

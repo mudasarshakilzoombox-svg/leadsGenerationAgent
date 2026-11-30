@@ -1,0 +1,17 @@
+{
+  "slug": "shell-app",
+  "name": "Shell App",
+  "jsOnly": true,
+  "pages": [
+    {
+      "path": "/",
+      "title": "Shell App",
+      "sections": [
+        {
+          "level": 1,
+          "paragraphs": ["Loading"]
+        }
+      ]
+    }
+  ]
+}

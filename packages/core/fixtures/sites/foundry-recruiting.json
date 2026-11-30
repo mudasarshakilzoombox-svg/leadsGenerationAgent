@@ -1,0 +1,158 @@
+{
+  "slug": "foundry-recruiting",
+  "name": "Foundry Talent",
+  "sitemap": true,
+  "pages": [
+    {
+      "path": "/",
+      "title": "Foundry Talent | Tech recruiting for engineering teams",
+      "description": "Foundry Talent is a recruiting agency that hires software engineers and product managers for technology companies.",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Tech recruiting for engineering teams",
+          "paragraphs": [
+            "Foundry Talent finds and hires software engineers, data scientists and product managers for technology companies. You only pay when someone starts."
+          ]
+        },
+        {
+          "level": 2,
+          "heading": "Industries we serve",
+          "bullets": ["SaaS", "Fintech", "Gaming", "Health technology"]
+        },
+        {
+          "level": 2,
+          "heading": "Who we serve",
+          "bullets": [
+            "Technology companies hiring engineers",
+            "Heads of engineering",
+            "Talent teams"
+          ]
+        },
+        {
+          "level": 2,
+          "heading": "Why choose Foundry Talent",
+          "bullets": [
+            "Shortlist in 10 days",
+            "Pay only on hire",
+            "Recruiters who used to be engineers"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/services",
+      "nav": "Services",
+      "title": "Services | Foundry Talent",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Services",
+          "paragraphs": ["Foundry Talent services at a glance."]
+        },
+        {
+          "level": 2,
+          "heading": "Permanent Hiring",
+          "paragraphs": ["Full-time hires for engineering, data and product roles."],
+          "bullets": ["Technical screening", "Offer negotiation"]
+        },
+        {
+          "level": 2,
+          "heading": "Contract Engineers",
+          "paragraphs": ["Vetted contractors available within two weeks."],
+          "bullets": ["Two week start"]
+        },
+        {
+          "level": 2,
+          "heading": "Embedded Recruiting",
+          "paragraphs": ["A recruiter working inside your team for hiring sprints."],
+          "bullets": ["Hiring sprints", "Employer branding"]
+        }
+      ]
+    },
+    {
+      "path": "/about",
+      "nav": "About",
+      "title": "About | Foundry Talent",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "About Foundry Talent",
+          "paragraphs": [
+            "Foundry Talent was founded in London in 2014.",
+            "Forty recruiters, half of them former engineers."
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/customers",
+      "nav": "Customers",
+      "title": "Customers | Foundry Talent",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Customer results",
+          "paragraphs": ["What teams achieve with Foundry Talent."]
+        },
+        {
+          "level": 2,
+          "heading": "Results",
+          "bullets": [
+            "1,500 engineers placed since 2014",
+            "91% of placements still in the role after one year",
+            "Average time to hire of 24 days"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/pricing",
+      "nav": "Pricing",
+      "title": "Pricing | Foundry Talent",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Pricing",
+          "paragraphs": [
+            "Permanent placements are a percentage of first-year salary, paid on start."
+          ],
+          "bullets": ["Permanent: 18% of salary", "Contract: daily margin"]
+        }
+      ]
+    },
+    {
+      "path": "/contact",
+      "nav": "Contact",
+      "title": "Contact | Foundry Talent",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Contact us",
+          "paragraphs": ["Talk to the Foundry Talent team. We reply within one business day."]
+        }
+      ]
+    }
+  ],
+  "expected": {
+    "summaryKeywords": ["recruiting", "engineers", "technology"],
+    "valuePropositionKeywords": ["hire"],
+    "offerings": ["Permanent Hiring", "Contract Engineers", "Embedded Recruiting"],
+    "industriesServed": ["SaaS", "Fintech", "Gaming", "Health technology"],
+    "targetMarkets": [
+      "Technology companies hiring engineers",
+      "Heads of engineering",
+      "Talent teams"
+    ],
+    "differentiators": [
+      "Shortlist in 10 days",
+      "Pay only on hire",
+      "Recruiters who used to be engineers"
+    ],
+    "proofPoints": [
+      "1,500 engineers placed since 2014",
+      "91% of placements still in the role after one year",
+      "Average time to hire of 24 days"
+    ]
+  }
+}

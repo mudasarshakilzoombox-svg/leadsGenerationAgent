@@ -1,0 +1,148 @@
+{
+  "slug": "orbit-fleet",
+  "name": "Orbit Fleet",
+  "sitemap": true,
+  "pages": [
+    {
+      "path": "/",
+      "title": "Orbit Fleet | Fleet tracking that cuts fuel costs",
+      "description": "Orbit Fleet combines GPS trackers and fleet management software to cut fuel costs and keep drivers safe.",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Fleet tracking that cuts fuel costs",
+          "paragraphs": [
+            "Orbit Fleet puts a tracker in every vehicle and shows where your fleet is, how it is driven and when it needs service."
+          ]
+        },
+        {
+          "level": 2,
+          "heading": "Industries we serve",
+          "bullets": ["Construction", "Field services", "Delivery", "Utilities"]
+        },
+        {
+          "level": 2,
+          "heading": "Who we serve",
+          "bullets": ["Fleets of 10 to 5,000 vehicles", "Fleet managers", "Operations directors"]
+        },
+        {
+          "level": 2,
+          "heading": "Why choose Orbit Fleet",
+          "bullets": [
+            "Install in 15 minutes per vehicle",
+            "Driver safety scores",
+            "No long-term hardware contracts"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/products",
+      "nav": "Products",
+      "title": "Products | Orbit Fleet",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Products",
+          "paragraphs": ["Orbit Fleet products at a glance."]
+        },
+        {
+          "level": 2,
+          "heading": "Orbit Tracker",
+          "paragraphs": ["Plug-in GPS tracker with live location every 10 seconds."],
+          "bullets": ["Live location", "Engine diagnostics"]
+        },
+        {
+          "level": 2,
+          "heading": "Fleet Dashboard",
+          "paragraphs": ["Maps, trips, fuel reports and maintenance reminders."],
+          "bullets": ["Fuel reports", "Maintenance reminders"]
+        },
+        {
+          "level": 2,
+          "heading": "Driver Coach",
+          "paragraphs": ["Driver behaviour scoring with in-cab alerts."],
+          "bullets": ["Harsh braking alerts", "Safety leaderboards"]
+        }
+      ]
+    },
+    {
+      "path": "/about",
+      "nav": "About",
+      "title": "About | Orbit Fleet",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "About Orbit Fleet",
+          "paragraphs": [
+            "Orbit Fleet started in Toronto in 2013.",
+            "We build our trackers and software in-house."
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/customers",
+      "nav": "Customers",
+      "title": "Customers | Orbit Fleet",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Customer results",
+          "paragraphs": ["What teams achieve with Orbit Fleet."]
+        },
+        {
+          "level": 2,
+          "heading": "Results",
+          "bullets": [
+            "Fuel costs down 15% for Hillside Utilities",
+            "Tracking 65,000 vehicles",
+            "Accidents cut by 27% at Metro Couriers"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/pricing",
+      "nav": "Pricing",
+      "title": "Pricing | Orbit Fleet",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Pricing",
+          "paragraphs": ["Hardware and software in one monthly fee."],
+          "bullets": ["Essentials: $22 per vehicle per month", "Pro: $32 per vehicle per month"]
+        }
+      ]
+    },
+    {
+      "path": "/contact",
+      "nav": "Contact",
+      "title": "Contact | Orbit Fleet",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Contact us",
+          "paragraphs": ["Talk to the Orbit Fleet team. We reply within one business day."]
+        }
+      ]
+    }
+  ],
+  "expected": {
+    "summaryKeywords": ["fleet", "tracking", "vehicles"],
+    "valuePropositionKeywords": ["fuel"],
+    "offerings": ["Orbit Tracker", "Fleet Dashboard", "Driver Coach"],
+    "industriesServed": ["Construction", "Field services", "Delivery", "Utilities"],
+    "targetMarkets": ["Fleets of 10 to 5,000 vehicles", "Fleet managers", "Operations directors"],
+    "differentiators": [
+      "Install in 15 minutes per vehicle",
+      "Driver safety scores",
+      "No long-term hardware contracts"
+    ],
+    "proofPoints": [
+      "Fuel costs down 15% for Hillside Utilities",
+      "Tracking 65,000 vehicles",
+      "Accidents cut by 27% at Metro Couriers"
+    ]
+  }
+}

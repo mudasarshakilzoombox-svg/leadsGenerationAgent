@@ -4,6 +4,8 @@
 
 > **As implemented (2026-11-27, [ADR-0037](adr/ADR-0037-ai-gateway-implementation.md)):** `AiActionPipeline` applies PRE-03, PRE-05 (interactive calls), PRE-06, PRE-07, PRE-08 (centrally, to every untrusted block), PRE-09, PRE-10, PRE-11, OUT-01/02 and OUT-12, then the task's `ActionGate` (effects outside its declared set are dropped and recorded as `AIC-ACT` WARN). PRE-04 goes through a `CreditPort`: until the Phase 2 ledger exists, priced tasks are refused. Task-specific checks (PRE-01/02/12/13, OUT-03 to OUT-11, OUT-13 to OUT-16) ship with the tasks that need them. Checks live in `platform/ai/checks/` with unit tests.
 
+> **As implemented (2026-11-29, P1.1, [ADR-0041](adr/ADR-0041-website-analyst.md)):** `website.extract` adds AIC-OUT-03 (cited page ids must be ones we sent: BLOCK) and AIC-OUT-15 (offering names and proof points must appear in the cited page, token overlap ≥ 0.8: WARN and mark unverified) through `PromptModule.outputChecks`, and the AIC-ACT-WEB gate (one effect: write the review state; suspected injection marks everything unverified). The crawler strips hidden text before it reaches the prompt and records `hidden_text_found`. Credits for the analysis are handled by the business-profile module (PRE-04 recorded as "billed by caller").
+
 ## 1. Principle
 
 > **An LLM may propose. Only deterministic code may decide and act.**

@@ -371,7 +371,7 @@ export class InsightsQueries {
           key: 'analyze_website',
           label: 'Analyze your website',
           done: analyzedProfiles > 0,
-          href: 'icp',
+          href: 'business-profiles/new',
         },
         { key: 'activate_icp', label: 'Activate an ICP', done: activeIcps > 0, href: 'icp' },
         { key: 'add_leads', label: 'Add leads', done: leads > 0, href: 'find-leads' },

@@ -29,3 +29,7 @@ tasks:
   system.selftest:
     promptVersion: 1
     disabled: false
+  # Website Analyst (BIZ-02/03, P1.1). Bump the version for any prompt change, with an eval report.
+  website.extract:
+    promptVersion: 1
+    disabled: false

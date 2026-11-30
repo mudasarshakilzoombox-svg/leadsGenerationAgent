@@ -1,0 +1,135 @@
+{
+  "slug": "meridian-clinical",
+  "name": "Meridian Clinical",
+  "sitemap": true,
+  "pages": [
+    {
+      "path": "/",
+      "title": "Meridian Clinical | Clinical trials for biotech",
+      "description": "Meridian Clinical is a contract research organisation running phase I to III clinical trials for biotech companies.",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Clinical trials for biotech",
+          "paragraphs": [
+            "Meridian Clinical plans and runs clinical trials for small and mid-size biotech companies, from first-in-human studies to phase III."
+          ]
+        },
+        {
+          "level": 2,
+          "heading": "Industries we serve",
+          "bullets": ["Oncology", "Rare diseases", "Dermatology", "Vaccines"]
+        },
+        {
+          "level": 2,
+          "heading": "Who we serve",
+          "bullets": ["Biotech companies", "Clinical operations leaders", "Medical device makers"]
+        },
+        {
+          "level": 2,
+          "heading": "Why choose Meridian Clinical",
+          "bullets": [
+            "Sites in 14 countries",
+            "Patient recruitment on time",
+            "Dedicated project manager"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/services",
+      "nav": "Services",
+      "title": "Services | Meridian Clinical",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Services",
+          "paragraphs": ["Meridian Clinical services at a glance."]
+        },
+        {
+          "level": 2,
+          "heading": "Clinical Trial Management",
+          "paragraphs": ["End-to-end management of phase I to III studies."],
+          "bullets": ["Site selection", "Monitoring"]
+        },
+        {
+          "level": 2,
+          "heading": "Patient Recruitment",
+          "paragraphs": ["Targeted recruitment through our site network and patient groups."],
+          "bullets": ["Recruitment forecasting"]
+        },
+        {
+          "level": 2,
+          "heading": "Biostatistics",
+          "paragraphs": ["Study design, statistical analysis plans and reporting."],
+          "bullets": ["Statistical analysis plans", "Clinical study reports"]
+        }
+      ]
+    },
+    {
+      "path": "/about",
+      "nav": "About",
+      "title": "About | Meridian Clinical",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "About Meridian Clinical",
+          "paragraphs": [
+            "Founded in Barcelona in 2005.",
+            "300 specialists across Europe and North America."
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/customers",
+      "nav": "Customers",
+      "title": "Customers | Meridian Clinical",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Customer results",
+          "paragraphs": ["What teams achieve with Meridian Clinical."]
+        },
+        {
+          "level": 2,
+          "heading": "Results",
+          "bullets": [
+            "Over 220 trials completed",
+            "92% of studies recruited on schedule",
+            "Inspected by the FDA with no critical findings"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/contact",
+      "nav": "Contact",
+      "title": "Contact | Meridian Clinical",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Contact us",
+          "paragraphs": ["Send us your protocol for a proposal within five working days."]
+        }
+      ]
+    }
+  ],
+  "expected": {
+    "summaryKeywords": ["clinical", "trials", "biotech"],
+    "valuePropositionKeywords": ["research"],
+    "offerings": ["Clinical Trial Management", "Patient Recruitment", "Biostatistics"],
+    "industriesServed": ["Oncology", "Rare diseases", "Dermatology", "Vaccines"],
+    "targetMarkets": ["Biotech companies", "Clinical operations leaders", "Medical device makers"],
+    "differentiators": [
+      "Sites in 14 countries",
+      "Patient recruitment on time",
+      "Dedicated project manager"
+    ],
+    "proofPoints": [
+      "Over 220 trials completed",
+      "92% of studies recruited on schedule",
+      "Inspected by the FDA with no critical findings"
+    ]
+  }
+}

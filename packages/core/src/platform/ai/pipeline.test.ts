@@ -173,3 +173,82 @@ describe('AiActionPipeline', () => {
     });
   });
 });
+
+describe('AiActionPipeline task output checks (website.extract)', () => {
+  const vars = {
+    site: { name: 'Acme', url: 'https://acme.example/' },
+    pages: [
+      {
+        id: 'p1',
+        url: 'https://acme.example/',
+        pageType: 'HOME',
+        title: 'Acme',
+        text: '# Acme widgets\nAcme makes widgets for factories.\n## Industries we serve\n- Manufacturing',
+      },
+    ],
+  };
+  const webSetup = () => {
+    const provider = new FakeProvider();
+    const runs: AiRunRecord[] = [];
+    const cfg = config();
+    const pipeline = new AiActionPipeline(
+      cfg,
+      new AiGateway(cfg, { anthropic: provider }, null),
+      { record: (r) => (runs.push(r), Promise.resolve(`run-${runs.length}`)) },
+      { globalDisabled: false },
+    );
+    const run = () =>
+      pipeline.run({
+        task: 'website.extract',
+        context: vars,
+        scope: { workspaceId: 'ws-1', actorUserId: null },
+        gate: { allowed: ['write'], decide: () => [{ type: 'write' as const }] },
+      });
+    return { provider, runs, run };
+  };
+  const extraction = (sourcePageId: string) => ({
+    summary: 'Acme makes widgets for factories.',
+    valueProposition: 'Acme widgets',
+    offerings: [],
+    industriesServed: ['Manufacturing'],
+    targetMarkets: [],
+    differentiators: [],
+    proofPoints: [{ text: 'Acme makes widgets', kind: 'other', sourcePageId }],
+    toneOfVoice: { description: 'Plain', traits: [] },
+    insufficientContent: false,
+  });
+
+  it('runs the task checks and records them; billed-by-caller tasks reserve nothing', async () => {
+    const { runs, run } = webSetup();
+    const result = await run();
+    expect(result.ok).toBe(true);
+    expect(ids(result)).toMatchObject({
+      'AIC-PRE-04': 'PASS',
+      'AIC-PRE-08': 'PASS',
+      'AIC-OUT-03': 'PASS',
+      'AIC-OUT-15': 'PASS',
+    });
+    expect(runs).toHaveLength(1);
+  });
+
+  it('blocks an output citing a page that was never sent (AIC-OUT-03)', async () => {
+    const { provider, run } = webSetup();
+    provider.script('website.extract', { text: JSON.stringify(extraction('p7')) });
+    const result = await run();
+    expect(result).toMatchObject({ ok: false, status: 'CHECK_BLOCKED', effects: [] });
+    expect(ids(result)['AIC-OUT-03']).toBe('BLOCK');
+  });
+
+  it('flags ungrounded claims but still returns the output for review (AIC-OUT-15 WARN)', async () => {
+    const { provider, run } = webSetup();
+    provider.script('website.extract', {
+      text: JSON.stringify({
+        ...extraction('p1'),
+        proofPoints: [{ text: 'Trusted by NASA since 1960', kind: 'customer', sourcePageId: 'p1' }],
+      }),
+    });
+    const result = await run();
+    expect(result.ok).toBe(true);
+    expect(ids(result)['AIC-OUT-15']).toBe('WARN');
+  });
+});

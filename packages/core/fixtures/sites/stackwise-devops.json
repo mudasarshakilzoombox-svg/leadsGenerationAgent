@@ -1,0 +1,153 @@
+{
+  "slug": "stackwise-devops",
+  "name": "Stackwise",
+  "sitemap": true,
+  "pages": [
+    {
+      "path": "/",
+      "title": "Stackwise | Cloud infrastructure and DevOps consulting",
+      "description": "Stackwise is a DevOps consultancy that moves engineering teams to reliable cloud infrastructure on AWS and Kubernetes.",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Cloud infrastructure and DevOps consulting",
+          "paragraphs": [
+            "Stackwise helps engineering teams ship faster on reliable cloud infrastructure. We design, migrate and run AWS and Kubernetes platforms."
+          ]
+        },
+        {
+          "level": 2,
+          "heading": "Industries we serve",
+          "bullets": ["SaaS", "E-commerce", "Media", "Healthcare technology"]
+        },
+        {
+          "level": 2,
+          "heading": "Who we serve",
+          "bullets": ["Engineering teams of 10 to 200", "CTOs", "Platform teams"]
+        },
+        {
+          "level": 2,
+          "heading": "Why choose Stackwise",
+          "bullets": [
+            "AWS Advanced Partner",
+            "Infrastructure as code from day one",
+            "24/7 on-call option"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/services",
+      "nav": "Services",
+      "title": "Services | Stackwise",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Services",
+          "paragraphs": ["Stackwise services at a glance."]
+        },
+        {
+          "level": 2,
+          "heading": "Cloud Migration",
+          "paragraphs": [
+            "Move workloads from data centres or other clouds to AWS with zero downtime."
+          ],
+          "bullets": ["Migration plan in two weeks", "Zero-downtime cut-over"]
+        },
+        {
+          "level": 2,
+          "heading": "Kubernetes Platform",
+          "paragraphs": [
+            "Production Kubernetes clusters with CI/CD, observability and security built in."
+          ],
+          "bullets": ["EKS clusters", "GitOps deployments"]
+        },
+        {
+          "level": 2,
+          "heading": "Managed DevOps",
+          "paragraphs": ["Ongoing operation of your infrastructure by our engineers."],
+          "bullets": ["24/7 on-call", "Monthly cost reviews"]
+        }
+      ]
+    },
+    {
+      "path": "/about",
+      "nav": "About",
+      "title": "About | Stackwise",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "About Stackwise",
+          "paragraphs": [
+            "Founded in 2015 in Berlin.",
+            "Our 50 engineers are certified on AWS and Kubernetes."
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/customers",
+      "nav": "Customers",
+      "title": "Customers | Stackwise",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Customer results",
+          "paragraphs": ["What teams achieve with Stackwise."]
+        },
+        {
+          "level": 2,
+          "heading": "Results",
+          "bullets": [
+            "Cloud costs reduced 38% for Parcelpoint",
+            "Deploys went from weekly to 40 per day at Medisync",
+            "99.98% uptime across managed platforms"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/pricing",
+      "nav": "Pricing",
+      "title": "Pricing | Stackwise",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Pricing",
+          "paragraphs": ["Projects are fixed price. Managed DevOps is a monthly retainer."],
+          "bullets": ["Assessment: fixed fee", "Managed DevOps: from 6,000 euros per month"]
+        }
+      ]
+    },
+    {
+      "path": "/contact",
+      "nav": "Contact",
+      "title": "Contact | Stackwise",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Contact us",
+          "paragraphs": ["Talk to the Stackwise team. We reply within one business day."]
+        }
+      ]
+    }
+  ],
+  "expected": {
+    "summaryKeywords": ["devops", "cloud", "kubernetes"],
+    "valuePropositionKeywords": ["reliable"],
+    "offerings": ["Cloud Migration", "Kubernetes Platform", "Managed DevOps"],
+    "industriesServed": ["SaaS", "E-commerce", "Media", "Healthcare technology"],
+    "targetMarkets": ["Engineering teams of 10 to 200", "CTOs", "Platform teams"],
+    "differentiators": [
+      "AWS Advanced Partner",
+      "Infrastructure as code from day one",
+      "24/7 on-call option"
+    ],
+    "proofPoints": [
+      "Cloud costs reduced 38% for Parcelpoint",
+      "Deploys went from weekly to 40 per day at Medisync",
+      "99.98% uptime across managed platforms"
+    ]
+  },
+  "robots": "User-agent: *\nDisallow: /blog/\n"
+}

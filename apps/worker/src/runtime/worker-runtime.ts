@@ -22,6 +22,7 @@ import { type Job, UnrecoverableError, Worker } from 'bullmq';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { AiSelftestProcessor } from '../processors/ai-selftest.processor.js';
 import { HeartbeatProcessor } from '../processors/heartbeat.processor.js';
+import { WebsiteProcessor } from '../processors/website.processor.js';
 import {
   MaintenanceProcessor,
   RECONCILE_INTERVAL_MS,
@@ -33,6 +34,7 @@ const BASE_CONCURRENCY: Record<QueueName, number> = {
   [QUEUE_NAMES.notifications]: 2,
   [QUEUE_NAMES.ai]: 2,
   [QUEUE_NAMES.maintenance]: 1,
+  [QUEUE_NAMES.website]: 2,
 };
 
 /**
@@ -51,6 +53,7 @@ export class WorkerRuntime implements OnApplicationBootstrap, OnApplicationShutd
     private readonly notifications: NotificationDeliveryService,
     private readonly aiSelftest: AiSelftestProcessor,
     private readonly maintenance: MaintenanceProcessor,
+    private readonly website: WebsiteProcessor,
     @InjectPinoLogger(WorkerRuntime.name) private readonly logger: PinoLogger,
   ) {}
 
@@ -62,6 +65,7 @@ export class WorkerRuntime implements OnApplicationBootstrap, OnApplicationShutd
     this.startWorker(QUEUE_NAMES.maintenance, (job) =>
       this.maintenance.handle(job.name, JobEnvelopeSchema.parse(job.data)),
     );
+    this.startWorker(QUEUE_NAMES.website, (job, token) => this.website.handle(job, token));
     await this.registerSchedules();
   }
 
@@ -76,7 +80,10 @@ export class WorkerRuntime implements OnApplicationBootstrap, OnApplicationShutd
     if (this.connection) await closeRedis(this.connection);
   }
 
-  private startWorker(queue: QueueName, handler: (job: Job) => Promise<unknown>): void {
+  private startWorker(
+    queue: QueueName,
+    handler: (job: Job, token?: string) => Promise<unknown>,
+  ): void {
     const concurrency = Math.max(
       1,
       Math.round(BASE_CONCURRENCY[queue] * this.env.WORKER_CONCURRENCY_FACTOR),

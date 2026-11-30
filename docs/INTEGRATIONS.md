@@ -79,7 +79,7 @@ flowchart LR
 | Category | Purpose | MVP candidate(s) | Alternatives | Phase | Credential model |
 |----------|---------|-----------------|--------------|-------|-----------------|
 | **LLM** | Extraction, ICP, copy, classification | Anthropic (Claude) **and** OpenAI behind `AiGateway` | Others via new adapter | 0–1 | Platform-managed |
-| **Website fetching** | Crawl customer site, company homepages | Native `fetch` via SafeFetch + `cheerio` + `@mozilla/readability` | Hosted renderer (Firecrawl, ScrapingBee) for JS-heavy sites | 1 | n/a / platform |
+| **Website fetching** | Crawl customer site, company homepages | SafeFetch + `htmlparser2` with in-house boilerplate removal (ADR-0041; cheerio and readability not used) | Hosted renderer (Firecrawl, ScrapingBee) for JS-heavy sites | 1 | n/a / platform |
 | **Web search** | News, triggers, lookalike discovery | Brave Search API **or** Tavily | Exa, SerpAPI | 2 | Platform-managed |
 | **Company and people data** | Discovery and enrichment | Apollo.io API (people and organization search, enrichment) | People Data Labs, Lusha, Snov.io, Crunchbase (firmographics) | 2 | **BYOK first** (§8) |
 | **Email finding** | Find business email for a person at a domain | Hunter.io (domain search, email finder) | Provider-native (Apollo), Snov.io, Dropcontact | 2 | BYOK |

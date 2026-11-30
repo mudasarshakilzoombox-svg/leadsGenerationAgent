@@ -9,6 +9,8 @@ const SCREENS: Array<[name: string, path: string, heading: RegExp]> = [
   ['sent', '/sent', /^Sent$/],
   ['email sequences', '/sequences', /^Email sequences$/],
   ['settings', '/settings', /^Settings$/],
+  ['project docs', '/icp', /^Project docs$/],
+  ['add website', '/business-profiles/new', /^Add your website$/],
 ];
 
 for (const [name, path, heading] of SCREENS) {
@@ -24,5 +26,17 @@ test('settings shows workspace and profile tabs', async ({ page }) => {
   await expect(page.getByText('Postal address').first()).toBeVisible();
   await page.getByRole('tab', { name: 'Profile' }).click();
   await expect(page.getByText('Your details')).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+});
+
+test('a business profile opens for review from Project docs (BIZ-03)', async ({ page }) => {
+  await page.goto(`/${SEED.workspace}/icp`);
+  await page
+    .getByRole('link', { name: /Review profile|Open profile/ })
+    .first()
+    .click();
+  await expect(page).toHaveURL(/business-profiles\/[0-9a-f-]{36}$/);
+  await expect(page.getByRole('form', { name: 'Business profile' })).toBeVisible();
+  await expect(page.getByLabel('Summary')).toBeVisible();
   await expectNoHorizontalOverflow(page);
 });

@@ -16,6 +16,7 @@ import { Badge } from '@lga/ui/components/badge';
 import { Button } from '@lga/ui/components/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@lga/ui/components/card';
 import { Building2, FileUp, ListChecks, Plus, Search, Sparkles, Target, Users } from 'lucide-react';
+import Link from 'next/link';
 import { useState } from 'react';
 import {
   type Column,
@@ -32,7 +33,7 @@ import { ComingSoon, EmptyState, ErrorPanel, PhaseNote, TableSkeleton } from '@/
 import { formatDate, formatDateTime, formatRelative, humanize } from '@/lib/format';
 import { PHASE } from '@/lib/navigation';
 import { useWorkspaceList } from '@/lib/use-list';
-import { useWorkspace } from '@/lib/workspace-context';
+import { useCan, useWorkspace } from '@/lib/workspace-context';
 
 type Initial<T> = { data: T[]; nextCursor: string | null };
 
@@ -711,24 +712,35 @@ function chips(value: unknown): string[] {
 }
 
 export function IcpView({ data }: { data: IcpOverview }) {
+  const { href } = useWorkspace();
+  const canEdit = useCan('business.edit');
   return (
     <div className="space-y-6">
       <PageHeader
         title="Project docs"
         description="What the agent knows about your business: your website analysis, offer and ideal customer profiles (ICPs)."
         actions={
-          <ComingSoon
-            phase={PHASE.icpEdit}
-            label="Generate ICP"
-            icon={Sparkles}
-            variant="default"
-            reason="AI generation from your analyzed website."
-          />
+          <div className="flex flex-wrap gap-2">
+            {canEdit && (
+              <Button variant="outline" className="min-h-11 sm:min-h-9" asChild>
+                <Link href={href('business-profiles/new')}>
+                  <Plus aria-hidden /> Add business
+                </Link>
+              </Button>
+            )}
+            <ComingSoon
+              phase={PHASE.icpEdit}
+              label="Generate ICP"
+              icon={Sparkles}
+              variant="default"
+              reason="AI generation from your confirmed business profile."
+            />
+          </div>
         }
       />
       <PhaseNote phase={PHASE.icpEdit}>
-        Website analysis, AI generation and editing arrive with the ICP module. Profiles below are
-        read-only.
+        Website analysis is live: open a profile to review it. ICP generation and editing arrive
+        next.
       </PhaseNote>
       {data.profiles.length === 0 ? (
         <EmptyState
@@ -736,7 +748,11 @@ export function IcpView({ data }: { data: IcpOverview }) {
           title="Your business profiles will appear here"
           description="Add your website so we can understand what you sell and who buys it."
           action={
-            <ComingSoon phase={PHASE.icpEdit} label="Add business profile" variant="default" />
+            canEdit ? (
+              <Button className="min-h-11 sm:min-h-9" asChild>
+                <Link href={href('business-profiles/new')}>Add your website</Link>
+              </Button>
+            ) : undefined
           }
         />
       ) : (
@@ -748,6 +764,16 @@ export function IcpView({ data }: { data: IcpOverview }) {
               </h2>
               <span className="text-sm text-muted-foreground">{p.domain}</span>
               <StatusBadge status={p.status} />
+              <Button
+                variant="outline"
+                size="sm"
+                className="min-h-11 sm:ml-auto sm:min-h-8"
+                asChild
+              >
+                <Link href={href(`business-profiles/${p.id}`)}>
+                  {p.status === 'DRAFT' ? 'Review profile' : 'Open profile'}
+                </Link>
+              </Button>
             </div>
             {p.summary && <p className="max-w-3xl text-sm text-muted-foreground">{p.summary}</p>}
             {p.icps.length === 0 ? (

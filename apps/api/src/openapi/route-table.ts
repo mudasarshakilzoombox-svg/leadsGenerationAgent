@@ -15,6 +15,7 @@ import {
 } from '../auth/request-context.js';
 import { TenantGuard } from '../auth/tenant.guard.js';
 import { IdempotencyInterceptor } from '../common/idempotency.interceptor.js';
+import { BusinessProfilesController } from '../business-profiles/business-profiles.controller.js';
 import { DashboardController } from '../dashboard/dashboard.controller.js';
 import { HealthController } from '../health/health.controller.js';
 import { SystemController } from '../system/system.controller.js';
@@ -35,6 +36,7 @@ export const CONTROLLERS: Type[] = [
   InvitationsController,
   InvitationAcceptController,
   DashboardController,
+  BusinessProfilesController,
   HealthController,
   SystemController,
 ];

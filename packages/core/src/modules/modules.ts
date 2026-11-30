@@ -57,6 +57,20 @@ import { WorkspaceLifecycleService } from './workspaces/application/workspace-li
 import { WorkspacePurgeDueReconciler } from './workspaces/application/workspace-purge-due.reconciler.js';
 import { WorkspacePurgeService } from './workspaces/application/workspace-purge.service.js';
 import { WorkspaceSettingsService } from './workspaces/application/workspace-settings.service.js';
+import { AgentRunRecorder } from '../platform/ai/agent-runs.js';
+import { Fairness } from '../platform/jobs/fairness.js';
+import { CreditsService } from './billing/credits.service.js';
+import { PlanLimitPolicy } from './billing/plan-limits.js';
+import { BusinessProfileQueries } from './business-profile/application/business-profile.queries.js';
+import { BusinessProfilesService } from './business-profile/application/business-profiles.service.js';
+import {
+  CrawledPageContentPurgeReconciler,
+  WebsiteAnalysisStuckReconciler,
+} from './business-profile/application/analysis-reconcilers.js';
+import { AnalysisRunner, PAGE_FETCHER } from './business-profile/application/analysis-runner.js';
+import { AnalysisJobs } from './business-profile/infrastructure/analysis-jobs.js';
+import type { PageFetcher } from './business-profile/infrastructure/crawler.js';
+import { FixtureSiteFetcher } from './business-profile/infrastructure/fixture-sites.js';
 
 /**
  * Audit, rate limits, the email dispatcher/deliverer and the security utilities (FieldCrypto,
@@ -188,7 +202,12 @@ export class IdentityModule {
 @Module({})
 export class MaintenanceModule {
   static forRoot(): DynamicModule {
-    const reconcilers = [WorkspacePurgeDueReconciler, AiRunPayloadReconciler];
+    const reconcilers = [
+      WorkspacePurgeDueReconciler,
+      AiRunPayloadReconciler,
+      WebsiteAnalysisStuckReconciler,
+      CrawledPageContentPurgeReconciler,
+    ];
     const providers = [
       WorkspacePurgeService,
       ...reconcilers,
@@ -200,5 +219,47 @@ export class MaintenanceModule {
       ReconcilerRunner,
     ];
     return { module: MaintenanceModule, global: true, providers, exports: providers };
+  }
+}
+
+/**
+ * Business profiles and the billing stub (BIZ-01 to BIZ-03, ADR-0041): the API's create, analyze,
+ * review and confirm, and the job producer. Shared by api and worker. Requires QueueModule and
+ * PlatformServicesModule.
+ */
+@Module({})
+export class BusinessProfileModule {
+  static forRoot(): DynamicModule {
+    const providers = [
+      CreditsService,
+      PlanLimitPolicy,
+      AgentRunRecorder,
+      AnalysisJobs,
+      BusinessProfileQueries,
+      BusinessProfilesService,
+    ];
+    return { module: BusinessProfileModule, global: true, providers, exports: providers };
+  }
+}
+
+/**
+ * Worker side of the Website Analyst: the crawler's page fetcher (SafeFetch; the built-in
+ * fixture sites in front of it in fake mode), the runner and the fairness lease. Requires
+ * AiModule and BusinessProfileModule.
+ */
+@Module({})
+export class WebsiteAnalystModule {
+  static forRoot(): DynamicModule {
+    const providers = [
+      {
+        provide: PAGE_FETCHER,
+        inject: [APP_CONFIG, SafeFetch],
+        useFactory: (env: BaseServerEnv, safeFetch: SafeFetch): PageFetcher =>
+          env.INTEGRATIONS_MODE === 'fake' ? new FixtureSiteFetcher(safeFetch) : safeFetch,
+      },
+      AnalysisRunner,
+      Fairness,
+    ];
+    return { module: WebsiteAnalystModule, global: true, providers, exports: providers };
   }
 }

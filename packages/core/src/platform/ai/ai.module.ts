@@ -80,6 +80,6 @@ export class AiModule {
           }),
       },
     ];
-    return { module: AiModule, providers, exports: providers };
+    return { module: AiModule, global: true, providers, exports: providers };
   }
 }

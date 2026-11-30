@@ -31,7 +31,6 @@ import {
   Check,
   ChevronDown,
   ChevronsUpDown,
-  Clock,
   Globe,
   LogOut,
   Menu,
@@ -145,7 +144,7 @@ export function ProjectSwitcher({ compact = false }: { compact?: boolean }) {
   if (!project) {
     return (
       <Link
-        href={href('icp')}
+        href={href('business-profiles/new')}
         className={cn(
           'flex min-h-11 items-center gap-2 rounded-md border border-dashed px-2.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground sm:min-h-10',
           compact && 'justify-center px-0',
@@ -203,13 +202,10 @@ export function ProjectSwitcher({ compact = false }: { compact?: boolean }) {
           </DropdownMenuItem>
         ))}
         <DropdownMenuSeparator />
-        <DropdownMenuItem disabled className="justify-between">
-          <span className="inline-flex items-center gap-2">
+        <DropdownMenuItem asChild>
+          <Link href={href('business-profiles/new')}>
             <Plus aria-hidden /> New project
-          </span>
-          <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-            <Clock className="size-3" aria-hidden /> Phase {PHASE.projects}
-          </span>
+          </Link>
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
