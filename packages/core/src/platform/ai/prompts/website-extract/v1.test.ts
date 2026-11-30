@@ -4,6 +4,7 @@ import {
   type BusinessProfileExtraction,
   checkGrounding,
   checkPageReferences,
+  clip,
   groundingReport,
   scoreExtraction,
   websiteExtractV1,
@@ -167,5 +168,55 @@ describe('website.extract v1', () => {
     it('needs a valid expected answer', () => {
       expect(websiteExtractV1.score(vars, output(), undefined).pass).toBe(false);
     });
+  });
+});
+
+describe('fake output on real-world pages (regression: long service bullets)', () => {
+  const long = (n: number) => 'Deep cleaning of offices, kitchens and washrooms '.repeat(n).trim();
+  const extreme: WebsiteExtractVars = {
+    site: { name: 'Cleaning Co', url: 'https://cleaning.example/' },
+    pages: [
+      {
+        id: 'p1',
+        url: 'https://cleaning.example/',
+        pageType: 'HOME',
+        title: long(20),
+        text: [
+          `# ${long(20)}`,
+          long(40),
+          '## Industries we serve',
+          ...Array.from({ length: 15 }, (_, i) => `- ${long(5)} ${i}`),
+          '## Who we serve',
+          `- ${long(10)}`,
+          '## Why choose us',
+          `- ${long(10)}`,
+          `- 25 years and 400 clients ${long(20)}`,
+        ].join('\n'),
+      },
+      {
+        id: 'p2',
+        url: 'https://cleaning.example/services',
+        pageType: 'SERVICE',
+        title: 'Services',
+        text: Array.from({ length: 12 }, (_, i) =>
+          [`## ${long(6)} ${i}`, long(30), `- ${long(8)}`, `- ${long(1)}`, '- ok'].join('\n'),
+        ).join('\n'),
+      },
+    ],
+  };
+
+  it('always validates against the output schema, whatever the page length', () => {
+    const fake = websiteExtractV1.fakeOutput(extreme);
+    const parsed = websiteExtractV1.outputSchema.safeParse(fake);
+    expect(parsed.success, parsed.success ? '' : parsed.error.message).toBe(true);
+    expect(fake.offerings.length).toBeGreaterThan(0);
+    expect(fake.offerings[0]!.keyFeatures.every((f) => f.length <= 160)).toBe(true);
+    expect(fake.industriesServed.every((i) => i.length <= 80)).toBe(true);
+  });
+
+  it('clips at a word boundary without exceeding the limit', () => {
+    expect(clip('one two three four', 9)).toBe('one two');
+    expect(clip('short', 80)).toBe('short');
+    expect(clip('x'.repeat(200), 50)).toHaveLength(50);
   });
 });

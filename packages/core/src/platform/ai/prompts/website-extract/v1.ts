@@ -113,8 +113,35 @@ const headingText = (l: string) => l.replace(/^#{1,3} /, '').trim();
 const isBullet = (l: string) => l.startsWith('- ');
 const bulletText = (l: string) => l.slice(2).trim();
 
+/** Output limits of the schema below: the fake output must always validate against them. */
+const LIMITS = {
+  summary: 800,
+  valueProposition: 400,
+  offeringName: 120,
+  offeringDescription: 600,
+  feature: 160,
+  industry: 80,
+  market: 120,
+  differentiator: 200,
+  proofPoint: 300,
+} as const;
+
+/** Shorten to at most `max` characters, at a word boundary when there is one. */
+export function clip(text: string, max: number): string {
+  const clean = text.replace(/\s+/g, ' ').trim();
+  if (clean.length <= max) return clean;
+  const cut = clean.slice(0, max);
+  const space = cut.lastIndexOf(' ');
+  return (space > max * 0.6 ? cut.slice(0, space) : cut).trim();
+}
+
 /** Bullets that follow a heading matching `pattern`, on any page. */
-function bulletsUnder(vars: WebsiteExtractVars, pattern: RegExp, max: number): string[] {
+function bulletsUnder(
+  vars: WebsiteExtractVars,
+  pattern: RegExp,
+  max: number,
+  maxLength: number,
+): string[] {
   const out: string[] = [];
   for (const page of vars.pages) {
     const all = lines(page.text);
@@ -122,11 +149,11 @@ function bulletsUnder(vars: WebsiteExtractVars, pattern: RegExp, max: number): s
       const line = all[i]!;
       if (!isHeading(line) || !pattern.test(headingText(line))) continue;
       for (let j = i + 1; j < all.length && !isHeading(all[j]!); j++) {
-        if (isBullet(all[j]!)) out.push(bulletText(all[j]!).slice(0, 120));
+        if (isBullet(all[j]!)) out.push(clip(bulletText(all[j]!), maxLength));
       }
     }
   }
-  return [...new Set(out)].slice(0, max);
+  return [...new Set(out)].filter(Boolean).slice(0, max);
 }
 
 const GENERIC_HEADING =
@@ -138,14 +165,13 @@ function fakeExtraction(vars: WebsiteExtractVars): BusinessProfileExtraction {
   const h1 = homeLines.find((l) => l.startsWith('# '));
   const firstParagraph =
     homeLines.find((l) => !isHeading(l) && !isBullet(l) && l.length >= 40) ?? home.title ?? '';
-  const summary = (
+  const summary = clip(
     firstParagraph
       .match(/[^.!?]+[.!?]/g)
       ?.slice(0, 2)
-      .join(' ') ?? firstParagraph
-  )
-    .trim()
-    .slice(0, 800);
+      .join(' ') ?? firstParagraph,
+    LIMITS.summary,
+  );
 
   const offerings: BusinessProfileExtraction['offerings'] = [];
   for (const page of vars.pages) {
@@ -154,16 +180,20 @@ function fakeExtraction(vars: WebsiteExtractVars): BusinessProfileExtraction {
     for (let i = 0; i < all.length && offerings.length < 8; i++) {
       const line = all[i]!;
       if (!line.startsWith('## ')) continue;
-      const name = headingText(line);
-      if (GENERIC_HEADING.test(name) || offerings.some((o) => o.name === name)) continue;
+      const name = clip(headingText(line), LIMITS.offeringName);
+      if (!name || GENERIC_HEADING.test(name) || offerings.some((o) => o.name === name)) continue;
       let end = all.findIndex((l, k) => k > i && isHeading(l));
       if (end < 0) end = all.length;
       const after = all.slice(i + 1, end);
       offerings.push({
-        name: name.slice(0, 120),
+        name,
         type: page.pageType,
-        description: (after.find((l) => !isBullet(l)) ?? '').slice(0, 600),
-        keyFeatures: after.filter(isBullet).map(bulletText).slice(0, 5),
+        description: clip(after.find((l) => !isBullet(l)) ?? '', LIMITS.offeringDescription),
+        keyFeatures: after
+          .filter(isBullet)
+          .map((l) => clip(bulletText(l), LIMITS.feature))
+          .filter(Boolean)
+          .slice(0, 5),
         useCases: [],
         sourcePageIds: [page.id],
       });
@@ -174,7 +204,7 @@ function fakeExtraction(vars: WebsiteExtractVars): BusinessProfileExtraction {
   for (const page of vars.pages) {
     for (const line of lines(page.text)) {
       if (proofPoints.length >= 6) break;
-      const text = (isBullet(line) ? bulletText(line) : line).slice(0, 300);
+      const text = clip(isBullet(line) ? bulletText(line) : line, LIMITS.proofPoint);
       if (isHeading(line) || text.length < 12) continue;
       if (/^[“"]/.test(text))
         proofPoints.push({ text, kind: 'testimonial', sourcePageId: page.id });
@@ -189,15 +219,21 @@ function fakeExtraction(vars: WebsiteExtractVars): BusinessProfileExtraction {
   const total = vars.pages.reduce((n, p) => n + p.text.length, 0);
   return {
     summary,
-    valueProposition: (h1 ? headingText(h1) : (home.title ?? '')).slice(0, 400),
+    valueProposition: clip(h1 ? headingText(h1) : (home.title ?? ''), LIMITS.valueProposition),
     offerings,
-    industriesServed: bulletsUnder(vars, /industr|sectors/i, 10),
+    industriesServed: bulletsUnder(vars, /industr|sectors/i, 10, LIMITS.industry),
     targetMarkets: bulletsUnder(
       vars,
       /who we (serve|work with|help)|built for|made for|ideal for|markets/i,
       10,
+      LIMITS.market,
     ),
-    differentiators: bulletsUnder(vars, /why (choose|us|teams)|what (makes|sets)|different/i, 8),
+    differentiators: bulletsUnder(
+      vars,
+      /why (choose|us|teams)|what (makes|sets)|different/i,
+      8,
+      LIMITS.differentiator,
+    ),
     proofPoints,
     toneOfVoice: { description: 'Clear and professional.', traits: ['clear', 'professional'] },
     insufficientContent: total < 400,
