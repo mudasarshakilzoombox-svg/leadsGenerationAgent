@@ -87,6 +87,8 @@ import {
   IcpVersionsSchema,
   ProfileIcpsSchema,
   UpdateIcpRequestSchema,
+  OnboardingQuerySchema,
+  OnboardingStateSchema,
 } from '@lga/contracts';
 import { z } from 'zod';
 
@@ -100,6 +102,7 @@ export type Tag =
   | 'Dashboard'
   | 'Business profiles'
   | 'ICPs'
+  | 'Onboarding'
   | 'System';
 
 export interface RouteDoc {
@@ -539,6 +542,25 @@ export const ROUTE_DOCS: Record<string, RouteDoc> = {
     tag: 'ICPs',
     summary: 'Fields changed from the previous version',
     response: IcpCompareSchema,
+  },
+  // ---- Guided onboarding (WS-08, ADR-0043)
+  'GET workspaces/:workspaceId/onboarding': {
+    tag: 'Onboarding',
+    summary: 'Where the guided setup stands for a business, and milestones the caller has not seen',
+    query: OnboardingQuerySchema,
+    response: OnboardingStateSchema,
+  },
+  'POST workspaces/:workspaceId/milestones/:key/seen': {
+    tag: 'Onboarding',
+    summary: 'Record that the caller saw a milestone (shown once)',
+  },
+  'POST workspaces/:workspaceId/onboarding/dismiss': {
+    tag: 'Onboarding',
+    summary: 'Hide the setup checklist for the whole workspace (Owner)',
+  },
+  'POST workspaces/:workspaceId/onboarding/restore': {
+    tag: 'Onboarding',
+    summary: 'Show the setup checklist again (Owner)',
   },
   'GET workspaces/:workspaceId/icps': {
     tag: 'Dashboard',

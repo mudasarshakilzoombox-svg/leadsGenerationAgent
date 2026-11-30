@@ -34,6 +34,7 @@ import {
 import { OAuthService } from './identity/application/oauth.service.js';
 import { ProfileService } from './identity/application/profile.service.js';
 import { InsightsQueries } from './insights/insights.queries.js';
+import { OnboardingQueries, OnboardingService } from './onboarding/index.js';
 import { NotificationDeliveryService } from './notifications/notification-delivery.service.js';
 import { NotificationDispatcher } from './notifications/notification-dispatcher.js';
 import {
@@ -147,6 +148,8 @@ export class IdentityModule {
       SeatPolicy,
       // Read models for the dashboard (ADR-0035).
       InsightsQueries,
+      OnboardingQueries,
+      OnboardingService,
       ProspectsQueries,
       OutreachQueries,
       AccountQueries,

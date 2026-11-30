@@ -12,6 +12,7 @@ export const WORKSPACE_PERMISSIONS = [
   'workspace.delete',
   'workspace.transfer_ownership',
   'billing.manage',
+  'onboarding.dismiss',
   'members.manage',
   'workspace.settings',
   'integrations.manage',
@@ -48,6 +49,8 @@ const OWNER_ONLY: readonly WorkspacePermission[] = [
   'workspace.delete',
   'workspace.transfer_ownership',
   'billing.manage',
+  // PRD WS-08 AC2: only the Owner dismisses the setup checklist for everyone.
+  'onboarding.dismiss',
 ];
 
 /** Granted to Members only when the workspace's `launchRequiresApproval` is OFF. */

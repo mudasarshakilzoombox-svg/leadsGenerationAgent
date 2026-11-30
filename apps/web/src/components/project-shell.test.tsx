@@ -87,7 +87,7 @@ describe('project selection', () => {
     cleanup();
     withWorkspace(<ProjectSwitcher />, null);
     expect(screen.getByRole('link', { name: 'Add your website' }).getAttribute('href')).toBe(
-      '/acme/business-profiles/new',
+      '/acme/onboarding',
     );
   });
 });

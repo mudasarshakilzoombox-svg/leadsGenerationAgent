@@ -143,9 +143,10 @@ export function ProjectSwitcher({ compact = false }: { compact?: boolean }) {
   const { projects, project, membership, href } = useWorkspace();
   const router = useRouter();
   if (!project) {
+    // No business yet: the first-run guided setup (WS-08) starts with the website.
     return (
       <Link
-        href={href('business-profiles/new')}
+        href={href('onboarding')}
         className={cn(
           'flex min-h-11 items-center gap-2 rounded-md border border-dashed px-2.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground sm:min-h-10',
           compact && 'justify-center px-0',
@@ -361,13 +362,14 @@ function Sidebar() {
         <Link
           href="/workspaces"
           className="flex items-center gap-2"
-          aria-label={`${APP_NAME}: all workspaces`}
+          // The visible "Trial" text is part of the name (WCAG 2.5.3 label in name).
+          aria-label={`${APP_NAME}${membership.workspace.status === 'TRIALING' ? ' Trial' : ''}: all workspaces`}
         >
           <LogoMark />
           {membership.workspace.status === 'TRIALING' && (
             <span
               className={cn(
-                'rounded-md bg-brand-soft px-2 py-0.5 text-xs font-medium text-brand',
+                'rounded-md bg-brand-soft px-2 py-0.5 text-xs font-medium text-brand-text',
                 rail ? 'hidden' : 'hidden lg:inline',
               )}
             >

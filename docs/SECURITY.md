@@ -87,6 +87,7 @@ Permissions are checked in code with `@RequirePermission(...)`. Roles map to per
 | `platform.impersonate` (read-only, time-boxed, audited) | ✅ | — | — | — | — |
 | `workspace.delete`, `workspace.transfer_ownership` | — | ✅ | — | — | — |
 | `billing.manage` (plan, payment method, invoices, credit packs) | — | ✅ | — | — | — |
+| `onboarding.dismiss` (hide the setup checklist for the whole workspace, PRD WS-08 AC2, ADR-0043) | — | ✅ | — | — | — |
 | `members.manage` (invite, role change among Admin/Member/Read-only, remove. Never the Owner) | — | ✅ | ✅ | — | — |
 | `workspace.settings` (address, privacy notice, defaults, launch-approval toggle) | — | ✅ | ✅ | — | — |
 | `integrations.manage` (BYOK data keys, calendars, booking tools) | — | ✅ | ✅ | — | — |

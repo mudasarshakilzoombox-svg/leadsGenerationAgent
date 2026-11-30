@@ -735,11 +735,11 @@ export function IcpView({ data }: { data: IcpOverview }) {
         <EmptyState
           icon={Target}
           title="Your business profiles will appear here"
-          description="Add your website so we can understand what you sell and who buys it."
+          description="The guided setup adds your website, reviews what the agent learned and picks who you sell to. About 5 minutes."
           action={
             canEdit ? (
               <Button className="min-h-11 sm:min-h-9" asChild>
-                <Link href={href('business-profiles/new')}>Add your website</Link>
+                <Link href={href('onboarding')}>Start guided setup</Link>
               </Button>
             ) : undefined
           }

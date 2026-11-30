@@ -149,4 +149,44 @@ export class WorkspaceSettingsService {
       return toWorkspaceDetail(row, access.roleKey);
     });
   }
+
+  /**
+   * PRD WS-08 AC2: the Owner hides (or shows again) the setup checklist for everyone. One atomic
+   * JSONB update; the row version moves, so a concurrent settings PATCH gets 412 instead of
+   * overwriting it. The caller checks `onboarding.dismiss`.
+   */
+  async setOnboardingDismissed(
+    access: WorkspaceAccess,
+    dismissed: boolean,
+    meta: RequestMeta,
+  ): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      const count = dismissed
+        ? await tx.$executeRaw`
+            UPDATE workspaces
+               SET settings = jsonb_set(settings, '{onboardingDismissedAt}', to_jsonb(${new Date().toISOString()}::text)),
+                   row_version = row_version + 1, updated_at = now()
+             WHERE id = ${access.workspaceId}::uuid AND deleted_at IS NULL
+               AND NOT (settings ? 'onboardingDismissedAt' AND settings->'onboardingDismissedAt' <> 'null'::jsonb)`
+        : await tx.$executeRaw`
+            UPDATE workspaces
+               SET settings = settings - 'onboardingDismissedAt',
+                   row_version = row_version + 1, updated_at = now()
+             WHERE id = ${access.workspaceId}::uuid AND deleted_at IS NULL
+               AND settings ? 'onboardingDismissedAt'`;
+      // Already in the requested state: nothing to audit.
+      if (count === 0) return;
+      await this.audit.record(
+        {
+          action: dismissed ? 'workspace.onboarding_dismissed' : 'workspace.onboarding_restored',
+          workspaceId: access.workspaceId,
+          actorUserId: access.userId,
+          targetType: 'workspace',
+          targetId: access.workspaceId,
+        },
+        meta,
+        tx,
+      );
+    });
+  }
 }

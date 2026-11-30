@@ -1,16 +1,27 @@
 # Long-lead external tasks
 
-Setup work outside the codebase that takes days or weeks (reviews, verifications, accounts). Start these early: the app works in fake mode until they are done. Values go in the server's `.env`, never in the repository.
+Setup work outside the codebase that takes days or weeks: reviews, verifications, accounts and
+legal drafting. Start these early. The app works in fake mode (`INTEGRATIONS_MODE=fake`) until
+they are done. Values go in the server's `.env`, never in the repository.
 
-| Task | Needed for | Lead time | Status |
-|---|---|---|---|
-| Google sign-in OAuth client | AUTH-03 (Google sign-in) | 1 hour (no review for basic scopes) | To do |
-| Microsoft sign-in app registration | AUTH-03 (Microsoft sign-in) | 1 hour; publisher verification 1–3 weeks | To do |
-| Google Gmail API app + restricted-scope verification (CASA) | MBX-03 (Gmail mailboxes, V1) | 4–8 weeks | Later |
-| First BYOK data provider account | DISC-01 (Phase 2) | Days | Later |
-| Domains, Cloudflare DNS, transactional email (SES/Resend) | Production email | Days | Later |
-| Production setup: VPS, DNS, TLS, GitHub environments, B2 + age key, Sentry, Grafana Cloud, UptimeRobot ([OPS_SETUP.md](OPS_SETUP.md)) | First production release (Gate 1) | 1–2 days | To do |
-| Legal drafts reviewed by counsel (ToS, Privacy, DPA, AUP) | Launch | Weeks | Later |
+**Owner:** "You" means the product owner. **Status:** Not started, In progress, Waiting on
+third party, or Done. Statuses below are as known to the repository on 2026-11-30, so update
+them as you go. "Start by" follows ROADMAP.md (Gantt "Long-lead") and INTEGRATIONS.md §11.
+
+| # | Task | Needed for | Owner | Lead time | Start by | Status |
+|---|---|---|---|---|---|---|
+| 1 | Google sign-in OAuth client ([below](#google-sign-in-auth-03)) | AUTH-03 (Google sign-in) | You | 1 hour (no review for basic scopes) | Phase 1 | Not started |
+| 2 | Google brand verification of the consent screen ([below](#google-brand-verification-and-gmail-oauth-app-in-testing-mode)) | Google sign-in shows your name and logo | You | A few business days after you submit; needs items 7 and 8 first | Phase 1 | Not started |
+| 3 | Gmail OAuth app in **testing mode** for design partners ([below](#google-brand-verification-and-gmail-oauth-app-in-testing-mode)) | MBX-03 (Gmail API mailboxes for allow-listed users, AD-20) | You | 1 hour, no review in testing mode | Phase 1 | Not started |
+| 4 | Microsoft Entra app registration ([below](#microsoft-sign-in-auth-03)) | AUTH-03 (Microsoft sign-in), later MBX-02 (Graph mailboxes) | You | 1 hour | Phase 1 | Not started |
+| 5 | Microsoft publisher verification ([below](#microsoft-entra-publisher-verification)) | Users in other Microsoft 365 tenants can consent to the app | You | 1–3 weeks, including the Partner Program ID | Phase 1 | Not started |
+| 6 | First data-provider and verifier accounts ([below](#first-data-provider-and-email-verifier)) | DISC-01, VER-01 (Phase 2) | You (decision), then engineering for the adapter | Days; longer if the vendor needs a sales call | Phase 1 | Waiting on your decision (GATE-1 §5) |
+| 7 | Product domain, links domain and Cloudflare DNS ([below](#domains-and-cloudflare-dns)) | Production, brand verification, unsubscribe links | You | 1 day; DNS changes can take up to 48 hours | Phase 1 | Not started |
+| 8 | Legal drafts (ToS with subscription and credit terms, AUP, Privacy, DPA, sub-processors) reviewed by counsel ([below](#legal-documents)) | Brand verification (privacy link), billing, launch | You and counsel | Weeks (ROADMAP plans 6) | Phase 1 | Not started |
+| 9 | Transactional email domain: SPF, DKIM, DMARC, and SES production access or Resend ([below](#domains-and-cloudflare-dns)) | Invites, resets and alerts reach inboxes | You | Days (SES production access is a support review) | Phase 0 | Not started |
+| 10 | Production setup: VPS, DNS, TLS, GitHub environments, B2 and age key, Sentry, Grafana Cloud, UptimeRobot ([OPS_SETUP.md](OPS_SETUP.md)) | First production release (Gate 1 criterion 2) | You | 1–2 days | Phase 0 | Not started |
+| 11 | Stripe account and Stripe Tax, or a merchant-of-record application | BIL-01 to BIL-03 (Phase 5) | You | 1–2 weeks for merchant-of-record approval | Phase 2 | Not started |
+| 12 | Gmail restricted-scope verification and the CASA assessment | Gmail API for everyone (V1, deferred by AD-20) | You | 4–8 weeks, paid assessment | V1 | Later |
 
 ## Google sign-in (AUTH-03)
 
@@ -41,3 +52,109 @@ Sign-in never requests Gmail access. Mailbox access is a separate app and consen
    MS_OAUTH_CLIENT_SECRET=<secret value>
    ```
 7. Recommended before launch: *Branding & properties → Publisher verification* (needs a Microsoft Partner Network ID). Until then, users see "unverified" on the consent screen.
+
+## Microsoft Entra publisher verification
+
+Multi-tenant apps from an unverified publisher are blocked from user consent in many Microsoft
+365 tenants. Admins then have to approve the app first. That blocks Microsoft sign-in today and
+Graph mailboxes in Phase 3.
+1. Join the Microsoft AI Cloud Partner Program (free) with a business email on your own domain,
+   not a free mailbox. The partner account itself has to be verified, which is where most of the
+   lead time goes.
+2. In Entra: *App registrations → your app → Branding & properties*. Set the publisher domain to
+   your product domain; this needs DNS access (item 7).
+3. Enter the Partner ID under **Publisher verification** and save. The consent screen then shows
+   a blue "verified" badge.
+4. When MBX-02 (Graph mailboxes, Phase 3) starts, add the delegated mail permissions:
+   `Mail.Send`, `Mail.ReadWrite`, `offline_access`, `User.Read` (INTEGRATIONS.md, Microsoft
+   Graph). Sign-in keeps asking only for `openid email profile`.
+
+## Google brand verification and Gmail OAuth app in testing mode
+
+**Brand verification (item 2).** This is the sign-in consent screen in the same Google Cloud
+project as item 1.
+1. Verify ownership of the product domain in
+   [Google Search Console](https://search.google.com/search-console) with a DNS TXT record
+   (item 7).
+2. *OAuth consent screen → Branding*. Fill in the app name, logo, the home page and privacy
+   policy links on the product domain (item 8), the authorized domain, and a support email.
+3. *Verification centre → Submit for verification*. Basic scopes (`openid email profile`) need
+   only brand verification, not a security review. Google replies by email, usually within a
+   few business days.
+
+**Gmail OAuth app in testing mode (item 3, AD-20).**
+1. Use a **separate** OAuth client and consent screen for mailboxes. Then sign-in never depends
+   on the mailbox app's verification state.
+2. Keep the publishing status at **Testing**. Add each design partner's Google account as a
+   **test user** (up to 100).
+3. Scopes: `gmail.send`, plus `gmail.readonly` or `gmail.modify` for replies (INTEGRATIONS.md,
+   Gmail API).
+4. Know the limits before inviting partners:
+   - they see an "unverified app" warning;
+   - refresh tokens of apps in Testing expire after 7 days, so partners reconnect weekly;
+   - everyone else uses SMTP/IMAP with an app password.
+5. Restricted-scope verification and the paid CASA assessment (item 12) wait for V1.
+
+## First data provider and email verifier
+
+GATE-1 §5 recommends **Hunter.io** (its terms allow API use through a third-party product) and
+**MillionVerifier** (verifier), with Bouncer as the fallback. Nothing is bought until you decide.
+1. Record your decision in GATE-1 §5, or tell the engineer, so the Phase 2 adapter targets the
+   right API.
+2. Create the accounts. Confirm in the vendor dashboard:
+   - the API is included in the plan;
+   - the price per 1,000 lookups;
+   - whether credits expire.
+
+   Several prices in GATE-1 came from third-party sites.
+3. Ask the vendor in writing anything the terms leave open: API use on behalf of our customers
+   (BYOK), storage of returned data, use in AI prompts. Keep the answers with the contract.
+4. Create a key for testing only. Customers bring their own keys in Phase 2, and keys never go
+   in the repository.
+5. In the OpenAI account, turn off training on API data, since provider fields will reach
+   prompts.
+
+## Domains and Cloudflare DNS
+
+1. Register the **product domain** (the app, the API, the marketing pages) and a separate
+   **links domain** (unsubscribe links only, `/u/`). This keeps outreach reputation away from
+   the app domain. OPS_SETUP.md budgets about $2–4 a month for both.
+2. Move both domains' DNS to Cloudflare (free plan):
+   - proxy the app records;
+   - turn on DNSSEC.
+3. Add the records that other tasks ask for:
+   - the Search Console TXT record (item 2);
+   - the Entra publisher domain verification (item 5);
+   - the VPS A/AAAA records (OPS_SETUP.md).
+4. **Transactional email (item 9).** Pick Amazon SES (lowest cost) or Resend (simplest), as in
+   INTEGRATIONS.md.
+   - Publish its SPF include, DKIM records and a DMARC record. Start with `p=none` and a
+     reporting address, then tighten.
+   - For SES, request production access (a support case) early. Until it is granted, SES sends
+     only to verified addresses.
+   - Outreach never uses this domain or provider: customers send from their own mailboxes.
+
+## Legal documents
+
+ROADMAP plans six weeks from the start of Phase 1. Draft with counsel familiar with
+GDPR/UK GDPR, CAN-SPAM and PECR.
+- **Terms of Service:** include the subscription, trial, credits (expiry, no cash value) and
+  cancellation terms from PRD §8.
+- **Acceptable Use Policy:** no purchased lists, no personal (non-business) contacts, no
+  deceptive content, no LinkedIn automation. The AI input checks (AIC-PRE-12) refer to it.
+- **Privacy notice:** for the product's own users. Each workspace links its own notice in
+  outreach (WS-06).
+- **Data Processing Agreement:** we are the processor for workspace data. Note that data
+  providers may make the customer an independent controller (Hunter's DPA does).
+- **Sub-processor list:**
+  - the hosting provider;
+  - Backblaze B2;
+  - the LLM providers (OpenAI, Anthropic);
+  - Sentry and Grafana Cloud;
+  - transactional email;
+  - the data providers and verifiers chosen in item 6;
+  - Stripe, later.
+
+  Publish it, and keep it current.
+
+Put the privacy and terms links on the product domain before submitting item 2.

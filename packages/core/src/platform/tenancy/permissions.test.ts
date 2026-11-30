@@ -17,6 +17,7 @@ describe('permission matrix (SECURITY.md §3.2)', () => {
       'billing.manage',
       'workspace.delete',
       'workspace.transfer_ownership',
+      'onboarding.dismiss',
     ] as const) {
       expect(admin.has(p)).toBe(false);
     }

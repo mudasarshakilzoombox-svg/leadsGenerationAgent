@@ -77,6 +77,20 @@ export function pollInterval(
   return now - new Date(run!.createdAt).getTime() > 120_000 ? 5_000 : 3_000;
 }
 
+/**
+ * Poll a profile while its analysis runs, and also while the profile itself still says
+ * ANALYZING: the profile and its latest run are read separately, so a fast run can finish
+ * between the two reads. The next poll settles it.
+ */
+export function profilePoll(
+  profile: BusinessProfileDetail | undefined,
+  now = Date.now(),
+): number | false {
+  return (
+    pollInterval(profile?.latestAnalysis, now) || (profile?.status === 'ANALYZING' ? 3_000 : false)
+  );
+}
+
 // ------------------------------------------------------------------ add a business (BIZ-01)
 
 const CreateFormSchema = z.object({
@@ -86,16 +100,44 @@ const CreateFormSchema = z.object({
 type CreateForm = z.infer<typeof CreateFormSchema>;
 
 export function NewBusinessProfileView() {
-  const { base, href, membership } = useWorkspace();
-  const canEdit = useCan('business.edit');
+  const { href } = useWorkspace();
   const router = useRouter();
+  return (
+    <div className="mx-auto max-w-2xl space-y-6">
+      <PageHeader
+        title="Add your website"
+        description="We read up to 25 pages of your site, then describe what you sell and who buys it. You review everything before it is used."
+      />
+      <CreateProfileForm
+        onCreated={(profileId) => {
+          router.push(href(`business-profiles/${profileId}`));
+          router.refresh();
+        }}
+      />
+    </div>
+  );
+}
+
+/**
+ * BIZ-01: name + website, then analyse (or enter the details manually). Shared by "Add business"
+ * and the guided setup (WS-08), which prefills it from the workspace.
+ */
+export function CreateProfileForm({
+  defaults = { name: '', websiteUrl: '' },
+  onCreated,
+}: {
+  defaults?: CreateForm;
+  onCreated: (profileId: string, analyze: boolean) => void;
+}) {
+  const { base, membership } = useWorkspace();
+  const canEdit = useCan('business.edit');
   const [intentKey, setIntentKey] = useState(idempotencyKey);
   const [limit, setLimit] = useState<{ used: number; limit: number } | null>(null);
   const [manual, setManual] = useState(false);
   const form = useForm<CreateForm>({
     resolver: zodResolver(CreateFormSchema),
     mode: 'onBlur',
-    defaultValues: { name: '', websiteUrl: '' },
+    defaultValues: defaults,
   });
 
   const submit = (analyze: boolean) =>
@@ -113,8 +155,7 @@ export function NewBusinessProfileView() {
         );
         rememberProject(membership.workspace.id, created.profile.id);
         toast.success(analyze ? 'Analysis started' : 'Business added');
-        router.push(href(`business-profiles/${created.profile.id}`));
-        router.refresh();
+        onCreated(created.profile.id, analyze);
       } catch (error) {
         setIntentKey(idempotencyKey());
         if (error instanceof ApiError && error.code === 'QUOTA_EXCEEDED') {
@@ -126,69 +167,62 @@ export function NewBusinessProfileView() {
       }
     });
 
-  return (
-    <div className="mx-auto max-w-2xl space-y-6">
-      <PageHeader
-        title="Add your website"
-        description="We read up to 25 pages of your site, then describe what you sell and who buys it. You review everything before it is used."
+  if (!canEdit) return <PermissionPanel what="adding businesses" />;
+  if (limit)
+    return (
+      <LimitReachedPanel
+        label="Business profile"
+        used={limit.used}
+        limit={limit.limit}
+        isOwner={membership.roleKey === 'OWNER'}
       />
-      {!canEdit ? (
-        <PermissionPanel what="adding businesses" />
-      ) : limit ? (
-        <LimitReachedPanel
-          label="Business profile"
-          used={limit.used}
-          limit={limit.limit}
-          isOwner={membership.roleKey === 'OWNER'}
-        />
-      ) : (
-        <Card>
-          <CardContent className="pt-6">
-            <form method="post" onSubmit={submit(true)} noValidate className="space-y-5">
-              <Field label="Business name" error={form.formState.errors.name?.message}>
-                {(p) => <Input {...p} autoComplete="organization" {...form.register('name')} />}
-              </Field>
-              <Field
-                label="Website"
-                error={form.formState.errors.websiteUrl?.message}
-                hint="For example acme.com or https://www.acme.com"
-              >
-                {(p) => (
-                  <Input
-                    {...p}
-                    inputMode="url"
-                    autoComplete="url"
-                    placeholder="acme.com"
-                    {...form.register('websiteUrl')}
-                  />
-                )}
-              </Field>
-              <FormMessage tone="info">
-                The first analysis of each business is free. It usually takes under 3 minutes.
-              </FormMessage>
-              <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="min-h-11 sm:min-h-9"
-                  disabled={form.formState.isSubmitting}
-                  onClick={() => void submit(false)()}
-                >
-                  Enter details manually
-                </Button>
-                <SubmitButton
-                  className="min-h-11 sm:min-h-9"
-                  pending={form.formState.isSubmitting && !manual}
-                  pendingLabel="Starting…"
-                >
-                  <Sparkles aria-hidden /> Analyze website
-                </SubmitButton>
-              </div>
-            </form>
-          </CardContent>
-        </Card>
-      )}
-    </div>
+    );
+  return (
+    <Card>
+      <CardContent className="pt-6">
+        <form method="post" onSubmit={submit(true)} noValidate className="space-y-5">
+          <Field label="Business name" error={form.formState.errors.name?.message}>
+            {(p) => <Input {...p} autoComplete="organization" {...form.register('name')} />}
+          </Field>
+          <Field
+            label="Website"
+            error={form.formState.errors.websiteUrl?.message}
+            hint="For example acme.com or https://www.acme.com"
+          >
+            {(p) => (
+              <Input
+                {...p}
+                inputMode="url"
+                autoComplete="url"
+                placeholder="acme.com"
+                {...form.register('websiteUrl')}
+              />
+            )}
+          </Field>
+          <FormMessage tone="info">
+            The first analysis of each business is free. It usually takes under 3 minutes.
+          </FormMessage>
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <Button
+              type="button"
+              variant="outline"
+              className="min-h-11 sm:min-h-9"
+              disabled={form.formState.isSubmitting}
+              onClick={() => void submit(false)()}
+            >
+              Enter details manually
+            </Button>
+            <SubmitButton
+              className="min-h-11 sm:min-h-9"
+              pending={form.formState.isSubmitting && !manual}
+              pendingLabel="Starting…"
+            >
+              <Sparkles aria-hidden /> Analyze website
+            </SubmitButton>
+          </div>
+        </form>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -227,27 +261,12 @@ export function progressOf(run: AnalysisRun) {
 }
 
 export function BusinessProfileView({ initial }: { initial: BusinessProfileDetail }) {
-  const { base, membership } = useWorkspace();
   const canEdit = useCan('business.edit');
-  const queryClient = useQueryClient();
-  const queryKey = ['ws', membership.workspace.id, 'business-profile', initial.id];
-  const query = useQuery({
-    queryKey,
-    queryFn: () => api(`${base}/business-profiles/${initial.id}`, BusinessProfileDetailSchema),
-    initialData: initial,
-    // The server just rendered this data: no refetch on mount; polling drives updates.
-    staleTime: 10_000,
-    refetchInterval: (q) => pollInterval(q.state.data?.latestAnalysis),
-  });
-  const profile = query.data;
+  const { profile, setProfile, refresh } = useProfile(initial);
   const run = profile.latestAnalysis;
   const running = isActive(run);
   const firstFailed = run?.status === 'FAILED' && !profile.lastAnalyzedAt;
-  const setProfile = (next: BusinessProfileDetail) => queryClient.setQueryData(queryKey, next);
-  const setOfferings = (offerings: OfferingSummary[]) =>
-    queryClient.setQueryData<BusinessProfileDetail>(queryKey, (p) => (p ? { ...p, offerings } : p));
   const archived = Boolean(profile.archivedAt);
-  const refresh = () => queryClient.invalidateQueries({ queryKey });
 
   return (
     <div className="space-y-6">
@@ -284,6 +303,62 @@ export function BusinessProfileView({ initial }: { initial: BusinessProfileDetai
         </LockedBanner>
       )}
 
+      <ProfileAnalysisPanel initial={initial} />
+    </div>
+  );
+}
+
+/** Query of one profile, shared by every component that shows it (polls while analysing). */
+function useProfile(initial: BusinessProfileDetail) {
+  const { base, membership } = useWorkspace();
+  const queryClient = useQueryClient();
+  const queryKey = ['ws', membership.workspace.id, 'business-profile', initial.id];
+  const query = useQuery({
+    queryKey,
+    queryFn: () => api(`${base}/business-profiles/${initial.id}`, BusinessProfileDetailSchema),
+    initialData: initial,
+    // The server just rendered this data: no refetch on mount; polling drives updates.
+    staleTime: 10_000,
+    refetchInterval: (q) => profilePoll(q.state.data),
+  });
+  return {
+    profile: query.data,
+    setProfile: (next: BusinessProfileDetail) => queryClient.setQueryData(queryKey, next),
+    setOfferings: (offerings: OfferingSummary[]) =>
+      queryClient.setQueryData<BusinessProfileDetail>(queryKey, (p) =>
+        p ? { ...p, offerings } : p,
+      ),
+    refresh: () => queryClient.invalidateQueries({ queryKey }),
+  };
+}
+
+/**
+ * The analysis and review part of a business (BIZ-02, BIZ-03): progress while it runs, recovery
+ * options when it fails, then the review form with "Looks right". Used by the profile page and
+ * the guided setup (WS-08), which follows `onChange` to move on after confirmation.
+ */
+export function ProfileAnalysisPanel({
+  initial,
+  onChange,
+}: {
+  initial: BusinessProfileDetail;
+  onChange?: (profile: BusinessProfileDetail) => void;
+}) {
+  const canEdit = useCan('business.edit');
+  const { profile, setProfile, setOfferings, refresh } = useProfile(initial);
+  const run = profile.latestAnalysis;
+  const running = isActive(run);
+  const firstFailed = run?.status === 'FAILED' && !profile.lastAnalyzedAt;
+  const archived = Boolean(profile.archivedAt);
+  const statusKey = `${profile.status}:${run?.status ?? ''}`;
+  useEffect(() => {
+    onChange?.(profile);
+    // Only status changes matter to the caller, not every edit.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [statusKey]);
+
+  return (
+    <>
       {running && run && (
         <JobProgress
           title={profile.lastAnalyzedAt ? 'Re-analysing your website' : 'Analysing your website'}
@@ -310,7 +385,7 @@ export function BusinessProfileView({ initial }: { initial: BusinessProfileDetai
           onOfferings={setOfferings}
         />
       )}
-    </div>
+    </>
   );
 }
 
@@ -1028,7 +1103,7 @@ function ProfileReviewForm({
       </Card>
 
       {canEdit && (
-        <div className="sticky bottom-0 -mx-4 flex flex-col-reverse gap-2 border-t bg-background/95 px-4 py-3 backdrop-blur sm:mx-0 sm:flex-row sm:justify-end sm:rounded-lg sm:border">
+        <div className="sticky bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom))] -mx-4 flex sm:bottom-0 flex-col-reverse gap-2 border-t bg-background/95 px-4 py-3 backdrop-blur sm:mx-0 sm:flex-row sm:justify-end sm:rounded-lg sm:border">
           {profile.status === 'DRAFT' && (
             <Button
               type="button"

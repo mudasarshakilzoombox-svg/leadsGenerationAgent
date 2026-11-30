@@ -1,6 +1,7 @@
 // Read-only dashboard contracts (ADR-0035). The API returns these and the web parses them.
 import { z } from 'zod';
 import { METRIC_KEYS, RangeKeySchema } from './metrics.js';
+import { MilestoneSchema } from './onboarding.js';
 
 const id = z.uuid();
 const iso = z.iso.datetime();
@@ -129,6 +130,10 @@ export const OverviewSchema = z.object({
   checklist: z.array(
     z.object({ key: z.string(), label: z.string(), done: z.boolean(), href: z.string() }),
   ),
+  /** PRD WS-08 AC2: the Owner dismissed the checklist. */
+  checklistDismissed: z.boolean(),
+  /** Milestones the caller has not seen yet (shown once, ADR-0043). */
+  milestones: z.array(MilestoneSchema),
   /** Applied filters, echoed back (null = all). */
   projectId: id.nullable(),
   campaignId: id.nullable(),

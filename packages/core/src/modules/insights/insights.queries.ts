@@ -22,6 +22,7 @@ import { PrismaService } from '../../database/prisma.service.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { resolveCampaignScope } from '../../platform/tenancy/campaign-scope.js';
 import type { WorkspaceAccess } from '../../tenancy/workspace-access.service.js';
+import { OnboardingQueries } from '../onboarding/index.js';
 
 const DAY_MS = 86_400_000;
 
@@ -62,7 +63,10 @@ type EventWhere = Prisma.MessageEventWhereInput;
 
 @Injectable()
 export class InsightsQueries {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly onboarding: OnboardingQueries,
+  ) {}
 
   private async workspaceTimezone(workspaceId: string): Promise<string> {
     const ws = await this.prisma.workspace.findUniqueOrThrow({
@@ -329,6 +333,7 @@ export class InsightsQueries {
       connectedMailboxes,
       verifiedDomains,
       launched,
+      milestones,
     ] = await Promise.all([
       this.kpis(access, w, scope),
       this.series(access, w, timezone, scope),
@@ -348,6 +353,7 @@ export class InsightsQueries {
         where: { spfStatus: 'PASS', dkimStatus: 'PASS', dmarcStatus: 'PASS' },
       }),
       db.campaign.count({ where: { deletedAt: null, launchedAt: { not: null } } }),
+      this.onboarding.pendingMilestones(access),
     ]);
     return {
       range,
@@ -361,7 +367,10 @@ export class InsightsQueries {
       projectId: query.project ?? null,
       campaignId: query.campaign ?? null,
       performance: await this.performance(access, w, timezone, scope, campaignIds !== null),
-      // WS-08 onboarding checklist, derived from real records.
+      // WS-08 onboarding checklist, derived from real records. The first steps deep-link into
+      // the guided setup until they are done (ADR-0043).
+      checklistDismissed: access.settings.onboardingDismissedAt !== null,
+      milestones,
       checklist: [
         {
           key: 'verify_email',
@@ -373,9 +382,14 @@ export class InsightsQueries {
           key: 'analyze_website',
           label: 'Analyze your website',
           done: analyzedProfiles > 0,
-          href: 'business-profiles/new',
+          href: analyzedProfiles > 0 ? 'business-profiles' : 'onboarding',
         },
-        { key: 'activate_icp', label: 'Activate an ICP', done: activeIcps > 0, href: 'icp' },
+        {
+          key: 'activate_icp',
+          label: 'Activate an ICP',
+          done: activeIcps > 0,
+          href: activeIcps > 0 ? 'icp' : 'onboarding',
+        },
         { key: 'add_leads', label: 'Add leads', done: leads > 0, href: 'find-leads' },
         {
           key: 'connect_mailbox',

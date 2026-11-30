@@ -187,6 +187,8 @@ describe('workspace settings contracts (WS-06)', () => {
     expect(WorkspaceSettingsSchema.parse({})).toEqual({
       launchRequiresApproval: true,
       defaultSendWindow: DEFAULT_SEND_WINDOW,
+      websiteUrl: null,
+      onboardingDismissedAt: null,
     });
     const parsed = parseWorkspaceSettings({
       launchRequiresApproval: false,

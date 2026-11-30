@@ -236,7 +236,12 @@ export function LockedBanner({ title, children }: { title: string; children: Rea
 
 export function TableSkeleton({ rows = 8, columns = 5 }: { rows?: number; columns?: number }) {
   return (
-    <div className="overflow-hidden rounded-lg border" aria-busy="true" aria-label="Loading">
+    <div
+      className="overflow-hidden rounded-lg border"
+      role="status"
+      aria-busy="true"
+      aria-label="Loading"
+    >
       <div className="flex gap-4 border-b bg-muted/40 px-3 py-3">
         {Array.from({ length: columns }, (_, i) => (
           <Skeleton key={i} className="h-3 flex-1" />
@@ -255,7 +260,12 @@ export function TableSkeleton({ rows = 8, columns = 5 }: { rows?: number; column
 
 export function KpiSkeleton({ count = 4 }: { count?: number }) {
   return (
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-busy="true" aria-label="Loading">
+    <div
+      className="grid grid-cols-2 gap-3 lg:grid-cols-4"
+      role="status"
+      aria-busy="true"
+      aria-label="Loading"
+    >
       {Array.from({ length: count }, (_, i) => (
         <div key={i} className="space-y-3 rounded-lg border p-4">
           <Skeleton className="h-3 w-24" />
@@ -271,6 +281,7 @@ export function CardSkeleton({ className }: { className?: string }) {
   return (
     <div
       className={cn('space-y-3 rounded-lg border p-5', className)}
+      role="status"
       aria-busy="true"
       aria-label="Loading"
     >
@@ -284,7 +295,11 @@ export function CardSkeleton({ className }: { className?: string }) {
 
 export function ChartSkeleton({ className }: { className?: string }) {
   return (
-    <Skeleton className={cn('h-64 w-full rounded-lg', className)} aria-label="Loading chart" />
+    <Skeleton
+      className={cn('h-64 w-full rounded-lg', className)}
+      role="status"
+      aria-label="Loading chart"
+    />
   );
 }
 

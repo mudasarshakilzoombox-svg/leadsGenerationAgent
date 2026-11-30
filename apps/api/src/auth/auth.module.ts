@@ -3,6 +3,7 @@ import { APP_GUARD } from '@nestjs/core';
 import { BusinessProfilesController } from '../business-profiles/business-profiles.controller.js';
 import { DashboardController } from '../dashboard/dashboard.controller.js';
 import { IcpsController } from '../icps/icps.controller.js';
+import { OnboardingController } from '../onboarding/onboarding.controller.js';
 import {
   InvitationAcceptController,
   InvitationsController,
@@ -28,6 +29,7 @@ import { TenantGuard } from './tenant.guard.js';
     DashboardController,
     BusinessProfilesController,
     IcpsController,
+    OnboardingController,
   ],
   providers: [TenantGuard, { provide: APP_GUARD, useClass: SessionGuard }],
 })

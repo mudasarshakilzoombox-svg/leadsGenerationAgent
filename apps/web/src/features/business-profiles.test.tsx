@@ -9,7 +9,7 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { JobProgress } from '@/components/job-progress';
 import { WorkspaceProvider } from '@/lib/workspace-context';
-import { BusinessProfileView, pollInterval, progressOf } from './business-profiles';
+import { BusinessProfileView, pollInterval, profilePoll, progressOf } from './business-profiles';
 
 vi.setConfig({ testTimeout: 30_000 });
 vi.mock('next/navigation', () => ({
@@ -143,6 +143,21 @@ describe('analysis progress', () => {
     );
     expect(pollInterval(run({ status: 'COMPLETED' }), now)).toBe(false);
     expect(pollInterval(null, now)).toBe(false);
+  });
+
+  it('keeps polling while the profile still says ANALYZING after a fast run finished', () => {
+    const now = Date.now();
+    // Profile read before the run finished, run read after: settle on the next poll.
+    expect(
+      profilePoll(
+        profile({ status: 'ANALYZING', latestAnalysis: run({ status: 'COMPLETED' }) }),
+        now,
+      ),
+    ).toBe(3_000);
+    expect(
+      profilePoll(profile({ status: 'DRAFT', latestAnalysis: run({ status: 'COMPLETED' }) }), now),
+    ).toBe(false);
+    expect(profilePoll(undefined, now)).toBe(false);
   });
 
   it('shows the step, page counts and percent, announced politely', () => {

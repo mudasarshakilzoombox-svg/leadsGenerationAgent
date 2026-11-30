@@ -18,6 +18,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { KpiTile, MiniLineChart } from '@/components/charts/charts';
 import { GetStarted } from '@/components/get-started';
+import { Milestones } from '@/components/milestone';
 import { formatCount } from '@/lib/format';
 import { useWorkspace } from '@/lib/workspace-context';
 
@@ -65,12 +66,12 @@ const NEXT_STEP: Record<string, { text: string; action: string }> = {
     action: 'Open settings',
   },
   analyze_website: {
-    text: 'Add your website so the agent learns what you sell.',
-    action: 'Add website',
+    text: 'Add your website so the agent learns what you sell. The guided setup takes about 5 minutes.',
+    action: 'Start guided setup',
   },
   activate_icp: {
     text: 'Choose who you sell to so the agent finds the right leads.',
-    action: 'Open project docs',
+    action: 'Continue setup',
   },
   add_leads: { text: 'Find or import the companies and people to reach.', action: 'Find leads' },
   connect_mailbox: {
@@ -361,7 +362,9 @@ export function OverviewView({ data }: { data: Overview }) {
         )}
       </header>
 
-      <NextStepBanner checklist={data.checklist} />
+      <Milestones items={data.milestones} />
+
+      {!data.checklistDismissed && <NextStepBanner checklist={data.checklist} />}
 
       <section aria-labelledby="performance-title" className="space-y-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -397,7 +400,7 @@ export function OverviewView({ data }: { data: Overview }) {
         </div>
       </section>
 
-      <GetStarted items={data.checklist} />
+      {!data.checklistDismissed && <GetStarted items={data.checklist} />}
     </div>
   );
 }

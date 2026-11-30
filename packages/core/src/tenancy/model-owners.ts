@@ -36,6 +36,7 @@ export const MODEL_OWNERS = {
   Icp: ['icp'],
   TargetSegment: ['icp'],
   IcpGeneration: ['icp'],
+  UserMilestone: ['onboarding'],
   Company: ['prospecting', 'enrichment'],
   Contact: ['prospecting', 'enrichment', 'verification'],
   Lead: ['prospecting', 'scoring'],

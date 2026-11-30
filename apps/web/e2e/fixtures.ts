@@ -1,5 +1,6 @@
 // Shared e2e fixtures: the seeded accounts (dev seed / CI seed) and helpers that keep every spec
 // honest about console errors and horizontal overflow (PRD §10).
+import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test as base } from '@playwright/test';
 
 export const BASE_URL = process.env.E2E_BASE_URL ?? 'http://localhost:3300';
@@ -27,6 +28,26 @@ export async function expectNoHorizontalOverflow(page: Page): Promise<void> {
     () => document.documentElement.scrollWidth - window.innerWidth,
   );
   expect(overflow, 'page scrolls sideways').toBeLessThanOrEqual(1);
+}
+
+/** Axe against WCAG 2.1 A/AA, failing on serious or critical violations (01-frontend §13). */
+export async function expectAccessible(page: Page): Promise<void> {
+  const { violations } = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+    .analyze();
+  const blocking = violations
+    .filter((v) => v.impact === 'serious' || v.impact === 'critical')
+    .map((v) => ({
+      rule: v.id,
+      impact: v.impact,
+      help: v.help,
+      nodes: v.nodes.slice(0, 5).map((n) => ({
+        target: n.target.join(' '),
+        html: n.html.slice(0, 160),
+        why: n.failureSummary?.split('\n').slice(-1)[0],
+      })),
+    }));
+  expect(blocking, 'serious or critical accessibility violations').toEqual([]);
 }
 
 /**

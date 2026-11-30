@@ -2,10 +2,14 @@
 
 import type { Overview } from '@lga/contracts';
 import { cn } from '@lga/ui/lib/utils';
-import { CheckCircle2, ChevronDown, ChevronUp, Circle } from 'lucide-react';
+import { CheckCircle2, ChevronDown, ChevronUp, Circle, EyeOff } from 'lucide-react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useEffect, useId, useState } from 'react';
-import { useWorkspace } from '@/lib/workspace-context';
+import { toast } from 'sonner';
+import { api } from '@/lib/api/client';
+import { errorMessage } from '@/lib/api/errors';
+import { Can, useWorkspace } from '@/lib/workspace-context';
 
 type Checklist = Overview['checklist'];
 
@@ -18,12 +22,15 @@ export function checklistProgress(items: Checklist): { done: number; total: numb
 
 /**
  * Floating "Get started" pill (ADR-0036): onboarding progress that stays out of the way and
- * expands into the step list. Hidden once every step is done.
+ * expands into the step list. Hidden once every step is done, or when the Owner dismisses it
+ * for the workspace (PRD WS-08 AC2).
  */
 export function GetStarted({ items }: { items: Checklist }) {
-  const { href } = useWorkspace();
+  const { base, href } = useWorkspace();
+  const router = useRouter();
   const panelId = useId();
   const [open, setOpen] = useState(false);
+  const [hidden, setHidden] = useState(false);
   useEffect(() => {
     try {
       // Restoring a per-viewer preference after mount (storage is not available during SSR).
@@ -44,8 +51,24 @@ export function GetStarted({ items }: { items: Checklist }) {
     });
   };
 
+  const setDismissed = async (dismissed: boolean) => {
+    try {
+      await api(`${base}/onboarding/${dismissed ? 'dismiss' : 'restore'}`, null, {
+        method: 'POST',
+      });
+      setHidden(dismissed);
+      router.refresh();
+      if (dismissed)
+        toast.success('Setup checklist hidden for everyone', {
+          action: { label: 'Undo', onClick: () => void setDismissed(false) },
+        });
+    } catch (error) {
+      toast.error(errorMessage(error));
+    }
+  };
+
   const { done, total } = checklistProgress(items);
-  if (total === 0 || done === total) return null;
+  if (hidden || total === 0 || done === total) return null;
   const next = items.find((i) => !i.done);
 
   return (
@@ -78,6 +101,15 @@ export function GetStarted({ items }: { items: Checklist }) {
               </li>
             ))}
           </ol>
+          <Can permission="onboarding.dismiss">
+            <button
+              type="button"
+              onClick={() => void setDismissed(true)}
+              className="mt-1 flex min-h-11 w-full items-center gap-2 rounded-md border-t px-2 pt-1 text-sm text-muted-foreground hover:text-foreground"
+            >
+              <EyeOff className="size-4" aria-hidden /> Hide this checklist for everyone
+            </button>
+          </Can>
         </div>
       )}
       <button

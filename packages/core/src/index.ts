@@ -59,6 +59,7 @@ export * from './modules/account/index.js';
 export * from './modules/billing/index.js';
 export * from './modules/business-profile/index.js';
 export * from './modules/icp/index.js';
+export * from './modules/onboarding/index.js';
 export * from './platform/events/domain-events.js';
 export * from './platform/http/etag.js';
 export * from './platform/jobs/reconciler.js';

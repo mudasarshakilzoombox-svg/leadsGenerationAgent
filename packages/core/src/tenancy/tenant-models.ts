@@ -41,6 +41,7 @@ export const MODEL_SCOPES = {
   Icp: 'tenant',
   TargetSegment: 'tenant',
   IcpGeneration: 'tenant',
+  UserMilestone: 'tenant',
   Company: 'tenant',
   Contact: 'tenant',
   Lead: 'tenant',

@@ -15,8 +15,10 @@ const orNotFound = (error: unknown): never => {
 
 export default async function IcpPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ workspaceSlug: string; icpId: string }>;
+  searchParams: Promise<{ from?: string }>;
 }) {
   const { membership } = await loadWorkspace(params);
   const { icpId } = await params;
@@ -34,6 +36,7 @@ export default async function IcpPage({
       key={icp.id}
       initial={icp}
       offerings={profile.offerings.filter((o) => !o.archived)}
+      fromSetup={(await searchParams).from === 'onboarding'}
     />
   );
 }

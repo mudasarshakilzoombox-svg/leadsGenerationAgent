@@ -83,6 +83,10 @@ export const WorkspaceSettingsSchema = z.looseObject({
   /** PRD WS-06 AC2: Members need approval to launch. Defaults to ON. */
   launchRequiresApproval: z.boolean().default(true).catch(true),
   defaultSendWindow: SendWindowSchema.default(DEFAULT_SEND_WINDOW).catch(DEFAULT_SEND_WINDOW),
+  /** Website given at workspace creation (WS-01); prefills onboarding. */
+  websiteUrl: z.string().max(2048).nullable().default(null).catch(null),
+  /** PRD WS-08 AC2: the Owner dismissed the setup checklist (ISO time), or null. */
+  onboardingDismissedAt: z.iso.datetime().nullable().default(null).catch(null),
 });
 export type WorkspaceSettings = z.infer<typeof WorkspaceSettingsSchema>;
 

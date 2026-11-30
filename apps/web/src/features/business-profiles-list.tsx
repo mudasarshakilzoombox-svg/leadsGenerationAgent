@@ -179,7 +179,17 @@ export function BusinessProfilesListView({ initial }: { initial: BusinessProfile
               ? 'Add your website so the agent learns what you sell and who buys it.'
               : 'Archived businesses appear here. Restore one to work on it again.'
           }
-          {...(view === 'active' ? { action: addButton } : {})}
+          {...(view === 'active'
+            ? {
+                action: (
+                  <Can permission="business.edit">
+                    <Button className="min-h-11 sm:min-h-9" asChild>
+                      <Link href={href('onboarding')}>Start guided setup</Link>
+                    </Button>
+                  </Can>
+                ),
+              }
+            : {})}
         />
       ) : (
         <>

@@ -41,6 +41,7 @@ import { Input, Textarea } from '@lga/ui/components/input';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Archive,
+  ArrowLeft,
   CheckCircle2,
   GitCompare,
   History,
@@ -79,7 +80,8 @@ export function countryOptions(): Option[] {
 }
 const industryOptions: Option[] = INDUSTRIES.map((i) => ({ value: i, label: i }));
 const departmentOptions: Option[] = DEPARTMENTS.map((d) => ({ value: d, label: d }));
-const countryName = (code: string) => countryOptions().find((c) => c.value === code)?.label ?? code;
+export const countryName = (code: string) =>
+  countryOptions().find((c) => c.value === code)?.label ?? code;
 
 const ACTIVE_GEN = new Set(['QUEUED', 'RUNNING']);
 export const generationPoll = (g: IcpGeneration | null | undefined, now = Date.now()) =>
@@ -88,6 +90,26 @@ export const generationPoll = (g: IcpGeneration | null | undefined, now = Date.n
       ? 5_000
       : 3_000
     : false;
+
+export const isGenerating = (g: IcpGeneration | null | undefined) =>
+  Boolean(g && ACTIVE_GEN.has(g.status));
+
+/** ICP-01: progress of a generation (Reading your profile → Proposing ICPs → Done). */
+export function IcpGenerationProgress({ generation }: { generation: IcpGeneration }) {
+  return (
+    <JobProgress
+      title={generation.trigger === 'AUTO' ? 'Proposing ICPs for your business' : 'Generating ICPs'}
+      description="The agent reads your confirmed profile and proposes 1 to 3 ideal customer profiles."
+      steps={[
+        { key: 'reading', label: 'Reading your profile' },
+        { key: 'proposing', label: 'Proposing ICPs' },
+        { key: 'done', label: 'Done' },
+      ]}
+      currentStep={generation.status === 'QUEUED' ? 'reading' : 'proposing'}
+      percent={generation.status === 'QUEUED' ? 15 : 60}
+    />
+  );
+}
 
 // ------------------------------------------------------------------ Project docs section
 
@@ -119,21 +141,7 @@ export function ProfileIcpsSection({
 
   return (
     <div className="space-y-3">
-      {generating && generation && (
-        <JobProgress
-          title={
-            generation.trigger === 'AUTO' ? 'Proposing ICPs for your business' : 'Generating ICPs'
-          }
-          description="The agent reads your confirmed profile and proposes 1 to 3 ideal customer profiles."
-          steps={[
-            { key: 'reading', label: 'Reading your profile' },
-            { key: 'proposing', label: 'Proposing ICPs' },
-            { key: 'done', label: 'Done' },
-          ]}
-          currentStep={generation.status === 'QUEUED' ? 'reading' : 'proposing'}
-          percent={generation.status === 'QUEUED' ? 15 : 60}
-        />
-      )}
+      {generating && generation && <IcpGenerationProgress generation={generation} />}
       {generation?.status === 'FAILED' && (
         <ErrorPanel
           title="ICPs could not be generated"
@@ -431,9 +439,12 @@ export function icpPatch(values: IcpForm, dirty: Partial<Record<keyof IcpForm, u
 export function IcpEditorView({
   initial,
   offerings,
+  fromSetup = false,
 }: {
   initial: IcpDetail;
   offerings: OfferingSummary[];
+  /** Opened from the guided setup (WS-08): show the way back. */
+  fromSetup?: boolean;
 }) {
   const { base, href } = useWorkspace();
   const canEdit = useCan('icp.edit');
@@ -522,6 +533,14 @@ export function IcpEditorView({
   const disabled = readOnly;
   return (
     <div className="space-y-6">
+      {fromSetup && (
+        <Link
+          href={href(`onboarding?profile=${icp.businessProfileId}`)}
+          className="inline-flex min-h-11 items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+        >
+          <ArrowLeft className="size-4" aria-hidden /> Back to setup
+        </Link>
+      )}
       <PageHeader
         title={icp.name}
         description={`Ideal customer profile · version ${icp.version}`}
@@ -1052,7 +1071,7 @@ export function IcpEditorView({
           </Card>
 
           {!readOnly && (
-            <div className="sticky bottom-0 -mx-4 flex justify-end border-t bg-background/95 px-4 py-3 backdrop-blur sm:mx-0 sm:rounded-lg sm:border">
+            <div className="sticky bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom))] -mx-4 flex sm:bottom-0 justify-end border-t bg-background/95 px-4 py-3 backdrop-blur sm:mx-0 sm:rounded-lg sm:border">
               <SubmitButton
                 className="min-h-11 w-full sm:min-h-9 sm:w-auto"
                 variant={isDirty ? 'default' : 'outline'}
