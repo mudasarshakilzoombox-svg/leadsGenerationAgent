@@ -1,0 +1,217 @@
+{
+  "task": "website.extract",
+  "promptVersion": 1,
+  "date": "2026-12-01",
+  "reviewer": "Claude (owner spot-check pending)",
+  "scale": {
+    "A": "accurate",
+    "M": "minor edit",
+    "X": "major edit or wrong"
+  },
+  "runs": [
+    {
+      "site": "https://plausible.io/",
+      "pages": 25,
+      "status": "SUCCESS",
+      "model": "gpt-6.2-sol",
+      "latencyMs": 16397,
+      "costMicros": "63136"
+    },
+    {
+      "site": "https://www.close.com/",
+      "pages": 24,
+      "status": "SUCCESS",
+      "model": "gpt-6.2-sol",
+      "latencyMs": 33112,
+      "costMicros": "71848"
+    },
+    {
+      "site": "https://cal.com/",
+      "pages": 25,
+      "status": "TIMEOUT",
+      "model": "gpt-6.2-sol",
+      "latencyMs": 10635,
+      "costMicros": "0"
+    },
+    {
+      "site": "https://posthog.com/",
+      "pages": 24,
+      "status": "SUCCESS",
+      "model": "gpt-6.2-sol",
+      "latencyMs": 20936,
+      "costMicros": "68988"
+    },
+    {
+      "site": "https://thoughtbot.com/",
+      "pages": 25,
+      "status": "SUCCESS",
+      "model": "gpt-6.2-sol",
+      "latencyMs": 28713,
+      "costMicros": "56116"
+    },
+    {
+      "site": "https://www.metalab.com/",
+      "pages": 25,
+      "status": "SUCCESS",
+      "model": "gpt-6.2-sol",
+      "latencyMs": 17710,
+      "costMicros": "28104"
+    },
+    {
+      "site": "https://pilot.com/",
+      "pages": 25,
+      "status": "SUCCESS",
+      "model": "gpt-6.2-sol",
+      "latencyMs": 35091,
+      "costMicros": "71986"
+    },
+    {
+      "site": "https://buttondown.com/",
+      "pages": 25,
+      "status": "CHECK_BLOCKED",
+      "model": "gpt-6.2-sol",
+      "latencyMs": 15727,
+      "costMicros": "61974"
+    },
+    {
+      "site": "https://basecamp.com/",
+      "pages": 25,
+      "status": "SUCCESS",
+      "model": "gpt-6.2-sol",
+      "latencyMs": 10549,
+      "costMicros": "59452"
+    },
+    {
+      "site": "https://gusto.com/",
+      "pages": 0,
+      "status": "CRAWL_FAILED"
+    },
+    {
+      "site": "https://cal.com/",
+      "pages": 25,
+      "status": "SUCCESS",
+      "model": "gpt-6.2-sol",
+      "latencyMs": 26328,
+      "costMicros": "71534",
+      "failedChecks": [
+        "AIC-OUT-15:WARN:3 item(s) not found in the cited page"
+      ]
+    },
+    {
+      "site": "https://buttondown.com/",
+      "pages": 25,
+      "status": "CHECK_BLOCKED",
+      "model": "gpt-6.2-sol",
+      "latencyMs": 14968,
+      "costMicros": "62184",
+      "errorCode": "OUTPUT_REJECTED",
+      "failedChecks": [
+        "AIC-OUT-03:BLOCK:1 unknown page reference(s)"
+      ]
+    },
+    {
+      "site": "https://www.hotjar.com/",
+      "pages": 23,
+      "status": "SUCCESS",
+      "model": "gpt-6.2-sol",
+      "latencyMs": 33125,
+      "costMicros": "71184",
+      "failedChecks": [
+        "AIC-PRE-06:WARN:untrusted input truncated to fit",
+        "AIC-OUT-15:WARN:2 item(s) not found in the cited page"
+      ]
+    }
+  ],
+  "ratings": {
+    "plausible.io": {
+      "summary": "A",
+      "valueProposition": "A",
+      "offerings": "A",
+      "industriesServed": "M",
+      "targetMarkets": "A",
+      "differentiators": "A",
+      "proofPoints": "A",
+      "toneOfVoice": "A"
+    },
+    "close.com": {
+      "summary": "A",
+      "valueProposition": "A",
+      "offerings": "M",
+      "industriesServed": "A",
+      "targetMarkets": "A",
+      "differentiators": "A",
+      "proofPoints": "A",
+      "toneOfVoice": "A"
+    },
+    "cal.com": {
+      "summary": "A",
+      "valueProposition": "A",
+      "offerings": "X",
+      "industriesServed": "M",
+      "targetMarkets": "A",
+      "differentiators": "A",
+      "proofPoints": "A",
+      "toneOfVoice": "A"
+    },
+    "posthog.com": {
+      "summary": "A",
+      "valueProposition": "A",
+      "offerings": "A",
+      "industriesServed": "M",
+      "targetMarkets": "A",
+      "differentiators": "A",
+      "proofPoints": "A",
+      "toneOfVoice": "A"
+    },
+    "thoughtbot.com": {
+      "summary": "A",
+      "valueProposition": "A",
+      "offerings": "A",
+      "industriesServed": "A",
+      "targetMarkets": "A",
+      "differentiators": "A",
+      "proofPoints": "A",
+      "toneOfVoice": "A"
+    },
+    "metalab.com": {
+      "summary": "A",
+      "valueProposition": "A",
+      "offerings": "A",
+      "industriesServed": "A",
+      "targetMarkets": "A",
+      "differentiators": "A",
+      "proofPoints": "A",
+      "toneOfVoice": "A"
+    },
+    "pilot.com": {
+      "summary": "A",
+      "valueProposition": "A",
+      "offerings": "M",
+      "industriesServed": "A",
+      "targetMarkets": "A",
+      "differentiators": "A",
+      "proofPoints": "A",
+      "toneOfVoice": "A"
+    },
+    "basecamp.com": {
+      "summary": "A",
+      "valueProposition": "A",
+      "offerings": "A",
+      "industriesServed": "M",
+      "targetMarkets": "A",
+      "differentiators": "A",
+      "proofPoints": "A",
+      "toneOfVoice": "A"
+    },
+    "hotjar.com": {
+      "summary": "A",
+      "valueProposition": "A",
+      "offerings": "M",
+      "industriesServed": "A",
+      "targetMarkets": "A",
+      "differentiators": "A",
+      "proofPoints": "A",
+      "toneOfVoice": "A"
+    }
+  }
+}
