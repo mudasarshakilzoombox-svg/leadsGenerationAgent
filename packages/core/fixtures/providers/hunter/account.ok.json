@@ -1,0 +1,21 @@
+{
+  "_fixture": "Hunter GET /v2/account, 200. Shape from Hunter's public API docs (api reference, 'Account information'); not recorded from the live API yet. Re-record with the P2.3 adapter.",
+  "status": 200,
+  "headers": {},
+  "body": {
+    "data": {
+      "first_name": "Fixture",
+      "last_name": "Account",
+      "email": "owner@example.com",
+      "plan_name": "Free",
+      "plan_level": 0,
+      "reset_date": "2027-01-01",
+      "team_id": 1,
+      "requests": {
+        "searches": { "used": 3, "available": 25 },
+        "verifications": { "used": 0, "available": 50 }
+      }
+    },
+    "meta": {}
+  }
+}

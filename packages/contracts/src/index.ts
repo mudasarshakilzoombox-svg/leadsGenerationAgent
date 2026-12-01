@@ -4,6 +4,7 @@ export * from './dashboard.js';
 export * from './errors.js';
 export * from './health.js';
 export * from './icps.js';
+export * from './integrations.js';
 export * from './jobs.js';
 export * from './metrics.js';
 export * from './onboarding.js';

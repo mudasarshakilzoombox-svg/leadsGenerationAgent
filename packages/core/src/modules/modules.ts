@@ -80,6 +80,19 @@ import { IcpGenerationService } from './icp/application/icp-generation.service.j
 import { IcpQueries } from './icp/application/icp.queries.js';
 import { IcpsService } from './icp/application/icps.service.js';
 import { IcpJobs } from './icp/infrastructure/icp-jobs.js';
+import {
+  ConnectionsService,
+  createProviderTransports,
+  CredentialVault,
+  PROVENANCE_SINK,
+  PROVIDER_TRANSPORTS,
+  ProviderCallRecorder,
+  ProviderCaller,
+  ProviderCallsPurgeReconciler,
+  ProviderCredentialReencryptReconciler,
+  SharedCircuitBreaker,
+} from './integrations/index.js';
+import { DataSourceRecorder } from './prospecting/index.js';
 
 /**
  * Audit, rate limits, the email dispatcher/deliverer and the security utilities (FieldCrypto,
@@ -219,6 +232,8 @@ export class MaintenanceModule {
       WebsiteAnalysisStuckReconciler,
       CrawledPageContentPurgeReconciler,
       IcpGenerationStuckReconciler,
+      ProviderCredentialReencryptReconciler,
+      ProviderCallsPurgeReconciler,
     ];
     const providers = [
       WorkspacePurgeService,
@@ -305,5 +320,35 @@ export class IcpWorkerModule {
   static forRoot(): DynamicModule {
     const providers = [IcpGenerationRunner];
     return { module: IcpWorkerModule, global: true, providers, exports: providers };
+  }
+}
+
+/**
+ * Provider framework and BYOK connections (ADR-0044): the ProviderCaller wrapper, the credential
+ * vault, the shared breaker, metering, provenance (prospecting's DataSourceRecorder behind the
+ * PROVENANCE_SINK port) and the connection lifecycle. Shared by api and worker; requires
+ * RedisModule and PlatformServicesModule.
+ */
+@Module({})
+export class IntegrationsModule {
+  static forRoot(): DynamicModule {
+    const providers = [
+      CredentialVault,
+      SharedCircuitBreaker,
+      ProviderCallRecorder,
+      {
+        provide: PROVIDER_TRANSPORTS,
+        inject: [APP_CONFIG],
+        useFactory: (env: BaseServerEnv) =>
+          createProviderTransports(
+            env.INTEGRATIONS_MODE,
+            `LeadGenAgent/1.0 (+${new URL('/bot', env.APP_ORIGIN).href})`,
+          ),
+      },
+      { provide: PROVENANCE_SINK, useClass: DataSourceRecorder },
+      ProviderCaller,
+      ConnectionsService,
+    ];
+    return { module: IntegrationsModule, global: true, providers, exports: providers };
   }
 }

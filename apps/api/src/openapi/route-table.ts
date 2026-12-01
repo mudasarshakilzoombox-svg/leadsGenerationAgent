@@ -18,6 +18,7 @@ import { IdempotencyInterceptor } from '../common/idempotency.interceptor.js';
 import { BusinessProfilesController } from '../business-profiles/business-profiles.controller.js';
 import { DashboardController } from '../dashboard/dashboard.controller.js';
 import { IcpsController } from '../icps/icps.controller.js';
+import { IntegrationsController } from '../integrations/integrations.controller.js';
 import { OnboardingController } from '../onboarding/onboarding.controller.js';
 import { HealthController } from '../health/health.controller.js';
 import { SystemController } from '../system/system.controller.js';
@@ -41,6 +42,7 @@ export const CONTROLLERS: Type[] = [
   BusinessProfilesController,
   IcpsController,
   OnboardingController,
+  IntegrationsController,
   HealthController,
   SystemController,
 ];

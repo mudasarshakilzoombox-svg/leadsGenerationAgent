@@ -1,0 +1,92 @@
+// BYOK provider keys (PRD DISC-01, P2.1, ADR-0044) on the Channels page against the fake Hunter:
+// add (tested on save), test, replace (with password confirmation when needed) and revoke. The
+// key is never shown again, only its last 4 characters. Runs at 360 px, then checks desktop.
+import type { Page } from '@playwright/test';
+import {
+  expect,
+  expectAccessible,
+  expectNoHorizontalOverflow,
+  OWNER_STATE,
+  SEED,
+  test,
+} from './fixtures';
+
+test.use({ storageState: OWNER_STATE });
+test.setTimeout(120_000);
+
+const uid = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+
+async function rowMenu(page: Page, item: RegExp) {
+  await page.getByRole('button', { name: 'Actions for Hunter' }).click();
+  await page.getByRole('menuitem', { name: item }).click();
+}
+
+/** Leaves the seed workspace without a Hunter key, so the flow can run again. */
+async function revokeIfConnected(page: Page) {
+  const actions = page.getByRole('button', { name: 'Actions for Hunter' });
+  if ((await actions.count()) === 0) return;
+  await rowMenu(page, /Revoke/);
+  await page.getByRole('button', { name: 'Revoke key' }).click();
+  await expect(actions).toHaveCount(0);
+}
+
+test('an Owner adds, tests, replaces and revokes a Hunter key', async ({
+  page,
+  allowedConsole,
+}, testInfo) => {
+  // One project is enough: the seed workspace is shared, and this test sets 360 px itself.
+  test.skip(testInfo.project.name !== 'desktop-chrome', 'runs once, at 360 px and desktop');
+  // A stale session makes "Replace key" answer 403 REAUTH_REQUIRED (by design).
+  allowedConsole.push(/status of 403/);
+  // The rejected replacement key is a 422 with a field error (by design).
+  allowedConsole.push(/status of 422/);
+  await page.setViewportSize({ width: 360, height: 780 });
+  await page.goto(`/${SEED.workspace}/integrations`);
+  await expect(page.getByRole('heading', { level: 1, name: 'Channels' })).toBeVisible();
+  await revokeIfConnected(page);
+
+  // Add: the key is tested by the API, then shown only as its last 4 characters.
+  const key = `fake_ok_${uid()}`;
+  await page.getByRole('button', { name: 'Add provider' }).first().click();
+  const add = page.getByRole('dialog', { name: 'Add a data provider' });
+  await expect(add.getByLabel('Hunter API key')).toHaveAttribute('type', 'password');
+  await expectAccessible(page);
+  await add.getByLabel('Hunter API key').fill(key);
+  await add.getByRole('button', { name: 'Test and connect' }).click();
+  await expect(page.getByText(`key •••• ${key.slice(-4)}`)).toBeVisible();
+  await expect(page.getByText(key)).toHaveCount(0);
+  await expectNoHorizontalOverflow(page);
+
+  // Test the stored key.
+  await rowMenu(page, /Test connection/);
+  await expect(page.getByText('Connected to Hunter (Free plan).')).toBeVisible();
+
+  // Replace: a rejected key keeps the old one; a good key replaces it.
+  await rowMenu(page, /Replace key/);
+  let replace = page.getByRole('dialog', { name: 'Replace Hunter key' });
+  await replace.getByLabel('New API key').fill(`fake_invalid_${uid()}`);
+  await replace.getByRole('button', { name: 'Test and replace' }).click();
+  const reauth = page.getByRole('dialog', { name: 'Confirm your password' });
+  if (await reauth.isVisible().catch(() => false)) {
+    await reauth.getByLabel('Password').fill(SEED.password);
+    await reauth.getByRole('button', { name: /Confirm/ }).click();
+    replace = page.getByRole('dialog', { name: 'Replace Hunter key' });
+  }
+  await expect(replace.getByText('No user found for the API key supplied')).toBeVisible();
+  const next = `fake_ok_${uid()}`;
+  await replace.getByLabel('New API key').fill(next);
+  await replace.getByRole('button', { name: 'Test and replace' }).click();
+  await expect(page.getByText(`key •••• ${next.slice(-4)}`)).toBeVisible();
+
+  // Desktop width: same page, no overflow, accessible.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expectNoHorizontalOverflow(page);
+  await expectAccessible(page);
+
+  // Revoke: confirmation names the consequence; the row disappears.
+  await rowMenu(page, /Revoke/);
+  const confirm = page.getByRole('dialog', { name: 'Revoke Hunter key?' });
+  await expect(confirm).toContainText('cannot be recovered');
+  await confirm.getByRole('button', { name: 'Revoke key' }).click();
+  await expect(page.getByRole('button', { name: 'Actions for Hunter' })).toHaveCount(0);
+});

@@ -52,6 +52,7 @@ export const MODEL_SCOPES = {
   DataSource: 'tenant',
   FieldProvenance: 'tenant',
   ProviderConnection: 'tenant',
+  ProviderCall: 'tenant-optional',
   ImportBatch: 'tenant',
   SendingDomain: 'tenant',
   InboxConnection: 'tenant',

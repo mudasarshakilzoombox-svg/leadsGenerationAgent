@@ -14,6 +14,7 @@ import {
   RedisModule,
   WebsiteAnalystModule,
   type WorkerEnv,
+  IntegrationsModule,
 } from '@lga/core';
 import { HealthServer } from './health/health-server.js';
 import { WorkerHealthService } from './health/worker-health.service.js';
@@ -41,6 +42,7 @@ export class WorkerModule {
         WebsiteAnalystModule.forRoot(),
         DomainEventsModule.forRoot(),
         IcpModule.forRoot(),
+        IntegrationsModule.forRoot(),
         IcpWorkerModule.forRoot(),
         MaintenanceModule.forRoot(),
       ],

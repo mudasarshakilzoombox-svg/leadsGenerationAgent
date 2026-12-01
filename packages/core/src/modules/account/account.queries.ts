@@ -1,9 +1,12 @@
 // Integrations and billing read models. Credentials and secrets are never selected.
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import type { Billing, Integrations } from '@lga/contracts';
+import { APP_CONFIG } from '../../config/config.module.js';
+import type { BaseServerEnv } from '../../config/env.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { isPlanKey, PLAN_KEYS, PLANS } from '../../platform/billing/plans.js';
 import type { WorkspaceAccess } from '../../tenancy/workspace-access.service.js';
+import { connectionSelect, providerCatalog, toProviderConnection } from '../integrations/index.js';
 import { SeatPolicy } from '../workspaces/index.js';
 
 @Injectable()
@@ -11,21 +14,16 @@ export class AccountQueries {
   constructor(
     private readonly prisma: PrismaService,
     private readonly seats: SeatPolicy,
+    @Inject(APP_CONFIG) private readonly env: BaseServerEnv,
   ) {}
 
   async integrations(access: WorkspaceAccess): Promise<Integrations> {
     const db = access.db;
     const [providers, mailboxes, calendars, domains] = await Promise.all([
+      // Data-type connections only: mailboxes and calendars are listed from their own tables.
       db.providerConnection.findMany({
-        where: { revokedAt: null },
-        select: {
-          id: true,
-          provider: true,
-          category: true,
-          status: true,
-          lastUsedAt: true,
-          lastErrorAt: true,
-        },
+        where: { revokedAt: null, category: { in: ['DATA', 'VERIFICATION', 'SEARCH', 'CRM'] } },
+        select: connectionSelect,
         orderBy: { createdAt: 'asc' },
       }),
       db.inboxConnection.findMany({
@@ -60,11 +58,8 @@ export class AccountQueries {
     ]);
     const iso = (d: Date | null) => d?.toISOString() ?? null;
     return {
-      providers: providers.map((p) => ({
-        ...p,
-        lastUsedAt: iso(p.lastUsedAt),
-        lastErrorAt: iso(p.lastErrorAt),
-      })),
+      providers: providers.map(toProviderConnection),
+      catalog: providerCatalog(this.env.INTEGRATIONS_MODE),
       mailboxes: mailboxes.map((m) => ({ ...m, lastSyncedAt: iso(m.lastSyncedAt) })),
       calendars,
       domains: domains.map((d) => ({

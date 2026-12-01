@@ -588,7 +588,7 @@ app/
 | Billing | `GET /billing/plans`, `GET /billing/subscription`, `POST /billing/checkout` (plan or credit pack), `POST /billing/portal`, `GET /billing/usage`, `GET /billing/credits` (balance + grants + ledger) |
 | Notifications | `GET /notifications`, `POST /notifications/:id/read`, `PATCH /me/notification-preferences` |
 | Platform admin (`SUPER_ADMIN`, `/api/v1/admin`) | `/admin/workspaces`, `PATCH /admin/workspaces/:id/standing`, `POST /admin/workspaces/:id/credit-adjustments`, `POST /admin/kill-switches`, `POST /admin/impersonations`, `GET /admin/system-health` |
-| Integrations | `/integrations`, `POST /integrations/:provider/test` |
+| Integrations | `GET /integrations` (masked connections + catalog), `POST /integrations` (BYOK key, tested on save), `POST /integrations/:connectionId/test`, `PUT /integrations/:connectionId/credentials` (recent auth), `POST /integrations/:connectionId/revoke` (ADR-0044) |
 | Public (no session) | `GET/POST /u/:token` (unsubscribe, RFC 8058), `POST /webhooks/:provider`, `GET /health/live`, `GET /health/ready` |
 
 All paths except Auth, Public, Platform admin and the Workspaces row are prefixed with `/api/v1/workspaces/:workspaceId`.

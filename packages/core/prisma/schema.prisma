@@ -369,6 +369,19 @@ enum ProviderCategory {
   @@map("provider_category")
 }
 
+enum ProviderCallStatus {
+  SUCCESS
+  AUTH_FAILED
+  RATE_LIMITED
+  PROVIDER_ERROR
+  TIMEOUT
+  CIRCUIT_OPEN
+  INVALID_RESPONSE
+  REJECTED
+
+  @@map("provider_call_status")
+}
+
 enum ConnectionStatus {
   ACTIVE
   ERROR
@@ -911,6 +924,7 @@ model Workspace {
   auditLogs            AuditLog[]
   backgroundJobs       BackgroundJob[]
   aiRuns               AiRun[]
+  providerCalls        ProviderCall[]
   agentRuns            AgentRun[]
 
   @@unique([slug], map: "workspaces_slug_active_key", where: raw("deleted_at IS NULL"))
@@ -1644,7 +1658,12 @@ model ProviderConnection {
   config               Json             @default("{}")
   lastUsedAt           DateTime?        @map("last_used_at") @db.Timestamptz(3)
   lastErrorCode        String?          @map("last_error_code")
+  /// Sanitised provider message for the last failure (no secrets, ≤ 300 chars). PRD DISC-01 AC2.
+  lastErrorMessage     String?          @map("last_error_message")
   lastErrorAt          DateTime?        @map("last_error_at") @db.Timestamptz(3)
+  lastTestedAt         DateTime?        @map("last_tested_at") @db.Timestamptz(3)
+  /// Last 4 characters of an API key, the only part ever shown (SECURITY §6). Kept after revoke.
+  secretHint           String?          @map("secret_hint")
   revokedAt            DateTime?        @map("revoked_at") @db.Timestamptz(3)
   createdAt            DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt            DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -1654,11 +1673,49 @@ model ProviderConnection {
   dataSources         DataSource[]
   inboxConnections    InboxConnection[]
   calendarConnections CalendarConnection[]
+  providerCalls       ProviderCall[]
 
+  /// Partial unique index in migration 20261201100000_provider_framework (ADR-0044):
+  /// provider_connections_active_data_key ON (workspace_id, provider)
+  /// WHERE revoked_at IS NULL AND category = 'DATA' (one active BYOK key per data provider).
   @@unique([workspaceId, id])
   @@index([workspaceId, category, status])
   @@index([tokenExpiresAt])
   @@map("provider_connections")
+}
+
+/// One row per third-party provider call through ProviderCaller (ADR-0044): metering and
+/// attribution. Ids, counters and outcome only: no payloads, keys or personal data.
+/// workspace_id is NULL for platform-managed keys. Purged after 90 days.
+model ProviderCall {
+  id                   String             @id @default(uuid(7)) @db.Uuid
+  workspaceId          String?            @map("workspace_id") @db.Uuid
+  providerConnectionId String?            @map("provider_connection_id") @db.Uuid
+  provider             String
+  operation            String
+  status               ProviderCallStatus
+  httpStatus           Int?               @map("http_status")
+  attempts             Int                @default(1)
+  latencyMs            Int                @default(0) @map("latency_ms")
+  /// Records returned (results, contacts, verifications).
+  units                Int                @default(0)
+  /// Provider's own cost when known (BYOK calls are billed by the provider, not in credits).
+  costMicros           BigInt?            @map("cost_micros")
+  actorUserId          String?            @map("actor_user_id") @db.Uuid
+  entityType           String?            @map("entity_type")
+  entityId             String?            @map("entity_id")
+  backgroundJobId      String?            @map("background_job_id") @db.Uuid
+  dataSourceId         String?            @map("data_source_id") @db.Uuid
+  errorCode            String?            @map("error_code")
+  createdAt            DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  workspace          Workspace?          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  providerConnection ProviderConnection? @relation(fields: [workspaceId, providerConnectionId], references: [workspaceId, id], onDelete: Cascade)
+
+  @@index([workspaceId, createdAt(sort: Desc)])
+  @@index([provider, createdAt(sort: Desc)])
+  @@index([providerConnectionId])
+  @@map("provider_calls")
 }
 
 model ImportBatch {

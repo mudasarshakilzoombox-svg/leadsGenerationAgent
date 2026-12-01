@@ -77,6 +77,8 @@ describe('maintenance queue against real infrastructure', () => {
       'website-analysis-stuck',
       'crawled-page-content-purge',
       'icp-generation-stuck',
+      'provider-credential-reencrypt',
+      'provider-calls-purge',
     ]);
   });
 

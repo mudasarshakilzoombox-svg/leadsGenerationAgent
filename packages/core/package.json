@@ -14,7 +14,8 @@
   "files": [
     "dist",
     "prisma",
-    "config"
+    "config",
+    "fixtures/providers"
   ],
   "scripts": {
     "db:generate": "prisma generate",

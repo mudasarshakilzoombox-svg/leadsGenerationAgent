@@ -1,0 +1,138 @@
+import { ProviderError } from './provider-error.js';
+import type { ProviderHttpResponse, ProviderRequest, ProviderTransport } from './transport.js';
+
+const MAX_BODY_BYTES = 1024 * 1024;
+
+export interface ProviderHttpClientOptions {
+  provider: string;
+  /** Exact host names this provider may be called on (no wildcards). */
+  hosts: readonly string[];
+  userAgent: string;
+  maxBodyBytes?: number;
+  /** Injectable for tests. */
+  fetchImpl?: typeof fetch;
+}
+
+/**
+ * The provider HTTP client for fixed provider hosts (AGENTS.md rule 9, ADR-0044). It is not
+ * SafeFetch: provider URLs are constants from the provider registry, not user input, and the
+ * calls need POST and auth headers. It still refuses anything unexpected:
+ * - https only, and only to the provider's allow-listed hosts;
+ * - no redirects (a provider API that redirects is treated as unavailable);
+ * - a hard timeout and a 1 MB response cap.
+ * It never logs; the caller records ids and outcomes only.
+ */
+export class ProviderHttpClient implements ProviderTransport {
+  private readonly hosts: ReadonlySet<string>;
+  private readonly maxBodyBytes: number;
+  private readonly fetchImpl: typeof fetch;
+
+  constructor(private readonly options: ProviderHttpClientOptions) {
+    this.hosts = new Set(options.hosts.map((h) => h.toLowerCase()));
+    this.maxBodyBytes = options.maxBodyBytes ?? MAX_BODY_BYTES;
+    // The only use of the global fetch in backend code: the URL is checked against a fixed
+    // allow-list above, so this is not a user-influenced fetch (that goes through SafeFetch).
+    // eslint-disable-next-line no-restricted-globals
+    this.fetchImpl = options.fetchImpl ?? fetch;
+  }
+
+  /** Throws unless the URL is https on an allow-listed host. */
+  assertAllowed(rawUrl: string): URL {
+    let url: URL;
+    try {
+      url = new URL(rawUrl);
+    } catch {
+      throw this.refused('invalid URL');
+    }
+    if (url.protocol !== 'https:') throw this.refused('non-https URL');
+    if (url.username || url.password) throw this.refused('credentials in URL');
+    if (!this.hosts.has(url.hostname.toLowerCase())) throw this.refused('host not allow-listed');
+    return url;
+  }
+
+  async send(request: ProviderRequest): Promise<ProviderHttpResponse> {
+    const url = this.assertAllowed(request.url);
+    const headers: Record<string, string> = {
+      accept: 'application/json',
+      'user-agent': this.options.userAgent,
+      ...request.headers,
+    };
+    let body: string | undefined;
+    if (request.body !== undefined) {
+      headers['content-type'] = 'application/json';
+      body = JSON.stringify(request.body);
+    }
+    let res: Response;
+    try {
+      res = await this.fetchImpl(url, {
+        method: request.method,
+        headers,
+        ...(body === undefined ? {} : { body }),
+        redirect: 'manual',
+        signal: AbortSignal.timeout(request.timeoutMs),
+      });
+    } catch (error) {
+      const timedOut =
+        error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError');
+      throw new ProviderError(timedOut ? 'TIMEOUT' : 'UNAVAILABLE', {
+        provider: this.options.provider,
+        cause: error,
+      });
+    }
+    if (res.status >= 300 && res.status < 400) {
+      await res.body?.cancel().catch(() => undefined);
+      throw new ProviderError('UNAVAILABLE', {
+        provider: this.options.provider,
+        httpStatus: res.status,
+        providerMessage: 'The provider answered with a redirect.',
+      });
+    }
+    const text = await this.readCapped(res);
+    let parsed: unknown = null;
+    if (text) {
+      try {
+        parsed = JSON.parse(text);
+      } catch {
+        parsed = null;
+      }
+    }
+    return { status: res.status, header: (name) => res.headers.get(name), body: parsed };
+  }
+
+  private async readCapped(res: Response): Promise<string> {
+    const declared = Number(res.headers.get('content-length') ?? '0');
+    if (declared > this.maxBodyBytes) {
+      await res.body?.cancel().catch(() => undefined);
+      throw this.tooLarge();
+    }
+    if (!res.body) return '';
+    const reader: ReadableStreamDefaultReader<Uint8Array> = res.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > this.maxBodyBytes) {
+        await reader.cancel().catch(() => undefined);
+        throw this.tooLarge();
+      }
+      chunks.push(value);
+    }
+    return Buffer.concat(chunks).toString('utf8');
+  }
+
+  private refused(reason: string): ProviderError {
+    return new ProviderError('BAD_REQUEST', {
+      provider: this.options.provider,
+      providerMessage: `Request refused: ${reason}.`,
+    });
+  }
+
+  private tooLarge(): ProviderError {
+    return new ProviderError('INVALID_RESPONSE', {
+      provider: this.options.provider,
+      providerMessage: 'The provider response was too large.',
+    });
+  }
+}

@@ -1,6 +1,6 @@
 import { IntegrationsSchema } from '@lga/contracts';
 import type { Metadata } from 'next';
-import { IntegrationsView } from '@/features/account';
+import { IntegrationsView } from '@/features/integrations';
 import { serverApi, wsPath } from '@/lib/api/server';
 import { loadWorkspace } from '@/lib/auth/session';
 

@@ -199,7 +199,7 @@ TLS 1.2+ (prefer 1.3) at nginx with Let's Encrypt certificates. Internal contain
 | Microsoft mailbox (Graph) | `Mail.Send`, `Mail.ReadWrite` (or `Mail.Read`), `offline_access`, `User.Read` | encrypted | Same |
 | SMTP/IMAP | App password or provider-issued credentials | encrypted | Test on connect. Mark ERROR on auth failure |
 | Calendars | Free/busy and event create only (`calendar.events` / `Calendars.ReadWrite`, minimal) | encrypted | |
-| Data and verification provider keys (BYOK) | Customer-provided | encrypted | Validated on save. Masked in UI (last 4 chars) |
+| Data and verification provider keys (BYOK) | Customer-provided | encrypted | Validated on save. Masked in UI (last 4 chars). **Implemented (ADR-0044):** `CredentialVault` (AAD = workspace ‖ connection ‖ column), tested before storing, rotation needs recent auth and keeps the old key if the new one fails, revoke deletes the ciphertext, re-encrypt reconciler for key rotation |
 | Platform AI and verification keys | Platform-owned | env | Spend limits configured at the provider |
 
 OAuth flows use PKCE and `state` bound to session and workspace. Redirect URIs are exact-match. Tokens are never sent to the browser.

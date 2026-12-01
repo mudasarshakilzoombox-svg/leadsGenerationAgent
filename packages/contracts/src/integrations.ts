@@ -1,0 +1,91 @@
+import { z } from 'zod';
+
+// BYOK provider connections (PRD DISC-01, ADR-0044). Keys are write-only: requests carry them,
+// responses never do. Only `secretHint` (last 4 characters) is ever returned.
+
+const id = z.uuid();
+const iso = z.iso.datetime();
+
+/** Providers a customer can connect with their own key. Real adapters arrive in P2.3+. */
+export const BYOK_PROVIDER_KEYS = ['hunter'] as const;
+export const ByokProviderKeySchema = z.enum(BYOK_PROVIDER_KEYS);
+export type ByokProviderKey = z.infer<typeof ByokProviderKeySchema>;
+
+export const ProviderCategorySchema = z.enum([
+  'DATA',
+  'VERIFICATION',
+  'SEARCH',
+  'MAILBOX',
+  'CALENDAR',
+  'CRM',
+]);
+export type ProviderCategory = z.infer<typeof ProviderCategorySchema>;
+
+export const ConnectionStatusSchema = z.enum(['ACTIVE', 'ERROR', 'EXPIRED', 'REVOKED']);
+export type ConnectionStatus = z.infer<typeof ConnectionStatusSchema>;
+
+/**
+ * An API key as typed or pasted: surrounding whitespace is trimmed; inside, only printable
+ * ASCII without spaces (every provider key format we know fits).
+ */
+export const ApiKeyInputSchema = z
+  .string()
+  .trim()
+  .min(8, 'Enter the full API key.')
+  .max(512, 'That key is too long.')
+  .regex(/^[\x21-\x7e]+$/, 'An API key has no spaces or special characters.');
+
+export const CreateConnectionRequestSchema = z.strictObject({
+  provider: ByokProviderKeySchema,
+  apiKey: ApiKeyInputSchema,
+});
+export type CreateConnectionRequest = z.infer<typeof CreateConnectionRequestSchema>;
+
+export const RotateCredentialsRequestSchema = z.strictObject({ apiKey: ApiKeyInputSchema });
+export type RotateCredentialsRequest = z.infer<typeof RotateCredentialsRequestSchema>;
+
+export const ProviderConnectionSchema = z.object({
+  id,
+  provider: z.string(),
+  category: z.string(),
+  status: z.string(),
+  /** Last 4 characters of the key, or null for connections without an API key. */
+  secretHint: z.string().nullable(),
+  lastUsedAt: iso.nullable(),
+  lastTestedAt: iso.nullable(),
+  lastErrorAt: iso.nullable(),
+  lastErrorCode: z.string().nullable(),
+  /** Sanitised provider message for the last failure (PRD DISC-01 AC2). */
+  lastErrorMessage: z.string().nullable(),
+  createdAt: iso,
+});
+export type ProviderConnection = z.infer<typeof ProviderConnectionSchema>;
+
+export const ProviderCatalogEntrySchema = z.object({
+  key: ByokProviderKeySchema,
+  name: z.string(),
+  category: ProviderCategorySchema,
+  description: z.string(),
+  /** Where the customer finds their API key. */
+  docsUrl: z.string(),
+  keyLabel: z.string(),
+});
+export type ProviderCatalogEntry = z.infer<typeof ProviderCatalogEntrySchema>;
+
+export const ConnectionTestOutcomeSchema = z.enum([
+  'OK',
+  'AUTH_FAILED',
+  'RATE_LIMITED',
+  'UNAVAILABLE',
+  'FAILED',
+]);
+export type ConnectionTestOutcome = z.infer<typeof ConnectionTestOutcomeSchema>;
+
+export const ConnectionTestResultSchema = z.object({
+  ok: z.boolean(),
+  outcome: ConnectionTestOutcomeSchema,
+  /** Human-readable result; for failures, the provider's (sanitised) message when it gave one. */
+  message: z.string(),
+  connection: ProviderConnectionSchema,
+});
+export type ConnectionTestResult = z.infer<typeof ConnectionTestResultSchema>;

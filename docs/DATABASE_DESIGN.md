@@ -568,6 +568,16 @@ Partial UQ(`enrollment_id`,`step_id`) WHERE `direction = 'OUTBOUND' AND status <
 | `config` | jsonb | Non-secret settings |
 | `last_used_at`, `last_error_code`, `last_error_at`, `revoked_at` | | |
 
+> **Implemented 2026-12-01 (P2.1, ADR-0044):**
+> - `provider_connections` gains `secret_hint` (last 4 characters, the only part ever shown, kept after revoke), `last_error_message` (sanitised provider text, PRD DISC-01 AC2) and `last_tested_at`.
+> - Partial unique index `provider_connections_active_data_key` on (`workspace_id`, `provider`) WHERE `revoked_at IS NULL AND category = 'DATA'`.
+> - A CHECK makes a revoked row hold no ciphertext (crypto-shred).
+
+**`provider_calls`** (implemented 2026-12-01, ADR-0044; owner `integrations`, scope `tenant-optional`): one row per provider call through `ProviderCaller`.
+- Columns: `workspace_id` NULL for platform keys, `provider_connection_id` (composite FK, cascade), `provider`, `operation`, `status` enum(`SUCCESS`,`AUTH_FAILED`,`RATE_LIMITED`,`PROVIDER_ERROR`,`TIMEOUT`,`CIRCUIT_OPEN`,`INVALID_RESPONSE`,`REJECTED`), `http_status`, `attempts`, `latency_ms`, `units`, `cost_micros` (the provider's own cost when known), `actor_user_id`, `entity_type`, `entity_id`, `background_job_id`, `data_source_id`, `error_code`, `created_at`.
+- No payloads, keys or personal data.
+- IDX(`workspace_id`,`created_at` desc), IDX(`provider`,`created_at` desc). **Deleted after 90 days** (`provider-calls-purge` reconciler).
+
 **`webhook_events`** (not tenant-scoped at intake): `provider`, `external_id`, `workspace_id` NULL (resolved during processing), `event_type`, `payload jsonb`, `signature_valid`, `status` enum(`RECEIVED`,`PROCESSED`,`FAILED`,`IGNORED`), `received_at`, `processed_at`, `error`. UQ(`provider`,`external_id`).
 
 **`file_objects`**: `kind` enum(`IMPORT_CSV`,`EXPORT_CSV`,`DSAR_EXPORT`,`ERROR_REPORT`), `storage_key`, `content_type`, `size_bytes`, `sha256`, `created_by_user_id`, `expires_at`.

@@ -13,6 +13,7 @@ const SCREENS: Array<[name: string, path: string, heading: RegExp]> = [
   ['add website', '/business-profiles/new', /^Add your website$/],
   ['businesses', '/business-profiles', /^Businesses$/],
   ['guided setup', '/onboarding', /^(Set up your agent|Your agent is set up)$/],
+  ['channels', '/integrations', /^Channels$/],
 ];
 
 for (const [name, path, heading] of SCREENS) {

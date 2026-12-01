@@ -47,3 +47,4 @@ Format: lightweight MADR (Context → Decision → Alternatives → Consequences
 | [0041](ADR-0041-website-analyst.md) | Website Analyst: crawl, extract, progress, credits stub and golden set (P1.1) | Accepted | — |
 | [0042](ADR-0042-icp-strategist.md) | ICP Strategist: generations, lineages, versioning, taxonomy, all-country targeting (P1.3) | Accepted | — |
 | [0043](ADR-0043-guided-onboarding.md) | Guided onboarding, one-time milestones and checklist dismissal (P1.4) | Accepted | — |
+| [0044](ADR-0044-provider-framework.md) | Provider framework, credential vault and BYOK connections (P2.1) | Accepted | — |

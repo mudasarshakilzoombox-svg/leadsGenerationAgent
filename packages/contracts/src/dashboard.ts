@@ -1,5 +1,6 @@
 // Read-only dashboard contracts (ADR-0035). The API returns these and the web parses them.
 import { z } from 'zod';
+import { ProviderCatalogEntrySchema, ProviderConnectionSchema } from './integrations.js';
 import { METRIC_KEYS, RangeKeySchema } from './metrics.js';
 import { MilestoneSchema } from './onboarding.js';
 
@@ -479,16 +480,10 @@ export type MeetingItem = z.infer<typeof MeetingItemSchema>;
 // ------------------------------------------------------------------------------ account
 
 export const IntegrationsSchema = z.object({
-  providers: z.array(
-    z.object({
-      id,
-      provider: z.string(),
-      category: z.string(),
-      status: z.string(),
-      lastUsedAt: iso.nullable(),
-      lastErrorAt: iso.nullable(),
-    }),
-  ),
+  /** BYOK and other provider connections; never credentials (ADR-0044). */
+  providers: z.array(ProviderConnectionSchema),
+  /** Providers that can be connected in this environment. */
+  catalog: z.array(ProviderCatalogEntrySchema),
   mailboxes: z.array(
     z.object({
       id,

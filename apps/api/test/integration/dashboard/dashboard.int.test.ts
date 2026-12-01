@@ -148,6 +148,16 @@ async function seedGraph(workspaceId: string) {
       credentialsEncrypted: Buffer.from('SECRET-CIPHERTEXT'),
     },
   });
+  await p.providerConnection.create({
+    data: {
+      workspaceId,
+      provider: 'hunter',
+      category: 'DATA',
+      credentialsEncrypted: Buffer.from('SECRET-CIPHERTEXT'),
+      keyVersion: 1,
+      secretHint: 'wxyz',
+    },
+  });
   const inbox = await p.inboxConnection.create({
     data: {
       workspaceId,
@@ -630,7 +640,13 @@ describe('account', () => {
   it('never exposes credentials in integrations', async () => {
     const res = await owner.client.get(path('integrations'));
     const body = IntegrationsSchema.parse(res.body);
-    expect(body.providers[0]).toMatchObject({ provider: 'smtp', category: 'MAILBOX' });
+    // Mailbox connections are listed under mailboxes; the data section shows BYOK keys (ADR-0044).
+    expect(body.providers).toHaveLength(1);
+    expect(body.providers[0]).toMatchObject({
+      provider: 'hunter',
+      category: 'DATA',
+      secretHint: 'wxyz',
+    });
     expect(body.domains[0]).toMatchObject({ spf: 'PASS', dmarc: 'FAIL' });
     const raw = JSON.stringify(res.body);
     expect(raw).not.toMatch(/credential|SECRET-CIPHERTEXT|keyVersion|syncCursor/i);

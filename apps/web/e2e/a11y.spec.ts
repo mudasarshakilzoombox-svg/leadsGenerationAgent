@@ -20,6 +20,7 @@ test.describe('signed in', () => {
     '/business-profiles/new',
     '/business-profiles',
     '/onboarding',
+    '/integrations',
   ]) {
     test(`/${SEED.workspace}${path} has no serious accessibility issues`, async ({ page }) => {
       await page.goto(`/${SEED.workspace}${path}`);

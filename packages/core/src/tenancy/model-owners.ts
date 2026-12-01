@@ -47,6 +47,7 @@ export const MODEL_OWNERS = {
   DataSource: ['prospecting'],
   FieldProvenance: ['prospecting', 'enrichment'],
   ProviderConnection: ['integrations'],
+  ProviderCall: ['integrations'],
   ImportBatch: ['prospecting'],
   SendingDomain: ['mailboxes'],
   InboxConnection: ['mailboxes'],

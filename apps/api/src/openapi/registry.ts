@@ -89,6 +89,10 @@ import {
   UpdateIcpRequestSchema,
   OnboardingQuerySchema,
   OnboardingStateSchema,
+  ConnectionTestResultSchema,
+  CreateConnectionRequestSchema,
+  ProviderConnectionSchema,
+  RotateCredentialsRequestSchema,
 } from '@lga/contracts';
 import { z } from 'zod';
 
@@ -103,6 +107,7 @@ export type Tag =
   | 'Business profiles'
   | 'ICPs'
   | 'Onboarding'
+  | 'Integrations'
   | 'System';
 
 export interface RouteDoc {
@@ -599,6 +604,28 @@ export const ROUTE_DOCS: Record<string, RouteDoc> = {
     tag: 'Dashboard',
     summary: 'Connected integrations',
     response: IntegrationsSchema,
+  },
+  // ---- Integrations (DISC-01, ADR-0044)
+  'POST workspaces/:workspaceId/integrations': {
+    tag: 'Integrations',
+    summary: 'Connect a provider with your own API key (tested before it is stored)',
+    body: CreateConnectionRequestSchema,
+    response: ProviderConnectionSchema,
+  },
+  'POST workspaces/:workspaceId/integrations/:connectionId/test': {
+    tag: 'Integrations',
+    summary: 'Test the stored key with the provider',
+    response: ConnectionTestResultSchema,
+  },
+  'PUT workspaces/:workspaceId/integrations/:connectionId/credentials': {
+    tag: 'Integrations',
+    summary: 'Replace the key (the new key is tested first)',
+    body: RotateCredentialsRequestSchema,
+    response: ProviderConnectionSchema,
+  },
+  'POST workspaces/:workspaceId/integrations/:connectionId/revoke': {
+    tag: 'Integrations',
+    summary: 'Revoke the connection and destroy the stored key',
   },
   'GET workspaces/:workspaceId/billing': {
     tag: 'Dashboard',

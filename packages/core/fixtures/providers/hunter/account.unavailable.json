@@ -1,0 +1,14 @@
+{
+  "_fixture": "Provider outage (503).",
+  "status": 503,
+  "headers": {},
+  "body": {
+    "errors": [
+      {
+        "id": "service_unavailable",
+        "code": 503,
+        "details": "The service is temporarily unavailable. Please try again later."
+      }
+    ]
+  }
+}

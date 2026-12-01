@@ -8,6 +8,15 @@
 
 ## 1. Integration Principles
 
+> **Implemented 2026-12-01 (P2.1, [ADR-0044](architecture/adr/ADR-0044-provider-framework.md)):**
+> - The wrapper is `ProviderCaller` in `packages/core/src/modules/integrations/` (not `platform/integrations`).
+> - The breaker per provider is shared in Valkey and counts only 5xx, timeouts and network errors.
+> - The rate limit is per (provider, key).
+> - Metering goes to `provider_calls`; BYOK calls cost no credits, so there is no credit hook.
+> - Provenance goes to `data_sources` through the `PROVENANCE_SINK` port.
+> - BYOK keys go through `CredentialVault` and are tested before they are stored.
+> - Fakes replay `packages/core/fixtures/providers/<provider>/*.json` through the real wrapper.
+
 1. **Ports and adapters.** Domain modules depend on capability interfaces (`PeopleSearchProvider`, `EmailVerifier`, `MailboxProvider`, ...), never on vendor SDKs. Adapters live in `platform/integrations/providers/<vendor>/` (or `modules/<x>/infrastructure/` for module-specific ones).
 2. **One wrapper for all outbound provider calls.** It applies:
    - timeout (default 15 s),
@@ -323,7 +332,8 @@ Complete one entry per provider before building its adapter:
 
 | Provider | Category | Status | Date | Notes |
 |----------|----------|--------|------|-------|
-| _tbd_ | | | | |
+| Hunter.io | Email finding / company data (BYOK) | **Adopt** (catalog and fake in P2.1; real adapter in P2.3) | 2026-12-01 | Gate 1 choice: ToS §4 allows API use through a third-party product. Storage/cache limits and the live request shape (`GET /v2/account`, `X-API-KEY`) are confirmed with the P2.3 adapter (ADR-0044) |
+| MillionVerifier (Bouncer fallback) | Email verification | Recommended at Gate 1, owner decision pending | 2026-11-29 | See docs/reviews/GATE-1.md §5 |
 
 ---
 

@@ -1,0 +1,14 @@
+{
+  "_fixture": "Hunter error format for an invalid key (401). Shape from Hunter's public API docs ('Errors'); not recorded from the live API yet.",
+  "status": 401,
+  "headers": {},
+  "body": {
+    "errors": [
+      {
+        "id": "authentication_failed",
+        "code": 401,
+        "details": "No user found for the API key supplied"
+      }
+    ]
+  }
+}

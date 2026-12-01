@@ -1,0 +1,14 @@
+{
+  "_fixture": "Hunter error format when the per-key rate limit is hit (429).",
+  "status": 429,
+  "headers": { "retry-after": "1" },
+  "body": {
+    "errors": [
+      {
+        "id": "too_many_requests",
+        "code": 429,
+        "details": "You have reached the rate limit for this endpoint. Please slow down."
+      }
+    ]
+  }
+}
