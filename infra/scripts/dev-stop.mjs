@@ -80,9 +80,33 @@ protectedPids.add(process.ppid);
 const norm = (s) => s.replaceAll('\\', '/').toLowerCase();
 const rootKey = norm(root);
 const ports = listeningPids();
-const targets = all.filter(
-  (p) => !protectedPids.has(p.pid) && (norm(p.cmd).includes(rootKey) || ports.has(p.pid)),
-);
+
+/**
+ * True when a process's arguments (not the node executable itself) name absolute paths, all
+ * outside this repo: another project that happens to listen on one of our dev ports. Such a
+ * process is reported and left running.
+ */
+function belongsElsewhere(cmd) {
+  const args = norm(cmd)
+    .replace(/^\s*("[^"]*"|\S+)/, '')
+    .split(/\s+/)
+    .map((a) => a.replace(/^["']|["']$/g, ''));
+  const absolute = args.filter((a) => /^[a-z]:\//.test(a) || a.startsWith('/'));
+  return absolute.length > 0 && absolute.every((a) => !a.startsWith(rootKey));
+}
+
+const targets = [];
+for (const p of all) {
+  if (protectedPids.has(p.pid)) continue;
+  if (norm(p.cmd).includes(rootKey)) targets.push(p);
+  else if (ports.has(p.pid)) {
+    if (belongsElsewhere(p.cmd)) {
+      console.warn(
+        `dev:stop: leaving ${p.pid} running: it listens on a dev port (${DEV_PORTS.join(', ')}) but belongs to another folder.`,
+      );
+    } else targets.push(p);
+  }
+}
 
 if (targets.length === 0) {
   console.log('dev:stop: no dev processes of this repo are running.');
