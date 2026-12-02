@@ -242,20 +242,48 @@ function fakeExtraction(vars: WebsiteExtractVars): BusinessProfileExtraction {
 
 // ------------------------------------------------------------------ output checks
 
-/** AIC-OUT-03: every cited page id must be one of the pages we sent. */
-export function checkPageReferences(
-  vars: WebsiteExtractVars,
-  out: BusinessProfileExtraction,
-): CheckResult {
+/** Cited page ids that are not among the pages we sent (each id once, in citation order). */
+export function unknownPageIds(vars: WebsiteExtractVars, out: BusinessProfileExtraction): string[] {
   const ids = new Set(vars.pages.map((p) => p.id));
   const cited = [
     ...out.offerings.flatMap((o) => o.sourcePageIds),
     ...out.proofPoints.map((p) => p.sourcePageId),
   ];
-  const unknown = cited.filter((id) => !ids.has(id)).length;
+  return [...new Set(cited.filter((id) => !ids.has(id)))];
+}
+
+/** AIC-OUT-03: every cited page id must be one of the pages we sent. */
+export function checkPageReferences(
+  vars: WebsiteExtractVars,
+  out: BusinessProfileExtraction,
+): CheckResult {
+  const unknown = unknownPageIds(vars, out).length;
   return unknown
     ? { id: 'AIC-OUT-03', outcome: 'BLOCK', detail: `${unknown} unknown page reference(s)` }
     : { id: 'AIC-OUT-03', outcome: 'PASS' };
+}
+
+/**
+ * ADR-0045: one repair for invented page ids only. The note names the bad ids (at most 4
+ * characters each, by the output schema) and the ids that exist. Any other BLOCK is not repaired.
+ */
+export function pageReferenceRepair(
+  vars: WebsiteExtractVars,
+  out: BusinessProfileExtraction,
+  blocked: CheckResult[],
+): string | null {
+  if (!blocked.length || blocked.some((c) => c.id !== 'AIC-OUT-03')) return null;
+  const bad = unknownPageIds(vars, out);
+  if (!bad.length) return null;
+  const quote = (id: string) => JSON.stringify(id.replace(/[^\w-]/g, '?'));
+  return [
+    'Your previous answer (above) cited page ids that are not in the page list:',
+    bad.slice(0, 20).map(quote).join(', '),
+    `The only valid page ids are: ${vars.pages.map((p) => p.id).join(', ')}.`,
+    'Fix every sourcePageIds and sourcePageId value so it names the page the item is really on.',
+    'If no listed page supports an item, remove that item. Change nothing else.',
+    'Return the complete corrected JSON object.',
+  ].join('\n');
 }
 
 export interface GroundingReport {
@@ -402,6 +430,7 @@ export const websiteExtractV1: PromptModule<WebsiteExtractVars, BusinessProfileE
   ],
   outputSchema,
   outputChecks: (vars, out) => [checkPageReferences(vars, out), checkGrounding(vars, out)],
+  outputRepair: pageReferenceRepair,
   fakeOutput: fakeExtraction,
   score: (vars, out, expected) => {
     const parsed = WebsiteExtractExpectedSchema.safeParse(expected);

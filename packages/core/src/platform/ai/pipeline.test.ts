@@ -4,7 +4,13 @@ import { redactBlocks } from './ai-run-recorder.js';
 import { type AiConfig, parsePricing, parseRouting } from './config.js';
 import { AiGateway } from './gateway.js';
 import { type ActionGate, AiActionPipeline, type CreditPort } from './pipeline.js';
+import {
+  type BusinessProfileExtraction,
+  type WebsiteExtractVars,
+  websiteExtractV1,
+} from './prompts/website-extract/v1.js';
 import { FakeProvider } from './providers/fake.adapter.js';
+import { LlmError } from './providers/provider.js';
 import { AI_TASKS } from './tasks.js';
 
 const config = (disabled = false): AiConfig => ({
@@ -231,12 +237,78 @@ describe('AiActionPipeline task output checks (website.extract)', () => {
     expect(runs).toHaveLength(1);
   });
 
-  it('blocks an output citing a page that was never sent (AIC-OUT-03)', async () => {
-    const { provider, run } = webSetup();
-    provider.script('website.extract', { text: JSON.stringify(extraction('p7')) });
+  it('repairs an invented page id once, then passes (AIC-OUT-03, ADR-0045)', async () => {
+    const { provider, runs, run } = webSetup();
+    provider.script(
+      'website.extract',
+      { text: JSON.stringify(extraction('p7')) },
+      { text: JSON.stringify(extraction('p1')) },
+    );
+    const result = await run();
+    expect(result).toMatchObject({ ok: true, status: 'SUCCESS', effects: [{ type: 'write' }] });
+    expect(result.output).toMatchObject({ proofPoints: [{ sourcePageId: 'p1' }] });
+    expect(ids(result)).toMatchObject({ 'AIC-OUT-REPAIR': 'WARN', 'AIC-OUT-03': 'PASS' });
+    expect(result.checks.filter((c) => c.id === 'AIC-OUT-03')).toHaveLength(1);
+
+    // The repair call carries the previous answer as untrusted data and names the bad id last.
+    expect(provider.calls).toHaveLength(2);
+    const blocks = provider.calls[1]!.blocks.map((b) => b.text);
+    expect(blocks.at(-2)).toMatch(
+      /^<untrusted_content source="model-output" id="previous-answer">/,
+    );
+    expect(blocks.at(-1)).toContain('"p7"');
+    expect(blocks.at(-1)).toContain('The only valid page ids are: p1.');
+
+    // One ai_runs row: both calls' usage and attempts are counted.
+    expect(runs).toHaveLength(1);
+    expect(runs[0]).toMatchObject({ status: 'SUCCESS', attempt: 2 });
+    const firstOnly = provider.calls[0]!.blocks.reduce((n, b) => n + b.text.length, 0);
+    expect(runs[0]!.usage.inputTokens).toBeGreaterThan(Math.ceil(firstOnly / 4));
+  });
+
+  it('blocks when the repaired answer still cites a page that was never sent', async () => {
+    const { provider, runs, run } = webSetup();
+    provider.script(
+      'website.extract',
+      { text: JSON.stringify(extraction('p7')) },
+      { text: JSON.stringify(extraction('p9')) },
+    );
     const result = await run();
     expect(result).toMatchObject({ ok: false, status: 'CHECK_BLOCKED', effects: [] });
-    expect(ids(result)['AIC-OUT-03']).toBe('BLOCK');
+    expect(ids(result)).toMatchObject({ 'AIC-OUT-REPAIR': 'WARN', 'AIC-OUT-03': 'BLOCK' });
+    expect(provider.calls).toHaveLength(2); // exactly one repair
+    expect(runs[0]).toMatchObject({ status: 'CHECK_BLOCKED', output: undefined });
+  });
+
+  it('reports a failed repair call with its own status (a timeout stays retryable)', async () => {
+    const { provider, run } = webSetup();
+    provider.script(
+      'website.extract',
+      { text: JSON.stringify(extraction('p7')) },
+      { error: new LlmError('TIMEOUT', 'slow') },
+    );
+    const result = await run();
+    expect(result).toMatchObject({ ok: false, status: 'TIMEOUT', effects: [] });
+    expect(ids(result)['AIC-OUT-01']).toBe('BLOCK');
+  });
+
+  it('offers a repair only when invented page ids are the sole BLOCK', () => {
+    const repair = (blocked: { id: string; outcome: 'BLOCK' }[], cited = 'p7') =>
+      websiteExtractV1.outputRepair!(
+        vars as WebsiteExtractVars,
+        extraction(cited) as BusinessProfileExtraction,
+        blocked,
+      );
+    expect(repair([{ id: 'AIC-OUT-03', outcome: 'BLOCK' }])).toContain('"p7"');
+    // An echo of injected text (AIC-OUT-12) is never repaired, alone or alongside AIC-OUT-03.
+    expect(repair([{ id: 'AIC-OUT-12', outcome: 'BLOCK' }])).toBeNull();
+    expect(
+      repair([
+        { id: 'AIC-OUT-03', outcome: 'BLOCK' },
+        { id: 'AIC-OUT-12', outcome: 'BLOCK' },
+      ]),
+    ).toBeNull();
+    expect(repair([{ id: 'AIC-OUT-03', outcome: 'BLOCK' }], 'p1')).toBeNull();
   });
 
   it('flags ungrounded claims but still returns the output for review (AIC-OUT-15 WARN)', async () => {

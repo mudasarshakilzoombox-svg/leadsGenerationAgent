@@ -82,7 +82,10 @@ and thoughtbot's UK G-Cloud listing.
 
 ## 3. Findings
 
-### 3.1 One bad page citation fails the whole analysis (decision needed)
+### 3.1 One bad page citation fails the whole analysis (decided 2026-12-02: repair once)
+- **Owner decision (2026-12-02):** add the repair attempt. Implemented in
+  [ADR-0045](../architecture/adr/ADR-0045-output-check-repair.md): one repair call that names the
+  bad ids; every output check runs again; a second BLOCK stays a BLOCK.
 - **What happened:** Buttondown was blocked twice. The output cited a page id that was never
   sent, so AIC-OUT-03 (referential integrity) returned BLOCK.
 - **Why that matters:** the spec says BLOCK (15-ai-security-controls, ADR-0041), and
@@ -117,7 +120,6 @@ and thoughtbot's UK G-Cloud listing.
 ## 4. Owner actions
 1. **Spot-check the ratings.** Open 2 or 3 of the sites above and compare them with the table. If
    you agree, sign below.
-2. **Decide on finding 3.1:** add a repair attempt for invalid citations (recommended), or keep
-   the current BLOCK.
+2. ~~Decide on finding 3.1~~: decided 2026-12-02, repair once (ADR-0045).
 
 **Signed off by:** _pending (owner)_

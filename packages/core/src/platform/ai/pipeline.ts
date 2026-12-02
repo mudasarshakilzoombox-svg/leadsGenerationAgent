@@ -11,7 +11,7 @@ import {
 } from './checks/checks.js';
 import { wrapUntrusted } from './checks/sanitize.js';
 import type { AiConfig } from './config.js';
-import type { AiGateway } from './gateway.js';
+import type { AiGateway, GatewayResult } from './gateway.js';
 import { getPrompt } from './prompts/registry.js';
 import { type AiTaskKey, type AiTaskSpec, type PromptBlock, taskSpec } from './tasks.js';
 import type { AiCallScope, AiRunStatus, CheckResult } from './types.js';
@@ -71,6 +71,21 @@ export interface PipelineResult<Out, Effect> {
   checks: CheckResult[];
   injectionSuspected: boolean;
   errorCode?: string;
+}
+
+/** One ai_runs row covers the first answer and its repair: usage, cost and latency add up. */
+function mergeAttempts<T>(first: GatewayResult<T>, repair: GatewayResult<T>): GatewayResult<T> {
+  return {
+    ...repair,
+    usage: {
+      inputTokens: first.usage.inputTokens + repair.usage.inputTokens,
+      cachedInputTokens: first.usage.cachedInputTokens + repair.usage.cachedInputTokens,
+      outputTokens: first.usage.outputTokens + repair.usage.outputTokens,
+    },
+    costMicros: first.costMicros + repair.costMicros,
+    latencyMs: first.latencyMs + repair.latencyMs,
+    attempt: first.attempt + repair.attempt,
+  };
 }
 
 /** Interactive per-user AI rate limit (AIC-PRE-05). */
@@ -257,14 +272,67 @@ export class AiActionPipeline {
       }
 
       // -------------------------------------------------------------- Stage 3: OUT
-      checks.push(checkOutputEcho(result.text, untrustedTexts));
-      if (prompt.outputChecks) checks.push(...prompt.outputChecks(context.data, result.output));
+      const outChecks = (text: string, output: unknown): CheckResult[] => [
+        checkOutputEcho(text, untrustedTexts),
+        ...(prompt.outputChecks?.(context.data, output) ?? []),
+      ];
+      let final = result;
+      let out = outChecks(result.text, result.output);
+      const firstBlocks = out.filter((c) => c.outcome === 'BLOCK');
+      const note = firstBlocks.length
+        ? (prompt.outputRepair?.(context.data, result.output, firstBlocks) ?? null)
+        : null;
+      if (note) {
+        // One repair (ADR-0045): the previous answer goes back as untrusted data, the correction
+        // note as the last instruction. Every OUT check runs again on the new answer.
+        checks.push({
+          id: 'AIC-OUT-REPAIR',
+          outcome: 'WARN',
+          detail: `repair requested for ${firstBlocks.map((c) => `${c.id} (${c.detail ?? 'blocked'})`).join(', ')}`,
+        });
+        const repaired = await this.gateway.run({
+          spec,
+          prompt,
+          blocks: [
+            ...blocks.map((b) => ({ text: b.text, ...(b.cache ? { cache: true } : {}) })),
+            {
+              text: wrapUntrusted(
+                'model-output',
+                'previous-answer',
+                result.text,
+                spec.maxOutputTokens * 6,
+              ),
+            },
+            { text: note },
+          ],
+          fakeOutput: prompt.fakeOutput(context.data),
+          ...(request.signal ? { signal: request.signal } : {}),
+        });
+        final = mergeAttempts(result, repaired);
+        if (
+          repaired.status !== 'SUCCESS' ||
+          repaired.output === undefined ||
+          repaired.text === undefined
+        ) {
+          checks.push({
+            id: 'AIC-OUT-01',
+            outcome: 'BLOCK',
+            detail: `repair: ${repaired.issues?.join('; ') ?? repaired.errorCode ?? repaired.status}`,
+          });
+          return record(repaired.status, {
+            gateway: final,
+            ...(repaired.errorCode ? { errorCode: repaired.errorCode } : {}),
+          });
+        }
+        out = outChecks(repaired.text, repaired.output);
+      }
+      checks.push(...out);
       if (blocked())
-        return record('CHECK_BLOCKED', { gateway: result, errorCode: 'OUTPUT_REJECTED' });
+        return record('CHECK_BLOCKED', { gateway: final, errorCode: 'OUTPUT_REJECTED' });
 
       // -------------------------------------------------------------- Stage 4: ACTION GATE
       const warnings = checks.filter((c) => c.outcome === 'WARN').map((c) => c.id);
-      const proposed = request.gate.decide(result.output as Out, { injectionSuspected, warnings });
+      const proposed = request.gate.decide(final.output as Out, { injectionSuspected, warnings });
       const effects = proposed.filter((e) => request.gate.allowed.includes(e.type));
       const dropped = proposed.length - effects.length;
       checks.push(
@@ -279,7 +347,7 @@ export class AiActionPipeline {
 
       if (reservation) await (this.options.credits ?? NO_CREDITS).settle(reservation.id);
       settled = true;
-      return record('SUCCESS', { gateway: result, output: result.output as Out, effects });
+      return record('SUCCESS', { gateway: final, output: final.output as Out, effects });
     } finally {
       // Fail closed: anything other than a settled success gives the credits back.
       if (reservation && !settled)

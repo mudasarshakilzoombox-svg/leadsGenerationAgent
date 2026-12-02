@@ -101,6 +101,12 @@ export interface PromptModule<Vars, Out> {
   inputChecks?(vars: Vars): CheckResult[];
   /** Task-specific deterministic OUT checks (e.g. AIC-OUT-03 references, AIC-OUT-15 grounding). */
   outputChecks?(vars: Vars, output: Out): CheckResult[];
+  /**
+   * One repair attempt for blocking output checks (ADR-0045). Given the BLOCK results, return a
+   * correction note naming the problem, or null when it cannot be repaired. The pipeline then
+   * asks the model once more and re-runs every OUT check; a second BLOCK stays a BLOCK.
+   */
+  outputRepair?(vars: Vars, output: Out, blocked: CheckResult[]): string | null;
   /** Deterministic output for the fake provider (tests, local dev, CI evals). */
   fakeOutput(vars: Vars): Out;
   /** Eval scorer for golden cases (`pnpm ai:eval`); `expected` is the case's golden answer. */

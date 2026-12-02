@@ -48,3 +48,4 @@ Format: lightweight MADR (Context → Decision → Alternatives → Consequences
 | [0042](ADR-0042-icp-strategist.md) | ICP Strategist: generations, lineages, versioning, taxonomy, all-country targeting (P1.3) | Accepted | — |
 | [0043](ADR-0043-guided-onboarding.md) | Guided onboarding, one-time milestones and checklist dismissal (P1.4) | Accepted | — |
 | [0044](ADR-0044-provider-framework.md) | Provider framework, credential vault and BYOK connections (P2.1) | Accepted | — |
+| [0045](ADR-0045-output-check-repair.md) | One repair attempt for invented page citations (AIC-OUT-03) | Accepted | — |
