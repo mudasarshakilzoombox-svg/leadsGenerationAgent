@@ -60,7 +60,12 @@ import { WorkspacePurgeService } from './workspaces/application/workspace-purge.
 import { WorkspaceSettingsService } from './workspaces/application/workspace-settings.service.js';
 import { AgentRunRecorder } from '../platform/ai/agent-runs.js';
 import { Fairness } from '../platform/jobs/fairness.js';
-import { CreditsService } from './billing/credits.service.js';
+import {
+  CreditReservationsStaleReconciler,
+  CreditTrialGrantMissingReconciler,
+} from './billing/application/credit-reconcilers.js';
+import { CreditQueries } from './billing/application/credit.queries.js';
+import { CreditsService } from './billing/application/credits.service.js';
 import { PlanLimitPolicy } from './billing/plan-limits.js';
 import { BusinessProfileQueries } from './business-profile/application/business-profile.queries.js';
 import { BusinessProfilesService } from './business-profile/application/business-profiles.service.js';
@@ -166,6 +171,7 @@ export class IdentityModule {
       ProspectsQueries,
       OutreachQueries,
       AccountQueries,
+      CreditQueries,
       {
         provide: BREACHED_PASSWORD_CHECKER,
         inject: [APP_CONFIG],
@@ -234,6 +240,8 @@ export class MaintenanceModule {
       IcpGenerationStuckReconciler,
       ProviderCredentialReencryptReconciler,
       ProviderCallsPurgeReconciler,
+      CreditReservationsStaleReconciler,
+      CreditTrialGrantMissingReconciler,
     ];
     const providers = [
       WorkspacePurgeService,
@@ -250,7 +258,7 @@ export class MaintenanceModule {
 }
 
 /**
- * Business profiles and the billing stub (BIZ-01 to BIZ-03, ADR-0041): the API's create, analyze,
+ * Business profiles and the credit ledger (BIZ-01 to BIZ-03, ADR-0041, ADR-0046): the API's create, analyze,
  * review and confirm, and the job producer. Shared by api and worker. Requires QueueModule and
  * PlatformServicesModule.
  */

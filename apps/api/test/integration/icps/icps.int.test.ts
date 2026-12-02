@@ -3,8 +3,8 @@
 // (activate and version) for P1.3: versioning invariants, role matrix, cross-tenant 404s, audit.
 import { randomBytes } from 'node:crypto';
 import { JOB_NAMES, QUEUE_NAMES } from '@lga/contracts';
-import { CreditsService, QueueRegistry } from '@lga/core';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { QueueRegistry } from '@lga/core';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Harness, type TestUser } from '../auth/harness.js';
 
 let h: Harness;
@@ -206,15 +206,19 @@ describe('generating ICPs (ICP-01)', () => {
       where: { businessProfileId: profileId },
       data: { status: 'COMPLETED' },
     });
-    const spy = vi.spyOn(h.app.get(CreditsService), 'reserve').mockResolvedValue(null);
+    await h.prisma.creditGrant.updateMany({
+      where: { workspaceId },
+      data: { remainingMillicredits: 0n },
+    });
     const refused = await owner.client.post(
       ws(`/business-profiles/${profileId}/icp-generations`),
       {},
       { 'Idempotency-Key': key() },
     );
-    spy.mockRestore();
+    await h.prisma
+      .$executeRaw`UPDATE credit_grants SET remaining_millicredits = granted_millicredits WHERE workspace_id = ${workspaceId}::uuid`;
     expect(refused.status).toBe(402);
-    expect(refused.body.code).toBe('CREDITS_INSUFFICIENT');
+    expect(refused.body).toMatchObject({ code: 'CREDITS_INSUFFICIENT', required: 5 });
   });
 });
 

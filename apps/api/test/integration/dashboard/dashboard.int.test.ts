@@ -317,7 +317,8 @@ async function seedGraph(workspaceId: string) {
       expiresAt: new Date(Date.now() + 30 * DAY),
     },
   });
-  // Credits: 5 settled in range, 2 settled in the previous period, 9 still reserved (ignored).
+  // Credits: 5 settled in range, 2 settled in the previous period, 9 still reserved. Available
+  // (ADR-0046) = 120 left here + 150 trial credits from workspace creation - 9 held = 261.
   const ledger = (
     key: string,
     millicredits: bigint,
@@ -405,7 +406,7 @@ describe('overview and analytics', () => {
       replyRate: 0.5,
     });
     expect(a.mailboxes[0]).toMatchObject({ sent: 3, hardBounced: 1 });
-    expect(a.credits.remaining).toBe(120);
+    expect(a.credits.remaining).toBe(261);
   });
 });
 
@@ -657,7 +658,7 @@ describe('account', () => {
     expect(billing.plan).toMatchObject({ key: 'trial', name: 'Trial', status: 'TRIALING' });
     expect(billing.usage.seats).toEqual({ used: 2, limit: 5 });
     expect(billing.usage.contacts.used).toBe(3);
-    expect(billing.usage.credits.remaining).toBe(120);
+    expect(billing.usage.credits.remaining).toBe(261);
     expect(billing.catalog.map((p) => p.key)).toEqual(['trial', 'starter', 'growth', 'agency']);
   });
 });

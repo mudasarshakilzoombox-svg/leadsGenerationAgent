@@ -222,7 +222,8 @@ export class IcpGenerationRunner {
       await this.agentRuns.step(ref.workspaceId, run, 'persist', 'SUCCEEDED');
       await this.agentRuns.finish(ref.workspaceId, run, 'SUCCEEDED');
     }
-    if (generation.creditReservationId) await this.credits.settle(generation.creditReservationId);
+    if (generation.creditReservationId)
+      await this.credits.settle(ref.workspaceId, generation.creditReservationId);
     this.logger.info(
       { workspaceId: ref.workspaceId, generationId: ref.generationId, icps: created.length },
       'ICP generation completed',
@@ -253,7 +254,8 @@ export class IcpGenerationRunner {
       await this.agentRuns.step(ref.workspaceId, generation.agentRunId, step, 'FAILED', code);
       await this.agentRuns.finish(ref.workspaceId, generation.agentRunId, 'FAILED');
     }
-    if (generation.creditReservationId) await this.credits.release(generation.creditReservationId);
+    if (generation.creditReservationId)
+      await this.credits.release(ref.workspaceId, generation.creditReservationId, 'FAILED');
     this.logger.info(
       { workspaceId: ref.workspaceId, generationId: ref.generationId, errorCode: code },
       'ICP generation failed',

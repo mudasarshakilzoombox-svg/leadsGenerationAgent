@@ -1070,6 +1070,8 @@ model UsageLedger {
   /// [{ grantId, millicredits }] set on settle.
   grantDebits           Json?       @map("grant_debits")
   shortfallMillicredits BigInt      @default(0) @map("shortfall_millicredits")
+  /// Why a reservation was released (e.g. FAILED, RECONCILER_TIMEOUT). Ids and codes only.
+  releaseReason         String?     @map("release_reason")
   unitCostMicros        BigInt?     @map("unit_cost_micros")
   /// Billing period, YYYY-MM.
   period                String      @db.Char(7)
@@ -1085,6 +1087,8 @@ model UsageLedger {
   @@unique([workspaceId, id])
   @@index([workspaceId, metric, period])
   @@index([createdAt], map: "usage_ledger_open_reservations_idx", where: raw("status = 'RESERVED'"))
+  // Partial index usage_ledger_credit_history_idx (workspace_id, id DESC) WHERE metric = 'CREDITS'
+  // is hand-written in migration 20261202100000_credit_ledger (credit history, ADR-0046).
   @@map("usage_ledger")
 }
 

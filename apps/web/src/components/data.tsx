@@ -320,6 +320,8 @@ const STATUS_TONE: Record<string, 'success' | 'warning' | 'muted' | 'danger' | '
   PAST_DUE: 'warning',
   READ_ONLY: 'warning',
   PENDING_DELETION: 'danger',
+  OUT_OF_CREDITS: 'danger',
+  LOW_CREDITS: 'warning',
   ERROR: 'danger',
   FAIL: 'danger',
   MISSING: 'danger',

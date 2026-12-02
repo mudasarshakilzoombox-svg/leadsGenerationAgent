@@ -15,6 +15,7 @@ import { OAuthController } from './oauth.controller.js';
 import { ProfileController } from './profile.controller.js';
 import { SessionGuard } from './session.guard.js';
 import { TenantGuard } from './tenant.guard.js';
+import { CreditsController } from '../billing/credits.controller.js';
 import { IntegrationsController } from '../integrations/integrations.controller.js';
 
 /** HTTP surface for identity and workspaces. Business logic lives in @lga/core (ADR-0032). */
@@ -32,6 +33,7 @@ import { IntegrationsController } from '../integrations/integrations.controller.
     IcpsController,
     OnboardingController,
     IntegrationsController,
+    CreditsController,
   ],
   providers: [TenantGuard, { provide: APP_GUARD, useClass: SessionGuard }],
 })

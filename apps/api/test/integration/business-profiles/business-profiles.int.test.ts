@@ -4,8 +4,8 @@
 // apps/worker/test/integration/website-analyst.int.test.ts.
 import { randomBytes } from 'node:crypto';
 import { JOB_NAMES, QUEUE_NAMES } from '@lga/contracts';
-import { CreditsService, QueueRegistry } from '@lga/core';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { QueueRegistry } from '@lga/core';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Harness, type TestUser } from '../auth/harness.js';
 
 let h: Harness;
@@ -285,7 +285,7 @@ describe('progress, review and re-analysis (BIZ-02 AC2/AC4, BIZ-03)', () => {
     expect(res.status).toBe(400);
   });
 
-  it('re-analyses for 20 credits through the billing stub (fake mode), keeping the profile reviewable', async () => {
+  it('re-analyses for 20 credits reserved in the ledger, keeping the profile reviewable', async () => {
     const res = await owner.client.post(
       ws(`/business-profiles/${profileId}/analyze`),
       {},
@@ -295,15 +295,30 @@ describe('progress, review and re-analysis (BIZ-02 AC2/AC4, BIZ-03)', () => {
     expect(res.headers.location).toContain(`/analysis-runs/${res.body.id}`);
     expect(res.body).toMatchObject({ status: 'QUEUED', credits: 20 });
     const row = await h.prisma.websiteAnalysis.findUniqueOrThrow({ where: { id: res.body.id } });
-    expect(row.creditReservationId).toBe(`stub_website-analysis_${res.body.id}`);
+    const reservation = await h.prisma.usageLedger.findUniqueOrThrow({
+      where: { id: row.creditReservationId! },
+    });
+    expect(reservation).toMatchObject({
+      workspaceId,
+      metric: 'CREDITS',
+      action: 'WEBSITE_ANALYSIS',
+      quantity: 20_000n,
+      status: 'RESERVED',
+      idempotencyKey: `website-analysis_${res.body.id}`,
+      referenceType: 'website_analysis',
+      referenceId: res.body.id,
+    });
     const profile = await h.prisma.businessProfile.findUniqueOrThrow({ where: { id: profileId } });
     expect(profile.status).toBe('DRAFT');
     await completeAnalysis(profileId, res.body.id);
   });
 
   it('refuses a priced re-analysis when credits cannot be reserved (402), leaving nothing behind', async () => {
-    const credits = h.app.get(CreditsService);
-    const spy = vi.spyOn(credits, 'reserve').mockResolvedValue(null);
+    // Drain the trial credits (the previous test's 20 are still held).
+    await h.prisma.creditGrant.updateMany({
+      where: { workspaceId },
+      data: { remainingMillicredits: 0n },
+    });
     const before = await h.prisma.websiteAnalysis.count({
       where: { businessProfileId: profileId },
     });
@@ -312,9 +327,14 @@ describe('progress, review and re-analysis (BIZ-02 AC2/AC4, BIZ-03)', () => {
       {},
       { 'Idempotency-Key': key() },
     );
-    spy.mockRestore();
+    await h.prisma
+      .$executeRaw`UPDATE credit_grants SET remaining_millicredits = granted_millicredits WHERE workspace_id = ${workspaceId}::uuid`;
     expect(res.status).toBe(402);
-    expect(res.body.code).toBe('CREDITS_INSUFFICIENT');
+    expect(res.body).toMatchObject({
+      code: 'CREDITS_INSUFFICIENT',
+      required: 20,
+      available: 0,
+    });
     expect(await h.prisma.websiteAnalysis.count({ where: { businessProfileId: profileId } })).toBe(
       before,
     );

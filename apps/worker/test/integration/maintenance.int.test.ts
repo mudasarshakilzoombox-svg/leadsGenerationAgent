@@ -79,6 +79,8 @@ describe('maintenance queue against real infrastructure', () => {
       'icp-generation-stuck',
       'provider-credential-reencrypt',
       'provider-calls-purge',
+      'credit-reservations-stale',
+      'credit-trial-grant-missing',
     ]);
   });
 

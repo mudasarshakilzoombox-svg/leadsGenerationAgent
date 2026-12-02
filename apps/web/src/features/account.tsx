@@ -1,6 +1,6 @@
 'use client';
 
-import type { Analytics, Billing } from '@lga/contracts';
+import type { Analytics, Billing, CreditBalance, CreditHistoryPage } from '@lga/contracts';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@lga/ui/components/card';
 import { cn } from '@lga/ui/lib/utils';
 import { BarChart3, Check } from 'lucide-react';
@@ -10,6 +10,7 @@ import { ComingSoon, EmptyState, PhaseNote } from '@/components/states';
 import { formatDate, formatMoney, formatPercent, humanize } from '@/lib/format';
 import { PHASE } from '@/lib/navigation';
 import { useCan, useWorkspace } from '@/lib/workspace-context';
+import { CreditsSection } from './billing-credits';
 import { RangeSwitch } from './overview';
 
 // ------------------------------------------------------------------ analytics
@@ -160,7 +161,15 @@ export function AnalyticsView({ data }: { data: Analytics }) {
 
 // ------------------------------------------------------------------ billing
 
-export function BillingView({ data }: { data: Billing }) {
+export function BillingView({
+  data,
+  credits,
+  history,
+}: {
+  data: Billing;
+  credits: CreditBalance;
+  history: CreditHistoryPage;
+}) {
   const isOwner = useCan('billing.manage');
   const { usage, plan } = data;
   return (
@@ -217,14 +226,10 @@ export function BillingView({ data }: { data: Billing }) {
               limit={usage.contacts.limit}
             />
             <Meter label="Emails sent" used={usage.emails.used} limit={usage.emails.limit} />
-            <Meter
-              label="Credits remaining"
-              used={usage.credits.remaining}
-              limit={usage.credits.monthlyIncluded || null}
-            />
           </CardContent>
         </Card>
       </div>
+      <CreditsSection initialBalance={credits} initialHistory={history} />
       <section className="space-y-3" aria-labelledby="plans">
         <h2 id="plans" className="text-base font-semibold">
           Plans

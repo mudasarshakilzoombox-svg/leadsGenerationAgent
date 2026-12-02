@@ -21,7 +21,7 @@ Format: lightweight MADR (Context → Decision → Alternatives → Consequences
 | [0015](ADR-0015-tracking-off-links-domain.md) | Tracking off by default. Separate links domain | Proposed | AD-15 |
 | [0016](ADR-0016-workspace-roles-rbac.md) | Three workspace roles with permission-based RBAC | Proposed | AD-17 |
 | [0017](ADR-0017-campaign-launch-approval.md) | Campaign launch approval workflow | Proposed | AD-18 |
-| [0018](ADR-0018-credit-ledger.md) | Credit ledger: grants, reservations, millicredits | Proposed | AD-19 |
+| [0018](ADR-0018-credit-ledger.md) | Credit ledger: grants, reservations, millicredits | Accepted | AD-19 |
 | [0019](ADR-0019-hosted-checkout-payment-port.md) | Hosted checkout behind a `PaymentProvider` port | Proposed | AD-19 |
 | [0020](ADR-0020-uuidv7-keys.md) | UUIDv7 primary keys | Proposed | — |
 | [0021](ADR-0021-field-level-encryption.md) | Application-level field encryption with versioned keys | Accepted | — |
@@ -49,3 +49,4 @@ Format: lightweight MADR (Context → Decision → Alternatives → Consequences
 | [0043](ADR-0043-guided-onboarding.md) | Guided onboarding, one-time milestones and checklist dismissal (P1.4) | Accepted | — |
 | [0044](ADR-0044-provider-framework.md) | Provider framework, credential vault and BYOK connections (P2.1) | Accepted | — |
 | [0045](ADR-0045-output-check-repair.md) | One repair attempt for invented page citations (AIC-OUT-03) | Accepted | — |
+| [0046](ADR-0046-credit-ledger-implementation.md) | Credit ledger implementation: reserve, settle, release, trial grant, notices (P2.2) | Accepted | — |

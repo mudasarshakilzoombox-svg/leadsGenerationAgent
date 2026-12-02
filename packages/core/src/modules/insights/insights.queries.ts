@@ -23,6 +23,7 @@ import type { Prisma } from '../../generated/prisma/client.js';
 import { resolveCampaignScope } from '../../platform/tenancy/campaign-scope.js';
 import type { WorkspaceAccess } from '../../tenancy/workspace-access.service.js';
 import { OnboardingQueries } from '../onboarding/index.js';
+import { CreditsService } from '../billing/index.js';
 
 const DAY_MS = 86_400_000;
 
@@ -66,6 +67,7 @@ export class InsightsQueries {
   constructor(
     private readonly prisma: PrismaService,
     private readonly onboarding: OnboardingQueries,
+    private readonly credits: CreditsService,
   ) {}
 
   private async workspaceTimezone(workspaceId: string): Promise<string> {
@@ -436,10 +438,7 @@ export class InsightsQueries {
         where: { metric: 'CREDITS', status: 'SETTLED', createdAt: { gte: w.from, lt: w.to } },
         _sum: { quantity: true },
       }),
-      access.db.creditGrant.aggregate({
-        where: { expiresAt: { gt: new Date() } },
-        _sum: { remainingMillicredits: true },
-      }),
+      this.credits.balance(access.workspaceId),
     ]);
 
     const campaignStats = await Promise.all(
@@ -480,7 +479,7 @@ export class InsightsQueries {
         usedByAction: credits
           .filter((c) => c.action)
           .map((c) => ({ action: c.action!, credits: Number(c._sum.quantity ?? 0n) / 1000 })),
-        remaining: Number(grants._sum.remainingMillicredits ?? 0n) / 1000,
+        remaining: Number(grants.availableMillicredits) / 1000,
       },
     };
   }

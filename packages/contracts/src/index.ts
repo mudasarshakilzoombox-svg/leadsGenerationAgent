@@ -1,4 +1,5 @@
 export * from './auth.js';
+export * from './billing.js';
 export * from './business-profiles.js';
 export * from './dashboard.js';
 export * from './errors.js';

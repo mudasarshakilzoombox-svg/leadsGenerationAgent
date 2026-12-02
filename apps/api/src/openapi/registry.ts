@@ -28,6 +28,9 @@ import {
   HealthReportSchema,
   IcpOverviewSchema,
   IntegrationsSchema,
+  CreditBalanceSchema,
+  CreditHistoryPageSchema,
+  CreditHistoryQuerySchema,
   InvitationLookupSchema,
   InvitationSummarySchema,
   LeadItemSchema,
@@ -108,6 +111,7 @@ export type Tag =
   | 'ICPs'
   | 'Onboarding'
   | 'Integrations'
+  | 'Credits'
   | 'System';
 
 export interface RouteDoc {
@@ -631,6 +635,18 @@ export const ROUTE_DOCS: Record<string, RouteDoc> = {
     tag: 'Dashboard',
     summary: 'Plan, usage and credits',
     response: BillingSchema,
+  },
+  // ---- Credits (BIL-03, ADR-0046)
+  'GET workspaces/:workspaceId/billing/credits': {
+    tag: 'Credits',
+    summary: 'Credit balance, grants in spend order and the notice level',
+    response: CreditBalanceSchema,
+  },
+  'GET workspaces/:workspaceId/billing/credits/history': {
+    tag: 'Credits',
+    summary: 'Credit ledger history (reservations, charges, releases), newest first',
+    query: CreditHistoryQuerySchema,
+    response: CreditHistoryPageSchema,
   },
 
   // ---- System

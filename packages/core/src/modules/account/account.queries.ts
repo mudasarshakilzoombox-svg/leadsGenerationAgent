@@ -6,6 +6,7 @@ import type { BaseServerEnv } from '../../config/env.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { isPlanKey, PLAN_KEYS, PLANS } from '../../platform/billing/plans.js';
 import type { WorkspaceAccess } from '../../tenancy/workspace-access.service.js';
+import { CreditsService } from '../billing/index.js';
 import { connectionSelect, providerCatalog, toProviderConnection } from '../integrations/index.js';
 import { SeatPolicy } from '../workspaces/index.js';
 
@@ -14,6 +15,7 @@ export class AccountQueries {
   constructor(
     private readonly prisma: PrismaService,
     private readonly seats: SeatPolicy,
+    private readonly credits: CreditsService,
     @Inject(APP_CONFIG) private readonly env: BaseServerEnv,
   ) {}
 
@@ -97,10 +99,7 @@ export class AccountQueries {
         where: { metric: 'EMAIL_SENT', status: 'SETTLED', period },
         _sum: { quantity: true },
       }),
-      access.db.creditGrant.aggregate({
-        where: { expiresAt: { gt: new Date() } },
-        _sum: { remainingMillicredits: true },
-      }),
+      this.credits.balance(access.workspaceId),
     ]);
     return {
       plan: {
@@ -126,7 +125,7 @@ export class AccountQueries {
           period,
         },
         credits: {
-          remaining: Number(credits._sum.remainingMillicredits ?? 0n) / 1000,
+          remaining: Number(credits.availableMillicredits) / 1000,
           monthlyIncluded: plan.limits.monthlyCredits || plan.limits.trialCredits,
         },
       },

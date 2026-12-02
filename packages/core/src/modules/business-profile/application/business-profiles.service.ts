@@ -24,7 +24,12 @@ import { SafeFetchError } from '../../../security/address-policy.js';
 import { assertFetchableUrl } from '../../../security/safe-fetch.js';
 import type { WorkspaceAccess } from '../../../tenancy/workspace-access.service.js';
 import { AuditService, type RequestMeta } from '../../audit/index.js';
-import { CreditsService, limitLockKey, PlanLimitPolicy } from '../../billing/index.js';
+import {
+  CreditsService,
+  creditRefusalError,
+  limitLockKey,
+  PlanLimitPolicy,
+} from '../../billing/index.js';
 import { ACTIVE_STATUSES, editedKeys, type ProfileFields, siteScopeOf } from '../domain/index.js';
 import { contentHashOf } from '../infrastructure/html-text.js';
 import { AnalysisJobs } from '../infrastructure/analysis-jobs.js';
@@ -203,21 +208,18 @@ export class BusinessProfilesService {
           meta,
         );
         if (creditsMilli > 0) {
-          reservation = await this.credits.reserve({
+          const reserved = await this.credits.reserve({
             workspaceId: access.workspaceId,
             action: 'WEBSITE_ANALYSIS',
-            millicredits: creditsMilli,
             idempotencyKey: `website-analysis_${id}`,
+            actorUserId: access.userId,
+            reference: { type: 'website_analysis', id },
           });
-          if (!reservation)
-            throw new DomainError(
-              'CREDITS_INSUFFICIENT',
-              'Re-analysing a website uses 20 credits. Buying credits arrives with billing (Phase 2).',
-              { extensions: { required: creditsMilli / 1000 } },
-            );
+          if (!reserved.ok) throw creditRefusalError(reserved, 'Re-analysing a website');
+          reservation = { id: reserved.reservationId };
           await tx.websiteAnalysis.update({
             where: { id, workspaceId: access.workspaceId },
-            data: { creditReservationId: reservation.id },
+            data: { creditReservationId: reserved.reservationId },
           });
         }
         // Only a profile that has never been analysed shows ANALYZING; a re-analysis keeps the
@@ -231,7 +233,7 @@ export class BusinessProfilesService {
       })
       .catch(async (error: unknown) => {
         const held = reservation;
-        if (held) await this.credits.release(held.id);
+        if (held) await this.credits.release(access.workspaceId, held.id, 'NOT_STARTED');
         throw error;
       });
 

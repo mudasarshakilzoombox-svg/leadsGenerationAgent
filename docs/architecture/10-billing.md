@@ -83,6 +83,8 @@ Workspace `status` is derived from trial and subscription events (see the lifecy
 
 ## 5. Credit ledger algorithms (ADR-0018)
 
+> **As implemented (2026-12-02, P2.2, [ADR-0046](adr/ADR-0046-credit-ledger-implementation.md)):** `CreditsService` in `modules/billing` follows §5.1–5.3 under the per-workspace advisory lock. The price comes from `CREDIT_COSTS_MILLI × quantity`. A replayed key never charges twice, and a RELEASED key re-opens its row. Settling a released row is a no-op. `usage_ledger.release_reason` records why credits were not charged. The TRIAL grant is created in the workspace-creation transaction, and the `credit-trial-grant-missing` reconciler backfills older workspaces. The `credit-reservations-stale` reconciler releases holds older than 1 h. The 80%/0 notices are in-app only and derived from `GET /billing/credits` `level`; the §7 `billing.usage-alerts` emails remain Phase 5.
+
 Units: **millicredits** (`bigint`). One credit = 1,000.
 
 ### 5.1 Reserve

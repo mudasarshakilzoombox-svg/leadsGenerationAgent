@@ -15,7 +15,7 @@ import { RateLimiter } from '../../../platform/rate-limit/rate-limiter.js';
 import { createTenantClient, type TenantClient } from '../../../tenancy/tenant-client.js';
 import type { WorkspaceAccess } from '../../../tenancy/workspace-access.service.js';
 import { AuditService, type RequestMeta } from '../../audit/index.js';
-import { CreditsService } from '../../billing/index.js';
+import { CreditsService, creditRefusalError } from '../../billing/index.js';
 import { generationIsFree } from '../domain/index.js';
 import { IcpJobs } from '../infrastructure/icp-jobs.js';
 import { IcpQueries } from './icp.queries.js';
@@ -170,21 +170,18 @@ export class IcpGenerationService {
           data: { agentRunId },
         });
         if (creditsMilli > 0) {
-          reservation = await this.credits.reserve({
+          const reserved = await this.credits.reserve({
             workspaceId: who.workspaceId,
             action: 'ICP_GENERATION',
-            millicredits: creditsMilli,
             idempotencyKey: `icp-generation_${generation.id}`,
+            actorUserId: who.userId,
+            reference: { type: 'icp_generation', id: generation.id },
           });
-          if (!reservation)
-            throw new DomainError(
-              'CREDITS_INSUFFICIENT',
-              'Generating more ICPs uses 5 credits. Buying credits arrives with billing (Phase 2).',
-              { extensions: { required: creditsMilli / 1000 } },
-            );
+          if (!reserved.ok) throw creditRefusalError(reserved, 'Generating more ICPs');
+          reservation = { id: reserved.reservationId };
           await tx.icpGeneration.update({
             where: { id: generation.id, workspaceId: who.workspaceId },
-            data: { creditReservationId: reservation.id },
+            data: { creditReservationId: reserved.reservationId },
           });
         }
         await this.audit.record(
@@ -204,7 +201,7 @@ export class IcpGenerationService {
       })
       .catch(async (error: unknown) => {
         const held = reservation;
-        if (held) await this.credits.release(held.id);
+        if (held) await this.credits.release(who.workspaceId, held.id, 'NOT_STARTED');
         throw error;
       });
 

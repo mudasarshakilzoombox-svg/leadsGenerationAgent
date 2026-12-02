@@ -316,8 +316,9 @@ export class AnalysisRunner {
     }
     if (analysis.creditReservationId) {
       // An unchanged site costs nothing: the reservation is released, not settled.
-      if (previous) await this.credits.release(analysis.creditReservationId);
-      else await this.credits.settle(analysis.creditReservationId);
+      if (previous)
+        await this.credits.release(ref.workspaceId, analysis.creditReservationId, 'CANCELLED');
+      else await this.credits.settle(ref.workspaceId, analysis.creditReservationId);
     }
     this.logger.info(
       {
@@ -366,7 +367,8 @@ export class AnalysisRunner {
       await this.agentRuns.step(ref.workspaceId, analysis.agentRunId, step, 'FAILED', code);
       await this.agentRuns.finish(ref.workspaceId, analysis.agentRunId, 'FAILED');
     }
-    if (analysis.creditReservationId) await this.credits.release(analysis.creditReservationId);
+    if (analysis.creditReservationId)
+      await this.credits.release(ref.workspaceId, analysis.creditReservationId, 'FAILED');
     this.logger.info(
       { workspaceId: ref.workspaceId, analysisId: ref.analysisId, errorCode: code },
       'Website analysis failed',

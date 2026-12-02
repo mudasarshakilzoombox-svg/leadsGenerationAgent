@@ -1,6 +1,6 @@
 # ADR-0018: Credit ledger with grants, reservations and millicredits
 
-- **Status:** Proposed · **Date:** 2026-11-26 · **Maps to:** AD-19, PRD §8, BIL-03
+- **Status:** Accepted (implemented in P2.2, [ADR-0046](ADR-0046-credit-ledger-implementation.md)) · **Date:** 2026-11-26 · **Maps to:** AD-19, PRD §8, BIL-03
 
 ## Context
 Credits come from several sources with different expiry rules (trial, monthly plan, 12-month packs, admin adjustments) and a defined spend order. Paid actions can fail after starting (provider errors, invalid AI output) and must not be charged. Concurrent workers must never overspend, and some actions cost fractions of a credit (0.2).

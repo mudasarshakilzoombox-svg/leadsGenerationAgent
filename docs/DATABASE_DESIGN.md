@@ -592,6 +592,8 @@ Partial UQ(`enrollment_id`,`step_id`) WHERE `direction = 'OUTBOUND' AND status <
 
 **`credit_grants`** (credit ledger, "buckets")
 
+> **As implemented (P2.2, ADR-0046):** written only by `CreditsService` (billing). `usage_ledger` gained `release_reason text` (why a reservation was not charged) and the partial index `usage_ledger_credit_history_idx (workspace_id, id DESC) WHERE metric = 'CREDITS'` for the credit history.
+
 | Column | Type | Notes |
 |--------|------|-------|
 | `source` | enum `TRIAL`,`PLAN`,`PACK`,`ADJUSTMENT`,`REFUND` | |
