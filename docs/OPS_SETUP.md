@@ -87,6 +87,10 @@ GRAFANA_LOKI_URL=...  GRAFANA_LOKI_USER=...  GRAFANA_PROM_URL=...  GRAFANA_PROM_
 Staging: `APP_ENV=staging`, `INTEGRATIONS_MODE=fake`, `STACK_APP_ORIGIN=http://127.0.0.1:8081`,
 its own passwords and key rings, and no backup, Grafana or Sentry lines.
 
+CSV imports (ADR-0048) use the private `files` Docker volume, which compose creates and mounts on
+api and worker at `/data/files` (`FILE_STORAGE_DIR` is set by compose). Nothing to configure; it is
+not backed up on purpose (originals are deleted after each import, reports expire after 30 days).
+
 ## 7. Backblaze B2 bucket (backups)
 1. Create a **private** bucket `lga-backups-prod` with **Object Lock enabled**. It can only be
    enabled at creation.

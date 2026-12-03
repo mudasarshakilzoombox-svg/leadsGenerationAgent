@@ -119,6 +119,7 @@ export class ProspectsQueries {
       stage?: string | undefined;
       icpId?: string | undefined;
       discoveryRunId?: string | undefined;
+      importBatchId?: string | undefined;
     },
   ): Promise<PageResult<LeadItem>> {
     const position = decodeCursor(query.cursor, this.secret);
@@ -129,6 +130,7 @@ export class ProspectsQueries {
         query.stage ? { stage: query.stage as LeadRow['stage'] } : {},
         query.icpId ? { icpId: query.icpId } : {},
         query.discoveryRunId ? { discoveryRunId: query.discoveryRunId } : {},
+        query.importBatchId ? { importBatchId: query.importBatchId } : {},
         { contact: { deletedAt: null } },
         query.q
           ? {

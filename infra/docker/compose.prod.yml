@@ -36,6 +36,8 @@ x-backend-env: &backend-env
   UNSUBSCRIBE_TOKEN_KEYS: ${UNSUBSCRIBE_TOKEN_KEYS:?set UNSUBSCRIBE_TOKEN_KEYS in .env (pnpm run setup --update)}
   UNSUBSCRIBE_TOKEN_ACTIVE_KEY_ID: ${UNSUBSCRIBE_TOKEN_ACTIVE_KEY_ID:-1}
   EMAIL_HASH_PEPPER: ${EMAIL_HASH_PEPPER:?set EMAIL_HASH_PEPPER in .env (pnpm run setup --update)}
+  # CSV imports and error reports (ADR-0048): the private `files` volume, api and worker only.
+  FILE_STORAGE_DIR: /data/files
   # Error tracking (12-observability §4). Empty = off.
   SENTRY_DSN: ${SENTRY_DSN:-}
 
@@ -110,6 +112,7 @@ services:
       TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
       NODE_OPTIONS: --max-old-space-size=512
     tmpfs: [/tmp]
+    volumes: [files:/data/files]
     depends_on:
       migrate: { condition: service_completed_successfully }
       postgres: { condition: service_healthy }
@@ -142,6 +145,7 @@ services:
       MAIL_FROM: ${MAIL_FROM:-Lead Generation Agent <no-reply@localhost>}
       NODE_OPTIONS: --max-old-space-size=1024
     tmpfs: [/tmp]
+    volumes: [files:/data/files]
     depends_on:
       migrate: { condition: service_completed_successfully }
       postgres: { condition: service_healthy }
@@ -301,3 +305,6 @@ volumes:
   pgdata:
   valkeydata:
   alloydata:
+  # CSV imports and error reports (ADR-0048). Not backed up: originals are deleted after each
+  # import and reports expire after 30 days.
+  files:

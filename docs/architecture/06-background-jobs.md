@@ -15,7 +15,7 @@
 |-------|------|-------------|----------------------|-------------------|
 | `website` | `website.crawl`, `website.extract` | 2 | `standard` | 1 |
 | `ai` | `icp.generate`, `draft.generate`, `reply.suggest`, `research.extract`, `ai.batch-poll` | 6 | `ai` | 2 |
-| `discovery` | `discovery.run`, `import.process` | 2 | `provider` | 1 |
+| `discovery` | `discovery.run`, `import.process` (as implemented: 4 attempts from 15 s; resumes from `rows_processed`; reconcilers `import-stuck` and `import-files-purge`, ADR-0048) | 2 | `provider` | 1 |
 | `enrichment` | `enrich.contact`, `enrich.company`, `research.company` | 4 | `provider` | 2 |
 | `verification` | `verify.email`, `verify.batch`, `verify.batch-poll` | 4 | `provider` | 2 |
 | `scoring` | `score.lead`, `score.rescore-icp` | 4 | `standard` | 2 |

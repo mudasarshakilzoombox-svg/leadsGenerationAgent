@@ -38,5 +38,7 @@ FROM ${NODE_IMAGE} AS runtime
 ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=builder --chown=node:node /out ./
+# Mount point of the private `files` volume (ADR-0048), owned by node so a fresh named volume is too.
+RUN mkdir -p /data/files && chown node:node /data/files
 USER node
 CMD ["node", "--enable-source-maps", "dist/main.js"]

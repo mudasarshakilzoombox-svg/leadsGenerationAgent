@@ -413,6 +413,8 @@ enum ImportStatus {
   PROCESSING
   COMPLETED
   FAILED
+  /// An upload that was never started within 24 h (file deleted; ADR-0048).
+  EXPIRED
 
   @@map("import_status")
 }
@@ -1314,6 +1316,7 @@ model Icp {
   leads          Lead[]
   campaigns      Campaign[]
   discoveryRuns  DiscoveryRun[]
+  importBatches  ImportBatch[]
 
   @@unique([workspaceId, id])
   @@index([workspaceId, businessProfileId, status])
@@ -1512,6 +1515,8 @@ model Lead {
   disqualifiedReason String?   @map("disqualified_reason")
   /// The discovery run that created or matched this lead (DISC-03 "View leads"), if any.
   discoveryRunId     String?   @map("discovery_run_id") @db.Uuid
+  /// The CSV import that created or matched this lead, if any.
+  importBatchId      String?   @map("import_batch_id") @db.Uuid
   createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -1521,6 +1526,7 @@ model Lead {
   segment      TargetSegment? @relation(fields: [workspaceId, segmentId], references: [workspaceId, id], onDelete: NoAction)
   owner        User?          @relation(fields: [ownerUserId], references: [id], onDelete: SetNull)
   discoveryRun DiscoveryRun?  @relation(fields: [workspaceId, discoveryRunId], references: [workspaceId, id], onDelete: NoAction)
+  importBatch  ImportBatch?   @relation(fields: [workspaceId, importBatchId], references: [workspaceId, id], onDelete: NoAction)
 
   scores             LeadScore[]
   activities         LeadActivity[]
@@ -1533,6 +1539,7 @@ model Lead {
   @@index([workspaceId, icpId, tier, score(sort: Desc)])
   @@index([workspaceId, stage])
   @@index([workspaceId, discoveryRunId])
+  @@index([workspaceId, importBatchId])
   @@map("leads")
 }
 
@@ -1818,12 +1825,31 @@ model ImportBatch {
   rowsUpdated       Int          @default(0) @map("rows_updated")
   rowsSkipped       Int          @default(0) @map("rows_skipped")
   rowsFailed        Int          @default(0) @map("rows_failed")
-  /// Required attestation (DISC-04 AC2).
-  lawfulBasis       LawfulBasis  @map("lawful_basis")
-  sourceDescription String       @map("source_description")
-  attestedByUserId  String       @map("attested_by_user_id") @db.Uuid
-  attestedAt        DateTime     @map("attested_at") @db.Timestamptz(3)
+  /// Existing contacts with nothing to add (DISC-04 AC4).
+  rowsDuplicate     Int          @default(0) @map("rows_duplicate")
+  /// Rows on a suppression list (never stored; DISC-04 AC4).
+  rowsSuppressed    Int          @default(0) @map("rows_suppressed")
+  /// Resume cursor: data rows already handled (ADR-0048).
+  rowsProcessed     Int          @default(0) @map("rows_processed")
+  /// `utf-8` or `windows-1252`, detected at upload.
+  encoding          String?
+  /// Header row as uploaded (display names).
+  columns           Json         @default("[]")
+  /// Also create leads for this ICP (optional).
+  icpId             String?      @map("icp_id") @db.Uuid
+  /// The batch's provenance row, created when the import starts.
+  dataSourceId      String?      @map("data_source_id") @db.Uuid
+  /// Required attestation (DISC-04 AC2). Null while mapping; a CHECK requires all four from
+  /// QUEUED on (migration 20261204100000_csv_import).
+  lawfulBasis       LawfulBasis? @map("lawful_basis")
+  sourceDescription String?      @map("source_description")
+  attestedByUserId  String?      @map("attested_by_user_id") @db.Uuid
+  attestedAt        DateTime?    @map("attested_at") @db.Timestamptz(3)
   errorReportKey    String?      @map("error_report_key")
+  errorCode         String?      @map("error_code")
+  errorMessage      String?      @map("error_message")
+  /// Times the stuck-import reconciler re-enqueued this import.
+  recoveries        Int          @default(0)
   createdByUserId   String?      @map("created_by_user_id") @db.Uuid
   startedAt         DateTime?    @map("started_at") @db.Timestamptz(3)
   finishedAt        DateTime?    @map("finished_at") @db.Timestamptz(3)
@@ -1831,11 +1857,16 @@ model ImportBatch {
   updatedAt         DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  icp       Icp?      @relation(fields: [workspaceId, icpId], references: [workspaceId, id], onDelete: NoAction)
 
   dataSources DataSource[]
+  leads       Lead[]
 
   @@unique([workspaceId, id])
   @@index([workspaceId, createdAt(sort: Desc)])
+  @@index([status, updatedAt])
+  /// Hand-written partial unique: import_batches_one_active_per_workspace on (workspace_id)
+  /// WHERE status IN ('QUEUED','PROCESSING'); CHECK import_batches_attested_chk.
   @@map("import_batches")
 }
 

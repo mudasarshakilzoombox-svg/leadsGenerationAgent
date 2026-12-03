@@ -29,6 +29,7 @@ export * from './tenancy/tenant-client.js';
 export * from './tenancy/workspace-settings.js';
 export * from './tenancy/workspace-access.service.js';
 export * from './platform/rate-limit/rate-limiter.js';
+export * from './platform/files/index.js';
 export * from './platform/ai/types.js';
 export * from './platform/ai/config.js';
 export * from './platform/ai/tasks.js';

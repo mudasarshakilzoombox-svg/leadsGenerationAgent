@@ -415,6 +415,7 @@ Columns `id`, `workspace_id`, `created_at` and `updated_at` are implied on every
 **`data_provenance`**: `entity_type` enum(`COMPANY`,`CONTACT`), `entity_id`, `provider` (for example `apollo`, `hunter`, `csv_import`, `manual`), `provider_record_id`, `fields text[]` (which fields came from this source), `discovery_run_id` NULL, `import_id` NULL, `retrieved_at`, `cost_micros`. IDX(`workspace_id`,`entity_type`,`entity_id`). Used for GDPR Art. 14 source disclosure and provider ToS audits.
 
 **`imports`**: `file_object_id` FK, `status` enum(`UPLOADED`,`MAPPING`,`QUEUED`,`PROCESSING`,`COMPLETED`,`FAILED`), `column_mapping jsonb`, `row_count`, `rows_imported`, `rows_updated`, `rows_skipped`, `rows_failed`, `lawful_basis_attestation jsonb` (`{basis, sourceDescription, attestedByUserId, attestedAt}`, **required**), `error_report_file_id`, `created_by_user_id`, `finished_at`.
+  *As implemented (`import_batches`, P2.4, ADR-0048, migration `20261204100000_csv_import`):* no `file_objects`; the file key, SHA-256 and size are inline (`file_storage_key`, `file_sha256`, `file_size_bytes`) and the report is `error_report_key`. The attestation is four columns (`lawful_basis`, `source_description`, `attested_by_user_id`, `attested_at`), nullable while mapping and required from `QUEUED` on (CHECK `import_batches_attested_chk`). Added: `encoding`, `columns`, `icp_id`, `data_source_id`, `rows_processed` (resume cursor), `rows_duplicate`, `rows_suppressed`, `error_code`, `error_message`, `recoveries`, status `EXPIRED`; partial unique `import_batches_one_active_per_workspace` (QUEUED/PROCESSING) and `(status, updated_at)`. `leads.import_batch_id` (composite FK, NO ACTION) supports "View leads".
 
 **`research_facts`**: `company_id` FK, `contact_id` NULL, `type` enum(`NEWS`,`HIRING`,`FUNDING`,`PRODUCT_LAUNCH`,`TECH_STACK`,`CONTENT`,`PARTNERSHIP`,`AWARD`,`OTHER`), `statement` (≤280 chars), `source_url` **NOT NULL**, `source_title`, `published_at`, `retrieved_at`, `expires_at`, `confidence numeric(3,2)`, `ai_run_id`. IDX(`workspace_id`,`company_id`,`expires_at`).
 
@@ -664,6 +665,8 @@ Prisma cannot express partial or GIN-trigram indexes, so these are added as hand
 | `crawled_pages.content_text` | 90 days after run | `maintenance.purge` nulls content and keeps metadata |
 | `ai_runs` request/response payloads | 30 days | Payload columns nulled. Metrics kept 24 months |
 | Contacts never contacted | 12 months after `created_at` | Flagged, then deleted after a 30-day notice in-app |
+| Uploaded import CSVs (ADR-0048) | Until the import ends (unstarted uploads: 24 h) | Deleted by the import runner; `import-files-purge` expires drafts |
+| Import error reports (ADR-0048) | 30 days after the import ends | Row numbers and reasons only (no contact data); `import-files-purge` |
 | Contacts contacted, no positive engagement | 24 months after `last_contacted_at` | Deleted, suppression hash kept if suppressed |
 | Email message bodies | 24 months (configurable 6–36 months in V1, PRD CMP-05) | Body columns nulled, metadata kept for analytics |
 | `research_facts` | `expires_at` (default 90 days) | Deleted |

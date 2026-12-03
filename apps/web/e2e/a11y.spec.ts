@@ -23,6 +23,7 @@ test.describe('signed in', () => {
     '/integrations',
     '/find-leads',
     '/find-leads/discover',
+    '/find-leads/import',
   ]) {
     test(`/${SEED.workspace}${path} has no serious accessibility issues`, async ({ page }) => {
       await page.goto(`/${SEED.workspace}${path}`);

@@ -215,6 +215,8 @@ export const LeadQuerySchema = ListQuerySchema.extend({
   icpId: id.optional(),
   /** Leads a discovery run added or matched (DISC-03 "View leads"). */
   discoveryRunId: id.optional(),
+  /** Leads a CSV import added or matched ("View leads"). */
+  importBatchId: id.optional(),
 });
 export const LeadItemSchema = z.object({
   id,

@@ -4,6 +4,7 @@ import {
   type CompanyDetail,
   type CompanyItem,
   type DiscoveryRunPage,
+  type ImportPage,
   CompanyItemSchema,
   type ContactDetail,
   type ContactItem,
@@ -16,7 +17,7 @@ import {
 import { Badge } from '@lga/ui/components/badge';
 import { Button } from '@lga/ui/components/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@lga/ui/components/card';
-import { Building2, FileUp, ListChecks, Plus, Search, Target, Users } from 'lucide-react';
+import { Building2, ListChecks, Plus, Search, Target, Users } from 'lucide-react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
@@ -35,6 +36,7 @@ import { ComingSoon, EmptyState, ErrorPanel, TableSkeleton } from '@/components/
 import { formatDate, formatDateTime, formatRelative, humanize } from '@/lib/format';
 import { PHASE } from '@/lib/navigation';
 import { DiscoveryRunsSection, RunDiscoveryLink } from './discovery';
+import { ImportCsvLink, ImportsSection } from './imports';
 import { ProfileIcpsSection } from './icps';
 import { useWorkspaceList } from '@/lib/use-list';
 import { useCan, useWorkspace } from '@/lib/workspace-context';
@@ -158,19 +160,27 @@ const leadColumns: Column<LeadItem>[] = [
 export function FindLeadsView({
   initial,
   runs = null,
+  imports = null,
 }: {
   initial: Initial<LeadItem>;
   runs?: DiscoveryRunPage | null;
+  imports?: ImportPage | null;
 }) {
   const { href } = useWorkspace();
   const search = useSearchParams();
   const [runId, setRunId] = useState<string | undefined>(search.get('run') ?? undefined);
+  const [importId, setImportId] = useState<string | undefined>(search.get('import') ?? undefined);
   const [tier, setTier] = useState<'' | 'A' | 'B' | 'C' | 'D'>('');
   const [q, setQ] = useState('');
-  const params = { tier: tier || undefined, q: q || undefined, discoveryRunId: runId };
+  const params = {
+    tier: tier || undefined,
+    q: q || undefined,
+    discoveryRunId: runId,
+    importBatchId: importId,
+  };
   const query = useWorkspaceList('leads', LeadItemSchema, params, {
     ...initial,
-    params: { tier: undefined, q: undefined, discoveryRunId: undefined },
+    params: { tier: undefined, q: undefined, discoveryRunId: undefined, importBatchId: undefined },
   });
   return (
     <div className="space-y-6">
@@ -179,25 +189,26 @@ export function FindLeadsView({
         description="Scored prospects that match your ideal customer profiles."
         actions={
           <>
-            <ComingSoon
-              phase={PHASE.import}
-              label="Import CSV"
-              icon={FileUp}
-              reason="CSV import with lawful-basis attestation."
-            />
+            <ImportCsvLink />
             <RunDiscoveryLink />
           </>
         }
       />
       <DiscoveryRunsSection initial={runs} />
-      {runId && (
+      <ImportsSection initial={imports} />
+      {(runId || importId) && (
         <div className="flex flex-wrap items-center gap-2 text-sm">
-          <Badge variant="outline">Leads from one discovery run</Badge>
+          <Badge variant="outline">
+            {runId ? 'Leads from one discovery run' : 'Leads from one CSV import'}
+          </Badge>
           <Button
             variant="ghost"
             size="sm"
             className="min-h-11 sm:min-h-9"
-            onClick={() => setRunId(undefined)}
+            onClick={() => {
+              setRunId(undefined);
+              setImportId(undefined);
+            }}
           >
             Show all leads
           </Button>
@@ -223,11 +234,12 @@ export function FindLeadsView({
         columns={leadColumns}
         caption="Leads"
         href={(l: LeadItem) => href(`contacts/${l.contact.id}`)}
-        filtered={Boolean(tier || q || runId)}
+        filtered={Boolean(tier || q || runId || importId)}
         onClear={() => {
           setTier('');
           setQ('');
           setRunId(undefined);
+          setImportId(undefined);
         }}
         empty={
           <EmptyState
@@ -235,7 +247,7 @@ export function FindLeadsView({
             title="Leads you discover will appear here"
             description="Add leads by searching approved providers with your ICP or by importing a CSV."
             action={<RunDiscoveryLink />}
-            secondary={<ComingSoon phase={PHASE.import} label="Import CSV" />}
+            secondary={<ImportCsvLink />}
           />
         }
       />

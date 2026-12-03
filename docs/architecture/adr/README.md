@@ -33,7 +33,7 @@ Format: lightweight MADR (Context → Decision → Alternatives → Consequences
 | [0027](ADR-0027-backups-pitr.md) | Immutable encrypted backups. PITR in V1 | Proposed | — |
 | [0028](ADR-0028-polling-first-realtime.md) | Polling first for realtime UI, SSE later | Proposed | — |
 | [0029](ADR-0029-low-cost-supporting-services.md) | Low-cost supporting services | Proposed | AD-23 |
-| [0030](ADR-0030-csv-only-uploads.md) | CSV-only uploads, streamed to private storage | Proposed | — |
+| [0030](ADR-0030-csv-only-uploads.md) | CSV-only uploads, streamed to private storage | Accepted (amended by 0048) | — |
 | [0031](ADR-0031-prompt-registry-and-evals.md) | Prompts versioned in code with eval gates | Accepted | — |
 | [0032](ADR-0032-repository-layout-apps-and-core.md) | Separate api and worker apps with a backend core package (amends 0001/0002 layout) | Accepted | — |
 | [0033](ADR-0033-schema-v1-entities.md) | Schema v1 entities, code-synced catalog tables, tenant-safe delete policies | Accepted | — |
@@ -51,3 +51,4 @@ Format: lightweight MADR (Context → Decision → Alternatives → Consequences
 | [0045](ADR-0045-output-check-repair.md) | One repair attempt for invented page citations (AIC-OUT-03) | Accepted | — |
 | [0046](ADR-0046-credit-ledger-implementation.md) | Credit ledger implementation: reserve, settle, release, trial grant, notices (P2.2) | Accepted | — |
 | [0047](ADR-0047-discovery-implementation.md) | Discovery: search planner, Hunter adapter, runs with live counters, cancel and provenance (P2.3) | Accepted | — |
+| [0048](ADR-0048-csv-import-implementation.md) | CSV import: storage port, streamed upload, mapping, attestation, batched admission, error report (P2.4) | Accepted | — |

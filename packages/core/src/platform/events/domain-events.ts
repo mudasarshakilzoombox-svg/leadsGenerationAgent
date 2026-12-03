@@ -23,3 +23,13 @@ export interface DiscoveryFinishedEvent {
   status: 'COMPLETED' | 'FAILED' | 'CANCELED';
   actorUserId: string | null;
 }
+
+/** A CSV import finished (COMPLETED or FAILED; DISC-04). Notifications: NOT-01. */
+export const IMPORT_FINISHED = 'import_batch.finished';
+
+export interface ImportFinishedEvent {
+  workspaceId: string;
+  importBatchId: string;
+  status: 'COMPLETED' | 'FAILED';
+  actorUserId: string | null;
+}

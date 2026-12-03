@@ -53,3 +53,45 @@ export function toQuery(params: Record<string, string | number | undefined | nul
   const s = search.toString();
   return s ? `?${s}` : '';
 }
+
+/**
+ * Multipart upload of one file (field `file`) with progress (PRD §9.2 "upload progress"). Uses
+ * XHR because fetch cannot report upload progress. Same CSRF header and error mapping as `api`.
+ */
+export function uploadFile<S extends z.ZodType>(
+  path: string,
+  file: File,
+  schema: S,
+  options: { idempotencyKey: string; onProgress?: (percent: number) => void },
+): Promise<z.output<S>> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `/api/v1${path}`);
+    xhr.withCredentials = true;
+    xhr.setRequestHeader('accept', 'application/json');
+    xhr.setRequestHeader('x-requested-with', 'lga-web');
+    xhr.setRequestHeader('idempotency-key', options.idempotencyKey);
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable)
+        options.onProgress?.(Math.round((event.loaded / event.total) * 100));
+    };
+    xhr.onerror = () => reject(new TypeError('Network error during upload'));
+    xhr.onload = () => {
+      const res = new Response(xhr.responseText || null, {
+        status: xhr.status,
+        headers: { 'content-type': xhr.getResponseHeader('content-type') ?? 'application/json' },
+      });
+      if (xhr.status < 200 || xhr.status >= 300) {
+        void ApiError.fromResponse(res).then(reject, reject);
+        return;
+      }
+      res
+        .json()
+        .then((body: unknown) => resolve(schema.parse(body)))
+        .catch(reject);
+    };
+    const form = new FormData();
+    form.append('file', file, file.name);
+    xhr.send(form);
+  });
+}

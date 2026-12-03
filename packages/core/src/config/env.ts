@@ -36,6 +36,11 @@ const baseShape = {
    * rate limits. Never rotated without a rehash migration (SECURITY.md §6).
    */
   EMAIL_HASH_PEPPER: pepper,
+  /**
+   * Private file storage for CSV imports and error reports (ADR-0048): a directory shared by the
+   * api and the worker (the `files` volume in compose). Unset locally = `<repo>/.data/files`.
+   */
+  FILE_STORAGE_DIR: z.string().min(1).optional(),
   /** AI routing and pricing config files (ADR-0037); default: packages/core/config/*.yaml. */
   AI_ROUTING_FILE: z.string().min(1).optional(),
   AI_PRICING_FILE: z.string().min(1).optional(),
@@ -99,6 +104,13 @@ function refineServerEnv(env: BaseServerEnv, ctx: z.RefinementCtx): void {
       code: 'custom',
       path: ['LOG_PRETTY'],
       message: 'pretty logs are not allowed when APP_ENV=production (logs must be JSON)',
+    });
+  }
+  if (!env.FILE_STORAGE_DIR) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['FILE_STORAGE_DIR'],
+      message: 'is required when APP_ENV=production (the shared files volume, e.g. /data/files)',
     });
   }
 }

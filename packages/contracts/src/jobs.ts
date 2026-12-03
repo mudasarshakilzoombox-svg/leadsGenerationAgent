@@ -32,6 +32,8 @@ export const JOB_NAMES = {
   icpGenerate: 'icp.generate',
   /** Runs one discovery run: provider search, admission checks, import (entity: discovery_run). */
   discoveryRun: 'discovery.run',
+  /** Imports one attested CSV (entity: import_batch), on the discovery queue (06 §2). */
+  importProcess: 'import.process',
 } as const;
 export type JobName = (typeof JOB_NAMES)[keyof typeof JOB_NAMES];
 

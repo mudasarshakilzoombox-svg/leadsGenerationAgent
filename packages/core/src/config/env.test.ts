@@ -118,6 +118,7 @@ describe('backend env', () => {
       APP_ORIGIN: 'https://app.example.com',
       INTEGRATIONS_MODE: 'real',
       TURNSTILE_SECRET_KEY: 'turnstile-secret',
+      FILE_STORAGE_DIR: '/data/files',
     });
     expect(env.APP_ENV).toBe('production');
     const worker = loadWorkerEnv({
@@ -126,7 +127,19 @@ describe('backend env', () => {
       APP_ORIGIN: 'https://app.example.com',
       INTEGRATIONS_MODE: 'real',
       SMTP_URL: 'smtps://user:pass@email-smtp.eu-west-1.amazonaws.com:465',
+      FILE_STORAGE_DIR: '/data/files',
     });
     expect(worker.SMTP_URL).toContain('smtps://');
+    // The shared files volume is required in production (ADR-0048).
+    const { FILE_STORAGE_DIR: _dir, ...withoutDir } = { ...base, FILE_STORAGE_DIR: 'x' };
+    expect(() =>
+      loadWorkerEnv({
+        ...withoutDir,
+        APP_ENV: 'production',
+        APP_ORIGIN: 'https://app.example.com',
+        INTEGRATIONS_MODE: 'real',
+        SMTP_URL: 'smtps://user:pass@email-smtp.eu-west-1.amazonaws.com:465',
+      }),
+    ).toThrow(/FILE_STORAGE_DIR/);
   });
 });

@@ -73,6 +73,15 @@ function successResponse(route: ApiRoute, doc: RouteDoc): [string, Json] {
   if (doc.response === 'html') {
     return ['200', { description: 'HTML page', content: { 'text/html': {} } }];
   }
+  if (doc.response === 'csv') {
+    return [
+      '200',
+      {
+        description: 'CSV file (attachment)',
+        content: { 'text/csv': { schema: { type: 'string', format: 'binary' } } },
+      },
+    ];
+  }
   if (!doc.response)
     return [String(route.status === 201 ? 204 : route.status), { description: 'No content' }];
   const headers =
@@ -132,6 +141,22 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): Json {
             requestBody: {
               required: true,
               content: { 'application/json': { schema: jsonSchema(doc.body, 'input') } },
+            },
+          }
+        : {}),
+      ...(doc.multipartFile
+        ? {
+            requestBody: {
+              required: true,
+              content: {
+                'multipart/form-data': {
+                  schema: {
+                    type: 'object',
+                    required: ['file'],
+                    properties: { file: { type: 'string', format: 'binary' } },
+                  },
+                },
+              },
             },
           }
         : {}),

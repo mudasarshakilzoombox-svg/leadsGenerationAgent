@@ -82,6 +82,8 @@ describe('maintenance queue against real infrastructure', () => {
       'credit-reservations-stale',
       'credit-trial-grant-missing',
       'discovery-run-stuck',
+      'import-stuck',
+      'import-files-purge',
     ]);
   });
 

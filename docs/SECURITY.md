@@ -242,6 +242,7 @@ All server-side fetches of user-influenced URLs (website analysis, research, lin
 ### 7.4 File uploads and exports [MVP]
 
 - CSV imports only: 20 MB max, MIME and extension check, parsed with a streaming parser, and stored in private object storage with random keys. Imports are processed in the worker.
+  *As implemented (P2.4, ADR-0048):* busboy stream (one file, 20 MB) to a private server volume (`FILE_STORAGE_DIR`, api and worker only) under `ws/{id}/imports/{uuid}.csv`; a 4 KB sniff (no NUL or binary signatures; UTF-8 or windows-1252); one `csv-parse` pass with the TM-08 limits (50,000 rows, 200 columns, 1 MB per row, 10,000 characters per field). The original is deleted when the import ends. The error report (row number and reason only) is a same-origin GET with `attachment`, `text/csv`, `nosniff`, every cell formula-escaped, after a tenant-scoped lookup (`prospects.import`).
 - A lawful-basis attestation is required on import (stored on `imports`).
 - Exports: `contacts.export` permission plus re-auth plus an audit log entry. Cells starting with `= + - @ \t \r` are prefixed with `'`. Download via a signed URL that expires after 15 minutes. The export file is deleted after 24 hours.
 

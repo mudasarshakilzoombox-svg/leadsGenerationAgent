@@ -36,3 +36,6 @@ apps/web/e2e/.auth/
 
 # Local deploy rehearsal state (infra/scripts/deploy.sh --local)
 .deploy/
+
+# Local file storage for CSV imports and error reports (ADR-0048); never committed.
+.data/

@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import type { SearchPlan } from '@lga/contracts';
@@ -21,14 +20,9 @@ import {
   ProviderCaller,
   ProviderError,
 } from '../../integrations/index.js';
-import {
-  companySkipReason,
-  fullName,
-  matchPersona,
-  nameKey,
-  type PersonaRef,
-} from '../domain/index.js';
+import { companySkipReason, type PersonaRef } from '../domain/index.js';
 import type { DiscoveryJobRef } from '../infrastructure/discovery-jobs.js';
+import { type AdmissionTarget, admitContact, upsertCompany } from './contact-admission.js';
 import { planOf } from './discovery-mapper.js';
 import { providerFailureMessage } from './provider-messages.js';
 
@@ -85,9 +79,6 @@ interface CompanyOutcome {
 }
 
 const ZERO: CompanyOutcome = { found: 0, new: 0, duplicate: 0, suppressed: 0, excluded: 0 };
-
-const hash = (value: string): Uint8Array<ArrayBuffer> =>
-  Uint8Array.from(createHash('sha256').update(value, 'utf8').digest());
 
 /**
  * Worker side of discovery (PRD DISC-03, ADR-0047). For one run:
@@ -431,169 +422,31 @@ export class DiscoveryRunner {
       capacity: number;
     },
   ): Promise<{ new: number; duplicate: number }> {
-    const workspaceId = ref.workspaceId;
     const now = new Date();
-    const domain = candidate.domain;
-    const name = candidate.name ?? found.organization ?? domain;
-    const websiteUrl = `https://${domain}`;
-
-    // Company by domain (ON CONFLICT DO NOTHING against the partial unique on active rows).
-    const createdCompanies = await tx.company.createManyAndReturn({
-      data: [{ workspaceId, name, domain, websiteUrl }],
-      skipDuplicates: true,
-      select: { id: true },
-    });
-    const company =
-      createdCompanies[0] ??
-      (await tx.company.findFirstOrThrow({
-        where: { workspaceId, domain, deletedAt: null },
-        select: { id: true },
-      }));
-    const companySource = opts.companyDataSourceId ?? opts.peopleDataSourceId;
-    if (createdCompanies[0] && companySource) {
-      await tx.fieldProvenance.createMany({
-        data: (
-          [
-            ['name', name],
-            ['domain', domain],
-            ['websiteUrl', websiteUrl],
-          ] as const
-        ).map(([field, value]) => ({
-          workspaceId,
-          dataSourceId: companySource,
-          companyId: company.id,
-          field,
-          valueHash: hash(value),
-          observedAt: now,
-        })),
-        skipDuplicates: true,
-      });
-    }
-
+    const target: AdmissionTarget = {
+      workspaceId: ref.workspaceId,
+      lawfulBasis: 'LEGITIMATE_INTEREST',
+      source: 'DISCOVERY',
+      contactDataSourceId: opts.peopleDataSourceId,
+      companyDataSourceId: opts.companyDataSourceId,
+      lead: { icpId, personas: opts.personas, discoveryRunId: ref.runId },
+      fillBlanks: false,
+    };
+    const companyId = await upsertCompany(
+      tx,
+      target,
+      { domain: candidate.domain, name: candidate.name ?? found.organization },
+      now,
+    );
     let added = 0;
     let duplicate = 0;
     for (const person of people) {
-      const emailNormalized = normalizeEmail(person.email);
-      const segmentId = matchPersona(person, opts.personas);
-      const match = await this.existingContact(
-        tx,
-        workspaceId,
-        company.id,
-        emailNormalized,
-        person,
-      );
-      if (match) {
-        duplicate++;
-        await this.ensureLead(tx, workspaceId, match, icpId, segmentId, ref.runId);
-        continue;
-      }
-      if (added >= opts.capacity) break;
-      const contact = {
-        firstName: person.firstName,
-        lastName: person.lastName,
-        fullName: fullName(person.firstName, person.lastName),
-        title: person.title,
-        seniority: person.seniority ?? ('UNKNOWN' as const),
-        department: person.department,
-        email: person.email,
-        emailNormalized,
-        linkedinUrl: person.linkedinUrl,
-      };
-      const created = await tx.contact.createManyAndReturn({
-        data: [
-          {
-            workspaceId,
-            companyId: company.id,
-            ...contact,
-            emailStatus: 'UNVERIFIED',
-            lawfulBasis: 'LEGITIMATE_INTEREST',
-            source: 'DISCOVERY',
-          },
-        ],
-        skipDuplicates: true,
-        select: { id: true },
-      });
-      const row = created[0];
-      if (!row) {
-        // Added concurrently by another run: treat as a duplicate.
-        duplicate++;
-        const again = await this.existingContact(
-          tx,
-          workspaceId,
-          company.id,
-          emailNormalized,
-          person,
-        );
-        if (again) await this.ensureLead(tx, workspaceId, again, icpId, segmentId, ref.runId);
-        continue;
-      }
-      added++;
-      await this.ensureLead(tx, workspaceId, row.id, icpId, segmentId, ref.runId);
-      if (opts.peopleDataSourceId) {
-        // ADR-0011 / Gate 2: provenance for every field set on a new contact.
-        // The provider's own values (not derived ones like emailNormalized, not UNKNOWN).
-        const fields = Object.entries(contact).filter(
-          (entry): entry is [string, string] =>
-            typeof entry[1] === 'string' &&
-            entry[1] !== '' &&
-            entry[0] !== 'emailNormalized' &&
-            !(entry[0] === 'seniority' && entry[1] === 'UNKNOWN'),
-        );
-        await tx.fieldProvenance.createMany({
-          data: fields.map(([field, value]) => ({
-            workspaceId,
-            dataSourceId: opts.peopleDataSourceId!,
-            contactId: row.id,
-            field,
-            valueHash: hash(value),
-            observedAt: now,
-          })),
-          skipDuplicates: true,
-        });
-      }
+      const outcome = await admitContact(tx, target, companyId, person, added < opts.capacity, now);
+      if (outcome === 'limit') break;
+      if (outcome === 'new') added++;
+      else duplicate++;
     }
     return { new: added, duplicate };
-  }
-
-  /** DISC-03 AC2: the same contact by email, else by name at the same company. */
-  private async existingContact(
-    tx: TenantClient,
-    workspaceId: string,
-    companyId: string,
-    emailNormalized: string,
-    person: PersonCandidate,
-  ): Promise<string | null> {
-    const byEmail = await tx.contact.findFirst({
-      where: { workspaceId, emailNormalized, deletedAt: null },
-      select: { id: true },
-    });
-    if (byEmail) return byEmail.id;
-    if (!nameKey(person.firstName, person.lastName)) return null;
-    const byName = await tx.contact.findFirst({
-      where: {
-        workspaceId,
-        companyId,
-        deletedAt: null,
-        firstName: { equals: person.firstName!.trim(), mode: 'insensitive' },
-        lastName: { equals: person.lastName!.trim(), mode: 'insensitive' },
-      },
-      select: { id: true },
-    });
-    return byName?.id ?? null;
-  }
-
-  private async ensureLead(
-    tx: TenantClient,
-    workspaceId: string,
-    contactId: string,
-    icpId: string,
-    segmentId: string | null,
-    discoveryRunId: string,
-  ): Promise<void> {
-    await tx.lead.createMany({
-      data: [{ workspaceId, contactId, icpId, segmentId, discoveryRunId }],
-      skipDuplicates: true,
-    });
   }
 }
 

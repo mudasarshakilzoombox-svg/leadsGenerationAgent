@@ -4,3 +4,4 @@ export * from './search-plan.js';
 export * from './admission.js';
 export * from './estimate.js';
 export * from './discovery-state.js';
+export * from './import-rows.js';

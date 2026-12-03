@@ -1,8 +1,11 @@
 // Workspace purge (PRD WS-07, 04-database §10, ADR-0038) against the real schema: every table
 // with a workspace_id ends up empty for the purged workspace, nothing else is touched, and the
 // purge is idempotent and resumable.
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import type { PinoLogger } from 'nestjs-pino';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { LocalFileStorage } from '../../src/platform/files/index.js';
 import type { PrismaClient } from '../../src/generated/prisma/client.js';
 import { AuditService } from '../../src/modules/audit/audit.service.js';
 import { NoopWorkspaceLifecycleHooks } from '../../src/modules/workspaces/application/workspace-lifecycle-hooks.js';
@@ -58,6 +61,7 @@ beforeAll(async () => {
     service,
     new AuditService(service),
     new NoopWorkspaceLifecycleHooks(),
+    new LocalFileStorage(path.join(tmpdir(), 'lga-purge-files')),
   );
   A = await createTenantFixture(prisma, 'purge-a');
   B = await createTenantFixture(prisma, 'purge-b');

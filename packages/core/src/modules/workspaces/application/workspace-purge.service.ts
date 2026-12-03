@@ -2,6 +2,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { Inject, Injectable } from '@nestjs/common';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { PrismaService } from '../../../database/prisma.service.js';
+import { FILE_STORAGE, type FileStorage } from '../../../platform/files/index.js';
 import { AuditService } from '../../audit/index.js';
 import { type ForeignKeyEdge, planPurge, type PurgePlan } from '../domain/purge-plan.js';
 import {
@@ -51,6 +52,7 @@ export class WorkspacePurgeService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     @Inject(WORKSPACE_LIFECYCLE_HOOKS) private readonly hooks: WorkspaceLifecycleHooks,
+    @Inject(FILE_STORAGE) private readonly files: FileStorage,
   ) {}
 
   async purge(workspaceId: string, options: PurgeOptions = {}): Promise<PurgeOutcome> {
@@ -76,6 +78,8 @@ export class WorkspacePurgeService {
     }
 
     await this.hooks.beforePurge(workspaceId);
+    // The workspace's private files (CSV imports, error reports; ADR-0048). Idempotent.
+    await this.files.deletePrefix(`ws/${workspaceId}/`);
 
     const plan = await this.purgePlan();
     const deleted: Record<string, number> = {};

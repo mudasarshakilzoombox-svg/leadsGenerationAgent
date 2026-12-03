@@ -1,4 +1,4 @@
-import { DiscoveryRunPageSchema, LeadItemSchema, Page } from '@lga/contracts';
+import { DiscoveryRunPageSchema, ImportPageSchema, LeadItemSchema, Page } from '@lga/contracts';
 import type { Metadata } from 'next';
 import { FindLeadsView } from '@/features/records';
 import { serverApi, wsPath } from '@/lib/api/server';
@@ -13,10 +13,11 @@ export default async function FindLeadsPage({
 }) {
   const { membership } = await loadWorkspace(params);
   const id = membership.workspace.id;
-  const [initial, runs] = await Promise.all([
+  const [initial, runs, imports] = await Promise.all([
     serverApi(wsPath(id, 'leads'), Page(LeadItemSchema)),
-    // The run history is secondary: the page still renders if it fails.
+    // The run and import histories are secondary: the page still renders if they fail.
     serverApi(wsPath(id, 'discovery-runs?limit=5'), DiscoveryRunPageSchema).catch(() => null),
+    serverApi(wsPath(id, 'imports?limit=5'), ImportPageSchema).catch(() => null),
   ]);
-  return <FindLeadsView initial={initial} runs={runs} />;
+  return <FindLeadsView initial={initial} runs={runs} imports={imports} />;
 }

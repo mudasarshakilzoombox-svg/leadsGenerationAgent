@@ -105,7 +105,18 @@ import {
   DiscoveryRunner,
   DiscoveryRunStuckReconciler,
   DiscoveryService,
+  ImportFilesPurgeReconciler,
+  ImportJobs,
+  ImportQueries,
+  ImportRunner,
+  ImportService,
+  ImportStuckReconciler,
 } from './prospecting/index.js';
+import {
+  DEFAULT_FILE_STORAGE_DIR,
+  FILE_STORAGE,
+  LocalFileStorage,
+} from '../platform/files/index.js';
 
 /**
  * Audit, rate limits, the email dispatcher/deliverer and the security utilities (FieldCrypto,
@@ -141,6 +152,13 @@ export class PlatformServicesModule {
         provide: UnsubscribeTokens,
         inject: [APP_CONFIG],
         useFactory: (env: BaseServerEnv) => UnsubscribeTokens.fromEnv(env),
+      },
+      {
+        // Private files (CSV imports, error reports; ADR-0048): the volume shared by api and worker.
+        provide: FILE_STORAGE,
+        inject: [APP_CONFIG],
+        useFactory: (env: BaseServerEnv) =>
+          new LocalFileStorage(env.FILE_STORAGE_DIR ?? DEFAULT_FILE_STORAGE_DIR),
       },
       {
         provide: SafeFetch,
@@ -183,6 +201,9 @@ export class IdentityModule {
       // Prospect discovery, API side (DISC-02/03, ADR-0047).
       DiscoveryQueries,
       DiscoveryService,
+      // CSV import, API side (DISC-04, ADR-0048).
+      ImportQueries,
+      ImportService,
       {
         provide: BREACHED_PASSWORD_CHECKER,
         inject: [APP_CONFIG],
@@ -254,6 +275,8 @@ export class MaintenanceModule {
       CreditReservationsStaleReconciler,
       CreditTrialGrantMissingReconciler,
       DiscoveryRunStuckReconciler,
+      ImportStuckReconciler,
+      ImportFilesPurgeReconciler,
     ];
     const providers = [
       WorkspacePurgeService,
@@ -380,7 +403,7 @@ export class IntegrationsModule {
 @Module({})
 export class ProspectingModule {
   static forRoot(): DynamicModule {
-    const providers = [DiscoveryJobs, SuppressionChecker];
+    const providers = [DiscoveryJobs, ImportJobs, SuppressionChecker];
     return { module: ProspectingModule, global: true, providers, exports: providers };
   }
 }
@@ -392,7 +415,7 @@ export class ProspectingModule {
 @Module({})
 export class DiscoveryWorkerModule {
   static forRoot(): DynamicModule {
-    const providers = [DiscoveryRunner];
+    const providers = [DiscoveryRunner, ImportRunner];
     return { module: DiscoveryWorkerModule, global: true, providers, exports: providers };
   }
 }

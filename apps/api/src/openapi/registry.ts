@@ -4,6 +4,13 @@
 // an entry no longer matches a route.
 import {
   AcceptedResponseSchema,
+  ImportBatchSchema,
+  ImportPageSchema,
+  ImportPreviewSchema,
+  ImportQuerySchema,
+  ImportUploadResultSchema,
+  StartImportRequestSchema,
+  UpdateImportMappingRequestSchema,
   CreateDiscoveryRunRequestSchema,
   DiscoveryRunPageSchema,
   DiscoveryRunQuerySchema,
@@ -119,6 +126,7 @@ export type Tag =
   | 'Integrations'
   | 'Credits'
   | 'Discovery'
+  | 'Imports'
   | 'System';
 
 export interface RouteDoc {
@@ -126,8 +134,10 @@ export interface RouteDoc {
   tag: Tag;
   query?: z.ZodObject;
   body?: z.ZodType;
-  /** Success body. Omitted for 204s; `redirect` and `html` describe non-JSON answers. */
-  response?: z.ZodType | 'redirect' | 'html';
+  /** Success body. Omitted for 204s; `redirect`, `html` and `csv` describe non-JSON answers. */
+  response?: z.ZodType | 'redirect' | 'html' | 'csv';
+  /** The body is one file in a multipart/form-data part named `file` (CSV import). */
+  multipartFile?: boolean;
   /** Version-checked update: GET returns an ETag, this route requires If-Match (03-api §7). */
   ifMatch?: boolean;
   /** Served without the /api/v1 prefix. */
@@ -685,6 +695,50 @@ export const ROUTE_DOCS: Record<string, RouteDoc> = {
     summary: 'Start the run (confirmation required above 500 contacts; 0 platform credits)',
     body: StartDiscoveryRunRequestSchema,
     response: DiscoveryRunSchema,
+  },
+  // ---- Imports (DISC-04, ADR-0030, ADR-0048)
+  'POST workspaces/:workspaceId/imports': {
+    tag: 'Imports',
+    summary: 'Upload a CSV (≤ 20 MB, ≤ 50,000 rows): detected columns, suggested mapping, preview',
+    multipartFile: true,
+    response: ImportUploadResultSchema,
+  },
+  'GET workspaces/:workspaceId/imports': {
+    tag: 'Imports',
+    summary: 'Imports that were started, newest first',
+    query: ImportQuerySchema,
+    response: ImportPageSchema,
+  },
+  'GET workspaces/:workspaceId/imports/:importId': {
+    tag: 'Imports',
+    summary: 'One import: mapping, attestation and progress',
+    response: ImportBatchSchema,
+  },
+  'GET workspaces/:workspaceId/imports/:importId/preview': {
+    tag: 'Imports',
+    summary: 'The first 20 rows as uploaded (mapping step)',
+    response: ImportPreviewSchema,
+  },
+  'PATCH workspaces/:workspaceId/imports/:importId': {
+    tag: 'Imports',
+    summary: 'Change the column mapping before starting',
+    body: UpdateImportMappingRequestSchema,
+    response: ImportBatchSchema,
+  },
+  'POST workspaces/:workspaceId/imports/:importId/start': {
+    tag: 'Imports',
+    summary: 'Attest the lawful basis and source, then start the import',
+    body: StartImportRequestSchema,
+    response: ImportBatchSchema,
+  },
+  'DELETE workspaces/:workspaceId/imports/:importId': {
+    tag: 'Imports',
+    summary: 'Discard an upload that was never started',
+  },
+  'GET workspaces/:workspaceId/imports/:importId/error-report': {
+    tag: 'Imports',
+    summary: 'Error report: row number and reason for every row not imported',
+    response: 'csv',
   },
   'POST workspaces/:workspaceId/discovery-runs/:runId/cancel': {
     tag: 'Discovery',
