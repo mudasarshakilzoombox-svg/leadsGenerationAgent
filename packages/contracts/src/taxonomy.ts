@@ -82,6 +82,7 @@ export const EMPLOYEE_RANGES = [
   '10001+',
 ] as const;
 export const EmployeeRangeSchema = z.enum(EMPLOYEE_RANGES);
+export type EmployeeRange = z.infer<typeof EmployeeRangeSchema>;
 
 export const REVENUE_RANGES = [
   '<1M',
@@ -93,6 +94,7 @@ export const REVENUE_RANGES = [
   '1B+',
 ] as const;
 export const RevenueRangeSchema = z.enum(REVENUE_RANGES);
+export type RevenueRange = z.infer<typeof RevenueRangeSchema>;
 
 export const SENIORITIES = [
   'C_LEVEL',
@@ -139,6 +141,7 @@ export const DEPARTMENTS = [
   'Security',
 ] as const;
 export const DepartmentSchema = z.enum(DEPARTMENTS);
+export type Department = z.infer<typeof DepartmentSchema>;
 
 /** ISO 3166-1 alpha-2 codes. Display names come from `Intl.DisplayNames` in the UI. */
 export const COUNTRY_CODES = [

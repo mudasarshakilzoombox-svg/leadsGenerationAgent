@@ -20,6 +20,7 @@ import {
   QueueModule,
   RedisModule,
   IntegrationsModule,
+  ProspectingModule,
 } from '@lga/core';
 import { AuthApiModule } from './auth/auth.module.js';
 import { HealthModule } from './health/health.module.js';
@@ -42,6 +43,7 @@ export class AppModule implements NestModule {
         DomainEventsModule.forRoot(),
         IcpModule.forRoot(),
         IntegrationsModule.forRoot(),
+        ProspectingModule.forRoot(),
         HealthModule,
         SystemModule,
         AuthApiModule,

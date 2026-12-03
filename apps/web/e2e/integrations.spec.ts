@@ -1,6 +1,8 @@
 // BYOK provider keys (PRD DISC-01, P2.1, ADR-0044) on the Channels page against the fake Hunter:
 // add (tested on save), test, replace (with password confirmation when needed) and revoke. The
 // key is never shown again, only its last 4 characters. Runs at 360 px, then checks desktop.
+// Then discovery with that key (PRD DISC-02/03, P2.3, ADR-0047): plan, estimate, run, progress,
+// View leads. Both tests share the seed workspace's one Hunter key, so they run serially here.
 import type { Page } from '@playwright/test';
 import {
   expect,
@@ -12,6 +14,7 @@ import {
 } from './fixtures';
 
 test.use({ storageState: OWNER_STATE });
+test.describe.configure({ mode: 'serial' });
 test.setTimeout(120_000);
 
 const uid = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
@@ -89,4 +92,46 @@ test('an Owner adds, tests, replaces and revokes a Hunter key', async ({
   await expect(confirm).toContainText('cannot be recovered');
   await confirm.getByRole('button', { name: 'Revoke key' }).click();
   await expect(page.getByRole('button', { name: 'Actions for Hunter' })).toHaveCount(0);
+});
+
+test('discovery: plan from the active ICP, estimate, run, follow progress and open the leads', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-chrome', 'runs once; shares the seed Hunter key');
+  await page.goto(`/${SEED.workspace}/integrations`);
+  await expect(page.getByRole('heading', { level: 1, name: 'Channels' })).toBeVisible();
+  await revokeIfConnected(page);
+  const key = `fake_ok_${uid()}`;
+  await page.getByRole('button', { name: 'Add provider' }).first().click();
+  const add = page.getByRole('dialog', { name: 'Add a data provider' });
+  await add.getByLabel('Hunter API key').fill(key);
+  await add.getByRole('button', { name: 'Test and connect' }).click();
+  await expect(page.getByText(`key •••• ${key.slice(-4)}`)).toBeVisible();
+
+  try {
+    await page.goto(`/${SEED.workspace}/find-leads`);
+    await page.getByRole('link', { name: 'Run discovery' }).first().click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Run discovery' })).toBeVisible();
+    await page.getByRole('button', { name: 'Build search plan' }).click();
+    await expect(page.getByText('Companies matching', { exact: true })).toBeVisible();
+    await expect(page.getByText('2. Search plan', { exact: true })).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+    await expectAccessible(page);
+
+    await page.getByRole('button', { name: 'Run discovery' }).click();
+    await page.waitForURL(/\/find-leads\/runs\//);
+    await expect(page.getByRole('heading', { level: 1, name: 'Discovery run' })).toBeVisible();
+    // The worker finishes the fake run in seconds; the page polls until it does.
+    await expect(page.getByText(/Discovery (finished|stopped)/)).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByText('Discovery finished')).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+    await expectAccessible(page);
+
+    await page.getByRole('link', { name: 'View leads' }).click();
+    await expect(page.getByText('Leads from one discovery run')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Discovery runs' })).toBeVisible();
+  } finally {
+    await page.goto(`/${SEED.workspace}/integrations`);
+    await revokeIfConnected(page);
+  }
 });

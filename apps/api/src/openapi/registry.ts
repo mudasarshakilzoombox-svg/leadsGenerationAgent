@@ -4,6 +4,12 @@
 // an entry no longer matches a route.
 import {
   AcceptedResponseSchema,
+  CreateDiscoveryRunRequestSchema,
+  DiscoveryRunPageSchema,
+  DiscoveryRunQuerySchema,
+  DiscoveryRunSchema,
+  StartDiscoveryRunRequestSchema,
+  UpdateDiscoveryRunRequestSchema,
   AnalyticsSchema,
   AuthIdentitiesResponseSchema,
   BillingSchema,
@@ -112,6 +118,7 @@ export type Tag =
   | 'Onboarding'
   | 'Integrations'
   | 'Credits'
+  | 'Discovery'
   | 'System';
 
 export interface RouteDoc {
@@ -647,6 +654,42 @@ export const ROUTE_DOCS: Record<string, RouteDoc> = {
     summary: 'Credit ledger history (reservations, charges, releases), newest first',
     query: CreditHistoryQuerySchema,
     response: CreditHistoryPageSchema,
+  },
+
+  // ---- Discovery (DISC-02, DISC-03, ADR-0047)
+  'POST workspaces/:workspaceId/discovery-runs': {
+    tag: 'Discovery',
+    summary: 'Plan a discovery run from an active ICP, with the provider estimate',
+    body: CreateDiscoveryRunRequestSchema,
+    response: DiscoveryRunSchema,
+  },
+  'GET workspaces/:workspaceId/discovery-runs': {
+    tag: 'Discovery',
+    summary: 'Discovery runs that were started, newest first',
+    query: DiscoveryRunQuerySchema,
+    response: DiscoveryRunPageSchema,
+  },
+  'GET workspaces/:workspaceId/discovery-runs/:runId': {
+    tag: 'Discovery',
+    summary: 'One discovery run: plan, estimate and live progress',
+    response: DiscoveryRunSchema,
+  },
+  'PATCH workspaces/:workspaceId/discovery-runs/:runId': {
+    tag: 'Discovery',
+    summary: 'Edit the search plan before running (re-estimates)',
+    body: UpdateDiscoveryRunRequestSchema,
+    response: DiscoveryRunSchema,
+  },
+  'POST workspaces/:workspaceId/discovery-runs/:runId/start': {
+    tag: 'Discovery',
+    summary: 'Start the run (confirmation required above 500 contacts; 0 platform credits)',
+    body: StartDiscoveryRunRequestSchema,
+    response: DiscoveryRunSchema,
+  },
+  'POST workspaces/:workspaceId/discovery-runs/:runId/cancel': {
+    tag: 'Discovery',
+    summary: 'Cancel the run; results found so far are kept',
+    response: DiscoveryRunSchema,
   },
 
   // ---- System

@@ -10,6 +10,9 @@
  * - `INVALID_RESPONSE`: the answer did not match the adapter's schema.
  * - `CIRCUIT_OPEN`: refused locally because the provider's breaker is open.
  * - `NOT_CONNECTED`: the connection has no usable credential (revoked or missing).
+ * - `QUOTA_EXHAUSTED`: the customer's own provider plan is out of credits or searches. Never
+ *   retried: only the customer can fix it (PRD §9 "out of provider credits").
+ * - `PLAN_LIMITED`: the customer's provider plan does not include this call. Never retried.
  */
 export type ProviderFailureKind =
   | 'AUTH'
@@ -19,7 +22,9 @@ export type ProviderFailureKind =
   | 'BAD_REQUEST'
   | 'INVALID_RESPONSE'
   | 'CIRCUIT_OPEN'
-  | 'NOT_CONNECTED';
+  | 'NOT_CONNECTED'
+  | 'QUOTA_EXHAUSTED'
+  | 'PLAN_LIMITED';
 
 /** Map an HTTP status to a failure kind (`null` for success). */
 export function classifyHttpStatus(status: number): ProviderFailureKind | null {
@@ -73,6 +78,8 @@ export function outcomeOf(kind: ProviderFailureKind | null): ProviderCallOutcome
       return 'INVALID_RESPONSE';
     case 'BAD_REQUEST':
     case 'NOT_CONNECTED':
+    case 'QUOTA_EXHAUSTED':
+    case 'PLAN_LIMITED':
       return 'REJECTED';
   }
 }

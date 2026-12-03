@@ -118,6 +118,7 @@ export class ProspectsQueries {
       tier?: string | undefined;
       stage?: string | undefined;
       icpId?: string | undefined;
+      discoveryRunId?: string | undefined;
     },
   ): Promise<PageResult<LeadItem>> {
     const position = decodeCursor(query.cursor, this.secret);
@@ -127,6 +128,7 @@ export class ProspectsQueries {
         query.tier ? { tier: query.tier as LeadRow['tier'] & string } : {},
         query.stage ? { stage: query.stage as LeadRow['stage'] } : {},
         query.icpId ? { icpId: query.icpId } : {},
+        query.discoveryRunId ? { discoveryRunId: query.discoveryRunId } : {},
         { contact: { deletedAt: null } },
         query.q
           ? {

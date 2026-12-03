@@ -576,7 +576,7 @@ app/
 | Dashboard reads (ADR-0035, ADR-0036) | `GET /workspaces/:workspaceId/{overview,analytics,leads,companies,companies/:id,contacts,contacts/:id,lead-lists,lead-lists/:id,icps,campaigns,campaigns/:id,conversations,conversations/:id,meetings,integrations,billing,projects,sent,sequences}`. Read-only, every role, cursor-paginated lists. `overview`, `campaigns`, `sent` and `sequences` accept `project` (business profile) and `overview`/`sent` also `campaign`; foreign ids are 404 |
 | Business | `/business-profiles`, `POST /business-profiles/:id/analyze`, `GET /analysis-runs/:id`, `/business-profiles/:id/offerings` (+ `PUT …/offerings/order`), `POST /business-profiles/:id/archive` and `/unarchive` |
 | ICP | `/icps`, `POST /icps/generate`, `POST /icps/:id/activate`, `/icps/:id/personas` |
-| Prospecting | `/discovery-runs`, `/companies`, `/contacts`, `POST /imports` (CSV), `GET /imports/:id` |
+| Prospecting | `/discovery-runs` (implemented in P2.3, ADR-0047: `POST`, `GET`, `GET/PATCH /:id`, `POST /:id/start`, `POST /:id/cancel`), `/companies`, `/contacts`, `POST /imports` (CSV), `GET /imports/:id` |
 | Data quality | `POST /contacts/:id/enrich`, `POST /verifications` (batch), `GET /contacts/:id/provenance` |
 | Leads | `/leads`, `POST /leads/rescore`, `/lead-lists`, `/lead-lists/:id/members` |
 | Mailboxes | `/mailboxes`, `GET /mailboxes/oauth/:provider/start`, `/mailboxes/oauth/:provider/callback`, `/sending-domains`, `POST /sending-domains/:id/check` |

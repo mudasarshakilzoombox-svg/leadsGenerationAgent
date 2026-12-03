@@ -1,0 +1,15 @@
+{
+  "_fixture": "Hunter POST /v2/discover, 200 with no matches. Picked when the plan's keywords include 'nothing'. Shape from Hunter's public API v2 docs (read 2026-12-02); not recorded from the live API yet. Re-record with `pnpm --filter @lga/core provider:check hunter --record`.",
+  "status": 200,
+  "headers": {},
+  "body": {
+    "data": [],
+    "meta": {
+      "results": 0,
+      "limit": 100,
+      "offset": 0,
+      "params": {},
+      "filters": {}
+    }
+  }
+}

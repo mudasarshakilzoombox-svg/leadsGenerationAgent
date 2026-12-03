@@ -1,0 +1,25 @@
+{
+  "_fixture": "Hunter GET /v2/domain-search for a webmail domain (gmail.com): webmail true, no people. Shape from Hunter's public API v2 docs (read 2026-12-02); not recorded from the live API yet. Re-record with `pnpm --filter @lga/core provider:check hunter --record`.",
+  "status": 200,
+  "headers": {},
+  "body": {
+    "data": {
+      "domain": "{{domain}}",
+      "disposable": false,
+      "webmail": true,
+      "accept_all": true,
+      "pattern": null,
+      "organization": null,
+      "linked_domains": [],
+      "emails": []
+    },
+    "meta": {
+      "results": 0,
+      "limit": 10,
+      "offset": 0,
+      "params": {
+        "domain": "{{domain}}"
+      }
+    }
+  }
+}

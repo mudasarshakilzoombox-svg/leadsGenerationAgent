@@ -213,6 +213,8 @@ export const LeadQuerySchema = ListQuerySchema.extend({
   tier: TierSchema.optional(),
   stage: z.enum(LEAD_STAGES).optional(),
   icpId: id.optional(),
+  /** Leads a discovery run added or matched (DISC-03 "View leads"). */
+  discoveryRunId: id.optional(),
 });
 export const LeadItemSchema = z.object({
   id,

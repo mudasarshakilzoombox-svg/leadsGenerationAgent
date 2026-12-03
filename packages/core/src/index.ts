@@ -61,6 +61,7 @@ export * from './modules/business-profile/index.js';
 export * from './modules/icp/index.js';
 export * from './modules/onboarding/index.js';
 export * from './modules/integrations/index.js';
+export * from './modules/compliance/index.js';
 export * from './modules/prospecting/index.js';
 export * from './database/uuidv7.js';
 export * from './platform/events/domain-events.js';

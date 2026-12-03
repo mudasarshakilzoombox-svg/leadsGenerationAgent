@@ -19,7 +19,7 @@
 | 4 | A backup is restored into a temporary container | **PASS (local); B2 pending** | Drill run 2026-11-29: fresh backup of the dev database (385 KB, age-encrypted). The drill restored it into a throwaway PostgreSQL 18 in **10 s (28 s total)** against an 8 h RTO, and migration plus 10 row counts matched (`infra/runbooks/restore-log.md`). Repeat against B2 after OPS_SETUP step 7 |
 | 5 | Conventions reviewed and approved | **Ready for owner sign-off** | §4 |
 | 6 | Primary LLM chosen from the eval | **Decision needed** | §5 |
-| 7 | First BYOK data provider and the verifier chosen | **Decision needed** | §5 |
+| 7 | First BYOK data provider and the verifier chosen | **Data provider decided: Hunter** (owner, 2026-12-01; adapter in P2.3, ADR-0047, live check pending). Verifier: decision needed | §5 |
 
 ## 2. Browser run of the account and team flows (criterion 1)
 Run step by step in one headless Chromium session:

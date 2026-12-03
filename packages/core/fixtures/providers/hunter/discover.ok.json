@@ -1,0 +1,124 @@
+{
+  "_fixture": "Hunter POST /v2/discover, 200 (free call). Includes a domain already in the seed (northwind.test), a seeded suppressed domain (competitor.example), a webmail domain and a domain with no people. Shape from Hunter's public API v2 docs (read 2026-12-02); not recorded from the live API yet. Re-record with `pnpm --filter @lga/core provider:check hunter --record`.",
+  "status": 200,
+  "headers": {},
+  "body": {
+    "data": [
+      {
+        "domain": "fernhill-software.test",
+        "organization": "Fernhill Software",
+        "emails_count": {
+          "personal": 14,
+          "generic": 2,
+          "total": 16
+        }
+      },
+      {
+        "domain": "larkspur-health.test",
+        "organization": "Larkspur Health",
+        "emails_count": {
+          "personal": 9,
+          "generic": 2,
+          "total": 11
+        }
+      },
+      {
+        "domain": "northwind.test",
+        "organization": "Northwind Traders",
+        "emails_count": {
+          "personal": 22,
+          "generic": 2,
+          "total": 24
+        }
+      },
+      {
+        "domain": "quayside-freight.test",
+        "organization": "Quayside Freight",
+        "emails_count": {
+          "personal": 6,
+          "generic": 2,
+          "total": 8
+        }
+      },
+      {
+        "domain": "competitor.example",
+        "organization": "Competitor Inc",
+        "emails_count": {
+          "personal": 31,
+          "generic": 2,
+          "total": 33
+        }
+      },
+      {
+        "domain": "orbital-payments.test",
+        "organization": "Orbital Payments",
+        "emails_count": {
+          "personal": 40,
+          "generic": 2,
+          "total": 42
+        }
+      },
+      {
+        "domain": "gmail.com",
+        "organization": "Gmail",
+        "emails_count": {
+          "personal": 0,
+          "generic": 2,
+          "total": 2
+        }
+      },
+      {
+        "domain": "saltmarsh-media.test",
+        "organization": "Saltmarsh Media",
+        "emails_count": {
+          "personal": 11,
+          "generic": 2,
+          "total": 13
+        }
+      },
+      {
+        "domain": "tidewater-energy.test",
+        "organization": "Tidewater Energy",
+        "emails_count": {
+          "personal": 7,
+          "generic": 2,
+          "total": 9
+        }
+      },
+      {
+        "domain": "empty-harbor.test",
+        "organization": "Empty Harbor",
+        "emails_count": {
+          "personal": 0,
+          "generic": 2,
+          "total": 2
+        }
+      },
+      {
+        "domain": "copperline-retail.test",
+        "organization": "Copperline Retail",
+        "emails_count": {
+          "personal": 18,
+          "generic": 2,
+          "total": 20
+        }
+      },
+      {
+        "domain": "juniper-legal.test",
+        "organization": "Juniper Legal",
+        "emails_count": {
+          "personal": 5,
+          "generic": 2,
+          "total": 7
+        }
+      }
+    ],
+    "meta": {
+      "results": 1284,
+      "limit": 100,
+      "offset": 0,
+      "params": {},
+      "filters": {}
+    }
+  }
+}

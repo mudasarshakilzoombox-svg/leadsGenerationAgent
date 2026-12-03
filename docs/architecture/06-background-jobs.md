@@ -116,7 +116,7 @@ Retention: `removeOnComplete: { age: 86400, count: 1000 }`, `removeOnFail: { age
 Multi-stage work (discovery → enrichment → verification → scoring) is **chained through the DB**, not through BullMQ Flows, so the state survives Valkey loss (ADR-0005):
 
 1. A stage processor finishes an entity, updates its DB status (for example `contacts.email_status = UNVERIFIED`), and enqueues the next stage job after commit.
-2. Run-level progress (`discovery_runs.results_*`) is computed by counting entity statuses, not by in-memory counters.
+2. Run-level progress (`discovery_runs.results_*`) is computed by counting entity statuses, not by in-memory counters. *As implemented for discovery (ADR-0047):* counters are stored on the run row with compare-and-set increments per company, because skipped candidates never become entity rows; the run resumes from `companies_processed`.
 3. Reconcilers (§9) re-enqueue any entity stuck between stages.
 
 ## 7. Scheduler: `campaign.schedule-tick` (every 60 s)

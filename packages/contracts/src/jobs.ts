@@ -9,6 +9,8 @@ export const QUEUE_NAMES = {
   maintenance: 'maintenance',
   /** Website Analyst: crawl and extract (concurrency 2, one run per workspace at a time). */
   website: 'website',
+  /** Prospect discovery (concurrency 2, one run per workspace at a time; ADR-0047). */
+  discovery: 'discovery',
 } as const;
 export type QueueName = (typeof QUEUE_NAMES)[keyof typeof QUEUE_NAMES];
 
@@ -28,6 +30,8 @@ export const JOB_NAMES = {
   websiteExtract: 'website.extract',
   /** Runs `icp.generate` for one ICP generation (entity: icp_generation). */
   icpGenerate: 'icp.generate',
+  /** Runs one discovery run: provider search, admission checks, import (entity: discovery_run). */
+  discoveryRun: 'discovery.run',
 } as const;
 export type JobName = (typeof JOB_NAMES)[keyof typeof JOB_NAMES];
 

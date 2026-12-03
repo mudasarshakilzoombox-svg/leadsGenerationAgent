@@ -31,6 +31,11 @@ const baseShape = {
   /** HMAC key ring for unsubscribe links (ADR-0024): JSON `{"1":"<base64 >= 32 bytes>"}`. */
   UNSUBSCRIBE_TOKEN_KEYS: z.string().min(2).max(8192),
   UNSUBSCRIBE_TOKEN_ACTIVE_KEY_ID: z.coerce.number().int().min(1).max(999_999),
+  /**
+   * HMAC key for email hashes: suppression checks (api and worker, ADR-0047) and email-keyed
+   * rate limits. Never rotated without a rehash migration (SECURITY.md §6).
+   */
+  EMAIL_HASH_PEPPER: pepper,
   /** AI routing and pricing config files (ADR-0037); default: packages/core/config/*.yaml. */
   AI_ROUTING_FILE: z.string().min(1).optional(),
   AI_PRICING_FILE: z.string().min(1).optional(),
@@ -107,8 +112,6 @@ export const apiEnvSchema = z
     TRUST_PROXY: z.string().min(1).default('loopback, linklocal, uniquelocal'),
     /** Session token hash pepper (ADR-0007). Rotating it signs everyone out. */
     SESSION_PEPPER: pepper,
-    /** HMAC key for email-keyed rate limits and suppression hashes. */
-    EMAIL_HASH_PEPPER: pepper,
     /** Cloudflare Turnstile server secret. Required with INTEGRATIONS_MODE=real. */
     TURNSTILE_SECRET_KEY: z.string().min(1).optional(),
     /**

@@ -215,6 +215,21 @@ enum IcpGenerationStatus {
   @@map("icp_generation_status")
 }
 
+/// Discovery run lifecycle (DISC-02/03, ADR-0047): PLANNED (plan built, no usable estimate) →
+/// AWAITING_CONFIRMATION (estimated, ready to start) → QUEUED → RUNNING → COMPLETED | FAILED |
+/// CANCELED. Partial results are kept on FAILED and CANCELED.
+enum DiscoveryRunStatus {
+  PLANNED
+  AWAITING_CONFIRMATION
+  QUEUED
+  RUNNING
+  COMPLETED
+  FAILED
+  CANCELED
+
+  @@map("discovery_run_status")
+}
+
 /// AUTO = started by confirming the business profile (ICP-01 AC1); MANUAL = "Generate ICPs".
 enum IcpGenerationTrigger {
   AUTO
@@ -891,6 +906,7 @@ model Workspace {
   crawledPages         CrawledPage[]
   icps                 Icp[]
   icpGenerations       IcpGeneration[]
+  discoveryRuns        DiscoveryRun[]
   userMilestones       UserMilestone[]
   targetSegments       TargetSegment[]
   companies            Company[]
@@ -1152,6 +1168,7 @@ model BusinessProfile {
   crawledPages    CrawledPage[]
   icps            Icp[]
   icpGenerations  IcpGeneration[]
+  discoveryRuns   DiscoveryRun[]
   campaigns       Campaign[]
 
   @@unique([workspaceId, id])
@@ -1296,6 +1313,7 @@ model Icp {
   targetSegments TargetSegment[]
   leads          Lead[]
   campaigns      Campaign[]
+  discoveryRuns  DiscoveryRun[]
 
   @@unique([workspaceId, id])
   @@index([workspaceId, businessProfileId, status])
@@ -1471,6 +1489,9 @@ model Contact {
   @@index([workspaceId, companyId])
   @@index([fullName(ops: raw("gin_trgm_ops"))], map: "contacts_full_name_trgm_idx", type: Gin)
   @@index([workspaceId, createdAt(sort: Desc)])
+  /// Hand-written (migration 20261203100000_discovery): contacts_name_company_idx on
+  /// (workspace_id, company_id, lower(first_name), lower(last_name)) WHERE deleted_at IS NULL,
+  /// for the name + company dedupe of DISC-03 AC2.
   @@map("contacts")
 }
 
@@ -1489,14 +1510,17 @@ model Lead {
   overriddenByUserId String?   @map("overridden_by_user_id") @db.Uuid
   scoredAt           DateTime? @map("scored_at") @db.Timestamptz(3)
   disqualifiedReason String?   @map("disqualified_reason")
+  /// The discovery run that created or matched this lead (DISC-03 "View leads"), if any.
+  discoveryRunId     String?   @map("discovery_run_id") @db.Uuid
   createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  workspace Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  contact   Contact        @relation(fields: [workspaceId, contactId], references: [workspaceId, id], onDelete: Cascade)
-  icp       Icp            @relation(fields: [workspaceId, icpId], references: [workspaceId, id], onDelete: NoAction)
-  segment   TargetSegment? @relation(fields: [workspaceId, segmentId], references: [workspaceId, id], onDelete: NoAction)
-  owner     User?          @relation(fields: [ownerUserId], references: [id], onDelete: SetNull)
+  workspace    Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  contact      Contact        @relation(fields: [workspaceId, contactId], references: [workspaceId, id], onDelete: Cascade)
+  icp          Icp            @relation(fields: [workspaceId, icpId], references: [workspaceId, id], onDelete: NoAction)
+  segment      TargetSegment? @relation(fields: [workspaceId, segmentId], references: [workspaceId, id], onDelete: NoAction)
+  owner        User?          @relation(fields: [ownerUserId], references: [id], onDelete: SetNull)
+  discoveryRun DiscoveryRun?  @relation(fields: [workspaceId, discoveryRunId], references: [workspaceId, id], onDelete: NoAction)
 
   scores             LeadScore[]
   activities         LeadActivity[]
@@ -1508,6 +1532,7 @@ model Lead {
   @@unique([workspaceId, contactId, icpId])
   @@index([workspaceId, icpId, tier, score(sort: Desc)])
   @@index([workspaceId, stage])
+  @@index([workspaceId, discoveryRunId])
   @@map("leads")
 }
 
@@ -1585,6 +1610,62 @@ model LeadListMember {
   @@id([leadListId, leadId])
   @@index([workspaceId, leadId])
   @@map("lead_list_members")
+}
+
+/// One prospect discovery run (DISC-02/03, ADR-0047): the search plan in our vocabulary, the
+/// estimate, the candidate companies fixed at start (so a retried job resumes on the same list)
+/// and live counters. Counters live on the row because skipped candidates never become rows.
+model DiscoveryRun {
+  id                   String             @id @default(uuid(7)) @db.Uuid
+  workspaceId          String             @map("workspace_id") @db.Uuid
+  businessProfileId    String             @map("business_profile_id") @db.Uuid
+  icpId                String             @map("icp_id") @db.Uuid
+  personaIds           String[]           @map("persona_ids") @db.Uuid
+  provider             String
+  /// The connection used (no FK: a revoked connection keeps its row; ADR-0044).
+  providerConnectionId String?            @map("provider_connection_id") @db.Uuid
+  status               DiscoveryRunStatus @default(PLANNED)
+  /// SearchPlan (contracts/discovery.ts): company + people queries, maxCompanies, contactsPerCompany.
+  queryPlan            Json               @map("query_plan")
+  /// DiscoveryEstimate, or null before a successful estimate.
+  estimate             Json?
+  /// { code, message } of the last failed estimate.
+  estimateError        Json?              @map("estimate_error")
+  requiresConfirmation Boolean            @default(false) @map("requires_confirmation")
+  confirmedAt          DateTime?          @map("confirmed_at") @db.Timestamptz(3)
+  /// [{ domain, name, personalEmails }] fixed when the run starts (business data, no people).
+  candidates           Json?
+  dataSourceId         String?            @map("data_source_id") @db.Uuid
+  companiesTotal       Int                @default(0) @map("companies_total")
+  companiesProcessed   Int                @default(0) @map("companies_processed")
+  resultsFound         Int                @default(0) @map("results_found")
+  resultsNew           Int                @default(0) @map("results_new")
+  resultsDuplicate     Int                @default(0) @map("results_duplicate")
+  resultsSuppressed    Int                @default(0) @map("results_suppressed")
+  resultsExcluded      Int                @default(0) @map("results_excluded")
+  cancelRequestedAt    DateTime?          @map("cancel_requested_at") @db.Timestamptz(3)
+  /// Times the stuck-run reconciler re-enqueued this run.
+  recoveries           Int                @default(0)
+  createdByUserId      String?            @map("created_by_user_id") @db.Uuid
+  startedAt            DateTime?          @map("started_at") @db.Timestamptz(3)
+  finishedAt           DateTime?          @map("finished_at") @db.Timestamptz(3)
+  errorCode            String?            @map("error_code")
+  errorMessage         String?            @map("error_message")
+  rowVersion           Int                @default(1) @map("row_version")
+  createdAt            DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  workspace       Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  businessProfile BusinessProfile @relation(fields: [workspaceId, businessProfileId], references: [workspaceId, id], onDelete: Cascade)
+  icp             Icp             @relation(fields: [workspaceId, icpId], references: [workspaceId, id], onDelete: NoAction)
+  leads           Lead[]
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, createdAt(sort: Desc)])
+  @@index([status, updatedAt])
+  /// Hand-written partial unique: discovery_runs_one_active_per_icp on (workspace_id, icp_id)
+  /// WHERE status IN ('QUEUED','RUNNING').
+  @@map("discovery_runs")
 }
 
 /// Where data came from: one row per acquisition (import batch, discovery run, enrichment call,

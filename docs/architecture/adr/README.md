@@ -50,3 +50,4 @@ Format: lightweight MADR (Context → Decision → Alternatives → Consequences
 | [0044](ADR-0044-provider-framework.md) | Provider framework, credential vault and BYOK connections (P2.1) | Accepted | — |
 | [0045](ADR-0045-output-check-repair.md) | One repair attempt for invented page citations (AIC-OUT-03) | Accepted | — |
 | [0046](ADR-0046-credit-ledger-implementation.md) | Credit ledger implementation: reserve, settle, release, trial grant, notices (P2.2) | Accepted | — |
+| [0047](ADR-0047-discovery-implementation.md) | Discovery: search planner, Hunter adapter, runs with live counters, cancel and provenance (P2.3) | Accepted | — |

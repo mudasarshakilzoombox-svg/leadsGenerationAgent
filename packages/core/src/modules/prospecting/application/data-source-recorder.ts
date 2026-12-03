@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import { PrismaService } from '../../database/prisma.service.js';
-import { createTenantClient } from '../../tenancy/tenant-client.js';
-import type { ProvenanceRecord, ProvenanceSink } from '../integrations/index.js';
+import { PrismaService } from '../../../database/prisma.service.js';
+import { createTenantClient } from '../../../tenancy/tenant-client.js';
+import type { ProvenanceRecord, ProvenanceSink } from '../../integrations/index.js';
 
 /**
  * Records where data came from (ADR-0011): one `data_sources` row per provider acquisition,

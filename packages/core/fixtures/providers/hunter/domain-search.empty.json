@@ -1,0 +1,25 @@
+{
+  "_fixture": "Hunter GET /v2/domain-search, 200 with no addresses (domains starting empty- or bulk-). Shape from Hunter's public API v2 docs (read 2026-12-02); not recorded from the live API yet. Re-record with `pnpm --filter @lga/core provider:check hunter --record`.",
+  "status": 200,
+  "headers": {},
+  "body": {
+    "data": {
+      "domain": "{{domain}}",
+      "disposable": false,
+      "webmail": false,
+      "accept_all": false,
+      "pattern": null,
+      "organization": null,
+      "linked_domains": [],
+      "emails": []
+    },
+    "meta": {
+      "results": 0,
+      "limit": 10,
+      "offset": 0,
+      "params": {
+        "domain": "{{domain}}"
+      }
+    }
+  }
+}

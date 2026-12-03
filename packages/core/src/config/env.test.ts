@@ -10,11 +10,12 @@ const base = {
   UNSUBSCRIBE_TOKEN_KEYS: '{"1":"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="}',
   APP_ENCRYPTION_ACTIVE_VERSION: '1',
   UNSUBSCRIBE_TOKEN_ACTIVE_KEY_ID: '1',
+  // Shared by api and worker since P2.3 (suppression checks in the discovery runner, ADR-0047).
+  EMAIL_HASH_PEPPER: 'unit-test-email-pepper-0123456789abcde',
 };
 const apiBase = {
   ...base,
   SESSION_PEPPER: 'unit-test-session-pepper-0123456789abc',
-  EMAIL_HASH_PEPPER: 'unit-test-email-pepper-0123456789abcde',
 };
 
 function messageOf(fn: () => unknown): string {
@@ -46,10 +47,12 @@ describe('backend env', () => {
     );
   });
 
-  it('requires long session and email-hash peppers for the API, naming them without values', () => {
-    const missing = messageOf(() => loadApiEnv(base));
+  it('requires long session and email-hash peppers, naming them without values', () => {
+    const { EMAIL_HASH_PEPPER: _pepper, ...withoutPepper } = base;
+    const missing = messageOf(() => loadApiEnv(withoutPepper));
     expect(missing).toContain('SESSION_PEPPER');
     expect(missing).toContain('EMAIL_HASH_PEPPER');
+    expect(messageOf(() => loadWorkerEnv(withoutPepper))).toContain('EMAIL_HASH_PEPPER');
     const short = messageOf(() => loadApiEnv({ ...apiBase, SESSION_PEPPER: 'too-short' }));
     expect(short).toContain('SESSION_PEPPER');
     expect(short).not.toContain('too-short');

@@ -90,7 +90,8 @@ export function ErrorPanel({
         className,
       )}
     >
-      <div className="flex items-center gap-2 font-medium text-destructive">
+      {/* text-destructive-text: 4.5:1 on the tinted background (text-destructive is 4.2:1). */}
+      <div className="flex items-center gap-2 font-medium text-destructive-text">
         <AlertTriangle className="size-4" aria-hidden />
         {title}
       </div>

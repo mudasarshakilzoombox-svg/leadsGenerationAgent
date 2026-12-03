@@ -3,6 +3,7 @@
 import {
   type CompanyDetail,
   type CompanyItem,
+  type DiscoveryRunPage,
   CompanyItemSchema,
   type ContactDetail,
   type ContactItem,
@@ -15,8 +16,9 @@ import {
 import { Badge } from '@lga/ui/components/badge';
 import { Button } from '@lga/ui/components/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@lga/ui/components/card';
-import { Building2, FileUp, ListChecks, Plus, Search, Sparkles, Target, Users } from 'lucide-react';
+import { Building2, FileUp, ListChecks, Plus, Search, Target, Users } from 'lucide-react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import {
   type Column,
@@ -32,6 +34,7 @@ import {
 import { ComingSoon, EmptyState, ErrorPanel, TableSkeleton } from '@/components/states';
 import { formatDate, formatDateTime, formatRelative, humanize } from '@/lib/format';
 import { PHASE } from '@/lib/navigation';
+import { DiscoveryRunsSection, RunDiscoveryLink } from './discovery';
 import { ProfileIcpsSection } from './icps';
 import { useWorkspaceList } from '@/lib/use-list';
 import { useCan, useWorkspace } from '@/lib/workspace-context';
@@ -152,14 +155,22 @@ const leadColumns: Column<LeadItem>[] = [
   },
 ];
 
-export function FindLeadsView({ initial }: { initial: Initial<LeadItem> }) {
+export function FindLeadsView({
+  initial,
+  runs = null,
+}: {
+  initial: Initial<LeadItem>;
+  runs?: DiscoveryRunPage | null;
+}) {
   const { href } = useWorkspace();
+  const search = useSearchParams();
+  const [runId, setRunId] = useState<string | undefined>(search.get('run') ?? undefined);
   const [tier, setTier] = useState<'' | 'A' | 'B' | 'C' | 'D'>('');
   const [q, setQ] = useState('');
-  const params = { tier: tier || undefined, q: q || undefined };
+  const params = { tier: tier || undefined, q: q || undefined, discoveryRunId: runId };
   const query = useWorkspaceList('leads', LeadItemSchema, params, {
     ...initial,
-    params: { tier: undefined, q: undefined },
+    params: { tier: undefined, q: undefined, discoveryRunId: undefined },
   });
   return (
     <div className="space-y-6">
@@ -174,16 +185,24 @@ export function FindLeadsView({ initial }: { initial: Initial<LeadItem> }) {
               icon={FileUp}
               reason="CSV import with lawful-basis attestation."
             />
-            <ComingSoon
-              phase={PHASE.discovery}
-              label="Run discovery"
-              icon={Sparkles}
-              variant="default"
-              reason="Search approved data providers with your ICP filters."
-            />
+            <RunDiscoveryLink />
           </>
         }
       />
+      <DiscoveryRunsSection initial={runs} />
+      {runId && (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <Badge variant="outline">Leads from one discovery run</Badge>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="min-h-11 sm:min-h-9"
+            onClick={() => setRunId(undefined)}
+          >
+            Show all leads
+          </Button>
+        </div>
+      )}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <SearchInput value={q} onChange={setQ} placeholder="Search name, email or company" />
         <FilterPills
@@ -204,17 +223,18 @@ export function FindLeadsView({ initial }: { initial: Initial<LeadItem> }) {
         columns={leadColumns}
         caption="Leads"
         href={(l: LeadItem) => href(`contacts/${l.contact.id}`)}
-        filtered={Boolean(tier || q)}
+        filtered={Boolean(tier || q || runId)}
         onClear={() => {
           setTier('');
           setQ('');
+          setRunId(undefined);
         }}
         empty={
           <EmptyState
             icon={Search}
             title="Leads you discover will appear here"
             description="Add leads by searching approved providers with your ICP or by importing a CSV."
-            action={<ComingSoon phase={PHASE.discovery} label="Run discovery" variant="default" />}
+            action={<RunDiscoveryLink />}
             secondary={<ComingSoon phase={PHASE.import} label="Import CSV" />}
           />
         }
@@ -280,7 +300,7 @@ export function CompaniesView({ initial }: { initial: Initial<CompanyItem> }) {
             icon={Building2}
             title="Companies you add will appear here"
             description="Companies are created when you discover or import leads."
-            action={<ComingSoon phase={PHASE.discovery} label="Run discovery" variant="default" />}
+            action={<RunDiscoveryLink />}
           />
         }
       />
@@ -486,7 +506,7 @@ export function ContactsView({ initial }: { initial: Initial<ContactItem> }) {
             icon={Users}
             title="Contacts you add will appear here"
             description="Discover or import leads to build your contact list."
-            action={<ComingSoon phase={PHASE.discovery} label="Run discovery" variant="default" />}
+            action={<RunDiscoveryLink />}
           />
         }
       />

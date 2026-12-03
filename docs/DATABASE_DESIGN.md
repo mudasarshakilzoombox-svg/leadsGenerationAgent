@@ -376,6 +376,7 @@ Columns `id`, `workspace_id`, `created_at` and `updated_at` are implied on every
 ### 5.3 Prospecting and leads
 
 **`discovery_runs`**: `icp_id` FK, `persona_ids uuid[]`, `provider`, `status` enum(`PLANNED`,`AWAITING_CONFIRMATION`,`QUEUED`,`RUNNING`,`COMPLETED`,`FAILED`,`CANCELED`), `query_plan jsonb`, `estimated_credits`, `credits_used`, `results_found`, `results_new`, `results_duplicate`, `results_suppressed`, `idempotency_key` UQ, `created_by_user_id`, `agent_run_id`, `started_at`, `finished_at`, `error_code`.
+  *As implemented (P2.3, ADR-0047, migration `20261203100000_discovery`):* adds `business_profile_id`, `provider_connection_id` (no FK), `estimate jsonb`, `estimate_error jsonb`, `requires_confirmation`, `confirmed_at`, `candidates jsonb` (companies fixed at start, for resume), `data_source_id`, `companies_total`, `companies_processed`, `results_excluded`, `cancel_requested_at`, `recoveries`, `error_message`, `row_version`. No `estimated_credits`/`credits_used`/`agent_run_id`/`idempotency_key` (discovery spends 0 platform credits; no AI step yet). Partial unique `discovery_runs_one_active_per_icp` (QUEUED/RUNNING). `leads.discovery_run_id` (composite FK, NO ACTION) and the hand-written `contacts_name_company_idx` on `(workspace_id, company_id, lower(first_name), lower(last_name)) WHERE deleted_at IS NULL` support "View leads" and the name + company dedupe.
 
 **`companies`**
 

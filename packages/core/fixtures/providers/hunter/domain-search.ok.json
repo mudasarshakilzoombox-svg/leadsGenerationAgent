@@ -1,0 +1,197 @@
+{
+  "_fixture": "Hunter GET /v2/domain-search, 200 (1 search). {{domain}} is replaced with the requested domain, so every company gets distinct, stable fictional people. One generic inbox (info@) that discovery must not import. Shape from Hunter's public API v2 docs (read 2026-12-02); not recorded from the live API yet. Re-record with `pnpm --filter @lga/core provider:check hunter --record`.",
+  "status": 200,
+  "headers": {
+    "x-credits-used": "1",
+    "x-credits-unit": "search"
+  },
+  "body": {
+    "data": {
+      "domain": "{{domain}}",
+      "disposable": false,
+      "webmail": false,
+      "accept_all": false,
+      "pattern": "{first}.{last}",
+      "organization": "Fixture Org",
+      "linked_domains": [],
+      "emails": [
+        {
+          "value": "maya.chen@{{domain}}",
+          "type": "personal",
+          "provenance": "found",
+          "confidence": 96,
+          "sources": [
+            {
+              "domain": "{{domain}}",
+              "uri": "https://{{domain}}/team",
+              "extracted_on": "2026-10-01",
+              "last_seen_on": "2026-11-20",
+              "still_on_page": true
+            }
+          ],
+          "first_name": "Maya",
+          "last_name": "Chen",
+          "position": "VP of Sales",
+          "position_raw": "VP of Sales",
+          "seniority": "executive",
+          "department": "sales",
+          "decision_maker": true,
+          "linkedin": "maya-chen-fixture",
+          "twitter": null,
+          "phone_number": null,
+          "verification": {
+            "date": "2026-11-20",
+            "status": "valid"
+          }
+        },
+        {
+          "value": "daniel.okafor@{{domain}}",
+          "type": "personal",
+          "provenance": "found",
+          "confidence": 93,
+          "sources": [
+            {
+              "domain": "{{domain}}",
+              "uri": "https://{{domain}}/team",
+              "extracted_on": "2026-10-01",
+              "last_seen_on": "2026-11-20",
+              "still_on_page": true
+            }
+          ],
+          "first_name": "Daniel",
+          "last_name": "Okafor",
+          "position": "Head of Customer Support",
+          "position_raw": "Head of Customer Support",
+          "seniority": "executive",
+          "department": "support",
+          "decision_maker": true,
+          "linkedin": null,
+          "twitter": null,
+          "phone_number": null,
+          "verification": {
+            "date": "2026-11-20",
+            "status": "valid"
+          }
+        },
+        {
+          "value": "priya.nair@{{domain}}",
+          "type": "personal",
+          "provenance": "found",
+          "confidence": 91,
+          "sources": [
+            {
+              "domain": "{{domain}}",
+              "uri": "https://{{domain}}/team",
+              "extracted_on": "2026-10-01",
+              "last_seen_on": "2026-11-20",
+              "still_on_page": true
+            }
+          ],
+          "first_name": "Priya",
+          "last_name": "Nair",
+          "position": "Sales Manager",
+          "position_raw": "Sales Manager",
+          "seniority": "senior",
+          "department": "sales",
+          "decision_maker": false,
+          "linkedin": "https://www.linkedin.com/in/priya-nair-fixture",
+          "twitter": null,
+          "phone_number": null,
+          "verification": {
+            "date": "2026-11-20",
+            "status": "valid"
+          }
+        },
+        {
+          "value": "tom.becker@{{domain}}",
+          "type": "personal",
+          "provenance": "found",
+          "confidence": 84,
+          "sources": [
+            {
+              "domain": "{{domain}}",
+              "uri": "https://{{domain}}/team",
+              "extracted_on": "2026-10-01",
+              "last_seen_on": "2026-11-20",
+              "still_on_page": true
+            }
+          ],
+          "first_name": "Tom",
+          "last_name": "Becker",
+          "position": "Marketing Coordinator",
+          "position_raw": "Marketing Coordinator",
+          "seniority": "junior",
+          "department": "marketing",
+          "decision_maker": false,
+          "linkedin": null,
+          "twitter": null,
+          "phone_number": null,
+          "verification": {
+            "date": "2026-11-20",
+            "status": "valid"
+          }
+        },
+        {
+          "value": "lena.hoffmann@{{domain}}",
+          "type": "personal",
+          "provenance": "found",
+          "confidence": 97,
+          "sources": [
+            {
+              "domain": "{{domain}}",
+              "uri": "https://{{domain}}/team",
+              "extracted_on": "2026-10-01",
+              "last_seen_on": "2026-11-20",
+              "still_on_page": true
+            }
+          ],
+          "first_name": "Lena",
+          "last_name": "Hoffmann",
+          "position": "Chief Executive Officer",
+          "position_raw": "Chief Executive Officer",
+          "seniority": "executive",
+          "department": "executive",
+          "decision_maker": true,
+          "linkedin": null,
+          "twitter": null,
+          "phone_number": null,
+          "verification": {
+            "date": "2026-11-20",
+            "status": "valid"
+          }
+        },
+        {
+          "value": "info@{{domain}}",
+          "type": "generic",
+          "provenance": "found",
+          "confidence": 90,
+          "sources": [],
+          "first_name": null,
+          "last_name": null,
+          "position": null,
+          "position_raw": null,
+          "seniority": null,
+          "department": null,
+          "decision_maker": false,
+          "linkedin": null,
+          "twitter": null,
+          "phone_number": null,
+          "verification": {
+            "date": null,
+            "status": null
+          }
+        }
+      ]
+    },
+    "meta": {
+      "results": 6,
+      "results_approximate": false,
+      "limit": 10,
+      "offset": 0,
+      "params": {
+        "domain": "{{domain}}",
+        "type": "personal"
+      }
+    }
+  }
+}

@@ -22,6 +22,7 @@ import { type Job, UnrecoverableError, Worker } from 'bullmq';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { AiSelftestProcessor } from '../processors/ai-selftest.processor.js';
 import { HeartbeatProcessor } from '../processors/heartbeat.processor.js';
+import { DiscoveryProcessor } from '../processors/discovery.processor.js';
 import { IcpProcessor } from '../processors/icp.processor.js';
 import { WebsiteProcessor } from '../processors/website.processor.js';
 import {
@@ -36,6 +37,7 @@ const BASE_CONCURRENCY: Record<QueueName, number> = {
   [QUEUE_NAMES.ai]: 2,
   [QUEUE_NAMES.maintenance]: 1,
   [QUEUE_NAMES.website]: 2,
+  [QUEUE_NAMES.discovery]: 2,
 };
 
 /**
@@ -56,6 +58,7 @@ export class WorkerRuntime implements OnApplicationBootstrap, OnApplicationShutd
     private readonly maintenance: MaintenanceProcessor,
     private readonly website: WebsiteProcessor,
     private readonly icp: IcpProcessor,
+    private readonly discovery: DiscoveryProcessor,
     @InjectPinoLogger(WorkerRuntime.name) private readonly logger: PinoLogger,
   ) {}
 
@@ -68,6 +71,7 @@ export class WorkerRuntime implements OnApplicationBootstrap, OnApplicationShutd
       this.maintenance.handle(job.name, JobEnvelopeSchema.parse(job.data)),
     );
     this.startWorker(QUEUE_NAMES.website, (job, token) => this.website.handle(job, token));
+    this.startWorker(QUEUE_NAMES.discovery, (job, token) => this.discovery.handle(job, token));
     await this.registerSchedules();
   }
 

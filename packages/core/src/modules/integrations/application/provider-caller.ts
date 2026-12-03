@@ -55,6 +55,11 @@ export interface ProviderOperation<T> {
   costMicros?(value: T): bigint | null;
   /** The call returns personal or company data, so provenance is recorded. */
   yieldsData?: boolean;
+  /**
+   * A tighter per-key limit for this operation (requests per minute) on top of the provider's,
+   * e.g. Hunter Discover allows 50/min while the rest of the API allows 500/min.
+   */
+  rpm?: number;
 }
 
 export interface ProviderCallResult<T> {
@@ -130,6 +135,9 @@ export class ProviderCaller {
         ctx.credential ?? (await this.loadCredential(ctx.workspaceId, ctx.connectionId!, def));
       const limiterId = ctx.connectionId ?? `pending-${ctx.entityId ?? 'key'}`;
       await this.acquireSlot(def, limiterId, ctx.interactive === true);
+      if (op.rpm !== undefined) {
+        await this.acquireSlot(def, limiterId, ctx.interactive === true, op);
+      }
 
       const policy = ctx.interactive ? INTERACTIVE_BACKOFF : DEFAULT_BACKOFF;
       const maxAttempts = ctx.interactive ? Math.min(2, def.maxAttempts) : def.maxAttempts;
@@ -141,6 +149,12 @@ export class ProviderCaller {
           : def.timeoutMs,
         authHeaders: adapter.authHeaders(secret),
         errorMessage: (body) => adapter.errorMessage(body),
+        ...(adapter.classifyFailure
+          ? {
+              classifyFailure: (status: number, body: unknown, retryAfter: string | null) =>
+                adapter.classifyFailure!(status, body, retryAfter),
+            }
+          : {}),
         secrets: [secret],
       });
       for (;;) {
@@ -259,8 +273,12 @@ export class ProviderCaller {
     def: ProviderDefinition,
     id: string,
     interactive: boolean,
+    op?: { name: string; rpm?: number },
   ): Promise<void> {
-    const rule = { scope: `prov:${def.key}`, limit: def.rpm, windowSeconds: 60 };
+    const rule =
+      op?.rpm !== undefined
+        ? { scope: `prov:${def.key}:${op.name}`, limit: op.rpm, windowSeconds: 60 }
+        : { scope: `prov:${def.key}`, limit: def.rpm, windowSeconds: 60 };
     const first = await this.limiter.hit(rule, id);
     if (first.allowed) return;
     const waitMs = first.retryAfterSeconds * 1000;

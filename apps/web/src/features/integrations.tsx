@@ -112,7 +112,13 @@ function Row({ title, subtitle, status }: { title: string; subtitle?: string; st
     <li className="flex items-center justify-between gap-3 py-2.5">
       <div className="min-w-0">
         <p className="truncate text-sm font-medium">{title}</p>
-        {subtitle && <p className="truncate text-xs text-muted-foreground">{subtitle}</p>}
+        {subtitle && (
+          // Subtitles can hold relative times ("synced 6 days ago") that tick between the
+          // server render and hydration; the browser's text wins without a warning.
+          <p className="truncate text-xs text-muted-foreground" suppressHydrationWarning>
+            {subtitle}
+          </p>
+        )}
       </div>
       <StatusBadge status={status} />
     </li>

@@ -13,3 +13,13 @@ export interface BusinessProfileConfirmedEvent {
   actorUserId: string | null;
   requestId: string;
 }
+
+/** A discovery run finished (COMPLETED, FAILED or CANCELED; DISC-03). Notifications: NOT-01. */
+export const DISCOVERY_FINISHED = 'discovery_run.finished';
+
+export interface DiscoveryFinishedEvent {
+  workspaceId: string;
+  discoveryRunId: string;
+  status: 'COMPLETED' | 'FAILED' | 'CANCELED';
+  actorUserId: string | null;
+}

@@ -16,6 +16,11 @@
 > - Provenance goes to `data_sources` through the `PROVENANCE_SINK` port.
 > - BYOK keys go through `CredentialVault` and are tested before they are stored.
 > - Fakes replay `packages/core/fixtures/providers/<provider>/*.json` through the real wrapper.
+>
+> **Implemented 2026-12-02 (P2.3, [ADR-0047](architecture/adr/ADR-0047-discovery-implementation.md)):** Hunter is the first discovery provider (company and people data, not only email finding).
+> - Calls: `POST /v2/discover` (free company search: HQ country, industry mapped to Hunter's names, headcount, keywords, excluded domains; ≤ 100 per request, paging is paid-only), `GET /v2/domain-search` (1 Hunter search per domain: named people, `type=personal`, seniority and department), `GET /v2/account` (searches left). Revenue and technology filters are not used and are shown as notes.
+> - Capability ports `companySearch`, `peopleAtDomain`, `searchQuota` on `ProviderAdapter`, in our taxonomy; `classifyFailure` maps Hunter's statuses (403 = rate limit, `no_discover_access` = plan-limited, 429 without Retry-After = searches used up).
+> - Real mode stays off until the owner runs `HUNTER_CHECK_KEY=… pnpm provider:check hunter` (live shapes checked, redacted answers recorded with `--record`) and sets `realAdapter: true`.
 
 1. **Ports and adapters.** Domain modules depend on capability interfaces (`PeopleSearchProvider`, `EmailVerifier`, `MailboxProvider`, ...), never on vendor SDKs. Adapters live in `platform/integrations/providers/<vendor>/` (or `modules/<x>/infrastructure/` for module-specific ones).
 2. **One wrapper for all outbound provider calls.** It applies:
@@ -90,7 +95,7 @@ flowchart LR
 | **LLM** | Extraction, ICP, copy, classification | Anthropic (Claude) **and** OpenAI behind `AiGateway` | Others via new adapter | 0–1 | Platform-managed |
 | **Website fetching** | Crawl customer site, company homepages | SafeFetch + `htmlparser2` with in-house boilerplate removal (ADR-0041; cheerio and readability not used) | Hosted renderer (Firecrawl, ScrapingBee) for JS-heavy sites | 1 | n/a / platform |
 | **Web search** | News, triggers, lookalike discovery | Brave Search API **or** Tavily | Exa, SerpAPI | 2 | Platform-managed |
-| **Company and people data** | Discovery and enrichment | Apollo.io API (people and organization search, enrichment) | People Data Labs, Lusha, Snov.io, Crunchbase (firmographics) | 2 | **BYOK first** (§8) |
+| **Company and people data** | Discovery and enrichment | **Hunter.io (Discover + Domain Search), implemented P2.3 (ADR-0047)**; Apollo.io API (people and organization search, enrichment) | People Data Labs, Lusha, Snov.io, Crunchbase (firmographics) | 2 | **BYOK first** (§8) |
 | **Email finding** | Find business email for a person at a domain | Hunter.io (domain search, email finder) | Provider-native (Apollo), Snov.io, Dropcontact | 2 | BYOK |
 | **Email verification** | Validate deliverability before sending | **Lowest-cost reliable verifier**: MillionVerifier **or** Bouncer (evaluate accuracy on a labeled sample) | ZeroBounce, NeverBounce, Kickbox | 2 | Platform-managed, 1 credit per email (target cost ≤ $0.004) |
 | **Local business discovery** | SMB targets (agencies, clinics, trades) | Google Places API (New): text search | Yelp Fusion | Later | Platform-managed. ToS limits storage |

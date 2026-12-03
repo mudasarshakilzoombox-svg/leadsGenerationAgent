@@ -97,7 +97,15 @@ import {
   ProviderCredentialReencryptReconciler,
   SharedCircuitBreaker,
 } from './integrations/index.js';
-import { DataSourceRecorder } from './prospecting/index.js';
+import { SuppressionChecker } from './compliance/index.js';
+import {
+  DataSourceRecorder,
+  DiscoveryJobs,
+  DiscoveryQueries,
+  DiscoveryRunner,
+  DiscoveryRunStuckReconciler,
+  DiscoveryService,
+} from './prospecting/index.js';
 
 /**
  * Audit, rate limits, the email dispatcher/deliverer and the security utilities (FieldCrypto,
@@ -172,6 +180,9 @@ export class IdentityModule {
       OutreachQueries,
       AccountQueries,
       CreditQueries,
+      // Prospect discovery, API side (DISC-02/03, ADR-0047).
+      DiscoveryQueries,
+      DiscoveryService,
       {
         provide: BREACHED_PASSWORD_CHECKER,
         inject: [APP_CONFIG],
@@ -242,6 +253,7 @@ export class MaintenanceModule {
       ProviderCallsPurgeReconciler,
       CreditReservationsStaleReconciler,
       CreditTrialGrantMissingReconciler,
+      DiscoveryRunStuckReconciler,
     ];
     const providers = [
       WorkspacePurgeService,
@@ -358,5 +370,29 @@ export class IntegrationsModule {
       ConnectionsService,
     ];
     return { module: IntegrationsModule, global: true, providers, exports: providers };
+  }
+}
+
+/**
+ * Prospecting, shared by api and worker (ADR-0047): the discovery job producer and the
+ * suppression check used at admission. Requires QueueModule.
+ */
+@Module({})
+export class ProspectingModule {
+  static forRoot(): DynamicModule {
+    const providers = [DiscoveryJobs, SuppressionChecker];
+    return { module: ProspectingModule, global: true, providers, exports: providers };
+  }
+}
+
+/**
+ * Worker side of discovery (DISC-03): the runner. Requires IntegrationsModule,
+ * ProspectingModule and BusinessProfileModule (plan limits).
+ */
+@Module({})
+export class DiscoveryWorkerModule {
+  static forRoot(): DynamicModule {
+    const providers = [DiscoveryRunner];
+    return { module: DiscoveryWorkerModule, global: true, providers, exports: providers };
   }
 }

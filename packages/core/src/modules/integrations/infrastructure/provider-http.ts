@@ -1,5 +1,10 @@
 import { type ZodType, z } from 'zod';
-import { classifyHttpStatus, parseRetryAfter, sanitizeProviderMessage } from '../domain/index.js';
+import {
+  classifyHttpStatus,
+  type ProviderFailureKind,
+  parseRetryAfter,
+  sanitizeProviderMessage,
+} from '../domain/index.js';
 import { ProviderError } from './provider-error.js';
 import type { ProviderMethod, ProviderTransport } from './transport.js';
 
@@ -23,6 +28,12 @@ export interface ProviderHttpOptions {
   errorMessage: (body: unknown) => string | null;
   /** Values to scrub from any provider message (the credential). */
   secrets: readonly string[];
+  /** Provider-specific failure kind for an error answer (`null`: the generic HTTP mapping). */
+  classifyFailure?: (
+    status: number,
+    body: unknown,
+    retryAfter: string | null,
+  ) => ProviderFailureKind | null;
 }
 
 /**
@@ -47,7 +58,15 @@ export class ProviderHttp {
       ...(call.body === undefined ? {} : { body: call.body }),
       timeoutMs: this.options.timeoutMs,
     });
-    const kind = classifyHttpStatus(res.status);
+    const generic = classifyHttpStatus(res.status);
+    const kind = generic
+      ? (safeClassify(
+          this.options.classifyFailure,
+          res.status,
+          res.body,
+          res.header('retry-after'),
+        ) ?? generic)
+      : null;
     if (kind) {
       throw new ProviderError(kind, {
         provider: this.options.provider,
@@ -69,6 +88,20 @@ export class ProviderHttp {
       });
     }
     return parsed.data;
+  }
+}
+
+function safeClassify(
+  classify: ProviderHttpOptions['classifyFailure'],
+  status: number,
+  body: unknown,
+  retryAfter: string | null,
+): ProviderFailureKind | null {
+  if (!classify) return null;
+  try {
+    return classify(status, body, retryAfter);
+  } catch {
+    return null;
   }
 }
 

@@ -37,6 +37,11 @@ export interface FixtureRoute {
   path: string;
   /** Fixture file stem per scenario, e.g. `{ ok: 'account.ok', unauthorized: '...' }`. */
   fixtures: Readonly<Record<FakeScenario, string>>;
+  /**
+   * Optional finer choice for the `ok` scenario from the request itself (query, JSON body,
+   * credential), e.g. a per-domain answer. Returns a fixture stem, or undefined for the default.
+   */
+  pick?: (request: { url: URL; body: unknown; credential: string }) => string | undefined;
 }
 
 /**
@@ -78,16 +83,21 @@ export class FixtureTransport implements ProviderTransport {
     }
     const scenario = scenarioForCredential(this.credentialOf(request.headers ?? {}));
     this.calls.push({ method: request.method, host: url.hostname, path: url.pathname, scenario });
-    const fixture = this.load(route.fixtures[scenario]);
+    const credential = (this.credentialOf(request.headers ?? {}) ?? '').toLowerCase();
+    const stem =
+      (scenario === 'ok' ? route.pick?.({ url, body: request.body, credential }) : undefined) ??
+      route.fixtures[scenario];
+    const fixture = this.load(stem);
     const headers = new Map(Object.entries(fixture.headers).map(([k, v]) => [k.toLowerCase(), v]));
     return {
       status: fixture.status,
       header: (name) => headers.get(name.toLowerCase()) ?? null,
-      body: structuredClone(fixture.body),
+      body: fillTemplate(fixture.body, url),
     };
   }
 
   private load(stem: string): ProviderFixture {
+    if (!/^[a-z0-9.-]+$/.test(stem)) throw new Error(`Fake ${this.provider}: bad fixture stem`);
     const cached = this.cache.get(stem);
     if (cached) return cached;
     const raw: unknown = JSON.parse(readFileSync(path.join(this.dir, `${stem}.json`), 'utf8'));
@@ -95,4 +105,16 @@ export class FixtureTransport implements ProviderTransport {
     this.cache.set(stem, fixture);
     return fixture;
   }
+}
+
+/**
+ * A copy of the fixture body with `{{domain}}` replaced by the request's `domain` query
+ * parameter, so one recorded answer serves any company (e.g. a domain search) with distinct,
+ * stable addresses.
+ */
+function fillTemplate(body: unknown, url: URL): unknown {
+  const domain = url.searchParams.get('domain');
+  if (!domain) return structuredClone(body);
+  const safe = domain.toLowerCase().replace(/[^a-z0-9.-]/g, '');
+  return JSON.parse(JSON.stringify(body).replaceAll('{{domain}}', safe)) as unknown;
 }

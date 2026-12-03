@@ -1,0 +1,14 @@
+{
+  "_fixture": "Hunter POST /v2/discover when the plan has no Discover access (403 no_discover_access). Picked for keys starting fake_nodiscover. Shape from Hunter's public API v2 docs (read 2026-12-02); not recorded from the live API yet. Re-record with `pnpm --filter @lga/core provider:check hunter --record`.",
+  "status": 403,
+  "headers": {},
+  "body": {
+    "errors": [
+      {
+        "id": "no_discover_access",
+        "code": 403,
+        "details": "Your current plan doesn't include access to Discover."
+      }
+    ]
+  }
+}

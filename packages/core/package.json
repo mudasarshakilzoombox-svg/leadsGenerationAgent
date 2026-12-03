@@ -30,7 +30,8 @@
     "db:seed": "node dist/seed/run-seed.js",
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "ai:eval": "node dist/platform/ai/eval/cli.js",
-    "ai:eval:cases": "node dist/platform/ai/eval/build-website-cases.js"
+    "ai:eval:cases": "node dist/platform/ai/eval/build-website-cases.js",
+    "provider:check": "node dist/modules/integrations/infrastructure/provider-check.js"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.14.0",

@@ -33,6 +33,7 @@
     "stack:down": "docker compose --env-file .env -f infra/docker/compose.prod.yml down",
     "stack:smoke": "node infra/scripts/smoke.mjs --web http://localhost:8080 --api http://localhost:8080",
     "ai:eval": "turbo run build --filter=@lga/core --output-logs=errors-only && pnpm --filter @lga/core ai:eval",
+    "provider:check": "turbo run build --filter=@lga/core --output-logs=errors-only && pnpm --filter @lga/core provider:check",
     "ai:selftest": "turbo run build --filter=@lga/worker --output-logs=errors-only && pnpm --filter @lga/worker ai:selftest",
     "boundaries": "depcruise apps packages --config .dependency-cruiser.cjs --output-type err && node infra/scripts/check-ownership.mjs",
     "secrets:scan": "node infra/scripts/secrets-scan.mjs",
