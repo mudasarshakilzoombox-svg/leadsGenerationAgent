@@ -86,7 +86,8 @@ import { formatDate, formatDateTime, formatRelative, humanize } from '@/lib/form
 import { PHASE } from '@/lib/navigation';
 import { DiscoveryRunsSection, RunDiscoveryLink } from './discovery';
 import { ImportCsvLink, ImportsSection } from './imports';
-import { ProfileIcpsSection } from './icps';
+import { CountryPolicyBadge, SuppressedBadge } from './compliance';
+import { countryName, ProfileIcpsSection } from './icps';
 import {
   activeFilterCount,
   AddCompanyButton,
@@ -928,7 +929,19 @@ const contactColumns: Column<ContactItem>[] = [
       />
     ),
   },
-  { key: 'country', header: 'Country', priority: 3, cell: (c) => c.country ?? '—' },
+  {
+    key: 'country',
+    header: 'Country',
+    priority: 3,
+    cell: (c) => (
+      <span className="flex flex-col items-start gap-1">
+        {c.country ?? '—'}
+        {/* Only the per-contact block shows here; a missing workspace attestation is shown on
+            the contact and on the compliance page, not on every row. */}
+        {c.countryPolicy.status === 'BLOCKED' && <CountryPolicyBadge status="BLOCKED" />}
+      </span>
+    ),
+  },
   {
     key: 'source',
     header: 'Source',
@@ -1135,6 +1148,13 @@ export function ContactDetailView({ contact }: { contact: ContactDetail }) {
           </>
         }
       />
+      {contact.suppressed && (
+        <p className="flex flex-wrap items-center gap-2 rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm">
+          <SuppressedBadge />
+          This address or its domain is on the suppression list, so it is never emailed or charged
+          for.
+        </p>
+      )}
       {excluded && (
         <p className="rounded-md border border-warning/40 bg-warning/10 p-3 text-sm">
           Do not contact: campaigns skip this person.
@@ -1181,7 +1201,22 @@ export function ContactDetailView({ contact }: { contact: ContactDetail }) {
                   ),
                 },
                 { label: 'Seniority', value: humanize(contact.seniority) },
-                { label: 'Country', value: contact.country },
+                {
+                  label: 'Country',
+                  value: (
+                    <span className="flex flex-col items-start gap-1">
+                      <span className="flex flex-wrap items-center gap-2">
+                        {contact.country ? countryName(contact.country) : 'Unknown'}
+                        <CountryPolicyBadge status={contact.countryPolicy.status} />
+                      </span>
+                      {contact.countryPolicy.note && (
+                        <span className="text-xs text-muted-foreground">
+                          {contact.countryPolicy.note}
+                        </span>
+                      )}
+                    </span>
+                  ),
+                },
                 { label: 'Time zone', value: contact.timezone },
                 {
                   label: 'LinkedIn',

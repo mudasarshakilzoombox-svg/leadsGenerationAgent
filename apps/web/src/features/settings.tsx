@@ -54,9 +54,11 @@ import {
   Mail,
   MoreHorizontal,
   RefreshCw,
+  ShieldCheck,
   Trash2,
   UserPlus,
 } from 'lucide-react';
+import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
@@ -77,7 +79,7 @@ import {
 import { api, idempotencyKey } from '@/lib/api/client';
 import { ApiError, errorMessage } from '@/lib/api/errors';
 import { formatDate, formatRelative, humanize, initials } from '@/lib/format';
-import { useCan, useWorkspace } from '@/lib/workspace-context';
+import { Can, useCan, useWorkspace } from '@/lib/workspace-context';
 import { hardNavigate } from '@/lib/navigate';
 
 const list = <T extends z.ZodType>(item: T) => z.object({ data: z.array(item) });
@@ -577,6 +579,31 @@ function describeAgent(ua: string | null): string {
   return `${browser} on ${os}`;
 }
 
+// ------------------------------------------------------------------ compliance link
+
+/** CMP-01/02: the suppression list and country policy live on their own page (ADR-0051). */
+function ComplianceCard() {
+  const { href } = useWorkspace();
+  return (
+    <Card className="mb-6">
+      <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-start gap-3">
+          <ShieldCheck className="mt-0.5 size-5 text-brand" aria-hidden />
+          <div className="space-y-1">
+            <CardTitle className="text-base">Compliance</CardTitle>
+            <CardDescription>
+              Suppression list, and the countries your outreach is allowed to reach.
+            </CardDescription>
+          </div>
+        </div>
+        <Button asChild variant="outline" className="min-h-11 sm:min-h-9">
+          <Link href={href('settings/compliance')}>Open compliance</Link>
+        </Button>
+      </CardHeader>
+    </Card>
+  );
+}
+
 // ------------------------------------------------------------------ page
 
 const TABS = ['workspace', 'team', 'sessions', 'profile'] as const;
@@ -602,6 +629,9 @@ export function SettingsView({ workspace }: { workspace: WorkspaceDetail }) {
           <TabsTrigger value="profile">Profile</TabsTrigger>
         </TabsList>
         <TabsContent value="workspace">
+          <Can permission="compliance.manage">
+            <ComplianceCard />
+          </Can>
           <WorkspaceSettings initial={workspace} />
         </TabsContent>
         <TabsContent value="team">

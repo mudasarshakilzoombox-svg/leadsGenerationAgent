@@ -18,7 +18,7 @@ export function researchCreditKey(companyId: string, now: Date): string {
 }
 
 export type EnrichmentSkip =
-  'DELETED' | 'EXCLUDED' | 'PENDING' | 'HAS_EMAIL' | 'MISSING_NAME' | 'NO_DOMAIN';
+  'DELETED' | 'EXCLUDED' | 'SUPPRESSED' | 'PENDING' | 'HAS_EMAIL' | 'MISSING_NAME' | 'NO_DOMAIN';
 
 export interface FindableContact {
   email: string | null;

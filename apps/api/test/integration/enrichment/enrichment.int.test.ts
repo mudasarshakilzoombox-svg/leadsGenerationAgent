@@ -265,6 +265,33 @@ describe('homepage facts (ENR-04 basic)', () => {
     expect(CompanyFactsSchema.parse(facts.body)).toMatchObject({ pending: true, facts: [] });
   });
 
+  it('skips companies on a suppressed domain before any charge (CMP-01, ADR-0051)', async () => {
+    await h.prisma.suppression.create({
+      data: { workspaceId: ws, domain: 'blocked-research.example', reason: 'COMPETITOR' },
+    });
+    const blocked = await h.prisma.company.create({
+      data: {
+        workspaceId: ws,
+        name: 'Blocked',
+        domain: 'eu.blocked-research.example',
+        websiteUrl: 'https://eu.blocked-research.example/',
+      },
+    });
+    const res = await owner.client.post(
+      path('/companies/research'),
+      { companyIds: [blocked.id] },
+      idem(),
+    );
+    expect(res.status, JSON.stringify(res.body)).toBe(202);
+    expect(res.body).toEqual({
+      queued: 0,
+      alreadyFresh: 0,
+      skipped: [{ id: blocked.id, reason: 'SUPPRESSED' }],
+    });
+    const row = await h.prisma.company.findUniqueOrThrow({ where: { id: blocked.id } });
+    expect(row.researchRequestedAt).toBeNull();
+  });
+
   it('adds a fact by hand with its source, and removes it (audited)', async () => {
     const bad = await member.client.post(
       path(`/companies/${co.acme}/facts`),

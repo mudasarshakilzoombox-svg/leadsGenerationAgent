@@ -342,10 +342,10 @@ Mailbox-provider sender requirements (Gmail/Yahoo since 2024 and Outlook.com sin
 | **UK PECR** | B2B email to corporate subscribers is permitted with identification and opt-out. Sole traders and some partnerships are treated as individuals (consent required) | Country policy for GB with a warning about sole traders. Opt-out always present |
 | **US CAN-SPAM** | No deceptive headers or subjects, physical postal address, clear opt-out honored within 10 business days, opt-out works for 30+ days | Required workspace physical address, subject lint, permanent unsubscribe links, immediate suppression |
 | **US state privacy laws (e.g., CCPA/CPRA)** | B2B contact data is in scope. Rights to know, delete and opt out | DSAR workflow, deletion, service-provider terms in the DPA |
-| **Canada CASL** | Consent (express or implied) required. Implied consent can include conspicuously published business addresses relevant to the recipient's role. Identification and unsubscribe required | Country policy CA = `ALLOW_WITH_WARNING` with attestation. Unsubscribe and identification enforced |
-| **Australia Spam Act** and others | Consent-based (inferred consent possible) | Country policy defaults to warn or block until reviewed |
+| **Canada CASL** | Consent (express or implied) required. Implied consent can include conspicuously published business addresses relevant to the recipient's role. Identification and unsubscribe required | Country policy CA = `ALLOW` after the one-time implied-consent attestation (see the launch defaults below; ADR-0051). Unsubscribe and identification enforced |
+| **Australia Spam Act** and others | Consent-based (inferred consent possible) | AU = `ALLOW` after the same attestation as CA. Other countries default to warn or block until reviewed |
 
-The country policy table is maintained in config (`platform/compliance/country-policies.ts`), reviewed by counsel, and versioned. Recipient country comes from contact data.
+The country policy table is maintained in config (`platform/compliance/country-policies.ts`, version `2026-12-04.1`), reviewed by counsel, and versioned. Recipient country comes from contact data. The pure evaluator `evaluateCountryPolicy` (`modules/compliance/domain`) decides per contact; enrollment and SendPolicy SP-07 call it (Phase 3), and contact screens show its status now (ADR-0051).
 
 **Launch defaults (PRD D14, §12):**
 
@@ -356,9 +356,13 @@ The country policy table is maintained in config (`platform/compliance/country-p
 | IE | `ALLOW` | GDPR + ePrivacy: business contacts, opt-out, Art. 14 notice |
 | CA | `ALLOW` | CASL: one-time workspace attestation that addresses are conspicuously published and relevant to the recipient's role (implied consent). Identification + unsubscribe |
 | AU | `ALLOW` | Spam Act: same inferred-consent attestation as CA. Identification + unsubscribe |
-| Strict-consent countries (e.g. DE, AT and others flagged by counsel) | `BLOCK_WITHOUT_CONSENT` | Only contacts with `lawful_basis = CONSENT` can be enrolled |
+| Strict-consent countries: DE and AT at launch (owner decision 2026-12-04); counsel extends the list | `BLOCK_WITHOUT_CONSENT` | Only contacts with `lawful_basis = CONSENT` can be enrolled. Contacts are still admitted and flagged |
 | All other countries | `ALLOW_WITH_WARNING` | Admin attestation per workspace before enrollment (audited) |
 | **Unknown country** | `ALLOW_WITH_WARNING` | Shown as "Country unknown". Enrollment needs the same Admin attestation. Users are prompted to enrich the country first |
+
+**Attestations and overrides (CMP-02 AC2, ADR-0051).** Owners and Admins (`compliance.manage`) accept two workspace attestations: implied consent for CA/AU, and one for all warning and unknown countries. A per-country override (stricter or looser than the default) needs its own attestation. Each acceptance stores who, when and the text version in `workspaces.settings`; a changed text must be accepted again. Every change writes an audit row: `compliance.attestation_accepted`, `compliance.attestation_revoked`, `country_policy.override_set`, `country_policy.override_cleared`.
+
+**Suppression list (CMP-01, ADR-0051).** Address entries are stored as an HMAC hash (`EMAIL_HASH_PEPPER`) plus the normalized address for display; domain entries cover subdomains. Owners and Admins add entries one at a time or by CSV (≤ 1 MB, ≤ 10,000 rows, 10 uploads per hour) and remove them, except `UNSUBSCRIBED`, `COMPLAINT`, `ERASURE_REQUEST` and `OBJECTION` (409). INVALID and DISPOSABLE verification results are added as `INVALID_ADDRESS`. The list is checked at discovery, import, manual add and edit, find-email, verification and research (before any credit is reserved), and at enrollment and before every send (Phase 3). Audit rows (`suppression.added`, `suppression.removed`, `suppressions.imported`) carry the kind, reason and counts, never the address.
 
 ### 10.3 Data-subject rights [MVP]
 

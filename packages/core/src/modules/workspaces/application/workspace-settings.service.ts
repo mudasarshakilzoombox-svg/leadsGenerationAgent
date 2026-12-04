@@ -11,7 +11,10 @@ import { Prisma } from '../../../generated/prisma/client.js';
 import { staleVersion } from '../../../platform/http/etag.js';
 import { resolvePermissions } from '../../../platform/tenancy/permissions.js';
 import type { WorkspaceAccess } from '../../../tenancy/workspace-access.service.js';
-import { parseWorkspaceSettings } from '../../../tenancy/workspace-settings.js';
+import {
+  parseWorkspaceSettings,
+  type WorkspaceSettings,
+} from '../../../tenancy/workspace-settings.js';
 import { AuditService, type RequestMeta } from '../../audit/index.js';
 import { launchReadiness } from '../domain/launch-readiness.js';
 import { toWorkspaceSummary } from './workspace.service.js';
@@ -62,6 +65,13 @@ export function toWorkspaceDetail(row: DetailRow, roleKey: string): WorkspaceDet
  * id through the base client; TenantGuard has already verified the caller's membership.
  * Writes are optimistic: the row version from `If-Match` must still be current (03-api §7).
  */
+/** Settings sections the compliance module may write one entry of (ADR-0051). */
+export const COMPLIANCE_SETTINGS_SECTIONS = [
+  'countryPolicyOverrides',
+  'complianceAttestations',
+] as const;
+export type ComplianceSettingsSection = (typeof COMPLIANCE_SETTINGS_SECTIONS)[number];
+
 @Injectable()
 export class WorkspaceSettingsService {
   constructor(
@@ -75,6 +85,15 @@ export class WorkspaceSettingsService {
       select: workspaceDetailSelect,
     });
     return toWorkspaceDetail(row, access.roleKey);
+  }
+
+  /** The parsed settings as stored now (after a write in this request). */
+  async currentSettings(access: WorkspaceAccess): Promise<WorkspaceSettings> {
+    const row = await this.prisma.workspace.findUniqueOrThrow({
+      where: { id: access.workspaceId },
+      select: { settings: true },
+    });
+    return parseWorkspaceSettings(row.settings);
   }
 
   async update(
@@ -150,6 +169,64 @@ export class WorkspaceSettingsService {
         select: workspaceDetailSelect,
       });
       return toWorkspaceDetail(row, access.roleKey);
+    });
+  }
+
+  /**
+   * PRD CMP-02 AC2 (ADR-0051): sets or clears one entry of a compliance section of the settings
+   * (`countryPolicyOverrides.<CC>` or `complianceAttestations.<KEY>`), with its audit row, in one
+   * atomic JSONB update. The row version moves, so a concurrent settings PATCH gets 412 instead
+   * of overwriting it. The compliance module validates the key and value and checks
+   * `compliance.manage`. Returns false when clearing an entry that is not there (no audit row).
+   */
+  async setComplianceEntry(
+    access: WorkspaceAccess,
+    entry: {
+      section: ComplianceSettingsSection;
+      key: string;
+      value: Prisma.InputJsonObject | null;
+      audit: { action: string; metadata: Record<string, string | number | boolean> };
+    },
+    meta: RequestMeta,
+  ): Promise<boolean> {
+    if (!COMPLIANCE_SETTINGS_SECTIONS.includes(entry.section)) {
+      throw new Error(`Not a compliance settings section: ${entry.section}`);
+    }
+    const path = [entry.section, entry.key];
+    return this.prisma.$transaction(async (tx) => {
+      const count =
+        entry.value === null
+          ? await tx.$executeRaw`
+              UPDATE workspaces
+                 SET settings = settings #- ${path}::text[],
+                     row_version = row_version + 1, updated_at = now()
+               WHERE id = ${access.workspaceId}::uuid AND deleted_at IS NULL
+                 AND settings #> ${path}::text[] IS NOT NULL`
+          : await tx.$executeRaw`
+              UPDATE workspaces
+                 SET settings = jsonb_set(
+                       CASE WHEN jsonb_typeof(settings -> ${entry.section}) = 'object' THEN settings
+                            ELSE jsonb_set(settings, ARRAY[${entry.section}]::text[], '{}'::jsonb) END,
+                       ${path}::text[], ${JSON.stringify(entry.value)}::jsonb),
+                     row_version = row_version + 1, updated_at = now()
+               WHERE id = ${access.workspaceId}::uuid AND deleted_at IS NULL`;
+      if (count === 0) {
+        if (entry.value === null) return false;
+        throw new DomainError('NOT_FOUND', 'Workspace not found.');
+      }
+      await this.audit.record(
+        {
+          action: entry.audit.action,
+          workspaceId: access.workspaceId,
+          actorUserId: access.userId,
+          targetType: 'workspace',
+          targetId: access.workspaceId,
+          metadata: entry.audit.metadata,
+        },
+        meta,
+        tx,
+      );
+      return true;
     });
   }
 

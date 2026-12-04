@@ -10,7 +10,7 @@ import type { BaseServerEnv } from '../../src/config/env.js';
 import type { PrismaClient } from '../../src/generated/prisma/client.js';
 import { AuditService } from '../../src/modules/audit/index.js';
 import { CreditsService } from '../../src/modules/billing/index.js';
-import { SuppressionChecker } from '../../src/modules/compliance/index.js';
+import { SuppressionChecker, SuppressionWriter } from '../../src/modules/compliance/index.js';
 import { createMillionVerifierFake } from '../../src/modules/integrations/infrastructure/providers/millionverifier/millionverifier.fake.js';
 import {
   CredentialVault,
@@ -129,7 +129,14 @@ beforeEach(async () => {
   caller.sleep = vi.fn(() => Promise.resolve());
   const audit = new AuditService(prismaService);
   credits = new CreditsService(prismaService, audit, logger);
-  runner = new VerificationRunner(prismaService, credits, caller, logger);
+  runner = new VerificationRunner(
+    prismaService,
+    credits,
+    caller,
+    new SuppressionChecker(prismaService, env),
+    new SuppressionWriter(prismaService, env),
+    logger,
+  );
   enqueue = vi.fn(() => Promise.resolve(true));
   service = new VerificationService(
     prismaService,
@@ -222,6 +229,61 @@ describe('VerificationRunner', () => {
     expect(await ledger('SETTLED')).toHaveLength(4);
   });
 
+  it('INVALID and DISPOSABLE results join the suppression list (CMP-01, ADR-0051)', async () => {
+    await grant(10);
+    const invalid = await contact('invalid.sup@northwind.test');
+    await contact('d.sup@mail.disposable.example');
+    await contact('valid.sup@northwind.test');
+    await runner.run(ref());
+    const rows = await prisma.suppression.findMany({
+      where: { workspaceId: W.workspaceId, sourceType: 'email_verification' },
+      orderBy: { emailNormalized: 'asc' },
+    });
+    expect(rows.map((r) => [r.emailNormalized, r.reason, r.sourceType])).toEqual([
+      ['d.sup@mail.disposable.example', 'INVALID_ADDRESS', 'email_verification'],
+      ['invalid.sup@northwind.test', 'INVALID_ADDRESS', 'email_verification'],
+    ]);
+    expect(rows.find((r) => r.emailNormalized?.startsWith('invalid'))?.sourceId).toBe(invalid);
+
+    // A later fresh copy of the same result adds nothing twice.
+    await request([invalid]);
+    await runner.run(ref());
+    expect(
+      await prisma.suppression.count({
+        where: { workspaceId: W.workspaceId, sourceType: 'email_verification' },
+      }),
+    ).toBe(2);
+  });
+
+  it('a contact suppressed after its request is skipped and never charged', async () => {
+    await grant(10);
+    const id = await contact('valid.later@northwind.test');
+    await new SuppressionWriter(asPrismaService(prisma), env).add(
+      W.workspaceId,
+      [{ kind: 'EMAIL', email: 'Valid.Later@northwind.test' }],
+      { reason: 'MANUAL', sourceType: 'manual' },
+    );
+    expect(await runner.run(ref())).toMatchObject({ verified: 0, fresh: 0, more: false });
+    expect(verifyCalls()).toBe(0);
+    expect(await ledger()).toHaveLength(0);
+    expect(await row(id)).toMatchObject({
+      emailStatus: 'UNVERIFIED',
+      verificationRequestedAt: null,
+    });
+
+    // A suppressed domain covers its addresses and subdomains too.
+    const sub = await contact('valid.sub@eu.blocked-domain.test');
+    await new SuppressionWriter(asPrismaService(prisma), env).add(
+      W.workspaceId,
+      [{ kind: 'DOMAIN', domain: 'blocked-domain.test' }],
+      { reason: 'COMPETITOR', sourceType: 'manual' },
+    );
+    await runner.run(ref());
+    expect(verifyCalls()).toBe(0);
+    expect(await ledger()).toHaveLength(0);
+    expect(await row(sub)).toMatchObject({ verificationRequestedAt: null });
+  });
+
   it('a failed check releases its credit and keeps the contact pending for the retry', async () => {
     await grant(10);
     const id = await contact('mverror.x@northwind.test');
@@ -275,6 +337,8 @@ describe('VerificationRunner', () => {
         logger,
         { keyFor: () => 'fake_nocredits_platform' },
       ),
+      new SuppressionChecker(asPrismaService(prisma), env),
+      new SuppressionWriter(asPrismaService(prisma), env),
       logger,
     );
     expect(await rejecting.run(ref())).toMatchObject({

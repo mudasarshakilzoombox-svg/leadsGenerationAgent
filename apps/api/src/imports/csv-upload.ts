@@ -6,11 +6,12 @@ import type { Request } from 'express';
 
 /**
  * One CSV file from a multipart request, streamed (ADR-0030, TM-08): no buffering, one file per
- * request, no other parts. busboy stops one byte past 20 MB so the storage write can reject the
- * file as too large; the file name is display text only.
+ * request, no other parts. busboy stops one byte past the limit (20 MB by default) so the reader can
+ * reject the file as too large; the file name is display text only.
  */
 export function singleFileUpload(
   req: Request,
+  maxBytes: number = IMPORT_MAX_BYTES,
 ): Promise<{ fileName: string | undefined; stream: Readable }> {
   const type = req.headers['content-type'] ?? '';
   if (!type.toLowerCase().startsWith('multipart/form-data')) {
@@ -25,7 +26,7 @@ export function singleFileUpload(
     try {
       parser = busboy({
         headers: req.headers,
-        limits: { files: 1, fileSize: IMPORT_MAX_BYTES + 1, fields: 4, parts: 5, fieldSize: 1024 },
+        limits: { files: 1, fileSize: maxBytes + 1, fields: 4, parts: 5, fieldSize: 1024 },
       });
     } catch {
       reject(new DomainError('VALIDATION_FAILED', 'The upload could not be read. Try again.'));

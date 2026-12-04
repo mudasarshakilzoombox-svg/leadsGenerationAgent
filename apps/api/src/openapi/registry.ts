@@ -3,6 +3,15 @@
 // table, not from here. test/openapi.test.ts fails when a route is missing from this map or
 // an entry no longer matches a route.
 import {
+  AcceptAttestationRequestSchema,
+  CountryPolicyViewSchema,
+  CreateSuppressionRequestSchema,
+  CreateSuppressionResponseSchema,
+  SetCountryOverrideRequestSchema,
+  SuppressionImportQuerySchema,
+  SuppressionImportResultSchema,
+  SuppressionListQuerySchema,
+  SuppressionListSchema,
   AcceptedResponseSchema,
   ImportBatchSchema,
   ImportPageSchema,
@@ -147,6 +156,7 @@ export type Tag =
   | 'Imports'
   | 'Records'
   | 'Enrichment'
+  | 'Compliance'
   | 'System';
 
 export interface RouteDoc {
@@ -887,6 +897,57 @@ export const ROUTE_DOCS: Record<string, RouteDoc> = {
     tag: 'Enrichment',
     summary: 'Remove a fact',
     response: CompanyFactsSchema,
+  },
+  // ---- Compliance: suppression list and country policy (CMP-01, CMP-02, ADR-0051)
+  'GET workspaces/:workspaceId/suppressions': {
+    tag: 'Compliance',
+    summary: 'Suppression list: search by address or domain, filter by kind and reason',
+    query: SuppressionListQuerySchema,
+    response: SuppressionListSchema,
+  },
+  'POST workspaces/:workspaceId/suppressions': {
+    tag: 'Compliance',
+    summary: 'Suppress one address or domain (200 when it already was)',
+    body: CreateSuppressionRequestSchema,
+    response: CreateSuppressionResponseSchema,
+  },
+  'POST workspaces/:workspaceId/suppressions/import': {
+    tag: 'Compliance',
+    summary: 'Suppress the addresses and domains of a CSV (≤ 1 MB, ≤ 10,000 rows)',
+    query: SuppressionImportQuerySchema,
+    multipartFile: true,
+    response: SuppressionImportResultSchema,
+  },
+  'DELETE workspaces/:workspaceId/suppressions/:suppressionId': {
+    tag: 'Compliance',
+    summary: 'Remove an entry (409 for opt-outs, complaints and data requests)',
+  },
+  'GET workspaces/:workspaceId/compliance/country-policy': {
+    tag: 'Compliance',
+    summary: 'Recipient country policy: defaults, overrides and attestations',
+    response: CountryPolicyViewSchema,
+  },
+  'PUT workspaces/:workspaceId/compliance/country-policy/overrides/:country': {
+    tag: 'Compliance',
+    summary: 'Change the policy for one country, with an accepted attestation',
+    body: SetCountryOverrideRequestSchema,
+    response: CountryPolicyViewSchema,
+  },
+  'DELETE workspaces/:workspaceId/compliance/country-policy/overrides/:country': {
+    tag: 'Compliance',
+    summary: 'Reset one country to the default policy',
+    response: CountryPolicyViewSchema,
+  },
+  'POST workspaces/:workspaceId/compliance/country-policy/attestations/:key': {
+    tag: 'Compliance',
+    summary: 'Accept a workspace attestation (implied consent for CA/AU, warning countries)',
+    body: AcceptAttestationRequestSchema,
+    response: CountryPolicyViewSchema,
+  },
+  'DELETE workspaces/:workspaceId/compliance/country-policy/attestations/:key': {
+    tag: 'Compliance',
+    summary: 'Withdraw a workspace attestation',
+    response: CountryPolicyViewSchema,
   },
   'POST workspaces/:workspaceId/discovery-runs/:runId/cancel': {
     tag: 'Discovery',

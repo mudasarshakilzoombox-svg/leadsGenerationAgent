@@ -421,6 +421,12 @@ export class EnrichmentRunner {
       await finish({});
       return 'skipped';
     }
+    // A suppressed domain (CMP-01, ADR-0051) is never researched or charged.
+    const hit = await this.suppression.check(workspaceId, { domains: [company.domain] });
+    if (hit.domains.size > 0) {
+      await finish({});
+      return 'skipped';
+    }
     // The 90-day cache (PRD §8.4): nothing is charged again.
     if (researchIsFresh({ ...company, unexpiredFacts: company._count.researchFacts }, now)) {
       await finish({});

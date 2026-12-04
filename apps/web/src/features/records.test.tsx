@@ -115,6 +115,7 @@ const contact = (id: string, fullName: string): ContactItem => ({
   verificationPending: false,
   emailSearchPending: false,
   country: 'DE',
+  countryPolicy: { policy: 'BLOCK_WITHOUT_CONSENT', status: 'BLOCKED', reason: 'CONSENT_REQUIRED' },
   status: 'ACTIVE',
   source: 'IMPORT',
   company: { id: '00000000-0000-7000-8000-0000000000c9', name: 'Brightdesk' },
@@ -311,6 +312,14 @@ const detail: ContactDetail = {
   linkedinUrl: null,
   timezone: null,
   lawfulBasis: 'LEGITIMATE_INTEREST',
+  countryPolicy: {
+    policy: 'BLOCK_WITHOUT_CONSENT',
+    status: 'BLOCKED',
+    reason: 'CONSENT_REQUIRED',
+    unknownCountry: false,
+    note: 'Only contacts with consent can be emailed.',
+  },
+  suppressed: false,
   emailConfidence: null,
   verification: null,
   leads: [],
@@ -328,6 +337,16 @@ const detail: ContactDetail = {
 } as ContactDetail;
 
 describe('Contact detail (DISC-06, CMP-03)', () => {
+  it('shows the country policy with its note, and the suppressed state (CMP-01, CMP-02)', () => {
+    const { unmount } = wrap(<ContactDetailView contact={detail} />);
+    expect(screen.getByText('Blocked: needs consent')).toBeTruthy();
+    expect(screen.getByText('Only contacts with consent can be emailed.')).toBeTruthy();
+    expect(screen.queryByText('Suppressed')).toBeNull();
+    unmount();
+    wrap(<ContactDetailView contact={{ ...detail, suppressed: true }} />);
+    expect(screen.getByText('Suppressed')).toBeTruthy();
+  });
+
   it('shows how the contact was collected and the source of each field', () => {
     wrap(<ContactDetailView contact={detail} />);
     expect(screen.getByText(/Added by hand/)).toBeTruthy();

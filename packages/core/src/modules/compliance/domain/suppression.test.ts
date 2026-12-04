@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { domainAndParents, domainMatches, normalizeDomain, suppressionEmailHash } from './index.js';
+import {
+  classifySuppressionValue,
+  domainAndParents,
+  domainMatches,
+  normalizeDomain,
+  suppressionEmailHash,
+} from './index.js';
 
 describe('suppression helpers', () => {
   it('hashes the normalised address with the pepper (HMAC-SHA256, 32 bytes)', () => {
@@ -24,5 +30,29 @@ describe('suppression helpers', () => {
     ]);
     expect(domainMatches('eu.acme.com', 'acme.com')).toBe(true);
     expect(domainMatches('notacme.com', 'acme.com')).toBe(false);
+  });
+});
+
+describe('classifySuppressionValue (CMP-01 AC1 bulk upload)', () => {
+  it('reads addresses and domains, dropping schemes, paths and www', () => {
+    expect(classifySuppressionValue(' Jane.Doe@Acme.com ')).toEqual({
+      kind: 'EMAIL',
+      email: 'jane.doe@acme.com',
+    });
+    expect(classifySuppressionValue('mailto:ops@acme.com')).toEqual({
+      kind: 'EMAIL',
+      email: 'ops@acme.com',
+    });
+    expect(classifySuppressionValue('acme.com')).toEqual({ kind: 'DOMAIN', domain: 'acme.com' });
+    expect(classifySuppressionValue('https://www.Acme.co.uk/about?x=1')).toEqual({
+      kind: 'DOMAIN',
+      domain: 'acme.co.uk',
+    });
+  });
+
+  it('rejects values that are neither', () => {
+    for (const v of ['', '   ', 'not a domain', 'jane@', '@acme.com', 'localhost', '1234']) {
+      expect(classifySuppressionValue(v)).toBeNull();
+    }
   });
 });

@@ -1,6 +1,7 @@
 export * from './auth.js';
 export * from './billing.js';
 export * from './business-profiles.js';
+export * from './compliance.js';
 export * from './dashboard.js';
 export * from './discovery.js';
 export * from './enrichment.js';

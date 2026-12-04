@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { ProviderCatalogEntrySchema, ProviderConnectionSchema } from './integrations.js';
 import { METRIC_KEYS, RangeKeySchema } from './metrics.js';
 import { LAWFUL_BASES } from './imports.js';
+import { CountryPolicyEvaluationSchema } from './compliance.js';
 import { CompanyFactsSchema } from './enrichment.js';
 import { MilestoneSchema } from './onboarding.js';
 import { COUNTRY_CODES, EMPLOYEE_RANGES, INDUSTRIES, SENIORITIES } from './taxonomy.js';
@@ -281,6 +282,8 @@ export const ContactItemSchema = z.object({
   verificationPending: z.boolean(),
   emailSearchPending: z.boolean(),
   country: z.string().nullable(),
+  /** What the recipient country policy means for this contact (CMP-02, ADR-0051). */
+  countryPolicy: CountryPolicyEvaluationSchema.pick({ policy: true, status: true, reason: true }),
   status: z.enum(CONTACT_STATUSES),
   source: z.enum(RECORD_SOURCES),
   company: z.object({ id, name: z.string() }).nullable(),
@@ -374,6 +377,10 @@ export const ContactDetailSchema = ContactItemSchema.extend({
   linkedinUrl: z.string().nullable(),
   timezone: z.string().nullable(),
   lawfulBasis: z.enum(LAWFUL_BASES),
+  /** With the country's note and whether the country is unknown. */
+  countryPolicy: CountryPolicyEvaluationSchema,
+  /** The address or its domain is on the suppression list (CMP-01): never emailed. */
+  suppressed: z.boolean(),
   /** The finder's confidence 0-100 when the email was found by a provider (ENR-01). */
   emailConfidence: z.number().int().nullable(),
   /** The latest verifier check (ENR-02 AC2). */

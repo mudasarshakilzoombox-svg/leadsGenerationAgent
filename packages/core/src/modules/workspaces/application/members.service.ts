@@ -54,6 +54,20 @@ export class MembersService {
     return rows.map(toMemberSummary);
   }
 
+  /**
+   * Display names of workspace members by user id, for "accepted by" stamps (ADR-0051). Users
+   * who left the workspace are absent; callers show them as "a former member".
+   */
+  async namesOf(access: WorkspaceAccess, userIds: readonly string[]): Promise<Map<string, string>> {
+    const ids = [...new Set(userIds)];
+    if (ids.length === 0) return new Map();
+    const rows = await access.db.workspaceMember.findMany({
+      where: { userId: { in: ids } },
+      select: { userId: true, user: { select: { name: true, email: true } } },
+    });
+    return new Map(rows.map((r) => [r.userId, r.user.name ?? r.user.email]));
+  }
+
   async changeRole(
     access: WorkspaceAccess,
     memberId: string,

@@ -4,6 +4,7 @@ import { PrismaService } from '../../../database/prisma.service.js';
 import type { Prisma } from '../../../generated/prisma/client.js';
 import { createTenantClient, type TenantClient } from '../../../tenancy/tenant-client.js';
 import { CreditsService } from '../../billing/index.js';
+import { SuppressionChecker, SuppressionWriter } from '../../compliance/index.js';
 import { type EmailCheck, ProviderCaller, ProviderError } from '../../integrations/index.js';
 import { freshUntil, isChargeable, verificationCreditKey } from '../domain/index.js';
 import type { VerificationJobRef } from '../infrastructure/verification-jobs.js';
@@ -19,6 +20,9 @@ const PLATFORM_FAILURES = new Set(['AUTH', 'NOT_CONNECTED', 'QUOTA_EXHAUSTED', '
 const ADDRESS_FAILURES = new Set(['BAD_REQUEST', 'INVALID_RESPONSE']);
 
 export type VerifyOutcome = 'verified' | 'fresh' | 'skipped' | 'failed';
+
+/** Results that put the address on the suppression list (CMP-01, owner decision 2026-12-04). */
+const SUPPRESSING_RESULTS = new Set(['INVALID', 'DISPOSABLE']);
 
 export interface VerificationRunResult {
   verified: number;
@@ -47,6 +51,8 @@ type PendingContact = Prisma.ContactGetPayload<{ select: typeof pendingSelect }>
  *    stored and shown but released (not charged); a failed call is released.
  * The fairness lease runs one batch per workspace at a time, so the same address is never checked
  * twice concurrently; replays are safe (reservation keys are idempotent, markers are cleared last).
+ * A contact suppressed after its request is skipped before any charge, and an INVALID or
+ * DISPOSABLE result adds the address to the suppression list (`INVALID_ADDRESS`, ADR-0051).
  */
 @Injectable()
 export class VerificationRunner {
@@ -57,6 +63,8 @@ export class VerificationRunner {
     private readonly prisma: PrismaService,
     private readonly credits: CreditsService,
     private readonly caller: ProviderCaller,
+    private readonly suppression: SuppressionChecker,
+    private readonly suppressionWriter: SuppressionWriter,
     @InjectPinoLogger(VerificationRunner.name) private readonly logger: PinoLogger,
   ) {}
 
@@ -115,6 +123,12 @@ export class VerificationRunner {
       await this.clear(db, workspaceId, contact.id);
       return 'skipped';
     }
+    // Suppressed since the request (CMP-01): never checked, never charged.
+    const hit = await this.suppression.check(workspaceId, { emails: [contact.email] });
+    if (hit.emails.size > 0) {
+      await this.clear(db, workspaceId, contact.id);
+      return 'skipped';
+    }
     const now = this.now();
 
     // 1. Fresh check of this address in this workspace: re-used, no charge (ENR-02 AC5).
@@ -132,6 +146,7 @@ export class VerificationRunner {
           verificationRequestedAt: null,
         },
       });
+      await this.suppressIfUndeliverable(workspaceId, contact.id, contact.email, fresh.result);
       return 'fresh';
     }
 
@@ -203,7 +218,23 @@ export class VerificationRunner {
     });
     if (chargeable) await this.credits.settle(workspaceId, reservation.reservationId);
     else await this.credits.release(workspaceId, reservation.reservationId, 'FAILED');
+    await this.suppressIfUndeliverable(workspaceId, contact.id, contact.email, check.result);
     return 'verified';
+  }
+
+  /** INVALID and DISPOSABLE addresses join the suppression list (skipped when already there). */
+  private async suppressIfUndeliverable(
+    workspaceId: string,
+    contactId: string,
+    email: string,
+    result: string,
+  ): Promise<void> {
+    if (!SUPPRESSING_RESULTS.has(result)) return;
+    await this.suppressionWriter.addAddress(workspaceId, email, {
+      reason: 'INVALID_ADDRESS',
+      sourceType: 'email_verification',
+      sourceId: contactId,
+    });
   }
 
   private async clear(db: TenantClient, workspaceId: string, contactId: string): Promise<void> {

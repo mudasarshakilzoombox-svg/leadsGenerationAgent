@@ -18,6 +18,12 @@ import type {
 import { APP_CONFIG } from '../../config/config.module.js';
 import type { ApiEnv } from '../../config/env.js';
 import { DomainError } from '../../errors/domain-error.js';
+import {
+  evaluateCountryPolicy,
+  SuppressionChecker,
+  type WorkspaceCountryPolicy,
+  workspaceCountryPolicy,
+} from '../compliance/index.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import {
   afterDesc,
@@ -97,6 +103,7 @@ const contactSelect = {
   verificationRequestedAt: true,
   emailSearchRequestedAt: true,
   country: true,
+  lawfulBasis: true,
   status: true,
   source: true,
   createdAt: true,
@@ -106,10 +113,17 @@ const contactSelect = {
 
 type ContactRow = Prisma.ContactGetPayload<{ select: typeof contactSelect }>;
 
-function toContact(c: ContactRow): ContactItem {
-  const { verificationRequestedAt, emailSearchRequestedAt, emailVerifiedAt, ...rest } = c;
+function toContact(c: ContactRow, policy: WorkspaceCountryPolicy): ContactItem {
+  const { verificationRequestedAt, emailSearchRequestedAt, emailVerifiedAt, lawfulBasis, ...rest } =
+    c;
+  const {
+    policy: countryPolicy,
+    status,
+    reason,
+  } = evaluateCountryPolicy({ country: c.country, lawfulBasis }, policy);
   return {
     ...rest,
+    countryPolicy: { policy: countryPolicy, status, reason },
     emailVerifiedAt: emailVerifiedAt?.toISOString() ?? null,
     verificationPending: verificationRequestedAt !== null,
     emailSearchPending: emailSearchRequestedAt !== null,
@@ -177,7 +191,10 @@ const notFound = (what: string) => new DomainError('NOT_FOUND', `${what} not fou
 
 @Injectable()
 export class ProspectsQueries {
-  constructor(@Inject(APP_CONFIG) private readonly env: ApiEnv) {}
+  constructor(
+    @Inject(APP_CONFIG) private readonly env: ApiEnv,
+    private readonly suppression: SuppressionChecker,
+  ) {}
 
   private get secret(): string {
     return this.env.SESSION_PEPPER;
@@ -308,7 +325,7 @@ export class ProspectsQueries {
       fundingStage: c.fundingStage,
       contactsCount: c._count.contacts,
       createdAt: c.createdAt.toISOString(),
-      contacts: c.contacts.map(toContact),
+      contacts: c.contacts.map((x) => toContact(x, workspaceCountryPolicy(access.settings))),
       provenance: c.fieldProvenance.map(toProvenance),
       research: {
         facts: c.researchFacts.map(toFact),
@@ -363,7 +380,8 @@ export class ProspectsQueries {
       (r) => (sort.field === 'fullName' ? r.fullName : r.createdAt),
       this.secret,
     );
-    return { data: page.rows.map(toContact), nextCursor: page.nextCursor };
+    const policy = workspaceCountryPolicy(access.settings);
+    return { data: page.rows.map((r) => toContact(r, policy)), nextCursor: page.nextCursor };
   }
 
   async contact(access: WorkspaceAccess, contactId: string): Promise<ContactDetail> {
@@ -377,7 +395,6 @@ export class ProspectsQueries {
         rowVersion: true,
         linkedinUrl: true,
         timezone: true,
-        lawfulBasis: true,
         emailNormalized: true,
         emailConfidence: true,
         fieldProvenance: { select: provenanceSelect, orderBy: { observedAt: 'desc' } },
@@ -407,6 +424,10 @@ export class ProspectsQueries {
           orderBy: { checkedAt: 'desc' },
         })
       : null;
+    const suppressed = c.email
+      ? (await this.suppression.check(access.workspaceId, { emails: [c.email] })).emails.size > 0
+      : false;
+    const policy = workspaceCountryPolicy(access.settings);
     const {
       emailNormalized: _emailNormalized,
       emailConfidence,
@@ -414,7 +435,6 @@ export class ProspectsQueries {
       leads,
       linkedinUrl,
       timezone,
-      lawfulBasis,
       firstName,
       lastName,
       doNotContactReason,
@@ -422,14 +442,19 @@ export class ProspectsQueries {
       ...item
     } = c;
     return {
-      ...toContact(item),
+      ...toContact(item, policy),
+      countryPolicy: evaluateCountryPolicy(
+        { country: c.country, lawfulBasis: c.lawfulBasis },
+        policy,
+      ),
+      suppressed,
       firstName,
       lastName,
       doNotContactReason,
       rowVersion,
       linkedinUrl,
       timezone,
-      lawfulBasis,
+      lawfulBasis: c.lawfulBasis,
       emailConfidence,
       verification:
         check && c.emailStatus !== 'UNVERIFIED' && c.emailStatus !== 'NOT_FOUND'

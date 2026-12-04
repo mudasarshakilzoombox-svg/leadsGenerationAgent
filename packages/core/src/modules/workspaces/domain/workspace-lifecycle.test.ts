@@ -190,6 +190,8 @@ describe('workspace settings contracts (WS-06)', () => {
       websiteUrl: null,
       onboardingDismissedAt: null,
       autoVerify: true,
+      countryPolicyOverrides: {},
+      complianceAttestations: {},
     });
     const parsed = parseWorkspaceSettings({
       launchRequiresApproval: false,
@@ -202,5 +204,13 @@ describe('workspace settings contracts (WS-06)', () => {
     expect(parseWorkspaceSettings('nonsense').launchRequiresApproval).toBe(true);
     expect(parseWorkspaceSettings({ autoVerify: 'yes' }).autoVerify).toBe(true);
     expect(parseWorkspaceSettings({ autoVerify: false }).autoVerify).toBe(false);
+    // A malformed compliance section falls back to "nothing accepted, no overrides" (ADR-0051).
+    expect(
+      parseWorkspaceSettings({ countryPolicyOverrides: { DE: { policy: 'NOPE' } } })
+        .countryPolicyOverrides,
+    ).toEqual({});
+    expect(
+      parseWorkspaceSettings({ complianceAttestations: 'yes' }).complianceAttestations,
+    ).toEqual({});
   });
 });

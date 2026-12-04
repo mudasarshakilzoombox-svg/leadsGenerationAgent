@@ -11964,6 +11964,46 @@
                               "null"
                             ]
                           },
+                          "countryPolicy": {
+                            "type": "object",
+                            "properties": {
+                              "policy": {
+                                "type": "string",
+                                "enum": [
+                                  "ALLOW",
+                                  "ALLOW_WITH_WARNING",
+                                  "BLOCK_WITHOUT_CONSENT"
+                                ]
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "ALLOWED",
+                                  "NEEDS_ATTESTATION",
+                                  "BLOCKED"
+                                ]
+                              },
+                              "reason": {
+                                "type": "string",
+                                "enum": [
+                                  "LAUNCH_MARKET",
+                                  "IMPLIED_CONSENT_ATTESTED",
+                                  "IMPLIED_CONSENT_MISSING",
+                                  "WARNING_ATTESTED",
+                                  "WARNING_ATTESTATION_MISSING",
+                                  "OVERRIDE_ATTESTED",
+                                  "CONSENT_ON_RECORD",
+                                  "CONSENT_REQUIRED"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "policy",
+                              "status",
+                              "reason"
+                            ],
+                            "additionalProperties": false
+                          },
                           "status": {
                             "type": "string",
                             "enum": [
@@ -12034,6 +12074,7 @@
                           "verificationPending",
                           "emailSearchPending",
                           "country",
+                          "countryPolicy",
                           "status",
                           "source",
                           "company",
@@ -12478,6 +12519,46 @@
                               "null"
                             ]
                           },
+                          "countryPolicy": {
+                            "type": "object",
+                            "properties": {
+                              "policy": {
+                                "type": "string",
+                                "enum": [
+                                  "ALLOW",
+                                  "ALLOW_WITH_WARNING",
+                                  "BLOCK_WITHOUT_CONSENT"
+                                ]
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "ALLOWED",
+                                  "NEEDS_ATTESTATION",
+                                  "BLOCKED"
+                                ]
+                              },
+                              "reason": {
+                                "type": "string",
+                                "enum": [
+                                  "LAUNCH_MARKET",
+                                  "IMPLIED_CONSENT_ATTESTED",
+                                  "IMPLIED_CONSENT_MISSING",
+                                  "WARNING_ATTESTED",
+                                  "WARNING_ATTESTATION_MISSING",
+                                  "OVERRIDE_ATTESTED",
+                                  "CONSENT_ON_RECORD",
+                                  "CONSENT_REQUIRED"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "policy",
+                              "status",
+                              "reason"
+                            ],
+                            "additionalProperties": false
+                          },
                           "status": {
                             "type": "string",
                             "enum": [
@@ -12548,6 +12629,7 @@
                           "verificationPending",
                           "emailSearchPending",
                           "country",
+                          "countryPolicy",
                           "status",
                           "source",
                           "company",
@@ -13388,6 +13470,46 @@
                               "null"
                             ]
                           },
+                          "countryPolicy": {
+                            "type": "object",
+                            "properties": {
+                              "policy": {
+                                "type": "string",
+                                "enum": [
+                                  "ALLOW",
+                                  "ALLOW_WITH_WARNING",
+                                  "BLOCK_WITHOUT_CONSENT"
+                                ]
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "ALLOWED",
+                                  "NEEDS_ATTESTATION",
+                                  "BLOCKED"
+                                ]
+                              },
+                              "reason": {
+                                "type": "string",
+                                "enum": [
+                                  "LAUNCH_MARKET",
+                                  "IMPLIED_CONSENT_ATTESTED",
+                                  "IMPLIED_CONSENT_MISSING",
+                                  "WARNING_ATTESTED",
+                                  "WARNING_ATTESTATION_MISSING",
+                                  "OVERRIDE_ATTESTED",
+                                  "CONSENT_ON_RECORD",
+                                  "CONSENT_REQUIRED"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "policy",
+                              "status",
+                              "reason"
+                            ],
+                            "additionalProperties": false
+                          },
                           "status": {
                             "type": "string",
                             "enum": [
@@ -13458,6 +13580,7 @@
                           "verificationPending",
                           "emailSearchPending",
                           "country",
+                          "countryPolicy",
                           "status",
                           "source",
                           "company",
@@ -14922,6 +15045,2707 @@
         }
       }
     },
+    "/api/v1/workspaces/{workspaceId}/compliance/country-policy": {
+      "get": {
+        "tags": [
+          "Compliance"
+        ],
+        "summary": "Recipient country policy: defaults, overrides and attestations",
+        "operationId": "get_workspaces_workspaceId_compliance_country_policy",
+        "description": "Permission: `compliance.manage`.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "version": {
+                      "type": "string"
+                    },
+                    "attestations": {
+                      "type": "object",
+                      "properties": {
+                        "IMPLIED_CONSENT_CA_AU": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "at": {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                },
+                                "byName": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "textVersion": {
+                                  "type": "string"
+                                },
+                                "current": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "at",
+                                "byName",
+                                "textVersion",
+                                "current"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "WARNING_COUNTRIES": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "at": {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                },
+                                "byName": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "textVersion": {
+                                  "type": "string"
+                                },
+                                "current": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "at",
+                                "byName",
+                                "textVersion",
+                                "current"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "IMPLIED_CONSENT_CA_AU",
+                        "WARNING_COUNTRIES"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "countries": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "AD",
+                                  "AE",
+                                  "AF",
+                                  "AG",
+                                  "AI",
+                                  "AL",
+                                  "AM",
+                                  "AO",
+                                  "AQ",
+                                  "AR",
+                                  "AS",
+                                  "AT",
+                                  "AU",
+                                  "AW",
+                                  "AX",
+                                  "AZ",
+                                  "BA",
+                                  "BB",
+                                  "BD",
+                                  "BE",
+                                  "BF",
+                                  "BG",
+                                  "BH",
+                                  "BI",
+                                  "BJ",
+                                  "BL",
+                                  "BM",
+                                  "BN",
+                                  "BO",
+                                  "BQ",
+                                  "BR",
+                                  "BS",
+                                  "BT",
+                                  "BV",
+                                  "BW",
+                                  "BY",
+                                  "BZ",
+                                  "CA",
+                                  "CC",
+                                  "CD",
+                                  "CF",
+                                  "CG",
+                                  "CH",
+                                  "CI",
+                                  "CK",
+                                  "CL",
+                                  "CM",
+                                  "CN",
+                                  "CO",
+                                  "CR",
+                                  "CU",
+                                  "CV",
+                                  "CW",
+                                  "CX",
+                                  "CY",
+                                  "CZ",
+                                  "DE",
+                                  "DJ",
+                                  "DK",
+                                  "DM",
+                                  "DO",
+                                  "DZ",
+                                  "EC",
+                                  "EE",
+                                  "EG",
+                                  "EH",
+                                  "ER",
+                                  "ES",
+                                  "ET",
+                                  "FI",
+                                  "FJ",
+                                  "FK",
+                                  "FM",
+                                  "FO",
+                                  "FR",
+                                  "GA",
+                                  "GB",
+                                  "GD",
+                                  "GE",
+                                  "GF",
+                                  "GG",
+                                  "GH",
+                                  "GI",
+                                  "GL",
+                                  "GM",
+                                  "GN",
+                                  "GP",
+                                  "GQ",
+                                  "GR",
+                                  "GS",
+                                  "GT",
+                                  "GU",
+                                  "GW",
+                                  "GY",
+                                  "HK",
+                                  "HM",
+                                  "HN",
+                                  "HR",
+                                  "HT",
+                                  "HU",
+                                  "ID",
+                                  "IE",
+                                  "IL",
+                                  "IM",
+                                  "IN",
+                                  "IO",
+                                  "IQ",
+                                  "IR",
+                                  "IS",
+                                  "IT",
+                                  "JE",
+                                  "JM",
+                                  "JO",
+                                  "JP",
+                                  "KE",
+                                  "KG",
+                                  "KH",
+                                  "KI",
+                                  "KM",
+                                  "KN",
+                                  "KP",
+                                  "KR",
+                                  "KW",
+                                  "KY",
+                                  "KZ",
+                                  "LA",
+                                  "LB",
+                                  "LC",
+                                  "LI",
+                                  "LK",
+                                  "LR",
+                                  "LS",
+                                  "LT",
+                                  "LU",
+                                  "LV",
+                                  "LY",
+                                  "MA",
+                                  "MC",
+                                  "MD",
+                                  "ME",
+                                  "MF",
+                                  "MG",
+                                  "MH",
+                                  "MK",
+                                  "ML",
+                                  "MM",
+                                  "MN",
+                                  "MO",
+                                  "MP",
+                                  "MQ",
+                                  "MR",
+                                  "MS",
+                                  "MT",
+                                  "MU",
+                                  "MV",
+                                  "MW",
+                                  "MX",
+                                  "MY",
+                                  "MZ",
+                                  "NA",
+                                  "NC",
+                                  "NE",
+                                  "NF",
+                                  "NG",
+                                  "NI",
+                                  "NL",
+                                  "NO",
+                                  "NP",
+                                  "NR",
+                                  "NU",
+                                  "NZ",
+                                  "OM",
+                                  "PA",
+                                  "PE",
+                                  "PF",
+                                  "PG",
+                                  "PH",
+                                  "PK",
+                                  "PL",
+                                  "PM",
+                                  "PN",
+                                  "PR",
+                                  "PS",
+                                  "PT",
+                                  "PW",
+                                  "PY",
+                                  "QA",
+                                  "RE",
+                                  "RO",
+                                  "RS",
+                                  "RU",
+                                  "RW",
+                                  "SA",
+                                  "SB",
+                                  "SC",
+                                  "SD",
+                                  "SE",
+                                  "SG",
+                                  "SH",
+                                  "SI",
+                                  "SJ",
+                                  "SK",
+                                  "SL",
+                                  "SM",
+                                  "SN",
+                                  "SO",
+                                  "SR",
+                                  "SS",
+                                  "ST",
+                                  "SV",
+                                  "SX",
+                                  "SY",
+                                  "SZ",
+                                  "TC",
+                                  "TD",
+                                  "TF",
+                                  "TG",
+                                  "TH",
+                                  "TJ",
+                                  "TK",
+                                  "TL",
+                                  "TM",
+                                  "TN",
+                                  "TO",
+                                  "TR",
+                                  "TT",
+                                  "TV",
+                                  "TW",
+                                  "TZ",
+                                  "UA",
+                                  "UG",
+                                  "UM",
+                                  "US",
+                                  "UY",
+                                  "UZ",
+                                  "VA",
+                                  "VC",
+                                  "VE",
+                                  "VG",
+                                  "VI",
+                                  "VN",
+                                  "VU",
+                                  "WF",
+                                  "WS",
+                                  "YE",
+                                  "YT",
+                                  "ZA",
+                                  "ZM",
+                                  "ZW"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "const": "UNKNOWN"
+                              }
+                            ]
+                          },
+                          "defaultPolicy": {
+                            "type": "string",
+                            "enum": [
+                              "ALLOW",
+                              "ALLOW_WITH_WARNING",
+                              "BLOCK_WITHOUT_CONSENT"
+                            ]
+                          },
+                          "override": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "policy": {
+                                    "type": "string",
+                                    "enum": [
+                                      "ALLOW",
+                                      "ALLOW_WITH_WARNING",
+                                      "BLOCK_WITHOUT_CONSENT"
+                                    ]
+                                  },
+                                  "at": {
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                  },
+                                  "byName": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "textVersion": {
+                                    "type": "string"
+                                  },
+                                  "current": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "policy",
+                                  "at",
+                                  "byName",
+                                  "textVersion",
+                                  "current"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "effectivePolicy": {
+                            "type": "string",
+                            "enum": [
+                              "ALLOW",
+                              "ALLOW_WITH_WARNING",
+                              "BLOCK_WITHOUT_CONSENT"
+                            ]
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "ALLOWED",
+                              "NEEDS_ATTESTATION",
+                              "BLOCKED"
+                            ]
+                          },
+                          "reason": {
+                            "type": "string",
+                            "enum": [
+                              "LAUNCH_MARKET",
+                              "IMPLIED_CONSENT_ATTESTED",
+                              "IMPLIED_CONSENT_MISSING",
+                              "WARNING_ATTESTED",
+                              "WARNING_ATTESTATION_MISSING",
+                              "OVERRIDE_ATTESTED",
+                              "CONSENT_ON_RECORD",
+                              "CONSENT_REQUIRED"
+                            ]
+                          },
+                          "launchMarket": {
+                            "type": "boolean"
+                          },
+                          "note": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "code",
+                          "defaultPolicy",
+                          "override",
+                          "effectivePolicy",
+                          "status",
+                          "reason",
+                          "launchMarket",
+                          "note"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "version",
+                    "attestations",
+                    "countries"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem details (RFC 9457) with a stable `code`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/compliance/country-policy/attestations/{key}": {
+      "post": {
+        "tags": [
+          "Compliance"
+        ],
+        "summary": "Accept a workspace attestation (implied consent for CA/AU, warning countries)",
+        "operationId": "post_workspaces_workspaceId_compliance_country_policy_attestations_key",
+        "description": "Permission: `compliance.manage`. 403 WORKSPACE_RESTRICTED while the workspace is read-only or pending deletion.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Requested-With",
+            "in": "header",
+            "required": true,
+            "description": "CSRF defence: must be `lga-web` on every state-changing request (08 §8).",
+            "schema": {
+              "type": "string",
+              "const": "lga-web"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "accepted": {
+                    "type": "boolean",
+                    "const": true
+                  },
+                  "textVersion": {
+                    "type": "string",
+                    "maxLength": 40
+                  }
+                },
+                "required": [
+                  "accepted",
+                  "textVersion"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "version": {
+                      "type": "string"
+                    },
+                    "attestations": {
+                      "type": "object",
+                      "properties": {
+                        "IMPLIED_CONSENT_CA_AU": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "at": {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                },
+                                "byName": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "textVersion": {
+                                  "type": "string"
+                                },
+                                "current": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "at",
+                                "byName",
+                                "textVersion",
+                                "current"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "WARNING_COUNTRIES": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "at": {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                },
+                                "byName": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "textVersion": {
+                                  "type": "string"
+                                },
+                                "current": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "at",
+                                "byName",
+                                "textVersion",
+                                "current"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "IMPLIED_CONSENT_CA_AU",
+                        "WARNING_COUNTRIES"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "countries": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "AD",
+                                  "AE",
+                                  "AF",
+                                  "AG",
+                                  "AI",
+                                  "AL",
+                                  "AM",
+                                  "AO",
+                                  "AQ",
+                                  "AR",
+                                  "AS",
+                                  "AT",
+                                  "AU",
+                                  "AW",
+                                  "AX",
+                                  "AZ",
+                                  "BA",
+                                  "BB",
+                                  "BD",
+                                  "BE",
+                                  "BF",
+                                  "BG",
+                                  "BH",
+                                  "BI",
+                                  "BJ",
+                                  "BL",
+                                  "BM",
+                                  "BN",
+                                  "BO",
+                                  "BQ",
+                                  "BR",
+                                  "BS",
+                                  "BT",
+                                  "BV",
+                                  "BW",
+                                  "BY",
+                                  "BZ",
+                                  "CA",
+                                  "CC",
+                                  "CD",
+                                  "CF",
+                                  "CG",
+                                  "CH",
+                                  "CI",
+                                  "CK",
+                                  "CL",
+                                  "CM",
+                                  "CN",
+                                  "CO",
+                                  "CR",
+                                  "CU",
+                                  "CV",
+                                  "CW",
+                                  "CX",
+                                  "CY",
+                                  "CZ",
+                                  "DE",
+                                  "DJ",
+                                  "DK",
+                                  "DM",
+                                  "DO",
+                                  "DZ",
+                                  "EC",
+                                  "EE",
+                                  "EG",
+                                  "EH",
+                                  "ER",
+                                  "ES",
+                                  "ET",
+                                  "FI",
+                                  "FJ",
+                                  "FK",
+                                  "FM",
+                                  "FO",
+                                  "FR",
+                                  "GA",
+                                  "GB",
+                                  "GD",
+                                  "GE",
+                                  "GF",
+                                  "GG",
+                                  "GH",
+                                  "GI",
+                                  "GL",
+                                  "GM",
+                                  "GN",
+                                  "GP",
+                                  "GQ",
+                                  "GR",
+                                  "GS",
+                                  "GT",
+                                  "GU",
+                                  "GW",
+                                  "GY",
+                                  "HK",
+                                  "HM",
+                                  "HN",
+                                  "HR",
+                                  "HT",
+                                  "HU",
+                                  "ID",
+                                  "IE",
+                                  "IL",
+                                  "IM",
+                                  "IN",
+                                  "IO",
+                                  "IQ",
+                                  "IR",
+                                  "IS",
+                                  "IT",
+                                  "JE",
+                                  "JM",
+                                  "JO",
+                                  "JP",
+                                  "KE",
+                                  "KG",
+                                  "KH",
+                                  "KI",
+                                  "KM",
+                                  "KN",
+                                  "KP",
+                                  "KR",
+                                  "KW",
+                                  "KY",
+                                  "KZ",
+                                  "LA",
+                                  "LB",
+                                  "LC",
+                                  "LI",
+                                  "LK",
+                                  "LR",
+                                  "LS",
+                                  "LT",
+                                  "LU",
+                                  "LV",
+                                  "LY",
+                                  "MA",
+                                  "MC",
+                                  "MD",
+                                  "ME",
+                                  "MF",
+                                  "MG",
+                                  "MH",
+                                  "MK",
+                                  "ML",
+                                  "MM",
+                                  "MN",
+                                  "MO",
+                                  "MP",
+                                  "MQ",
+                                  "MR",
+                                  "MS",
+                                  "MT",
+                                  "MU",
+                                  "MV",
+                                  "MW",
+                                  "MX",
+                                  "MY",
+                                  "MZ",
+                                  "NA",
+                                  "NC",
+                                  "NE",
+                                  "NF",
+                                  "NG",
+                                  "NI",
+                                  "NL",
+                                  "NO",
+                                  "NP",
+                                  "NR",
+                                  "NU",
+                                  "NZ",
+                                  "OM",
+                                  "PA",
+                                  "PE",
+                                  "PF",
+                                  "PG",
+                                  "PH",
+                                  "PK",
+                                  "PL",
+                                  "PM",
+                                  "PN",
+                                  "PR",
+                                  "PS",
+                                  "PT",
+                                  "PW",
+                                  "PY",
+                                  "QA",
+                                  "RE",
+                                  "RO",
+                                  "RS",
+                                  "RU",
+                                  "RW",
+                                  "SA",
+                                  "SB",
+                                  "SC",
+                                  "SD",
+                                  "SE",
+                                  "SG",
+                                  "SH",
+                                  "SI",
+                                  "SJ",
+                                  "SK",
+                                  "SL",
+                                  "SM",
+                                  "SN",
+                                  "SO",
+                                  "SR",
+                                  "SS",
+                                  "ST",
+                                  "SV",
+                                  "SX",
+                                  "SY",
+                                  "SZ",
+                                  "TC",
+                                  "TD",
+                                  "TF",
+                                  "TG",
+                                  "TH",
+                                  "TJ",
+                                  "TK",
+                                  "TL",
+                                  "TM",
+                                  "TN",
+                                  "TO",
+                                  "TR",
+                                  "TT",
+                                  "TV",
+                                  "TW",
+                                  "TZ",
+                                  "UA",
+                                  "UG",
+                                  "UM",
+                                  "US",
+                                  "UY",
+                                  "UZ",
+                                  "VA",
+                                  "VC",
+                                  "VE",
+                                  "VG",
+                                  "VI",
+                                  "VN",
+                                  "VU",
+                                  "WF",
+                                  "WS",
+                                  "YE",
+                                  "YT",
+                                  "ZA",
+                                  "ZM",
+                                  "ZW"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "const": "UNKNOWN"
+                              }
+                            ]
+                          },
+                          "defaultPolicy": {
+                            "type": "string",
+                            "enum": [
+                              "ALLOW",
+                              "ALLOW_WITH_WARNING",
+                              "BLOCK_WITHOUT_CONSENT"
+                            ]
+                          },
+                          "override": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "policy": {
+                                    "type": "string",
+                                    "enum": [
+                                      "ALLOW",
+                                      "ALLOW_WITH_WARNING",
+                                      "BLOCK_WITHOUT_CONSENT"
+                                    ]
+                                  },
+                                  "at": {
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                  },
+                                  "byName": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "textVersion": {
+                                    "type": "string"
+                                  },
+                                  "current": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "policy",
+                                  "at",
+                                  "byName",
+                                  "textVersion",
+                                  "current"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "effectivePolicy": {
+                            "type": "string",
+                            "enum": [
+                              "ALLOW",
+                              "ALLOW_WITH_WARNING",
+                              "BLOCK_WITHOUT_CONSENT"
+                            ]
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "ALLOWED",
+                              "NEEDS_ATTESTATION",
+                              "BLOCKED"
+                            ]
+                          },
+                          "reason": {
+                            "type": "string",
+                            "enum": [
+                              "LAUNCH_MARKET",
+                              "IMPLIED_CONSENT_ATTESTED",
+                              "IMPLIED_CONSENT_MISSING",
+                              "WARNING_ATTESTED",
+                              "WARNING_ATTESTATION_MISSING",
+                              "OVERRIDE_ATTESTED",
+                              "CONSENT_ON_RECORD",
+                              "CONSENT_REQUIRED"
+                            ]
+                          },
+                          "launchMarket": {
+                            "type": "boolean"
+                          },
+                          "note": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "code",
+                          "defaultPolicy",
+                          "override",
+                          "effectivePolicy",
+                          "status",
+                          "reason",
+                          "launchMarket",
+                          "note"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "version",
+                    "attestations",
+                    "countries"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem details (RFC 9457) with a stable `code`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Compliance"
+        ],
+        "summary": "Withdraw a workspace attestation",
+        "operationId": "delete_workspaces_workspaceId_compliance_country_policy_attestations_key",
+        "description": "Permission: `compliance.manage`. 403 WORKSPACE_RESTRICTED while the workspace is read-only or pending deletion.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Requested-With",
+            "in": "header",
+            "required": true,
+            "description": "CSRF defence: must be `lga-web` on every state-changing request (08 §8).",
+            "schema": {
+              "type": "string",
+              "const": "lga-web"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "version": {
+                      "type": "string"
+                    },
+                    "attestations": {
+                      "type": "object",
+                      "properties": {
+                        "IMPLIED_CONSENT_CA_AU": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "at": {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                },
+                                "byName": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "textVersion": {
+                                  "type": "string"
+                                },
+                                "current": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "at",
+                                "byName",
+                                "textVersion",
+                                "current"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "WARNING_COUNTRIES": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "at": {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                },
+                                "byName": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "textVersion": {
+                                  "type": "string"
+                                },
+                                "current": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "at",
+                                "byName",
+                                "textVersion",
+                                "current"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "IMPLIED_CONSENT_CA_AU",
+                        "WARNING_COUNTRIES"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "countries": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "AD",
+                                  "AE",
+                                  "AF",
+                                  "AG",
+                                  "AI",
+                                  "AL",
+                                  "AM",
+                                  "AO",
+                                  "AQ",
+                                  "AR",
+                                  "AS",
+                                  "AT",
+                                  "AU",
+                                  "AW",
+                                  "AX",
+                                  "AZ",
+                                  "BA",
+                                  "BB",
+                                  "BD",
+                                  "BE",
+                                  "BF",
+                                  "BG",
+                                  "BH",
+                                  "BI",
+                                  "BJ",
+                                  "BL",
+                                  "BM",
+                                  "BN",
+                                  "BO",
+                                  "BQ",
+                                  "BR",
+                                  "BS",
+                                  "BT",
+                                  "BV",
+                                  "BW",
+                                  "BY",
+                                  "BZ",
+                                  "CA",
+                                  "CC",
+                                  "CD",
+                                  "CF",
+                                  "CG",
+                                  "CH",
+                                  "CI",
+                                  "CK",
+                                  "CL",
+                                  "CM",
+                                  "CN",
+                                  "CO",
+                                  "CR",
+                                  "CU",
+                                  "CV",
+                                  "CW",
+                                  "CX",
+                                  "CY",
+                                  "CZ",
+                                  "DE",
+                                  "DJ",
+                                  "DK",
+                                  "DM",
+                                  "DO",
+                                  "DZ",
+                                  "EC",
+                                  "EE",
+                                  "EG",
+                                  "EH",
+                                  "ER",
+                                  "ES",
+                                  "ET",
+                                  "FI",
+                                  "FJ",
+                                  "FK",
+                                  "FM",
+                                  "FO",
+                                  "FR",
+                                  "GA",
+                                  "GB",
+                                  "GD",
+                                  "GE",
+                                  "GF",
+                                  "GG",
+                                  "GH",
+                                  "GI",
+                                  "GL",
+                                  "GM",
+                                  "GN",
+                                  "GP",
+                                  "GQ",
+                                  "GR",
+                                  "GS",
+                                  "GT",
+                                  "GU",
+                                  "GW",
+                                  "GY",
+                                  "HK",
+                                  "HM",
+                                  "HN",
+                                  "HR",
+                                  "HT",
+                                  "HU",
+                                  "ID",
+                                  "IE",
+                                  "IL",
+                                  "IM",
+                                  "IN",
+                                  "IO",
+                                  "IQ",
+                                  "IR",
+                                  "IS",
+                                  "IT",
+                                  "JE",
+                                  "JM",
+                                  "JO",
+                                  "JP",
+                                  "KE",
+                                  "KG",
+                                  "KH",
+                                  "KI",
+                                  "KM",
+                                  "KN",
+                                  "KP",
+                                  "KR",
+                                  "KW",
+                                  "KY",
+                                  "KZ",
+                                  "LA",
+                                  "LB",
+                                  "LC",
+                                  "LI",
+                                  "LK",
+                                  "LR",
+                                  "LS",
+                                  "LT",
+                                  "LU",
+                                  "LV",
+                                  "LY",
+                                  "MA",
+                                  "MC",
+                                  "MD",
+                                  "ME",
+                                  "MF",
+                                  "MG",
+                                  "MH",
+                                  "MK",
+                                  "ML",
+                                  "MM",
+                                  "MN",
+                                  "MO",
+                                  "MP",
+                                  "MQ",
+                                  "MR",
+                                  "MS",
+                                  "MT",
+                                  "MU",
+                                  "MV",
+                                  "MW",
+                                  "MX",
+                                  "MY",
+                                  "MZ",
+                                  "NA",
+                                  "NC",
+                                  "NE",
+                                  "NF",
+                                  "NG",
+                                  "NI",
+                                  "NL",
+                                  "NO",
+                                  "NP",
+                                  "NR",
+                                  "NU",
+                                  "NZ",
+                                  "OM",
+                                  "PA",
+                                  "PE",
+                                  "PF",
+                                  "PG",
+                                  "PH",
+                                  "PK",
+                                  "PL",
+                                  "PM",
+                                  "PN",
+                                  "PR",
+                                  "PS",
+                                  "PT",
+                                  "PW",
+                                  "PY",
+                                  "QA",
+                                  "RE",
+                                  "RO",
+                                  "RS",
+                                  "RU",
+                                  "RW",
+                                  "SA",
+                                  "SB",
+                                  "SC",
+                                  "SD",
+                                  "SE",
+                                  "SG",
+                                  "SH",
+                                  "SI",
+                                  "SJ",
+                                  "SK",
+                                  "SL",
+                                  "SM",
+                                  "SN",
+                                  "SO",
+                                  "SR",
+                                  "SS",
+                                  "ST",
+                                  "SV",
+                                  "SX",
+                                  "SY",
+                                  "SZ",
+                                  "TC",
+                                  "TD",
+                                  "TF",
+                                  "TG",
+                                  "TH",
+                                  "TJ",
+                                  "TK",
+                                  "TL",
+                                  "TM",
+                                  "TN",
+                                  "TO",
+                                  "TR",
+                                  "TT",
+                                  "TV",
+                                  "TW",
+                                  "TZ",
+                                  "UA",
+                                  "UG",
+                                  "UM",
+                                  "US",
+                                  "UY",
+                                  "UZ",
+                                  "VA",
+                                  "VC",
+                                  "VE",
+                                  "VG",
+                                  "VI",
+                                  "VN",
+                                  "VU",
+                                  "WF",
+                                  "WS",
+                                  "YE",
+                                  "YT",
+                                  "ZA",
+                                  "ZM",
+                                  "ZW"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "const": "UNKNOWN"
+                              }
+                            ]
+                          },
+                          "defaultPolicy": {
+                            "type": "string",
+                            "enum": [
+                              "ALLOW",
+                              "ALLOW_WITH_WARNING",
+                              "BLOCK_WITHOUT_CONSENT"
+                            ]
+                          },
+                          "override": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "policy": {
+                                    "type": "string",
+                                    "enum": [
+                                      "ALLOW",
+                                      "ALLOW_WITH_WARNING",
+                                      "BLOCK_WITHOUT_CONSENT"
+                                    ]
+                                  },
+                                  "at": {
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                  },
+                                  "byName": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "textVersion": {
+                                    "type": "string"
+                                  },
+                                  "current": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "policy",
+                                  "at",
+                                  "byName",
+                                  "textVersion",
+                                  "current"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "effectivePolicy": {
+                            "type": "string",
+                            "enum": [
+                              "ALLOW",
+                              "ALLOW_WITH_WARNING",
+                              "BLOCK_WITHOUT_CONSENT"
+                            ]
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "ALLOWED",
+                              "NEEDS_ATTESTATION",
+                              "BLOCKED"
+                            ]
+                          },
+                          "reason": {
+                            "type": "string",
+                            "enum": [
+                              "LAUNCH_MARKET",
+                              "IMPLIED_CONSENT_ATTESTED",
+                              "IMPLIED_CONSENT_MISSING",
+                              "WARNING_ATTESTED",
+                              "WARNING_ATTESTATION_MISSING",
+                              "OVERRIDE_ATTESTED",
+                              "CONSENT_ON_RECORD",
+                              "CONSENT_REQUIRED"
+                            ]
+                          },
+                          "launchMarket": {
+                            "type": "boolean"
+                          },
+                          "note": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "code",
+                          "defaultPolicy",
+                          "override",
+                          "effectivePolicy",
+                          "status",
+                          "reason",
+                          "launchMarket",
+                          "note"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "version",
+                    "attestations",
+                    "countries"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem details (RFC 9457) with a stable `code`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/compliance/country-policy/overrides/{country}": {
+      "put": {
+        "tags": [
+          "Compliance"
+        ],
+        "summary": "Change the policy for one country, with an accepted attestation",
+        "operationId": "put_workspaces_workspaceId_compliance_country_policy_overrides_country",
+        "description": "Permission: `compliance.manage`. 403 WORKSPACE_RESTRICTED while the workspace is read-only or pending deletion.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "country",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Requested-With",
+            "in": "header",
+            "required": true,
+            "description": "CSRF defence: must be `lga-web` on every state-changing request (08 §8).",
+            "schema": {
+              "type": "string",
+              "const": "lga-web"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "policy": {
+                    "type": "string",
+                    "enum": [
+                      "ALLOW",
+                      "ALLOW_WITH_WARNING",
+                      "BLOCK_WITHOUT_CONSENT"
+                    ]
+                  },
+                  "attestation": {
+                    "type": "object",
+                    "properties": {
+                      "accepted": {
+                        "type": "boolean",
+                        "const": true
+                      },
+                      "textVersion": {
+                        "type": "string",
+                        "maxLength": 40
+                      }
+                    },
+                    "required": [
+                      "accepted",
+                      "textVersion"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "policy",
+                  "attestation"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "version": {
+                      "type": "string"
+                    },
+                    "attestations": {
+                      "type": "object",
+                      "properties": {
+                        "IMPLIED_CONSENT_CA_AU": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "at": {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                },
+                                "byName": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "textVersion": {
+                                  "type": "string"
+                                },
+                                "current": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "at",
+                                "byName",
+                                "textVersion",
+                                "current"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "WARNING_COUNTRIES": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "at": {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                },
+                                "byName": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "textVersion": {
+                                  "type": "string"
+                                },
+                                "current": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "at",
+                                "byName",
+                                "textVersion",
+                                "current"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "IMPLIED_CONSENT_CA_AU",
+                        "WARNING_COUNTRIES"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "countries": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "AD",
+                                  "AE",
+                                  "AF",
+                                  "AG",
+                                  "AI",
+                                  "AL",
+                                  "AM",
+                                  "AO",
+                                  "AQ",
+                                  "AR",
+                                  "AS",
+                                  "AT",
+                                  "AU",
+                                  "AW",
+                                  "AX",
+                                  "AZ",
+                                  "BA",
+                                  "BB",
+                                  "BD",
+                                  "BE",
+                                  "BF",
+                                  "BG",
+                                  "BH",
+                                  "BI",
+                                  "BJ",
+                                  "BL",
+                                  "BM",
+                                  "BN",
+                                  "BO",
+                                  "BQ",
+                                  "BR",
+                                  "BS",
+                                  "BT",
+                                  "BV",
+                                  "BW",
+                                  "BY",
+                                  "BZ",
+                                  "CA",
+                                  "CC",
+                                  "CD",
+                                  "CF",
+                                  "CG",
+                                  "CH",
+                                  "CI",
+                                  "CK",
+                                  "CL",
+                                  "CM",
+                                  "CN",
+                                  "CO",
+                                  "CR",
+                                  "CU",
+                                  "CV",
+                                  "CW",
+                                  "CX",
+                                  "CY",
+                                  "CZ",
+                                  "DE",
+                                  "DJ",
+                                  "DK",
+                                  "DM",
+                                  "DO",
+                                  "DZ",
+                                  "EC",
+                                  "EE",
+                                  "EG",
+                                  "EH",
+                                  "ER",
+                                  "ES",
+                                  "ET",
+                                  "FI",
+                                  "FJ",
+                                  "FK",
+                                  "FM",
+                                  "FO",
+                                  "FR",
+                                  "GA",
+                                  "GB",
+                                  "GD",
+                                  "GE",
+                                  "GF",
+                                  "GG",
+                                  "GH",
+                                  "GI",
+                                  "GL",
+                                  "GM",
+                                  "GN",
+                                  "GP",
+                                  "GQ",
+                                  "GR",
+                                  "GS",
+                                  "GT",
+                                  "GU",
+                                  "GW",
+                                  "GY",
+                                  "HK",
+                                  "HM",
+                                  "HN",
+                                  "HR",
+                                  "HT",
+                                  "HU",
+                                  "ID",
+                                  "IE",
+                                  "IL",
+                                  "IM",
+                                  "IN",
+                                  "IO",
+                                  "IQ",
+                                  "IR",
+                                  "IS",
+                                  "IT",
+                                  "JE",
+                                  "JM",
+                                  "JO",
+                                  "JP",
+                                  "KE",
+                                  "KG",
+                                  "KH",
+                                  "KI",
+                                  "KM",
+                                  "KN",
+                                  "KP",
+                                  "KR",
+                                  "KW",
+                                  "KY",
+                                  "KZ",
+                                  "LA",
+                                  "LB",
+                                  "LC",
+                                  "LI",
+                                  "LK",
+                                  "LR",
+                                  "LS",
+                                  "LT",
+                                  "LU",
+                                  "LV",
+                                  "LY",
+                                  "MA",
+                                  "MC",
+                                  "MD",
+                                  "ME",
+                                  "MF",
+                                  "MG",
+                                  "MH",
+                                  "MK",
+                                  "ML",
+                                  "MM",
+                                  "MN",
+                                  "MO",
+                                  "MP",
+                                  "MQ",
+                                  "MR",
+                                  "MS",
+                                  "MT",
+                                  "MU",
+                                  "MV",
+                                  "MW",
+                                  "MX",
+                                  "MY",
+                                  "MZ",
+                                  "NA",
+                                  "NC",
+                                  "NE",
+                                  "NF",
+                                  "NG",
+                                  "NI",
+                                  "NL",
+                                  "NO",
+                                  "NP",
+                                  "NR",
+                                  "NU",
+                                  "NZ",
+                                  "OM",
+                                  "PA",
+                                  "PE",
+                                  "PF",
+                                  "PG",
+                                  "PH",
+                                  "PK",
+                                  "PL",
+                                  "PM",
+                                  "PN",
+                                  "PR",
+                                  "PS",
+                                  "PT",
+                                  "PW",
+                                  "PY",
+                                  "QA",
+                                  "RE",
+                                  "RO",
+                                  "RS",
+                                  "RU",
+                                  "RW",
+                                  "SA",
+                                  "SB",
+                                  "SC",
+                                  "SD",
+                                  "SE",
+                                  "SG",
+                                  "SH",
+                                  "SI",
+                                  "SJ",
+                                  "SK",
+                                  "SL",
+                                  "SM",
+                                  "SN",
+                                  "SO",
+                                  "SR",
+                                  "SS",
+                                  "ST",
+                                  "SV",
+                                  "SX",
+                                  "SY",
+                                  "SZ",
+                                  "TC",
+                                  "TD",
+                                  "TF",
+                                  "TG",
+                                  "TH",
+                                  "TJ",
+                                  "TK",
+                                  "TL",
+                                  "TM",
+                                  "TN",
+                                  "TO",
+                                  "TR",
+                                  "TT",
+                                  "TV",
+                                  "TW",
+                                  "TZ",
+                                  "UA",
+                                  "UG",
+                                  "UM",
+                                  "US",
+                                  "UY",
+                                  "UZ",
+                                  "VA",
+                                  "VC",
+                                  "VE",
+                                  "VG",
+                                  "VI",
+                                  "VN",
+                                  "VU",
+                                  "WF",
+                                  "WS",
+                                  "YE",
+                                  "YT",
+                                  "ZA",
+                                  "ZM",
+                                  "ZW"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "const": "UNKNOWN"
+                              }
+                            ]
+                          },
+                          "defaultPolicy": {
+                            "type": "string",
+                            "enum": [
+                              "ALLOW",
+                              "ALLOW_WITH_WARNING",
+                              "BLOCK_WITHOUT_CONSENT"
+                            ]
+                          },
+                          "override": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "policy": {
+                                    "type": "string",
+                                    "enum": [
+                                      "ALLOW",
+                                      "ALLOW_WITH_WARNING",
+                                      "BLOCK_WITHOUT_CONSENT"
+                                    ]
+                                  },
+                                  "at": {
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                  },
+                                  "byName": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "textVersion": {
+                                    "type": "string"
+                                  },
+                                  "current": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "policy",
+                                  "at",
+                                  "byName",
+                                  "textVersion",
+                                  "current"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "effectivePolicy": {
+                            "type": "string",
+                            "enum": [
+                              "ALLOW",
+                              "ALLOW_WITH_WARNING",
+                              "BLOCK_WITHOUT_CONSENT"
+                            ]
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "ALLOWED",
+                              "NEEDS_ATTESTATION",
+                              "BLOCKED"
+                            ]
+                          },
+                          "reason": {
+                            "type": "string",
+                            "enum": [
+                              "LAUNCH_MARKET",
+                              "IMPLIED_CONSENT_ATTESTED",
+                              "IMPLIED_CONSENT_MISSING",
+                              "WARNING_ATTESTED",
+                              "WARNING_ATTESTATION_MISSING",
+                              "OVERRIDE_ATTESTED",
+                              "CONSENT_ON_RECORD",
+                              "CONSENT_REQUIRED"
+                            ]
+                          },
+                          "launchMarket": {
+                            "type": "boolean"
+                          },
+                          "note": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "code",
+                          "defaultPolicy",
+                          "override",
+                          "effectivePolicy",
+                          "status",
+                          "reason",
+                          "launchMarket",
+                          "note"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "version",
+                    "attestations",
+                    "countries"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem details (RFC 9457) with a stable `code`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Compliance"
+        ],
+        "summary": "Reset one country to the default policy",
+        "operationId": "delete_workspaces_workspaceId_compliance_country_policy_overrides_country",
+        "description": "Permission: `compliance.manage`. 403 WORKSPACE_RESTRICTED while the workspace is read-only or pending deletion.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "country",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Requested-With",
+            "in": "header",
+            "required": true,
+            "description": "CSRF defence: must be `lga-web` on every state-changing request (08 §8).",
+            "schema": {
+              "type": "string",
+              "const": "lga-web"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "version": {
+                      "type": "string"
+                    },
+                    "attestations": {
+                      "type": "object",
+                      "properties": {
+                        "IMPLIED_CONSENT_CA_AU": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "at": {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                },
+                                "byName": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "textVersion": {
+                                  "type": "string"
+                                },
+                                "current": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "at",
+                                "byName",
+                                "textVersion",
+                                "current"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "WARNING_COUNTRIES": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "at": {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                },
+                                "byName": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "textVersion": {
+                                  "type": "string"
+                                },
+                                "current": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "at",
+                                "byName",
+                                "textVersion",
+                                "current"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "IMPLIED_CONSENT_CA_AU",
+                        "WARNING_COUNTRIES"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "countries": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "AD",
+                                  "AE",
+                                  "AF",
+                                  "AG",
+                                  "AI",
+                                  "AL",
+                                  "AM",
+                                  "AO",
+                                  "AQ",
+                                  "AR",
+                                  "AS",
+                                  "AT",
+                                  "AU",
+                                  "AW",
+                                  "AX",
+                                  "AZ",
+                                  "BA",
+                                  "BB",
+                                  "BD",
+                                  "BE",
+                                  "BF",
+                                  "BG",
+                                  "BH",
+                                  "BI",
+                                  "BJ",
+                                  "BL",
+                                  "BM",
+                                  "BN",
+                                  "BO",
+                                  "BQ",
+                                  "BR",
+                                  "BS",
+                                  "BT",
+                                  "BV",
+                                  "BW",
+                                  "BY",
+                                  "BZ",
+                                  "CA",
+                                  "CC",
+                                  "CD",
+                                  "CF",
+                                  "CG",
+                                  "CH",
+                                  "CI",
+                                  "CK",
+                                  "CL",
+                                  "CM",
+                                  "CN",
+                                  "CO",
+                                  "CR",
+                                  "CU",
+                                  "CV",
+                                  "CW",
+                                  "CX",
+                                  "CY",
+                                  "CZ",
+                                  "DE",
+                                  "DJ",
+                                  "DK",
+                                  "DM",
+                                  "DO",
+                                  "DZ",
+                                  "EC",
+                                  "EE",
+                                  "EG",
+                                  "EH",
+                                  "ER",
+                                  "ES",
+                                  "ET",
+                                  "FI",
+                                  "FJ",
+                                  "FK",
+                                  "FM",
+                                  "FO",
+                                  "FR",
+                                  "GA",
+                                  "GB",
+                                  "GD",
+                                  "GE",
+                                  "GF",
+                                  "GG",
+                                  "GH",
+                                  "GI",
+                                  "GL",
+                                  "GM",
+                                  "GN",
+                                  "GP",
+                                  "GQ",
+                                  "GR",
+                                  "GS",
+                                  "GT",
+                                  "GU",
+                                  "GW",
+                                  "GY",
+                                  "HK",
+                                  "HM",
+                                  "HN",
+                                  "HR",
+                                  "HT",
+                                  "HU",
+                                  "ID",
+                                  "IE",
+                                  "IL",
+                                  "IM",
+                                  "IN",
+                                  "IO",
+                                  "IQ",
+                                  "IR",
+                                  "IS",
+                                  "IT",
+                                  "JE",
+                                  "JM",
+                                  "JO",
+                                  "JP",
+                                  "KE",
+                                  "KG",
+                                  "KH",
+                                  "KI",
+                                  "KM",
+                                  "KN",
+                                  "KP",
+                                  "KR",
+                                  "KW",
+                                  "KY",
+                                  "KZ",
+                                  "LA",
+                                  "LB",
+                                  "LC",
+                                  "LI",
+                                  "LK",
+                                  "LR",
+                                  "LS",
+                                  "LT",
+                                  "LU",
+                                  "LV",
+                                  "LY",
+                                  "MA",
+                                  "MC",
+                                  "MD",
+                                  "ME",
+                                  "MF",
+                                  "MG",
+                                  "MH",
+                                  "MK",
+                                  "ML",
+                                  "MM",
+                                  "MN",
+                                  "MO",
+                                  "MP",
+                                  "MQ",
+                                  "MR",
+                                  "MS",
+                                  "MT",
+                                  "MU",
+                                  "MV",
+                                  "MW",
+                                  "MX",
+                                  "MY",
+                                  "MZ",
+                                  "NA",
+                                  "NC",
+                                  "NE",
+                                  "NF",
+                                  "NG",
+                                  "NI",
+                                  "NL",
+                                  "NO",
+                                  "NP",
+                                  "NR",
+                                  "NU",
+                                  "NZ",
+                                  "OM",
+                                  "PA",
+                                  "PE",
+                                  "PF",
+                                  "PG",
+                                  "PH",
+                                  "PK",
+                                  "PL",
+                                  "PM",
+                                  "PN",
+                                  "PR",
+                                  "PS",
+                                  "PT",
+                                  "PW",
+                                  "PY",
+                                  "QA",
+                                  "RE",
+                                  "RO",
+                                  "RS",
+                                  "RU",
+                                  "RW",
+                                  "SA",
+                                  "SB",
+                                  "SC",
+                                  "SD",
+                                  "SE",
+                                  "SG",
+                                  "SH",
+                                  "SI",
+                                  "SJ",
+                                  "SK",
+                                  "SL",
+                                  "SM",
+                                  "SN",
+                                  "SO",
+                                  "SR",
+                                  "SS",
+                                  "ST",
+                                  "SV",
+                                  "SX",
+                                  "SY",
+                                  "SZ",
+                                  "TC",
+                                  "TD",
+                                  "TF",
+                                  "TG",
+                                  "TH",
+                                  "TJ",
+                                  "TK",
+                                  "TL",
+                                  "TM",
+                                  "TN",
+                                  "TO",
+                                  "TR",
+                                  "TT",
+                                  "TV",
+                                  "TW",
+                                  "TZ",
+                                  "UA",
+                                  "UG",
+                                  "UM",
+                                  "US",
+                                  "UY",
+                                  "UZ",
+                                  "VA",
+                                  "VC",
+                                  "VE",
+                                  "VG",
+                                  "VI",
+                                  "VN",
+                                  "VU",
+                                  "WF",
+                                  "WS",
+                                  "YE",
+                                  "YT",
+                                  "ZA",
+                                  "ZM",
+                                  "ZW"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "const": "UNKNOWN"
+                              }
+                            ]
+                          },
+                          "defaultPolicy": {
+                            "type": "string",
+                            "enum": [
+                              "ALLOW",
+                              "ALLOW_WITH_WARNING",
+                              "BLOCK_WITHOUT_CONSENT"
+                            ]
+                          },
+                          "override": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "policy": {
+                                    "type": "string",
+                                    "enum": [
+                                      "ALLOW",
+                                      "ALLOW_WITH_WARNING",
+                                      "BLOCK_WITHOUT_CONSENT"
+                                    ]
+                                  },
+                                  "at": {
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                  },
+                                  "byName": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "textVersion": {
+                                    "type": "string"
+                                  },
+                                  "current": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "policy",
+                                  "at",
+                                  "byName",
+                                  "textVersion",
+                                  "current"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "effectivePolicy": {
+                            "type": "string",
+                            "enum": [
+                              "ALLOW",
+                              "ALLOW_WITH_WARNING",
+                              "BLOCK_WITHOUT_CONSENT"
+                            ]
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "ALLOWED",
+                              "NEEDS_ATTESTATION",
+                              "BLOCKED"
+                            ]
+                          },
+                          "reason": {
+                            "type": "string",
+                            "enum": [
+                              "LAUNCH_MARKET",
+                              "IMPLIED_CONSENT_ATTESTED",
+                              "IMPLIED_CONSENT_MISSING",
+                              "WARNING_ATTESTED",
+                              "WARNING_ATTESTATION_MISSING",
+                              "OVERRIDE_ATTESTED",
+                              "CONSENT_ON_RECORD",
+                              "CONSENT_REQUIRED"
+                            ]
+                          },
+                          "launchMarket": {
+                            "type": "boolean"
+                          },
+                          "note": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "code",
+                          "defaultPolicy",
+                          "override",
+                          "effectivePolicy",
+                          "status",
+                          "reason",
+                          "launchMarket",
+                          "note"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "version",
+                    "attestations",
+                    "countries"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem details (RFC 9457) with a stable `code`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/workspaces/{workspaceId}/contacts": {
       "get": {
         "tags": [
@@ -15569,6 +18393,46 @@
                               "null"
                             ]
                           },
+                          "countryPolicy": {
+                            "type": "object",
+                            "properties": {
+                              "policy": {
+                                "type": "string",
+                                "enum": [
+                                  "ALLOW",
+                                  "ALLOW_WITH_WARNING",
+                                  "BLOCK_WITHOUT_CONSENT"
+                                ]
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "ALLOWED",
+                                  "NEEDS_ATTESTATION",
+                                  "BLOCKED"
+                                ]
+                              },
+                              "reason": {
+                                "type": "string",
+                                "enum": [
+                                  "LAUNCH_MARKET",
+                                  "IMPLIED_CONSENT_ATTESTED",
+                                  "IMPLIED_CONSENT_MISSING",
+                                  "WARNING_ATTESTED",
+                                  "WARNING_ATTESTATION_MISSING",
+                                  "OVERRIDE_ATTESTED",
+                                  "CONSENT_ON_RECORD",
+                                  "CONSENT_REQUIRED"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "policy",
+                              "status",
+                              "reason"
+                            ],
+                            "additionalProperties": false
+                          },
                           "status": {
                             "type": "string",
                             "enum": [
@@ -15639,6 +18503,7 @@
                           "verificationPending",
                           "emailSearchPending",
                           "country",
+                          "countryPolicy",
                           "status",
                           "source",
                           "company",
@@ -16166,6 +19031,57 @@
                         "null"
                       ]
                     },
+                    "countryPolicy": {
+                      "type": "object",
+                      "properties": {
+                        "policy": {
+                          "type": "string",
+                          "enum": [
+                            "ALLOW",
+                            "ALLOW_WITH_WARNING",
+                            "BLOCK_WITHOUT_CONSENT"
+                          ]
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "ALLOWED",
+                            "NEEDS_ATTESTATION",
+                            "BLOCKED"
+                          ]
+                        },
+                        "reason": {
+                          "type": "string",
+                          "enum": [
+                            "LAUNCH_MARKET",
+                            "IMPLIED_CONSENT_ATTESTED",
+                            "IMPLIED_CONSENT_MISSING",
+                            "WARNING_ATTESTED",
+                            "WARNING_ATTESTATION_MISSING",
+                            "OVERRIDE_ATTESTED",
+                            "CONSENT_ON_RECORD",
+                            "CONSENT_REQUIRED"
+                          ]
+                        },
+                        "unknownCountry": {
+                          "type": "boolean"
+                        },
+                        "note": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "policy",
+                        "status",
+                        "reason",
+                        "unknownCountry",
+                        "note"
+                      ],
+                      "additionalProperties": false
+                    },
                     "status": {
                       "type": "string",
                       "enum": [
@@ -16266,6 +19182,9 @@
                         "CONSENT",
                         "CUSTOMER_PROVIDED"
                       ]
+                    },
+                    "suppressed": {
+                      "type": "boolean"
                     },
                     "emailConfidence": {
                       "anyOf": [
@@ -16463,6 +19382,7 @@
                     "verificationPending",
                     "emailSearchPending",
                     "country",
+                    "countryPolicy",
                     "status",
                     "source",
                     "company",
@@ -16475,6 +19395,7 @@
                     "linkedinUrl",
                     "timezone",
                     "lawfulBasis",
+                    "suppressed",
                     "emailConfidence",
                     "verification",
                     "leads",
@@ -16602,6 +19523,57 @@
                         "null"
                       ]
                     },
+                    "countryPolicy": {
+                      "type": "object",
+                      "properties": {
+                        "policy": {
+                          "type": "string",
+                          "enum": [
+                            "ALLOW",
+                            "ALLOW_WITH_WARNING",
+                            "BLOCK_WITHOUT_CONSENT"
+                          ]
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "ALLOWED",
+                            "NEEDS_ATTESTATION",
+                            "BLOCKED"
+                          ]
+                        },
+                        "reason": {
+                          "type": "string",
+                          "enum": [
+                            "LAUNCH_MARKET",
+                            "IMPLIED_CONSENT_ATTESTED",
+                            "IMPLIED_CONSENT_MISSING",
+                            "WARNING_ATTESTED",
+                            "WARNING_ATTESTATION_MISSING",
+                            "OVERRIDE_ATTESTED",
+                            "CONSENT_ON_RECORD",
+                            "CONSENT_REQUIRED"
+                          ]
+                        },
+                        "unknownCountry": {
+                          "type": "boolean"
+                        },
+                        "note": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "policy",
+                        "status",
+                        "reason",
+                        "unknownCountry",
+                        "note"
+                      ],
+                      "additionalProperties": false
+                    },
                     "status": {
                       "type": "string",
                       "enum": [
@@ -16702,6 +19674,9 @@
                         "CONSENT",
                         "CUSTOMER_PROVIDED"
                       ]
+                    },
+                    "suppressed": {
+                      "type": "boolean"
                     },
                     "emailConfidence": {
                       "anyOf": [
@@ -16899,6 +19874,7 @@
                     "verificationPending",
                     "emailSearchPending",
                     "country",
+                    "countryPolicy",
                     "status",
                     "source",
                     "company",
@@ -16911,6 +19887,7 @@
                     "linkedinUrl",
                     "timezone",
                     "lawfulBasis",
+                    "suppressed",
                     "emailConfidence",
                     "verification",
                     "leads",
@@ -17377,6 +20354,57 @@
                         "null"
                       ]
                     },
+                    "countryPolicy": {
+                      "type": "object",
+                      "properties": {
+                        "policy": {
+                          "type": "string",
+                          "enum": [
+                            "ALLOW",
+                            "ALLOW_WITH_WARNING",
+                            "BLOCK_WITHOUT_CONSENT"
+                          ]
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "ALLOWED",
+                            "NEEDS_ATTESTATION",
+                            "BLOCKED"
+                          ]
+                        },
+                        "reason": {
+                          "type": "string",
+                          "enum": [
+                            "LAUNCH_MARKET",
+                            "IMPLIED_CONSENT_ATTESTED",
+                            "IMPLIED_CONSENT_MISSING",
+                            "WARNING_ATTESTED",
+                            "WARNING_ATTESTATION_MISSING",
+                            "OVERRIDE_ATTESTED",
+                            "CONSENT_ON_RECORD",
+                            "CONSENT_REQUIRED"
+                          ]
+                        },
+                        "unknownCountry": {
+                          "type": "boolean"
+                        },
+                        "note": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "policy",
+                        "status",
+                        "reason",
+                        "unknownCountry",
+                        "note"
+                      ],
+                      "additionalProperties": false
+                    },
                     "status": {
                       "type": "string",
                       "enum": [
@@ -17477,6 +20505,9 @@
                         "CONSENT",
                         "CUSTOMER_PROVIDED"
                       ]
+                    },
+                    "suppressed": {
+                      "type": "boolean"
                     },
                     "emailConfidence": {
                       "anyOf": [
@@ -17674,6 +20705,7 @@
                     "verificationPending",
                     "emailSearchPending",
                     "country",
+                    "countryPolicy",
                     "status",
                     "source",
                     "company",
@@ -17686,6 +20718,7 @@
                     "linkedinUrl",
                     "timezone",
                     "lawfulBasis",
+                    "suppressed",
                     "emailConfidence",
                     "verification",
                     "leads",
@@ -39299,6 +42332,590 @@
                   },
                   "required": [
                     "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem details (RFC 9457) with a stable `code`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/suppressions": {
+      "get": {
+        "tags": [
+          "Compliance"
+        ],
+        "summary": "Suppression list: search by address or domain, filter by kind and reason",
+        "operationId": "get_workspaces_workspaceId_suppressions",
+        "description": "Permission: `compliance.manage`.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 254
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "EMAIL",
+                "DOMAIN"
+              ]
+            }
+          },
+          {
+            "name": "reason",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "UNSUBSCRIBED",
+                "HARD_BOUNCE",
+                "COMPLAINT",
+                "MANUAL",
+                "ERASURE_REQUEST",
+                "OBJECTION",
+                "EXISTING_CUSTOMER",
+                "COMPETITOR",
+                "INVALID_ADDRESS"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "EMAIL",
+                              "DOMAIN"
+                            ]
+                          },
+                          "email": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "domain": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "hashedOnly": {
+                            "type": "boolean"
+                          },
+                          "reason": {
+                            "type": "string",
+                            "enum": [
+                              "UNSUBSCRIBED",
+                              "HARD_BOUNCE",
+                              "COMPLAINT",
+                              "MANUAL",
+                              "ERASURE_REQUEST",
+                              "OBJECTION",
+                              "EXISTING_CUSTOMER",
+                              "COMPETITOR",
+                              "INVALID_ADDRESS"
+                            ]
+                          },
+                          "protected": {
+                            "type": "boolean"
+                          },
+                          "note": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "sourceType": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "kind",
+                          "email",
+                          "domain",
+                          "hashedOnly",
+                          "reason",
+                          "protected",
+                          "note",
+                          "sourceType",
+                          "createdAt"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "nextCursor"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem details (RFC 9457) with a stable `code`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Compliance"
+        ],
+        "summary": "Suppress one address or domain (200 when it already was)",
+        "operationId": "post_workspaces_workspaceId_suppressions",
+        "description": "Permission: `compliance.manage`. 403 WORKSPACE_RESTRICTED while the workspace is read-only or pending deletion.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Requested-With",
+            "in": "header",
+            "required": true,
+            "description": "CSRF defence: must be `lga-web` on every state-changing request (08 §8).",
+            "schema": {
+              "type": "string",
+              "const": "lga-web"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "maxLength": 254
+                  },
+                  "domain": {
+                    "type": "string",
+                    "maxLength": 253
+                  },
+                  "reason": {
+                    "type": "string",
+                    "enum": [
+                      "MANUAL",
+                      "EXISTING_CUSTOMER",
+                      "COMPETITOR"
+                    ]
+                  },
+                  "note": {
+                    "type": "string",
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "suppression": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "EMAIL",
+                            "DOMAIN"
+                          ]
+                        },
+                        "email": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "domain": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "hashedOnly": {
+                          "type": "boolean"
+                        },
+                        "reason": {
+                          "type": "string",
+                          "enum": [
+                            "UNSUBSCRIBED",
+                            "HARD_BOUNCE",
+                            "COMPLAINT",
+                            "MANUAL",
+                            "ERASURE_REQUEST",
+                            "OBJECTION",
+                            "EXISTING_CUSTOMER",
+                            "COMPETITOR",
+                            "INVALID_ADDRESS"
+                          ]
+                        },
+                        "protected": {
+                          "type": "boolean"
+                        },
+                        "note": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "sourceType": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "createdAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "kind",
+                        "email",
+                        "domain",
+                        "hashedOnly",
+                        "reason",
+                        "protected",
+                        "note",
+                        "sourceType",
+                        "createdAt"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "alreadySuppressed": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "suppression",
+                    "alreadySuppressed"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem details (RFC 9457) with a stable `code`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/suppressions/{suppressionId}": {
+      "delete": {
+        "tags": [
+          "Compliance"
+        ],
+        "summary": "Remove an entry (409 for opt-outs, complaints and data requests)",
+        "operationId": "delete_workspaces_workspaceId_suppressions_suppressionId",
+        "description": "Permission: `compliance.manage`. 403 WORKSPACE_RESTRICTED while the workspace is read-only or pending deletion.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "suppressionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Requested-With",
+            "in": "header",
+            "required": true,
+            "description": "CSRF defence: must be `lga-web` on every state-changing request (08 §8).",
+            "schema": {
+              "type": "string",
+              "const": "lga-web"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "default": {
+            "description": "Problem details (RFC 9457) with a stable `code`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/suppressions/import": {
+      "post": {
+        "tags": [
+          "Compliance"
+        ],
+        "summary": "Suppress the addresses and domains of a CSV (≤ 1 MB, ≤ 10,000 rows)",
+        "operationId": "post_workspaces_workspaceId_suppressions_import",
+        "description": "Permission: `compliance.manage`. 403 WORKSPACE_RESTRICTED while the workspace is read-only or pending deletion.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "reason",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": "MANUAL",
+              "type": "string",
+              "enum": [
+                "MANUAL",
+                "EXISTING_CUSTOMER",
+                "COMPETITOR"
+              ]
+            }
+          },
+          {
+            "name": "X-Requested-With",
+            "in": "header",
+            "required": true,
+            "description": "CSRF defence: must be `lga-web` on every state-changing request (08 §8).",
+            "schema": {
+              "type": "string",
+              "const": "lga-web"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "added": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "alreadySuppressed": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "invalid": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "errors": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "row": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 9007199254740991
+                          },
+                          "code": {
+                            "type": "string",
+                            "enum": [
+                              "INVALID_VALUE"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "row",
+                          "code"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "added",
+                    "alreadySuppressed",
+                    "invalid",
+                    "errors"
                   ],
                   "additionalProperties": false
                 }

@@ -13,6 +13,7 @@ import { DomainError } from '../../../errors/domain-error.js';
 import type { WorkspaceAccess } from '../../../tenancy/workspace-access.service.js';
 import { AuditService, type RequestMeta } from '../../audit/index.js';
 import { CreditsService } from '../../billing/index.js';
+import { normalizeDomain, SuppressionChecker } from '../../compliance/index.js';
 import { isProviderAvailable, providerDefinition } from '../../integrations/index.js';
 import { ProspectsQueries } from '../../prospects/index.js';
 import { ENRICHMENT_REQUEST_LIMIT } from '../../verification/index.js';
@@ -49,6 +50,7 @@ export class EnrichmentService {
     private readonly queries: ProspectsQueries,
     private readonly audit: AuditService,
     private readonly limiter: RateLimiter,
+    private readonly suppression: SuppressionChecker,
     @Inject(APP_CONFIG) private readonly env: Pick<BaseServerEnv, 'INTEGRATIONS_MODE'>,
   ) {}
 
@@ -136,6 +138,7 @@ export class EnrichmentService {
       where: { workspaceId: access.workspaceId, id: { in: [...companyIds] } },
       select: {
         id: true,
+        domain: true,
         status: true,
         deletedAt: true,
         researchRequestedAt: true,
@@ -144,10 +147,15 @@ export class EnrichmentService {
         _count: { select: { researchFacts: { where: { expiresAt: { gt: now } } } } },
       },
     });
+    // A suppressed domain is never researched or charged (CMP-01, ADR-0051).
+    const hit = await this.suppression.check(access.workspaceId, {
+      domains: rows.map((r) => r.domain),
+    });
     let alreadyFresh = 0;
     const { queue, skipped } = this.partition(companyIds, rows, (r) => {
       const reason = decideCompany({ ...r, requestedAt: r.researchRequestedAt });
       if (reason) return reason;
+      if (hit.domains.has(normalizeDomain(r.domain))) return 'SUPPRESSED';
       if (researchIsFresh({ ...r, unexpiredFacts: r._count.researchFacts }, now)) {
         alreadyFresh += 1;
         return 'FRESH';

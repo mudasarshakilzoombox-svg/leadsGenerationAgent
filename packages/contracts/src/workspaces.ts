@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { DisplayNameSchema, EmailSchema, RoleKeySchema, TimezoneSchema } from './auth.js';
+import { ComplianceAttestationsSchema, CountryPolicyOverridesSchema } from './compliance.js';
 
 /** Roles that can be granted through invitations and role changes. OWNER only via transfer. */
 export const ASSIGNABLE_ROLE_VALUES = ['ADMIN', 'MEMBER', 'READ_ONLY'] as const;
@@ -89,6 +90,13 @@ export const WorkspaceSettingsSchema = z.looseObject({
   onboardingDismissedAt: z.iso.datetime().nullable().default(null).catch(null),
   /** PRD ENR-02 AC1: verify new contacts automatically (1 credit each). Defaults to ON. */
   autoVerify: z.boolean().default(true).catch(true),
+  /**
+   * PRD CMP-02 AC2: per-country policy overrides, each with its attestation (ADR-0051). A
+   * malformed value falls back to "no overrides", which is the stricter default.
+   */
+  countryPolicyOverrides: CountryPolicyOverridesSchema.default({}).catch({}),
+  /** SECURITY §10.2: workspace attestations (CA/AU implied consent, warning countries). */
+  complianceAttestations: ComplianceAttestationsSchema.default({}).catch({}),
 });
 export type WorkspaceSettings = z.infer<typeof WorkspaceSettingsSchema>;
 

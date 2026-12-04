@@ -280,8 +280,10 @@ flowchart TB
     enrichment --> prospecting
     enrichment --> integrations
     enrichment --> ai
+    enrichment --> compliance
     verification --> integrations
     verification --> billing
+    verification --> compliance
     scoring --> prospecting
     scoring --> icp
     scoring --> ai
@@ -584,7 +586,7 @@ app/
 | Inbox | `/threads`, `/threads/:id/messages`, `POST /threads/:id/reply`, `PATCH /classifications/:id` (override) |
 | Meetings | `/meetings`, `POST /meetings/suggest-slots` |
 | Analytics | `/analytics/overview`, `/analytics/campaigns/:id`, `/analytics/funnel` |
-| Compliance | `/suppressions`, `/dsar-requests`, `/compliance/country-policy` |
+| Compliance | `/suppressions`, `/dsar-requests`, `/compliance/country-policy` (implemented in P2.7, ADR-0051: `GET/POST /suppressions` (search, kind, reason; POST 201 or 200 `alreadySuppressed`), multipart `POST /suppressions/import?reason=`, `DELETE /suppressions/:id` (409 for protected reasons), `GET /compliance/country-policy`, `PUT/DELETE /compliance/country-policy/overrides/:country`, `POST/DELETE /compliance/country-policy/attestations/:key`; all `compliance.manage`) |
 | Billing | `GET /billing/plans`, `GET /billing/subscription`, `POST /billing/checkout` (plan or credit pack), `POST /billing/portal`, `GET /billing/usage`, `GET /billing/credits` (balance + grants + notice level) and `GET /billing/credits/history` (ledger, signed cursor): implemented in P2.2 (ADR-0046) |
 | Notifications | `GET /notifications`, `POST /notifications/:id/read`, `PATCH /me/notification-preferences` |
 | Platform admin (`SUPER_ADMIN`, `/api/v1/admin`) | `/admin/workspaces`, `PATCH /admin/workspaces/:id/standing`, `POST /admin/workspaces/:id/credit-adjustments`, `POST /admin/kill-switches`, `POST /admin/impersonations`, `GET /admin/system-health` |

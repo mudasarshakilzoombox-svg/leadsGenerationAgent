@@ -21,6 +21,10 @@ import { ImportsController } from '../imports/imports.controller.js';
 import { LeadListsController } from '../records/lead-lists.controller.js';
 import { RecordsController } from '../records/records.controller.js';
 import { IntegrationsController } from '../integrations/integrations.controller.js';
+import {
+  CountryPolicyController,
+  SuppressionsController,
+} from '../compliance/compliance.controller.js';
 import { EnrichmentController } from '../enrichment/enrichment.controller.js';
 
 /** HTTP surface for identity and workspaces. Business logic lives in @lga/core (ADR-0032). */
@@ -44,6 +48,8 @@ import { EnrichmentController } from '../enrichment/enrichment.controller.js';
     RecordsController,
     LeadListsController,
     EnrichmentController,
+    SuppressionsController,
+    CountryPolicyController,
   ],
   providers: [TenantGuard, { provide: APP_GUARD, useClass: SessionGuard }],
 })

@@ -99,7 +99,12 @@ import {
   ProviderCredentialReencryptReconciler,
   SharedCircuitBreaker,
 } from './integrations/index.js';
-import { SuppressionChecker } from './compliance/index.js';
+import {
+  CountryPolicyService,
+  SuppressionChecker,
+  SuppressionService,
+  SuppressionWriter,
+} from './compliance/index.js';
 import {
   DataSourceRecorder,
   DiscoveryJobs,
@@ -231,6 +236,9 @@ export class IdentityModule {
       ContactExportService,
       // Enrichment requests and homepage facts, API side (ENR-01/03/04, ADR-0050).
       EnrichmentService,
+      // Suppression list and country policy, API side (CMP-01/02, ADR-0051).
+      SuppressionService,
+      CountryPolicyService,
       {
         provide: BREACHED_PASSWORD_CHECKER,
         inject: [APP_CONFIG],
@@ -435,13 +443,14 @@ export class IntegrationsModule {
 }
 
 /**
- * Prospecting, shared by api and worker (ADR-0047): the discovery job producer and the
- * suppression check used at admission. Requires QueueModule.
+ * Prospecting, shared by api and worker (ADR-0047): the discovery job producer, the
+ * suppression check used at admission and the suppression writer (ADR-0051). Requires
+ * QueueModule.
  */
 @Module({})
 export class ProspectingModule {
   static forRoot(): DynamicModule {
-    const providers = [DiscoveryJobs, ImportJobs, SuppressionChecker];
+    const providers = [DiscoveryJobs, ImportJobs, SuppressionChecker, SuppressionWriter];
     return { module: ProspectingModule, global: true, providers, exports: providers };
   }
 }
