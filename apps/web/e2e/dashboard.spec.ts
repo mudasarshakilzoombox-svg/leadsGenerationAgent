@@ -17,6 +17,9 @@ const SCREENS: Array<[name: string, path: string, heading: RegExp]> = [
   ['find leads', '/find-leads', /^Find Leads$/],
   ['run discovery', '/find-leads/discover', /^Run discovery$/],
   ['import csv', '/find-leads/import', /^Import CSV$/],
+  ['companies', '/companies', /^Companies$/],
+  ['contacts', '/contacts', /^Contacts$/],
+  ['lead lists', '/lead-lists', /^Lead Lists$/],
 ];
 
 for (const [name, path, heading] of SCREENS) {

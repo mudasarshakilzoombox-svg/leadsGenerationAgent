@@ -26,11 +26,25 @@ import {
   ChangeEmailRequestSchema,
   ChangeMemberRoleRequestSchema,
   ChangePasswordRequestSchema,
+  AddListMembersRequestSchema,
+  AddListMembersResultSchema,
+  BulkRequestSchema,
+  BulkResultSchema,
   CompanyDetailSchema,
   CompanyItemSchema,
+  CompanyListQuerySchema,
+  ContactExportRequestSchema,
+  CreateCompanyRequestSchema,
+  CreateContactRequestSchema,
+  CreateLeadListRequestSchema,
+  LeadListSchema,
+  RemoveListMembersRequestSchema,
+  UpdateCompanyRequestSchema,
+  UpdateContactRequestSchema,
+  UpdateLeadListRequestSchema,
   ContactDetailSchema,
   ContactItemSchema,
-  ContactQuerySchema,
+  ContactListQuerySchema,
   ConversationDetailSchema,
   ConversationItemSchema,
   ConversationQuerySchema,
@@ -50,7 +64,6 @@ import {
   LeadListDetailSchema,
   LeadListItemSchema,
   LeadQuerySchema,
-  ListQuerySchema,
   ListResponse,
   LivenessSchema,
   LoginRequestSchema,
@@ -127,6 +140,7 @@ export type Tag =
   | 'Credits'
   | 'Discovery'
   | 'Imports'
+  | 'Records'
   | 'System';
 
 export interface RouteDoc {
@@ -145,6 +159,7 @@ export interface RouteDoc {
 }
 
 const UserEnvelope = z.object({ user: UserSummarySchema });
+const RemovedCountSchema = z.object({ removed: z.number().int() });
 
 export const ROUTE_DOCS: Record<string, RouteDoc> = {
   // ---- Auth (AUTH-01..05)
@@ -415,7 +430,7 @@ export const ROUTE_DOCS: Record<string, RouteDoc> = {
   'GET workspaces/:workspaceId/companies': {
     tag: 'Dashboard',
     summary: 'Companies',
-    query: ListQuerySchema,
+    query: CompanyListQuerySchema,
     response: Page(CompanyItemSchema),
   },
   'GET workspaces/:workspaceId/companies/:companyId': {
@@ -426,7 +441,7 @@ export const ROUTE_DOCS: Record<string, RouteDoc> = {
   'GET workspaces/:workspaceId/contacts': {
     tag: 'Dashboard',
     summary: 'Contacts',
-    query: ContactQuerySchema,
+    query: ContactListQuerySchema,
     response: Page(ContactItemSchema),
   },
   'GET workspaces/:workspaceId/contacts/:contactId': {
@@ -739,6 +754,77 @@ export const ROUTE_DOCS: Record<string, RouteDoc> = {
     tag: 'Imports',
     summary: 'Error report: row number and reason for every row not imported',
     response: 'csv',
+  },
+  // ---- Records (DISC-05, DISC-06, ADR-0049)
+  'POST workspaces/:workspaceId/contacts': {
+    tag: 'Records',
+    summary: 'Add one contact (lawful basis required)',
+    body: CreateContactRequestSchema,
+    response: ContactDetailSchema,
+  },
+  'PATCH workspaces/:workspaceId/contacts/:contactId': {
+    tag: 'Records',
+    summary: 'Edit contact fields (If-Match); recorded as MANUAL provenance and audited',
+    body: UpdateContactRequestSchema,
+    response: ContactDetailSchema,
+  },
+  'POST workspaces/:workspaceId/contacts/bulk': {
+    tag: 'Records',
+    summary: 'Exclude, include, delete or restore up to 500 contacts',
+    body: BulkRequestSchema,
+    response: BulkResultSchema,
+  },
+  'POST workspaces/:workspaceId/contacts/export': {
+    tag: 'Records',
+    summary: 'Export matching contacts as CSV (Owner/Admin, recent re-auth, 10 per hour)',
+    body: ContactExportRequestSchema,
+    response: 'csv',
+  },
+  'POST workspaces/:workspaceId/companies': {
+    tag: 'Records',
+    summary: 'Add one company',
+    body: CreateCompanyRequestSchema,
+    response: CompanyDetailSchema,
+  },
+  'PATCH workspaces/:workspaceId/companies/:companyId': {
+    tag: 'Records',
+    summary: 'Edit company fields (If-Match)',
+    body: UpdateCompanyRequestSchema,
+    response: CompanyDetailSchema,
+  },
+  'POST workspaces/:workspaceId/companies/bulk': {
+    tag: 'Records',
+    summary: 'Exclude, include, delete (with their contacts) or restore up to 500 companies',
+    body: BulkRequestSchema,
+    response: BulkResultSchema,
+  },
+  'POST workspaces/:workspaceId/lead-lists': {
+    tag: 'Records',
+    summary: 'Create a lead list',
+    body: CreateLeadListRequestSchema,
+    response: LeadListSchema,
+  },
+  'PATCH workspaces/:workspaceId/lead-lists/:listId': {
+    tag: 'Records',
+    summary: 'Rename a lead list or change its description',
+    body: UpdateLeadListRequestSchema,
+    response: LeadListSchema,
+  },
+  'DELETE workspaces/:workspaceId/lead-lists/:listId': {
+    tag: 'Records',
+    summary: 'Delete a lead list (its leads stay)',
+  },
+  'POST workspaces/:workspaceId/lead-lists/:listId/members': {
+    tag: 'Records',
+    summary: 'Add leads, or contacts for an ICP (missing leads are created)',
+    body: AddListMembersRequestSchema,
+    response: AddListMembersResultSchema,
+  },
+  'POST workspaces/:workspaceId/lead-lists/:listId/members/remove': {
+    tag: 'Records',
+    summary: 'Remove leads from a list',
+    body: RemoveListMembersRequestSchema,
+    response: RemovedCountSchema,
   },
   'POST workspaces/:workspaceId/discovery-runs/:runId/cancel': {
     tag: 'Discovery',

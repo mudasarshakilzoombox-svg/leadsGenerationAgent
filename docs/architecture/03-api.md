@@ -85,6 +85,8 @@
 - **Filters:** `?filter[status]=ACTIVE&filter[tier]=A,B&filter[createdAt][gte]=…`. Each endpoint declares an allowlisted filter schema. Unknown filters are rejected.
 - **Sort:** `?sort=-score,createdAt`, allowlisted per endpoint and mapped to indexed columns. Values are never interpolated into SQL ([04-database.md](04-database.md) §6).
 - **Search:** `?q=` (max 100 chars) runs trigram search on allowlisted columns with escaped `%`/`_`.
+- *As implemented for the records grids (P2.5, ADR-0049):* filters are flat allowlisted params (`?country=DE&country=FR` or `?country=DE,FR`, at most 50 values each), like the other list endpoints, rather than `filter[x]`. `sort` takes one allowlisted key (`-createdAt`, `createdAt`, `name`, `-name`). The signed cursor carries `{s, k, id}`; a cursor used with another sort returns 400.
+- **Bulk actions (ADR-0049):** `POST …/bulk` with `{action, ids (≤ 500), reason?}` and an `Idempotency-Key`, run synchronously, returning `{action, updated, skipped: [{id, reason}]}`. Ids from another workspace are skipped as `NOT_FOUND`, never revealed. One audit row per call. Selections larger than 500 will need a job with a DB status.
 
 ## 6. Idempotency
 
@@ -115,6 +117,7 @@
 - `PATCH`/`PUT` on them **require** `If-Match` (428 if missing, 412 on mismatch). The update is `UPDATE … SET row_version = row_version + 1 WHERE id = $1 AND workspace_id = $2 AND row_version = $3`.
 - *As implemented for workspaces (P0.4):* `GET`/`PATCH /workspaces/:workspaceId` send the ETag. `PATCH` parses `If-Match` with `parseIfMatch` (`packages/core/src/platform/http/etag.ts`) and updates with `WHERE id = $1 AND row_version = $2`; `workspaces` has no `workspace_id` column.
 - *As implemented for business profiles (P1.1, P1.2):* `GET`/`PATCH /business-profiles/:id` and the `archive`/`unarchive` commands use `If-Match`. Offerings (`/business-profiles/:id/offerings`) are not an aggregate of their own: edits are last-write-wins, and `PUT …/offerings/order` must list every active offering exactly once (422 otherwise).
+- *As implemented for companies and contacts (P2.5, ADR-0049):* `GET /companies/:id` and `/contacts/:id` send the ETag; `PATCH` requires `If-Match` and only writes changed fields.
 - State commands (`launch`, `approve`, `pause`) also accept `If-Match`. A campaign approval stores the `config_hash` (DATABASE_DESIGN.md `campaign_approvals`), so edits after approval are detected.
 
 ## 8. Rate limits

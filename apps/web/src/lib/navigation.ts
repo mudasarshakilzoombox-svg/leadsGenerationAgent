@@ -111,4 +111,8 @@ export const PHASE = {
   admin: 6,
   export: 5,
   projects: 1,
+  /** Email finding and enrichment (ENR-01/03, P2.6) and verification (ENR-02). */
+  enrichment: 2,
+  /** The suppression list write path (CMP-01). */
+  suppression: 2,
 } as const;

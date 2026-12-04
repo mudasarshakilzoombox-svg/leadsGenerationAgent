@@ -1,10 +1,13 @@
-// Read models for leads, companies, contacts, lead lists and ICPs (Phase 1-2 records, read-only).
+// Read models for leads, companies, contacts, lead lists and ICPs. The Companies and Contacts
+// grids take allowlisted filters and sorts (PRD DISC-05, ADR-0049); writes are in prospecting.
 import { Inject, Injectable } from '@nestjs/common';
 import type {
   CompanyDetail,
   CompanyItem,
+  CompanyListQuery,
   ContactDetail,
   ContactItem,
+  ContactListQuery,
   IcpOverview,
   LeadItem,
   LeadListDetail,
@@ -14,15 +17,30 @@ import { APP_CONFIG } from '../../config/config.module.js';
 import type { ApiEnv } from '../../config/env.js';
 import { DomainError } from '../../errors/domain-error.js';
 import type { Prisma } from '../../generated/prisma/client.js';
-import { afterDesc, decodeCursor, pageOf } from '../../platform/pagination/cursor.js';
+import {
+  afterDesc,
+  decodeCursor,
+  decodeSortCursor,
+  keysetAfter,
+  keysetOrderBy,
+  pageOf,
+  sortedPageOf,
+} from '../../platform/pagination/cursor.js';
 import type { WorkspaceAccess } from '../../tenancy/workspace-access.service.js';
+import {
+  companySort,
+  companyWhere,
+  contactSort,
+  contactWhere,
+  escapeLike,
+} from './record-filters.js';
 
 export interface PageResult<T> {
   data: T[];
   nextCursor: string | null;
 }
 
-const insensitive = (q: string) => ({ contains: q, mode: 'insensitive' as const });
+const insensitive = (q: string) => ({ contains: escapeLike(q), mode: 'insensitive' as const });
 
 const leadSelect = {
   id: true,
@@ -75,15 +93,33 @@ const contactSelect = {
   emailStatus: true,
   country: true,
   status: true,
+  source: true,
   createdAt: true,
+  deletedAt: true,
   company: { select: { id: true, name: true } },
 } satisfies Prisma.ContactSelect;
 
 type ContactRow = Prisma.ContactGetPayload<{ select: typeof contactSelect }>;
 
 function toContact(c: ContactRow): ContactItem {
-  return { ...c, createdAt: c.createdAt.toISOString() };
+  return {
+    ...c,
+    createdAt: c.createdAt.toISOString(),
+    deletedAt: c.deletedAt?.toISOString() ?? null,
+  };
 }
+
+const companySelect = {
+  id: true,
+  name: true,
+  domain: true,
+  industry: true,
+  employeeRange: true,
+  hqCountry: true,
+  status: true,
+  createdAt: true,
+  deletedAt: true,
+} satisfies Prisma.CompanySelect;
 
 const provenanceSelect = {
   field: true,
@@ -153,36 +189,39 @@ export class ProspectsQueries {
     return { data: page.rows.map(toLead), nextCursor: page.nextCursor };
   }
 
-  async companies(access: WorkspaceAccess, query: ListQuery): Promise<PageResult<CompanyItem>> {
-    const position = decodeCursor(query.cursor, this.secret);
+  async companies(
+    access: WorkspaceAccess,
+    query: CompanyListQuery,
+  ): Promise<PageResult<CompanyItem>> {
+    const sort = companySort(query.sort);
+    const position = decodeSortCursor(query.cursor, this.secret, sort);
     const rows = await access.db.company.findMany({
-      where: {
-        AND: [
-          { deletedAt: null },
-          afterDesc('createdAt', position),
-          query.q ? { OR: [{ name: insensitive(query.q) }, { domain: insensitive(query.q) }] } : {},
-        ],
-      },
+      where: { AND: [companyWhere(query), keysetAfter(sort, position)] },
       select: {
-        id: true,
-        name: true,
-        domain: true,
-        industry: true,
-        employeeRange: true,
-        hqCountry: true,
-        status: true,
-        createdAt: true,
-        _count: { select: { contacts: { where: { deletedAt: null } } } },
+        ...companySelect,
+        // Deleted companies count the contacts deleted with them (restored together).
+        _count: {
+          select: {
+            contacts: { where: query.deleted ? { deletedAt: { not: null } } : { deletedAt: null } },
+          },
+        },
       },
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      orderBy: keysetOrderBy(sort) as Prisma.CompanyOrderByWithRelationInput[],
       take: query.limit + 1,
     });
-    const page = pageOf(rows, query.limit, (r) => r.createdAt, this.secret);
+    const page = sortedPageOf(
+      rows,
+      query.limit,
+      sort,
+      (r) => (sort.field === 'name' ? r.name : r.createdAt),
+      this.secret,
+    );
     return {
       data: page.rows.map(({ _count, ...c }) => ({
         ...c,
         contactsCount: _count.contacts,
         createdAt: c.createdAt.toISOString(),
+        deletedAt: c.deletedAt?.toISOString() ?? null,
       })),
       nextCursor: page.nextCursor,
     };
@@ -199,6 +238,7 @@ export class ProspectsQueries {
           take: 100,
         },
         fieldProvenance: { select: provenanceSelect, orderBy: { observedAt: 'desc' } },
+        _count: { select: { contacts: { where: { deletedAt: null } } } },
       },
     });
     if (!c) throw notFound('Company');
@@ -211,11 +251,14 @@ export class ProspectsQueries {
       employeeCount: c.employeeCount,
       hqCountry: c.hqCountry,
       status: c.status,
+      excludedReason: c.excludedReason,
+      rowVersion: c.rowVersion,
+      deletedAt: null,
       websiteUrl: c.websiteUrl,
       description: c.description,
       technologies: c.technologies,
       fundingStage: c.fundingStage,
-      contactsCount: c.contacts.length,
+      contactsCount: c._count.contacts,
       createdAt: c.createdAt.toISOString(),
       contacts: c.contacts.map(toContact),
       provenance: c.fieldProvenance.map(toProvenance),
@@ -224,31 +267,23 @@ export class ProspectsQueries {
 
   async contacts(
     access: WorkspaceAccess,
-    query: ListQuery & { emailStatus?: string | undefined },
+    query: ContactListQuery,
   ): Promise<PageResult<ContactItem>> {
-    const position = decodeCursor(query.cursor, this.secret);
+    const sort = contactSort(query.sort);
+    const position = decodeSortCursor(query.cursor, this.secret, sort);
     const rows = await access.db.contact.findMany({
-      where: {
-        AND: [
-          { deletedAt: null },
-          afterDesc('createdAt', position),
-          query.emailStatus ? { emailStatus: query.emailStatus as ContactRow['emailStatus'] } : {},
-          query.q
-            ? {
-                OR: [
-                  { fullName: insensitive(query.q) },
-                  { email: insensitive(query.q) },
-                  { title: insensitive(query.q) },
-                ],
-              }
-            : {},
-        ],
-      },
+      where: { AND: [contactWhere(query), keysetAfter(sort, position)] },
       select: contactSelect,
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      orderBy: keysetOrderBy(sort) as Prisma.ContactOrderByWithRelationInput[],
       take: query.limit + 1,
     });
-    const page = pageOf(rows, query.limit, (r) => r.createdAt, this.secret);
+    const page = sortedPageOf(
+      rows,
+      query.limit,
+      sort,
+      (r) => (sort.field === 'fullName' ? r.fullName : r.createdAt),
+      this.secret,
+    );
     return { data: page.rows.map(toContact), nextCursor: page.nextCursor };
   }
 
@@ -257,10 +292,13 @@ export class ProspectsQueries {
       where: { id: contactId, deletedAt: null },
       select: {
         ...contactSelect,
+        firstName: true,
+        lastName: true,
+        doNotContactReason: true,
+        rowVersion: true,
         linkedinUrl: true,
         timezone: true,
         lawfulBasis: true,
-        source: true,
         fieldProvenance: { select: provenanceSelect, orderBy: { observedAt: 'desc' } },
         leads: {
           select: {
@@ -280,13 +318,27 @@ export class ProspectsQueries {
       },
     });
     if (!c) throw notFound('Contact');
-    const { fieldProvenance, leads, linkedinUrl, timezone, lawfulBasis, source, ...item } = c;
-    return {
-      ...toContact(item),
+    const {
+      fieldProvenance,
+      leads,
       linkedinUrl,
       timezone,
       lawfulBasis,
-      source,
+      firstName,
+      lastName,
+      doNotContactReason,
+      rowVersion,
+      ...item
+    } = c;
+    return {
+      ...toContact(item),
+      firstName,
+      lastName,
+      doNotContactReason,
+      rowVersion,
+      linkedinUrl,
+      timezone,
+      lawfulBasis,
       provenance: fieldProvenance.map(toProvenance),
       leads: leads.map((l) => {
         const breakdown = l.scores[0]?.breakdown as { reasons?: unknown } | undefined;
@@ -317,7 +369,7 @@ export class ProspectsQueries {
         name: true,
         description: true,
         createdAt: true,
-        _count: { select: { members: true } },
+        _count: { select: { members: { where: { lead: { contact: { deletedAt: null } } } } } },
       },
       orderBy: { createdAt: 'desc' },
       take: 100,
@@ -341,10 +393,12 @@ export class ProspectsQueries {
         description: true,
         createdAt: true,
         members: {
+          where: { lead: { contact: { deletedAt: null } } },
           select: { lead: { select: leadSelect } },
           orderBy: { addedAt: 'desc' },
           take: 200,
         },
+        _count: { select: { members: { where: { lead: { contact: { deletedAt: null } } } } } },
       },
     });
     if (!list) throw notFound('Lead list');
@@ -353,7 +407,7 @@ export class ProspectsQueries {
       name: list.name,
       description: list.description,
       createdAt: list.createdAt.toISOString(),
-      membersCount: list.members.length,
+      membersCount: list._count.members,
       leads: list.members.map((m) => toLead(m.lead)),
     };
   }

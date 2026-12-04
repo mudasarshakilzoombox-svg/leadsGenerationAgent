@@ -141,9 +141,11 @@ A user can hold different roles in different workspaces.
 | Compliance: suppression list, country policy, DSAR requests | — | ✅ | ✅ | — | — |
 | View audit log | — | ✅ | ✅ | — | — |
 | Export contacts and leads (CSV) | — | ✅ | ✅ | — | — |
+| Delete and restore companies and contacts (30-day restore, ADR-0049) | — | ✅ | ✅ | — | — |
 | Create and edit business profiles, run website analysis | — | ✅ | ✅ | ✅ | — |
 | Generate, edit and activate ICPs | — | ✅ | ✅ | ✅ | — |
 | Run discovery, import CSV, enrich, verify (spends credits) | — | ✅ | ✅ | ✅ | — |
+| Add and edit companies and contacts, exclude/include, manage lead lists (ADR-0049) | — | ✅ | ✅ | ✅ | — |
 | Create and edit campaigns, generate and edit drafts | — | ✅ | ✅ | ✅ | — |
 | Approve email drafts | — | ✅ | ✅ | ✅ (own campaigns) | — |
 | **Launch** campaign | — | ✅ | ✅ | ✅ only if "launch approval" is off. Otherwise submits for approval | — |

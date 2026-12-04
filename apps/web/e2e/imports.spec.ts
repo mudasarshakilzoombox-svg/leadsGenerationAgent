@@ -20,8 +20,8 @@ test('an Owner imports a CSV with an attestation and gets a summary and an error
   const run = `${Date.now().toString(36)}`;
   const csv = [
     'Email,First Name,Last Name,Job Title,Company,Website',
-    `ann.${run}@e2e-acme.example,Ann,Lee,CEO,E2E Acme,e2e-acme.example`,
-    `bo.${run}@e2e-acme.example,Bo,Ng,CTO,E2E Acme,e2e-acme.example`,
+    `ann.${run}@e2e-acme.example,Ann,Lee-${run},CEO,E2E Acme,e2e-acme.example`,
+    `bo.${run}@e2e-acme.example,Bo,Ng-${run},CTO,E2E Acme,e2e-acme.example`,
     'not-an-email,Cy,Day,COO,E2E Acme,e2e-acme.example',
   ].join('\r\n');
 

@@ -21,6 +21,8 @@ import { IcpsController } from '../icps/icps.controller.js';
 import { CreditsController } from '../billing/credits.controller.js';
 import { DiscoveryController } from '../discovery/discovery.controller.js';
 import { ImportsController } from '../imports/imports.controller.js';
+import { LeadListsController } from '../records/lead-lists.controller.js';
+import { RecordsController } from '../records/records.controller.js';
 import { IntegrationsController } from '../integrations/integrations.controller.js';
 import { OnboardingController } from '../onboarding/onboarding.controller.js';
 import { HealthController } from '../health/health.controller.js';
@@ -49,6 +51,8 @@ export const CONTROLLERS: Type[] = [
   CreditsController,
   DiscoveryController,
   ImportsController,
+  RecordsController,
+  LeadListsController,
   HealthController,
   SystemController,
 ];

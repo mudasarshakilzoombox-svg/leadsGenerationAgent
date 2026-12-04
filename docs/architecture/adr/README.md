@@ -52,3 +52,4 @@ Format: lightweight MADR (Context → Decision → Alternatives → Consequences
 | [0046](ADR-0046-credit-ledger-implementation.md) | Credit ledger implementation: reserve, settle, release, trial grant, notices (P2.2) | Accepted | — |
 | [0047](ADR-0047-discovery-implementation.md) | Discovery: search planner, Hunter adapter, runs with live counters, cancel and provenance (P2.3) | Accepted | — |
 | [0048](ADR-0048-csv-import-implementation.md) | CSV import: storage port, streamed upload, mapping, attestation, batched admission, error report (P2.4) | Accepted | — |
+| [0049](ADR-0049-records-management.md) | Records: grid filters and sorts, bulk actions, manual add and edit with provenance, soft delete with 30-day restore, streamed contacts export (P2.5) | Accepted | — |

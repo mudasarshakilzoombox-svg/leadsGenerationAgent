@@ -1432,6 +1432,8 @@ model Company {
   status         CompanyStatus @default(ACTIVE)
   excludedReason String?       @map("excluded_reason")
   enrichedAt     DateTime?     @map("enriched_at") @db.Timestamptz(3)
+  /// Optimistic concurrency for manual edits (If-Match, ADR-0049).
+  rowVersion     Int           @default(1) @map("row_version")
   createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
   deletedAt      DateTime?     @map("deleted_at") @db.Timestamptz(3)
@@ -1446,6 +1448,11 @@ model Company {
   @@index([name(ops: raw("gin_trgm_ops"))], map: "companies_name_trgm_idx", type: Gin)
   @@index([technologies], type: Gin)
   @@index([workspaceId, createdAt(sort: Desc)])
+  /// Hand-written (migration 20261205100000_records, ADR-0049): companies_domain_trgm_idx (GIN
+  /// trigram on domain) and partial btrees WHERE deleted_at IS NULL for the grid filters and the
+  /// name sort: (workspace_id, industry), (workspace_id, hq_country), (workspace_id,
+  /// employee_range), (workspace_id, name, id); companies_deleted_idx on (workspace_id,
+  /// deleted_at) WHERE deleted_at IS NOT NULL for "Recently deleted" and the purge.
   @@map("companies")
 }
 
@@ -1471,6 +1478,8 @@ model Contact {
   status             ContactStatus @default(ACTIVE)
   doNotContactReason String?       @map("do_not_contact_reason")
   lastContactedAt    DateTime?     @map("last_contacted_at") @db.Timestamptz(3)
+  /// Optimistic concurrency for manual edits (If-Match, ADR-0049).
+  rowVersion         Int           @default(1) @map("row_version")
   createdAt          DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt          DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
   deletedAt          DateTime?     @map("deleted_at") @db.Timestamptz(3)
@@ -1495,6 +1504,11 @@ model Contact {
   /// Hand-written (migration 20261203100000_discovery): contacts_name_company_idx on
   /// (workspace_id, company_id, lower(first_name), lower(last_name)) WHERE deleted_at IS NULL,
   /// for the name + company dedupe of DISC-03 AC2.
+  /// Hand-written (migration 20261205100000_records, ADR-0049): GIN trigram indexes on email and
+  /// title for search, partial btrees WHERE deleted_at IS NULL for the grid filters and the name
+  /// sort: (workspace_id, email_status), (workspace_id, source), (workspace_id, country),
+  /// (workspace_id, full_name, id); contacts_deleted_idx on (workspace_id, deleted_at) WHERE
+  /// deleted_at IS NOT NULL for "Recently deleted" and the purge.
   @@map("contacts")
 }
 

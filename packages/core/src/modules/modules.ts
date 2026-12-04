@@ -111,6 +111,10 @@ import {
   ImportRunner,
   ImportService,
   ImportStuckReconciler,
+  ContactExportService,
+  LeadListsService,
+  RecordsDeletedPurgeReconciler,
+  RecordsService,
 } from './prospecting/index.js';
 import {
   DEFAULT_FILE_STORAGE_DIR,
@@ -204,6 +208,10 @@ export class IdentityModule {
       // CSV import, API side (DISC-04, ADR-0048).
       ImportQueries,
       ImportService,
+      // Records management (DISC-05/06, ADR-0049).
+      RecordsService,
+      LeadListsService,
+      ContactExportService,
       {
         provide: BREACHED_PASSWORD_CHECKER,
         inject: [APP_CONFIG],
@@ -277,6 +285,7 @@ export class MaintenanceModule {
       DiscoveryRunStuckReconciler,
       ImportStuckReconciler,
       ImportFilesPurgeReconciler,
+      RecordsDeletedPurgeReconciler,
     ];
     const providers = [
       WorkspacePurgeService,

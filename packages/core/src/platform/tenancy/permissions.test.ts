@@ -51,6 +51,18 @@ describe('permission matrix (SECURITY.md §3.2)', () => {
     }
   });
 
+  it('lets Members add and edit records but only Owners and Admins delete them (ADR-0049)', () => {
+    for (const ctx of [approvalOn, approvalOff]) {
+      const member = resolvePermissions('MEMBER', ctx);
+      expect(member.has('contacts.edit')).toBe(true);
+      expect(member.has('contacts.delete')).toBe(false);
+      const admin = resolvePermissions('ADMIN', ctx);
+      expect(admin.has('contacts.edit')).toBe(true);
+      expect(admin.has('contacts.delete')).toBe(true);
+      expect(admin.has('contacts.export')).toBe(true);
+    }
+  });
+
   it('gives READ_ONLY no write, spend, export or audit permission, regardless of settings', () => {
     for (const ctx of [approvalOn, approvalOff]) {
       expect([...resolvePermissions('READ_ONLY', ctx)]).toEqual(['analytics.view']);

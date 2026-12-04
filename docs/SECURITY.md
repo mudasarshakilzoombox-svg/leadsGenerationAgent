@@ -95,7 +95,9 @@ Permissions are checked in code with `@RequirePermission(...)`. Roles map to per
 | `mailboxes.manage_all`, `sending_domains.manage` | — | ✅ | ✅ | — | — |
 | `compliance.manage` (suppressions, country policy, DSAR) | — | ✅ | ✅ | — | — |
 | `audit.view` | — | ✅ | ✅ | — | — |
-| `contacts.export` (CSV exports of leads, results, meetings) | — | ✅ | ✅ | — | — |
+| `contacts.export` (CSV exports of contacts, leads, results, meetings; re-auth) | — | ✅ | ✅ | — | — |
+| `contacts.delete` (soft delete and restore companies and contacts, ADR-0049) | — | ✅ | ✅ | — | — |
+| `contacts.edit` (add and edit companies and contacts, exclude/include, lead lists, ADR-0049) | — | ✅ | ✅ | ✅ | — |
 | `business.edit`, `icp.edit` | — | ✅ | ✅ | ✅ | — |
 | `prospects.discover`, `prospects.import`, `contacts.enrich`, `contacts.verify` (spend credits) | — | ✅ | ✅ | ✅ | — |
 | `campaigns.edit`, `drafts.generate` | — | ✅ | ✅ | ✅ | — |
@@ -245,6 +247,7 @@ All server-side fetches of user-influenced URLs (website analysis, research, lin
   *As implemented (P2.4, ADR-0048):* busboy stream (one file, 20 MB) to a private server volume (`FILE_STORAGE_DIR`, api and worker only) under `ws/{id}/imports/{uuid}.csv`; a 4 KB sniff (no NUL or binary signatures; UTF-8 or windows-1252); one `csv-parse` pass with the TM-08 limits (50,000 rows, 200 columns, 1 MB per row, 10,000 characters per field). The original is deleted when the import ends. The error report (row number and reason only) is a same-origin GET with `attachment`, `text/csv`, `nosniff`, every cell formula-escaped, after a tenant-scoped lookup (`prospects.import`).
 - A lawful-basis attestation is required on import (stored on `imports`).
 - Exports: `contacts.export` permission plus re-auth plus an audit log entry. Cells starting with `= + - @ \t \r` are prefixed with `'`. Download via a signed URL that expires after 15 minutes. The export file is deleted after 24 hours.
+  *As implemented for contacts (P2.5, ADR-0049):* `POST /contacts/export` with the grid filters, `contacts.export` plus a recent sign-in, 10 per workspace per hour. The CSV is streamed in the response (UTF-8 BOM, every cell formula-escaped, `attachment`, `no-store`, `nosniff`), so no file is written and nothing needs a signed URL or deletion. Audit `contacts.exported` records the row count, the filter names (not values) and the sort. Lead, result and meeting exports (ANA-08, Phase 5) use the job and signed-URL design above.
 
 ### 7.5 Unsubscribe endpoint [MVP]
 
@@ -404,7 +407,7 @@ Terms of Service (including subscription, credits, refunds and trial terms), Acc
 
 ## 12. Logging, Audit and Monitoring
 
-- **Audit events [MVP]:** login (success and failure), MFA changes, session revocation, member and role changes, integration connect/disconnect, mailbox connect/disconnect, campaign launch/pause, autonomy level changes, country policy overrides, exports, imports (with attestation), suppression changes, DSAR actions, impersonation, billing changes, API key lifecycle.
+- **Audit events [MVP]:** login (success and failure), MFA changes, session revocation, member and role changes, integration connect/disconnect, mailbox connect/disconnect, campaign launch/pause, autonomy level changes, country policy overrides, exports, imports (with attestation), record changes (`contact.created`/`updated`, `company.created`/`updated` with field names only, `contacts.bulk_*`/`companies.bulk_*` for exclude, include, delete and restore, `lead_list.*`), suppression changes, DSAR actions, impersonation, billing changes, API key lifecycle.
 - Audit logs are visible to workspace Owners and Admins in-app, append-only at the DB permission level, and retained for 24 months.
 - **Security alerts:** login-failure spikes, new super-admin sessions, impersonation start, mass export, unusual send volume, provider-key errors, WAF/rate-limit spikes, backup failures.
 

@@ -22,6 +22,8 @@ export const WORKSPACE_PERMISSIONS = [
   'compliance.manage',
   'audit.view',
   'contacts.export',
+  'contacts.delete',
+  'contacts.edit',
   'business.edit',
   'icp.edit',
   'prospects.discover',
@@ -65,6 +67,8 @@ const ADMIN_ONLY: readonly WorkspacePermission[] = [
   'compliance.manage',
   'audit.view',
   'contacts.export',
+  // Owner decision 2026-12-03 (ADR-0049): Members add and edit records; Admins delete them.
+  'contacts.delete',
   'campaigns.approve_launch',
 ];
 

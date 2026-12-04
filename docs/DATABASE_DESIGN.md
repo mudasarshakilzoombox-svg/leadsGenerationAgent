@@ -49,7 +49,7 @@
 | Primary keys | `id uuid` UUIDv7 (time-ordered, index-friendly) via Prisma `@default(uuid(7))`. Join tables use composite PKs. |
 | Foreign keys | Always declared. `ON DELETE` is chosen explicitly per relation: `CASCADE` for owned children, `RESTRICT` for references, `SET NULL` for optional links. |
 | **Tenant-safe foreign keys** | Every tenant table has `UNIQUE (workspace_id, id)`, and every tenant-to-tenant FK is **composite** `(workspace_id, <fk>) → parent (workspace_id, id)`, which makes cross-tenant references impossible at the DB level ([architecture/09](architecture/09-multi-tenancy.md) §4.1) |
-| **Optimistic locking** | `row_version int NOT NULL DEFAULT 1` on editable aggregates: `workspaces`, `business_profiles`, `icps`, `campaigns`, `campaign_steps`, `message_drafts`. Exposed as `ETag`, required via `If-Match` ([architecture/03](architecture/03-api.md) §7) |
+| **Optimistic locking** | `row_version int NOT NULL DEFAULT 1` on editable aggregates: `workspaces`, `business_profiles`, `icps`, `campaigns`, `campaign_steps`, `message_drafts`, and since P2.5 `companies` and `contacts` (ADR-0049). Exposed as `ETag`, required via `If-Match` ([architecture/03](architecture/03-api.md) §7) |
 | Timestamps | `timestamptz(3)`. Every table has `created_at` and mutable tables have `updated_at`. All values are UTC. |
 | Soft delete | `deleted_at timestamptz NULL` only on user-facing aggregates (`workspaces`, `business_profiles`, `companies`, `contacts`, `campaigns`). Unique indexes are partial: `WHERE deleted_at IS NULL`. Erasure is always a hard delete. |
 | Enums | PostgreSQL enums (Prisma `enum`) for stable state machines. Free-form categories use `text` with Zod validation. |
@@ -408,7 +408,8 @@ Columns `id`, `workspace_id`, `created_at` and `updated_at` are implied on every
 | `country`, `timezone` | char(2), text | Drives country policy and send window |
 | `lawful_basis` | enum `LEGITIMATE_INTEREST`,`CONSENT`,`CUSTOMER_PROVIDED` | Required |
 | `source` | enum `DISCOVERY`,`IMPORT`,`MANUAL`,`ENRICHMENT` | |
-| `status` | enum `ACTIVE`,`DO_NOT_CONTACT` | |
+| `status` | enum `ACTIVE`,`DO_NOT_CONTACT` | `DO_NOT_CONTACT` is a workspace choice ("Exclude", with `do_not_contact_reason`), separate from suppression (ADR-0049) |
+| `row_version` | int | Since P2.5 (ADR-0049): `If-Match` on PATCH |
 | `last_contacted_at` | timestamptz | |
 | `deleted_at` | timestamptz | |
 
@@ -629,7 +630,8 @@ Rollups are recomputed idempotently from `email_events`, `meetings` and `usage_r
 | Reconcilers | Partial indexes on transient statuses (`analysis_runs`, `discovery_runs`, `email_messages WHERE status='SENDING'`) |
 | Dedupe | `companies (workspace_id, domain)`, `contacts (workspace_id, email_normalized)`, both partial on `deleted_at IS NULL` |
 | Suppression check | `suppressions (workspace_id, email_hash)` and `(workspace_id, domain)` |
-| Fuzzy search | GIN `gin_trgm_ops` on `companies.name`, `contacts.full_name` |
+| Fuzzy search | GIN `gin_trgm_ops` on `companies.name`, `contacts.full_name`; since P2.5 also `companies.domain`, `contacts.email_normalized`, `contacts.title` (ADR-0049) |
+| Records grids (P2.5, ADR-0049) | Partial btree `WHERE deleted_at IS NULL`: contacts `(workspace_id, email_status)`, `(workspace_id, source)`, `(workspace_id, country)`, `(workspace_id, full_name, id)`; companies `(workspace_id, industry)`, `(workspace_id, hq_country)`, `(workspace_id, employee_range)`, `(workspace_id, name, id)`. "Recently deleted" and the purge use `(workspace_id, deleted_at) WHERE deleted_at IS NOT NULL` on both |
 | Array filters | GIN on `companies.technologies`, `companies.keywords` |
 | Time-series | BRIN on `email_events.occurred_at` |
 | Threading | `email_messages (mailbox_id, rfc_message_id)` unique |
@@ -664,6 +666,7 @@ Prisma cannot express partial or GIN-trigram indexes, so these are added as hand
 |------|------------------|-----------|
 | `crawled_pages.content_text` | 90 days after run | `maintenance.purge` nulls content and keeps metadata |
 | `ai_runs` request/response payloads | 30 days | Payload columns nulled. Metrics kept 24 months |
+| Soft-deleted companies and contacts (ADR-0049) | 30 days restorable, then hard-deleted with their leads, list memberships and provenance | `records-deleted-purge` reconciler. Contacts with outreach history are kept for the erasure procedure (§8.3) |
 | Contacts never contacted | 12 months after `created_at` | Flagged, then deleted after a 30-day notice in-app |
 | Uploaded import CSVs (ADR-0048) | Until the import ends (unstarted uploads: 24 h) | Deleted by the import runner; `import-files-purge` expires drafts |
 | Import error reports (ADR-0048) | 30 days after the import ends | Row numbers and reasons only (no contact data); `import-files-purge` |

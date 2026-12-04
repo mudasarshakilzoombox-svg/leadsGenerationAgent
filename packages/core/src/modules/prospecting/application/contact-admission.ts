@@ -27,7 +27,7 @@ export interface AdmissionPerson {
 export interface AdmissionTarget {
   workspaceId: string;
   lawfulBasis: 'LEGITIMATE_INTEREST' | 'CONSENT' | 'CUSTOMER_PROVIDED';
-  source: 'DISCOVERY' | 'IMPORT';
+  source: 'DISCOVERY' | 'IMPORT' | 'MANUAL';
   /** `data_sources` row for contact fields (null: no provenance rows). */
   contactDataSourceId: string | null;
   /** `data_sources` row for company fields. */

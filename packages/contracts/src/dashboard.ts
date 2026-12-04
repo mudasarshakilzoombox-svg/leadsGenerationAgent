@@ -2,7 +2,9 @@
 import { z } from 'zod';
 import { ProviderCatalogEntrySchema, ProviderConnectionSchema } from './integrations.js';
 import { METRIC_KEYS, RangeKeySchema } from './metrics.js';
+import { LAWFUL_BASES } from './imports.js';
 import { MilestoneSchema } from './onboarding.js';
+import { COUNTRY_CODES, EMPLOYEE_RANGES, INDUSTRIES, SENIORITIES } from './taxonomy.js';
 
 const id = z.uuid();
 const iso = z.iso.datetime();
@@ -243,6 +245,11 @@ export const ProvenanceSchema = z.object({
   observedAt: iso,
 });
 
+export const COMPANY_STATUSES = ['ACTIVE', 'EXCLUDED', 'DO_NOT_CONTACT'] as const;
+export const CONTACT_STATUSES = ['ACTIVE', 'DO_NOT_CONTACT'] as const;
+export const RECORD_SOURCES = ['DISCOVERY', 'IMPORT', 'MANUAL', 'ENRICHMENT'] as const;
+export type RecordSource = (typeof RECORD_SOURCES)[number];
+
 export const CompanyItemSchema = z.object({
   id,
   name: z.string(),
@@ -250,9 +257,11 @@ export const CompanyItemSchema = z.object({
   industry: z.string().nullable(),
   employeeRange: z.string().nullable(),
   hqCountry: z.string().nullable(),
-  status: z.string(),
+  status: z.enum(COMPANY_STATUSES),
   contactsCount: z.number().int(),
   createdAt: iso,
+  /** Set in the "Recently deleted" view (restorable for 30 days, ADR-0049). */
+  deletedAt: iso.nullable(),
 });
 export type CompanyItem = z.infer<typeof CompanyItemSchema>;
 
@@ -264,16 +273,76 @@ export const ContactItemSchema = z.object({
   email: z.string().nullable(),
   emailStatus: z.enum(EMAIL_STATUSES),
   country: z.string().nullable(),
-  status: z.string(),
+  status: z.enum(CONTACT_STATUSES),
+  source: z.enum(RECORD_SOURCES),
   company: z.object({ id, name: z.string() }).nullable(),
   createdAt: iso,
+  deletedAt: iso.nullable(),
 });
 export type ContactItem = z.infer<typeof ContactItemSchema>;
-export const ContactQuerySchema = ListQuerySchema.extend({
-  emailStatus: z.enum(EMAIL_STATUSES).optional(),
+
+/**
+ * A multi-value filter as flat query params (`?country=DE&country=FR` or `?country=DE,FR`;
+ * ADR-0049). Values are allowlisted by the item schema.
+ */
+const multi = <T extends z.ZodType>(item: T) =>
+  z.preprocess((v: unknown) => {
+    if (v === undefined || v === '') return undefined;
+    // Non-string values are passed through so the item schema rejects them.
+    const raw: unknown[] = Array.isArray(v)
+      ? (v as unknown[])
+      : typeof v === 'string'
+        ? v.split(',')
+        : [v];
+    const list = raw.map((x) => (typeof x === 'string' ? x.trim() : x)).filter((x) => x !== '');
+    return list.length ? [...new Set(list)] : undefined;
+  }, z.array(item).max(50).optional());
+const dateBound = z.iso.date().optional();
+/** `?deleted=true`: the "Recently deleted" view. */
+const deletedFlag = z
+  .enum(['true', 'false'])
+  .optional()
+  .transform((v) => v === 'true');
+
+/** Allowlisted sorts (ADR-0049): newest first by default. */
+export const RECORD_SORTS = ['-createdAt', 'createdAt', 'name', '-name'] as const;
+export type RecordSort = (typeof RECORD_SORTS)[number];
+
+export const ContactListQuerySchema = ListQuerySchema.extend({
+  sort: z.enum(RECORD_SORTS).default('-createdAt'),
+  emailStatus: multi(z.enum(EMAIL_STATUSES)),
+  status: z.enum(CONTACT_STATUSES).optional(),
+  source: multi(z.enum(RECORD_SOURCES)),
+  country: multi(z.enum(COUNTRY_CODES)),
+  seniority: multi(z.enum(SENIORITIES)),
+  /** The contact's company industry and size (PRD DISC-05 AC1). */
+  industry: multi(z.enum(INDUSTRIES)),
+  employeeRange: multi(z.enum(EMPLOYEE_RANGES)),
+  companyId: id.optional(),
+  /** Contacts with a lead for this ICP (and, with `tier`, in these tiers). */
+  icpId: id.optional(),
+  tier: multi(TierSchema),
+  createdFrom: dateBound,
+  createdTo: dateBound,
+  deleted: deletedFlag,
 });
+export type ContactListQuery = z.infer<typeof ContactListQuerySchema>;
+
+export const CompanyListQuerySchema = ListQuerySchema.extend({
+  sort: z.enum(RECORD_SORTS).default('-createdAt'),
+  industry: multi(z.enum(INDUSTRIES)),
+  employeeRange: multi(z.enum(EMPLOYEE_RANGES)),
+  hqCountry: multi(z.enum(COUNTRY_CODES)),
+  status: z.enum(COMPANY_STATUSES).optional(),
+  createdFrom: dateBound,
+  createdTo: dateBound,
+  deleted: deletedFlag,
+});
+export type CompanyListQuery = z.infer<typeof CompanyListQuerySchema>;
 
 export const CompanyDetailSchema = CompanyItemSchema.extend({
+  rowVersion: z.number().int(),
+  excludedReason: z.string().nullable(),
   websiteUrl: z.string().nullable(),
   description: z.string().nullable(),
   technologies: z.array(z.string()),
@@ -285,10 +354,13 @@ export const CompanyDetailSchema = CompanyItemSchema.extend({
 export type CompanyDetail = z.infer<typeof CompanyDetailSchema>;
 
 export const ContactDetailSchema = ContactItemSchema.extend({
+  rowVersion: z.number().int(),
+  firstName: z.string().nullable(),
+  lastName: z.string().nullable(),
+  doNotContactReason: z.string().nullable(),
   linkedinUrl: z.string().nullable(),
   timezone: z.string().nullable(),
-  lawfulBasis: z.string(),
-  source: z.string(),
+  lawfulBasis: z.enum(LAWFUL_BASES),
   leads: z.array(
     z.object({
       id,
@@ -311,6 +383,7 @@ export const LeadListItemSchema = z.object({
   membersCount: z.number().int(),
   createdAt: iso,
 });
+export type LeadListItem = z.infer<typeof LeadListItemSchema>;
 export const LeadListDetailSchema = LeadListItemSchema.extend({ leads: z.array(LeadItemSchema) });
 export type LeadListDetail = z.infer<typeof LeadListDetailSchema>;
 

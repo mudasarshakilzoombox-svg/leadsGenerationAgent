@@ -50,7 +50,11 @@ function TooltipBox({
 export default function TrendChartImpl({ data }: { data: SeriesPoint[] }) {
   return (
     <ResponsiveContainer width="100%" height="100%">
-      <AreaChart data={data} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
+      <AreaChart
+        accessibilityLayer={false}
+        data={data}
+        margin={{ top: 8, right: 8, left: -16, bottom: 0 }}
+      >
         <defs>
           <linearGradient id="fill-sent" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor="var(--chart-2)" stopOpacity={0.25} />
@@ -104,7 +108,11 @@ export function BarChartImpl({
 }) {
   return (
     <ResponsiveContainer width="100%" height="100%">
-      <BarChart data={data} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
+      <BarChart
+        accessibilityLayer={false}
+        data={data}
+        margin={{ top: 8, right: 8, left: -16, bottom: 0 }}
+      >
         <CartesianGrid vertical={false} stroke="var(--border)" />
         <XAxis dataKey="label" tick={tick} tickLine={false} axisLine={false} />
         <YAxis allowDecimals={false} tick={tick} tickLine={false} axisLine={false} width={40} />
@@ -142,7 +150,11 @@ export function MiniLineChartImpl({
   const dots = data.length <= 14;
   return (
     <ResponsiveContainer width="100%" height="100%">
-      <LineChart data={data} margin={{ top: 6, right: 10, left: -18, bottom: 0 }}>
+      <LineChart
+        accessibilityLayer={false}
+        data={data}
+        margin={{ top: 6, right: 10, left: -18, bottom: 0 }}
+      >
         <CartesianGrid vertical={false} stroke="var(--border)" strokeDasharray="3 4" />
         <XAxis
           dataKey="date"

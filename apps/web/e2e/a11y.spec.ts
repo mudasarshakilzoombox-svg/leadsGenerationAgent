@@ -24,6 +24,9 @@ test.describe('signed in', () => {
     '/find-leads',
     '/find-leads/discover',
     '/find-leads/import',
+    '/companies',
+    '/contacts',
+    '/lead-lists',
   ]) {
     test(`/${SEED.workspace}${path} has no serious accessibility issues`, async ({ page }) => {
       await page.goto(`/${SEED.workspace}${path}`);

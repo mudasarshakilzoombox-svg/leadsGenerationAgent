@@ -84,6 +84,7 @@ describe('maintenance queue against real infrastructure', () => {
       'discovery-run-stuck',
       'import-stuck',
       'import-files-purge',
+      'records-deleted-purge',
     ]);
   });
 

@@ -4,6 +4,7 @@
 // desktop table (priority columns per breakpoint) and the mobile card list.
 import { Badge } from '@lga/ui/components/badge';
 import { Button } from '@lga/ui/components/button';
+import { Checkbox } from '@lga/ui/components/checkbox';
 import { Input } from '@lga/ui/components/input';
 import {
   Table,
@@ -33,23 +34,38 @@ export interface Column<T> {
 
 const priorityClass = { 1: '', 2: 'hidden md:table-cell', 3: 'hidden lg:table-cell' } as const;
 
+/** Opt-in row selection for bulk actions (ADR-0049). */
+export interface TableSelection<T> {
+  selected: ReadonlySet<string>;
+  onToggle: (id: string) => void;
+  onTogglePage: (ids: string[], checked: boolean) => void;
+  /** Mobile: cards show checkboxes only in "Select" mode (tapping a card still opens it). */
+  mobileActive: boolean;
+  /** Accessible name of a row's checkbox, e.g. the contact's name. */
+  label: (row: T) => string;
+}
+
 export function DataTable<T extends { id: string }>({
   columns,
   rows,
   href,
   caption,
   footer,
+  selection,
 }: {
   columns: Column<T>[];
   rows: T[];
   href?: (row: T) => string;
   caption: string;
   footer?: ReactNode;
+  selection?: TableSelection<T>;
 }) {
   const router = useRouter();
   const title = columns.find((c) => c.mobile === 'title') ?? columns[0]!;
   const subtitle = columns.find((c) => c.mobile === 'subtitle');
   const meta = columns.filter((c) => c.mobile === 'meta');
+  const pageIds = rows.map((r) => r.id);
+  const selectedOnPage = selection ? pageIds.filter((id) => selection.selected.has(id)).length : 0;
 
   return (
     <div className="space-y-3">
@@ -59,6 +75,16 @@ export function DataTable<T extends { id: string }>({
           <caption className="sr-only">{caption}</caption>
           <TableHeader className="sticky top-0 z-10 bg-muted/50">
             <TableRow className="hover:bg-transparent">
+              {selection && (
+                <TableHead scope="col" className="w-10">
+                  <Checkbox
+                    aria-label="Select all on this page"
+                    checked={rows.length > 0 && selectedOnPage === rows.length}
+                    indeterminate={selectedOnPage > 0 && selectedOnPage < rows.length}
+                    onChange={(e) => selection.onTogglePage(pageIds, e.target.checked)}
+                  />
+                </TableHead>
+              )}
               {columns.map((c, i) => (
                 <TableHead
                   key={c.key}
@@ -79,8 +105,18 @@ export function DataTable<T extends { id: string }>({
               <TableRow
                 key={row.id}
                 className={cn(href && 'cursor-pointer')}
+                data-state={selection?.selected.has(row.id) ? 'selected' : undefined}
                 onClick={href ? () => router.push(href(row)) : undefined}
               >
+                {selection && (
+                  <TableCell className="w-10" onClick={(e) => e.stopPropagation()}>
+                    <Checkbox
+                      aria-label={`Select ${selection.label(row)}`}
+                      checked={selection.selected.has(row.id)}
+                      onChange={() => selection.onToggle(row.id)}
+                    />
+                  </TableCell>
+                )}
                 {columns.map((c, i) => (
                   <TableCell
                     key={c.key}
@@ -135,17 +171,38 @@ export function DataTable<T extends { id: string }>({
               )}
             </>
           );
+          const checked = selection?.selected.has(row.id) ?? false;
           return (
-            <li key={row.id}>
+            <li key={row.id} className="flex items-stretch gap-2">
+              {selection?.mobileActive && (
+                <label
+                  className={cn(
+                    'flex w-11 shrink-0 cursor-pointer items-center justify-center rounded-lg border',
+                    checked ? 'border-brand bg-brand-soft' : 'bg-card',
+                  )}
+                >
+                  <Checkbox
+                    className="size-5"
+                    aria-label={`Select ${selection.label(row)}`}
+                    checked={checked}
+                    onChange={() => selection.onToggle(row.id)}
+                  />
+                </label>
+              )}
               {href ? (
                 <Link
                   href={href(row)}
-                  className="flex min-h-11 items-center gap-3 rounded-lg border bg-card p-3 active:bg-muted"
+                  className={cn(
+                    'flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-lg border bg-card p-3 active:bg-muted',
+                    checked && 'border-brand',
+                  )}
                 >
                   {body}
                 </Link>
               ) : (
-                <div className="flex items-center gap-3 rounded-lg border bg-card p-3">{body}</div>
+                <div className="flex min-w-0 flex-1 items-center gap-3 rounded-lg border bg-card p-3">
+                  {body}
+                </div>
               )}
             </li>
           );
@@ -330,6 +387,8 @@ const STATUS_TONE: Record<string, 'success' | 'warning' | 'muted' | 'danger' | '
   FAIL: 'danger',
   MISSING: 'danger',
   INVALID: 'danger',
+  EXCLUDED: 'warning',
+  DO_NOT_CONTACT: 'warning',
   DISCONNECTED: 'danger',
   CANCELED: 'danger',
   FAILED: 'danger',

@@ -63,7 +63,7 @@ export const IMPORT_STATUS_LABEL: Record<ImportStatus, string> = {
   EXPIRED: 'Expired',
 };
 
-const LAWFUL_BASIS_OPTIONS: Array<{ value: LawfulBasis; label: string; help: string }> = [
+export const LAWFUL_BASIS_OPTIONS: Array<{ value: LawfulBasis; label: string; help: string }> = [
   {
     value: 'LEGITIMATE_INTEREST',
     label: 'Legitimate interest',
