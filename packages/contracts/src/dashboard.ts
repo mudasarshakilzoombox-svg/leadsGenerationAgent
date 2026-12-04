@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { ProviderCatalogEntrySchema, ProviderConnectionSchema } from './integrations.js';
 import { METRIC_KEYS, RangeKeySchema } from './metrics.js';
 import { LAWFUL_BASES } from './imports.js';
+import { CompanyFactsSchema } from './enrichment.js';
 import { MilestoneSchema } from './onboarding.js';
 import { COUNTRY_CODES, EMPLOYEE_RANGES, INDUSTRIES, SENIORITIES } from './taxonomy.js';
 
@@ -259,6 +260,9 @@ export const CompanyItemSchema = z.object({
   hqCountry: z.string().nullable(),
   status: z.enum(COMPANY_STATUSES),
   contactsCount: z.number().int(),
+  /** Company enrichment or homepage research is in progress (ADR-0050). */
+  enrichmentPending: z.boolean(),
+  researchPending: z.boolean(),
   createdAt: iso,
   /** Set in the "Recently deleted" view (restorable for 30 days, ADR-0049). */
   deletedAt: iso.nullable(),
@@ -272,6 +276,10 @@ export const ContactItemSchema = z.object({
   seniority: z.string(),
   email: z.string().nullable(),
   emailStatus: z.enum(EMAIL_STATUSES),
+  emailVerifiedAt: iso.nullable(),
+  /** Verification or email search is in progress (ADR-0050). */
+  verificationPending: z.boolean(),
+  emailSearchPending: z.boolean(),
   country: z.string().nullable(),
   status: z.enum(CONTACT_STATUSES),
   source: z.enum(RECORD_SOURCES),
@@ -348,8 +356,13 @@ export const CompanyDetailSchema = CompanyItemSchema.extend({
   technologies: z.array(z.string()),
   fundingStage: z.string().nullable(),
   employeeCount: z.number().int().nullable(),
+  hqRegion: z.string().nullable(),
+  hqCity: z.string().nullable(),
+  enrichedAt: iso.nullable(),
   contacts: z.array(ContactItemSchema),
   provenance: z.array(ProvenanceSchema),
+  /** Homepage facts (ENR-04). */
+  research: CompanyFactsSchema,
 });
 export type CompanyDetail = z.infer<typeof CompanyDetailSchema>;
 
@@ -361,6 +374,12 @@ export const ContactDetailSchema = ContactItemSchema.extend({
   linkedinUrl: z.string().nullable(),
   timezone: z.string().nullable(),
   lawfulBasis: z.enum(LAWFUL_BASES),
+  /** The finder's confidence 0-100 when the email was found by a provider (ENR-01). */
+  emailConfidence: z.number().int().nullable(),
+  /** The latest verifier check (ENR-02 AC2). */
+  verification: z
+    .object({ provider: z.string(), checkedAt: iso, subStatus: z.string().nullable() })
+    .nullable(),
   leads: z.array(
     z.object({
       id,

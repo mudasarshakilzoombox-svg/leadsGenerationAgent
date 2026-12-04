@@ -23,7 +23,15 @@ import {
   SelectValue,
 } from '@lga/ui/components/select';
 import { cn } from '@lga/ui/lib/utils';
-import { CheckCircle2, CircleAlert, Loader2, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react';
+import {
+  CheckCircle2,
+  CircleAlert,
+  Loader2,
+  MailCheck,
+  RefreshCw,
+  ShieldCheck,
+  Trash2,
+} from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { createContext, type ReactNode, useContext, useMemo, useState } from 'react';
@@ -137,6 +145,7 @@ export function WorkspaceSettings({ initial }: { initial: WorkspaceDetail }) {
           <AddressCard onStale={() => setStale(true)} />
           <DefaultsCard onStale={() => setStale(true)} />
           <ApprovalCard onStale={() => setStale(true)} />
+          <AutoVerifyCard onStale={() => setStale(true)} />
         </div>
         {detail.permissions.includes('workspace.delete') && (
           <DangerZone onChanged={(next) => setDetail(next)} />
@@ -576,6 +585,58 @@ function ApprovalCard({ onStale }: { onStale: () => void }) {
         {editable && (
           <SubmitButton pending={form.formState.isSubmitting} disabled={!form.formState.isDirty}>
             Save approval setting
+          </SubmitButton>
+        )}
+      </form>
+    </SettingsCard>
+  );
+}
+
+// ------------------------------------------------------------------ automatic verification
+
+const AutoVerifySchema = z.object({ autoVerify: z.boolean() });
+type AutoVerify = z.infer<typeof AutoVerifySchema>;
+
+/** PRD ENR-02 AC1: new contacts with an email are verified automatically (1 credit each). */
+function AutoVerifyCard({ onStale }: { onStale: () => void }) {
+  const { detail, editable, save } = useSettings();
+  const form = useForm<AutoVerify>({
+    resolver: zodResolver(AutoVerifySchema),
+    defaultValues: { autoVerify: detail.autoVerify },
+  });
+  return (
+    <SettingsCard
+      title="Email verification"
+      description="Recommended. Checks new addresses before they can be emailed, so campaigns do not bounce."
+      icon={<MailCheck className="size-4 text-muted-foreground" aria-hidden />}
+    >
+      <form
+        method="post"
+        noValidate
+        className="space-y-4"
+        onSubmit={form.handleSubmit((v) =>
+          submitPatch(form, save, { autoVerify: v.autoVerify }, ['autoVerify'], onStale),
+        )}
+      >
+        <fieldset disabled={!editable}>
+          <label className="flex min-h-11 items-start gap-3 text-sm">
+            <input
+              type="checkbox"
+              className="mt-0.5 size-5 shrink-0 accent-[var(--brand)] sm:size-4"
+              {...form.register('autoVerify')}
+            />
+            <span>
+              <span className="font-medium">Verify new contacts automatically</span>
+              <span className="block text-muted-foreground">
+                1 credit per email, only while credits are available. Addresses checked in the last
+                60 days are never charged again. When off, verify contacts from the Contacts page.
+              </span>
+            </span>
+          </label>
+        </fieldset>
+        {editable && (
+          <SubmitButton pending={form.formState.isSubmitting} disabled={!form.formState.isDirty}>
+            Save verification setting
           </SubmitButton>
         )}
       </form>

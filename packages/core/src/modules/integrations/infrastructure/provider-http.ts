@@ -22,8 +22,10 @@ export interface ProviderHttpOptions {
   provider: string;
   baseUrl: string;
   timeoutMs: number;
-  /** Auth headers for the credential (never put keys in the URL). */
+  /** Auth headers for the credential. */
   authHeaders: Readonly<Record<string, string>>;
+  /** Auth query parameters, for providers that only take the key in the URL (redacted). */
+  authQuery?: Readonly<Record<string, string>>;
   /** Pulls the provider's human-readable error text out of an error body. */
   errorMessage: (body: unknown) => string | null;
   /** Values to scrub from any provider message (the credential). */
@@ -51,9 +53,12 @@ export class ProviderHttp {
     for (const [k, v] of Object.entries(call.query ?? {})) {
       if (v !== undefined) url.searchParams.set(k, String(v));
     }
+    const secretParams = Object.keys(this.options.authQuery ?? {});
+    for (const [k, v] of Object.entries(this.options.authQuery ?? {})) url.searchParams.set(k, v);
     const res = await this.transport.send({
       method: call.method,
       url: url.href,
+      ...(secretParams.length ? { secretParams } : {}),
       headers: this.options.authHeaders,
       ...(call.body === undefined ? {} : { body: call.body }),
       timeoutMs: this.options.timeoutMs,

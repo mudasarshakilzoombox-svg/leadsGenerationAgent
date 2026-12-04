@@ -11,6 +11,15 @@ export const BYOK_PROVIDER_KEYS = ['hunter'] as const;
 export const ByokProviderKeySchema = z.enum(BYOK_PROVIDER_KEYS);
 export type ByokProviderKey = z.infer<typeof ByokProviderKeySchema>;
 
+/**
+ * Providers called with the platform's own key and paid for in credits (INTEGRATIONS.md §1,
+ * ADR-0050): customers never connect these. MillionVerifier verifies emails (owner decision
+ * 2026-12-04).
+ */
+export const PLATFORM_PROVIDER_KEYS = ['millionverifier'] as const;
+export type PlatformProviderKey = (typeof PLATFORM_PROVIDER_KEYS)[number];
+export type ProviderKey = ByokProviderKey | PlatformProviderKey;
+
 export const ProviderCategorySchema = z.enum([
   'DATA',
   'VERIFICATION',

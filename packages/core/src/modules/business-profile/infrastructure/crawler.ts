@@ -178,6 +178,48 @@ export class WebsiteCrawler {
     return { pages, startUrl: scope.startUrl };
   }
 
+  /**
+   * One company's home page only (ENR-04 homepage facts, ADR-0050): robots.txt respected, the
+   * page read through the same fetcher and cleaner as a crawl, and the final URL after redirects
+   * returned (facts may cite only that URL, AIC-OUT-14). No sitemap, no other pages.
+   */
+  async readHomepage(
+    startUrl: string,
+    options: Pick<CrawlOptions, 'workspaceId' | 'signal'> = {},
+  ): Promise<CrawledPageResult> {
+    const base: SafeFetchRequest = {
+      workspaceId: options.workspaceId ?? null,
+      ...(options.signal ? { signal: options.signal } : {}),
+    };
+    let scope = siteScopeOf(new URL(startUrl));
+    let robots = await this.robots(scope, base);
+    if (robots === DISALLOW_ALL) throw new CrawlError('SITE_UNREACHABLE');
+    if (!robots.isAllowed(new URL(scope.startUrl).pathname)) throw new CrawlError('SITE_BLOCKED');
+    let home: SafeFetchResponse;
+    try {
+      home = await this.fetcher.fetch(scope.startUrl, { ...base, contentTypes: HTML_TYPES });
+    } catch (error) {
+      throw new CrawlError(
+        error instanceof SafeFetchError && error.reason === 'CONTENT_TYPE_NOT_ALLOWED'
+          ? 'SITE_UNREADABLE'
+          : 'SITE_UNREACHABLE',
+      );
+    }
+    if ([401, 403, 451].includes(home.status)) throw new CrawlError('SITE_BLOCKED');
+    if (home.status < 200 || home.status >= 300) throw new CrawlError('SITE_UNREACHABLE');
+    const finalHome = normalisePageUrl(home.finalUrl, new URL(home.finalUrl));
+    if (finalHome && !isSameSite(scope, finalHome)) {
+      // The company moved to another site: its robots.txt must allow the page too.
+      scope = siteScopeOf(finalHome);
+      robots = await this.robots(scope, base);
+      if (robots === DISALLOW_ALL || !robots.isAllowed(finalHome.pathname))
+        throw new CrawlError('SITE_BLOCKED');
+    }
+    const { page } = this.toPage(finalHome?.href ?? scope.startUrl, 'HOME', home);
+    if (page.text.length < MIN_READABLE_CHARS) throw new CrawlError('SITE_UNREADABLE');
+    return page;
+  }
+
   private async robots(scope: SiteScope, base: SafeFetchRequest): Promise<Robots> {
     try {
       const res = await this.fetcher.fetch(`${scope.origin}/robots.txt`, {

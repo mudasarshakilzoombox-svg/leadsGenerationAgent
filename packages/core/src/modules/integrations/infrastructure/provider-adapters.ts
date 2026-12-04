@@ -1,4 +1,4 @@
-import type { ByokProviderKey } from '@lga/contracts';
+import type { ProviderKey } from '@lga/contracts';
 import type { ProviderAdapter } from './adapter.js';
 import { ProviderHttpClient } from './provider-http-client.js';
 import {
@@ -8,18 +8,22 @@ import {
 } from './provider-registry.js';
 import { hunterAdapter } from './providers/hunter/hunter.adapter.js';
 import { createHunterFake } from './providers/hunter/hunter.fake.js';
+import { millionVerifierAdapter } from './providers/millionverifier/millionverifier.adapter.js';
+import { createMillionVerifierFake } from './providers/millionverifier/millionverifier.fake.js';
 import type { ProviderTransport, ProviderTransports } from './transport.js';
 
-export const PROVIDER_ADAPTERS: Readonly<Record<ByokProviderKey, ProviderAdapter>> = {
+export const PROVIDER_ADAPTERS: Readonly<Record<ProviderKey, ProviderAdapter>> = {
   hunter: hunterAdapter,
+  millionverifier: millionVerifierAdapter,
 };
 
 export function providerAdapter(key: string): ProviderAdapter | null {
-  return providerDefinition(key) ? PROVIDER_ADAPTERS[key as ByokProviderKey] : null;
+  return providerDefinition(key) ? PROVIDER_ADAPTERS[key as ProviderKey] : null;
 }
 
-const FAKES: Readonly<Record<ByokProviderKey, () => ProviderTransport>> = {
+const FAKES: Readonly<Record<ProviderKey, () => ProviderTransport>> = {
   hunter: () => createHunterFake(),
+  millionverifier: () => createMillionVerifierFake(),
 };
 
 /**

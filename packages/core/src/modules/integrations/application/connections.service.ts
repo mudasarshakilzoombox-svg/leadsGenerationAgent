@@ -22,7 +22,7 @@ import { ProviderError } from '../infrastructure/provider-error.js';
 import {
   isProviderAvailable,
   type ProviderDefinition,
-  providerDefinition,
+  byokProviderDefinition,
 } from '../infrastructure/provider-registry.js';
 import { type ConnectionRow, connectionSelect, toProviderConnection } from './connection-mapper.js';
 import { CredentialVault } from './credential-vault.js';
@@ -304,7 +304,7 @@ export class ConnectionsService {
   }
 
   private available(provider: string): ProviderDefinition {
-    const def = providerDefinition(provider);
+    const def = byokProviderDefinition(provider);
     if (!def || !isProviderAvailable(def, this.env.INTEGRATIONS_MODE)) {
       throw new DomainError('UNPROCESSABLE', 'This provider cannot be connected yet.', {
         errors: [{ pointer: '/provider', code: 'unavailable', message: 'Not available yet.' }],
@@ -314,7 +314,7 @@ export class ConnectionsService {
   }
 
   private definitionOf(provider: string): ProviderDefinition {
-    const def = providerDefinition(provider);
+    const def = byokProviderDefinition(provider);
     // Connections for providers without an adapter (e.g. mailboxes) are not managed here.
     if (!def) throw notFound();
     return def;

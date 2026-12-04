@@ -3,6 +3,7 @@ export * from './billing.js';
 export * from './business-profiles.js';
 export * from './dashboard.js';
 export * from './discovery.js';
+export * from './enrichment.js';
 export * from './errors.js';
 export * from './health.js';
 export * from './icps.js';

@@ -111,6 +111,9 @@ const contact = (id: string, fullName: string): ContactItem => ({
   seniority: 'HEAD',
   email: `${fullName.split(' ')[0]!.toLowerCase()}@brightdesk.io`,
   emailStatus: 'UNVERIFIED',
+  emailVerifiedAt: null,
+  verificationPending: false,
+  emailSearchPending: false,
   country: 'DE',
   status: 'ACTIVE',
   source: 'IMPORT',
@@ -308,6 +311,8 @@ const detail: ContactDetail = {
   linkedinUrl: null,
   timezone: null,
   lawfulBasis: 'LEGITIMATE_INTEREST',
+  emailConfidence: null,
+  verification: null,
   leads: [],
   provenance: [
     {

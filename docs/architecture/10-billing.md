@@ -106,6 +106,8 @@ COMMIT;
 
 Idempotency keys are deterministic per action: `ver:{contactId}:{yyyymmdd}`, `draft:{enrollmentId}:{stepId}:{version}`, `research:{companyId}:{yyyymm}`, `reply:{threadId}:{messageId}`, and so on.
 
+> **As implemented (2026-12-04, P2.6, [ADR-0050](adr/ADR-0050-enrichment-verification.md)):** the keys alone do not give the 60-day rule (ENR-02 AC5), so verification first looks up the newest `email_verifications` row for the same workspace and normalized email, and the fairness lease runs one `verify.batch` per workspace at a time, so the same address is never checked twice at once; a result younger than 60 days is copied to the contact for free. Only a definite result (VALID, CATCH_ALL, ROLE, INVALID, DISPOSABLE) is settled; UNKNOWN, a provider error or a failed job releases. Homepage facts (RESEARCH, 2 credits) check the 90-day cache before reserving, settle only when at least one fact is stored, and release when nothing was found, the site could not be read or the output was blocked. Finding emails and company enrichment use the customer's own Hunter key and cost no credits.
+
 ### 5.2 Settle
 
 Under the same advisory lock: debit grants in **spend order** (PRD BIL-03 AC2) and record what was taken.

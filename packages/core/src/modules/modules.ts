@@ -89,6 +89,8 @@ import {
   ConnectionsService,
   createProviderTransports,
   CredentialVault,
+  PLATFORM_CREDENTIALS,
+  platformCredentialsFromEnv,
   PROVENANCE_SINK,
   PROVIDER_TRANSPORTS,
   ProviderCallRecorder,
@@ -116,6 +118,21 @@ import {
   RecordsDeletedPurgeReconciler,
   RecordsService,
 } from './prospecting/index.js';
+import {
+  EmailVerificationsRetentionReconciler,
+  VerificationAutoReconciler,
+  VerificationJobs,
+  VerificationRequestsStaleReconciler,
+  VerificationRunner,
+  VerificationService,
+} from './verification/index.js';
+import {
+  EnrichmentJobs,
+  EnrichmentRequestsStaleReconciler,
+  EnrichmentRunner,
+  EnrichmentService,
+  ResearchFactsExpiredReconciler,
+} from './enrichment/index.js';
 import {
   DEFAULT_FILE_STORAGE_DIR,
   FILE_STORAGE,
@@ -212,6 +229,8 @@ export class IdentityModule {
       RecordsService,
       LeadListsService,
       ContactExportService,
+      // Enrichment requests and homepage facts, API side (ENR-01/03/04, ADR-0050).
+      EnrichmentService,
       {
         provide: BREACHED_PASSWORD_CHECKER,
         inject: [APP_CONFIG],
@@ -286,6 +305,11 @@ export class MaintenanceModule {
       ImportStuckReconciler,
       ImportFilesPurgeReconciler,
       RecordsDeletedPurgeReconciler,
+      VerificationAutoReconciler,
+      VerificationRequestsStaleReconciler,
+      EmailVerificationsRetentionReconciler,
+      EnrichmentRequestsStaleReconciler,
+      ResearchFactsExpiredReconciler,
     ];
     const providers = [
       WorkspacePurgeService,
@@ -398,6 +422,11 @@ export class IntegrationsModule {
           ),
       },
       { provide: PROVENANCE_SINK, useClass: DataSourceRecorder },
+      {
+        provide: PLATFORM_CREDENTIALS,
+        inject: [APP_CONFIG],
+        useFactory: (env: BaseServerEnv) => platformCredentialsFromEnv(env),
+      },
       ProviderCaller,
       ConnectionsService,
     ];
@@ -426,5 +455,31 @@ export class DiscoveryWorkerModule {
   static forRoot(): DynamicModule {
     const providers = [DiscoveryRunner, ImportRunner];
     return { module: DiscoveryWorkerModule, global: true, providers, exports: providers };
+  }
+}
+
+/**
+ * Verification and enrichment, shared by api and worker (ENR-01 to ENR-04 basic, ADR-0050): the
+ * verification requests and auto-verify listeners, and the job producers. EnrichmentService
+ * (API only: it answers with the dashboard read model) is in IdentityModule. Requires
+ * ProspectingModule and BusinessProfileModule (credits).
+ */
+@Module({})
+export class EnrichmentModule {
+  static forRoot(): DynamicModule {
+    const providers = [VerificationJobs, VerificationService, EnrichmentJobs];
+    return { module: EnrichmentModule, global: true, providers, exports: providers };
+  }
+}
+
+/**
+ * Worker side of verification and enrichment: the batch runners. Requires AiModule,
+ * WebsiteAnalystModule (the page fetcher) and EnrichmentModule.
+ */
+@Module({})
+export class EnrichmentWorkerModule {
+  static forRoot(): DynamicModule {
+    const providers = [VerificationRunner, EnrichmentRunner];
+    return { module: EnrichmentWorkerModule, global: true, providers, exports: providers };
   }
 }

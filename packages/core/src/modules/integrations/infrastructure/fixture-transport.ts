@@ -60,9 +60,10 @@ export class FixtureTransport implements ProviderTransport {
     private readonly provider: string,
     private readonly hosts: readonly string[],
     private readonly routes: readonly FixtureRoute[],
-    /** Reads the credential from the request's auth headers. */
+    /** Reads the credential from the request's auth headers (or query, for query auth). */
     private readonly credentialOf: (
       headers: Readonly<Record<string, string>>,
+      url: URL,
     ) => string | undefined,
     private readonly dir: string = path.join(PROVIDER_FIXTURES_DIR, provider),
   ) {}
@@ -81,9 +82,9 @@ export class FixtureTransport implements ProviderTransport {
     if (!route) {
       return { status: 404, header: () => null, body: { errors: [{ details: 'Not found' }] } };
     }
-    const scenario = scenarioForCredential(this.credentialOf(request.headers ?? {}));
+    const scenario = scenarioForCredential(this.credentialOf(request.headers ?? {}, url));
     this.calls.push({ method: request.method, host: url.hostname, path: url.pathname, scenario });
-    const credential = (this.credentialOf(request.headers ?? {}) ?? '').toLowerCase();
+    const credential = (this.credentialOf(request.headers ?? {}, url) ?? '').toLowerCase();
     const stem =
       (scenario === 'ok' ? route.pick?.({ url, body: request.body, credential }) : undefined) ??
       route.fixtures[scenario];
@@ -107,14 +108,21 @@ export class FixtureTransport implements ProviderTransport {
   }
 }
 
+/** Query parameters a fixture body may echo as `{{name}}` (never the key parameters). */
+const TEMPLATE_PARAMS = ['domain', 'email', 'first_name', 'last_name'] as const;
+
 /**
- * A copy of the fixture body with `{{domain}}` replaced by the request's `domain` query
- * parameter, so one recorded answer serves any company (e.g. a domain search) with distinct,
- * stable addresses.
+ * A copy of the fixture body with `{{domain}}`, `{{email}}`, `{{first_name}}` and
+ * `{{last_name}}` replaced by the request's query parameters, so one recorded answer serves any
+ * company or person with distinct, stable values.
  */
 function fillTemplate(body: unknown, url: URL): unknown {
-  const domain = url.searchParams.get('domain');
-  if (!domain) return structuredClone(body);
-  const safe = domain.toLowerCase().replace(/[^a-z0-9.-]/g, '');
-  return JSON.parse(JSON.stringify(body).replaceAll('{{domain}}', safe)) as unknown;
+  let json = JSON.stringify(body);
+  for (const name of TEMPLATE_PARAMS) {
+    const value = url.searchParams.get(name);
+    if (value === null) continue;
+    const safe = value.toLowerCase().replace(/[^a-z0-9.@+_-]/g, '');
+    json = json.replaceAll(`{{${name}}}`, safe);
+  }
+  return JSON.parse(json) as unknown;
 }

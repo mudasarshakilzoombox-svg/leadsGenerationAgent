@@ -1,0 +1,11 @@
+{
+  "_fixture": "MillionVerifier GET /api/v3/credits, the credential test (free). Shape from MillionVerifier's public API v3 docs (read 2026-12-04); not recorded from the live API yet. Re-record with `pnpm --filter @lga/core provider:check millionverifier --record`.",
+  "status": 200,
+  "headers": {},
+  "body": {
+    "credits": 99000,
+    "bulk_credits": 0,
+    "renewing_credits": 0,
+    "plan": 0
+  }
+}

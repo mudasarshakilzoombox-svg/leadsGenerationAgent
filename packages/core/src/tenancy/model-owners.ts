@@ -47,6 +47,8 @@ export const MODEL_OWNERS = {
   LeadListMember: ['prospecting'],
   DataSource: ['prospecting'],
   FieldProvenance: ['prospecting', 'enrichment'],
+  EmailVerification: ['verification'],
+  ResearchFact: ['enrichment'],
   ProviderConnection: ['integrations'],
   ProviderCall: ['integrations'],
   ImportBatch: ['prospecting'],

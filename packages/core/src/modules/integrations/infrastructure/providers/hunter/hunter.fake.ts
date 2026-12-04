@@ -19,7 +19,9 @@ function keywordsOf(body: unknown): string[] {
  * - `fake_nodiscover_…`: the plan has no Discover access (403);
  * - `fake_quota_…`: the plan runs out of searches after the first company (429);
  * - plan keywords containing `bulk` → 100 large companies, `nothing` → no matches;
- * - domains `gmail.com` (webmail) and `empty-…`/`bulk-…` (nobody found).
+ * - domains `gmail.com` (webmail) and `empty-…`/`bulk-…` (nobody found);
+ * - email finder: found as first.last@domain, except `empty-…` domains or last names starting
+ *   with `nobody` (not found); companies/find: one profile for any domain except `empty-…` (404).
  */
 export function createHunterFake(dir?: string): FixtureTransport {
   return new FixtureTransport(
@@ -53,6 +55,28 @@ export function createHunterFake(dir?: string): FixtureTransport {
             return 'domain-search.empty';
           }
           return undefined;
+        },
+      },
+      {
+        method: 'GET',
+        path: '/v2/email-finder',
+        fixtures: { ok: 'email-finder.ok', ...ERRORS },
+        pick: ({ url }) => {
+          const domain = (url.searchParams.get('domain') ?? '').toLowerCase();
+          const last = (url.searchParams.get('last_name') ?? '').toLowerCase();
+          if (domain.startsWith('empty-') || last.startsWith('nobody')) {
+            return 'email-finder.not-found';
+          }
+          return undefined;
+        },
+      },
+      {
+        method: 'GET',
+        path: '/v2/companies/find',
+        fixtures: { ok: 'companies-find.ok', ...ERRORS },
+        pick: ({ url }) => {
+          const domain = (url.searchParams.get('domain') ?? '').toLowerCase();
+          return domain.startsWith('empty-') ? 'companies-find.not-found' : undefined;
         },
       },
     ],

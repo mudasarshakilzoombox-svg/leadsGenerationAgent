@@ -16,8 +16,8 @@
 | `website` | `website.crawl`, `website.extract` | 2 | `standard` | 1 |
 | `ai` | `icp.generate`, `draft.generate`, `reply.suggest`, `research.extract`, `ai.batch-poll` | 6 | `ai` | 2 |
 | `discovery` | `discovery.run`, `import.process` (as implemented: 4 attempts from 15 s; resumes from `rows_processed`; reconcilers `import-stuck` and `import-files-purge`, ADR-0048) | 2 | `provider` | 1 |
-| `enrichment` | `enrich.contact`, `enrich.company`, `research.company` | 4 | `provider` | 2 |
-| `verification` | `verify.email`, `verify.batch`, `verify.batch-poll` | 4 | `provider` | 2 |
+| `enrichment` | `enrich.contact`, `enrich.company`, `research.company` (as implemented: concurrency 2, one job per workspace per kind; `research.company` runs `research.extract` inline through `AiActionPipeline`, ADR-0050) | 4 | `provider` | 2 |
+| `verification` | `verify.email`, `verify.batch`, `verify.batch-poll` (as implemented: `verify.batch` only, single checks, concurrency 2, one job per workspace; `verify.email` and `verify.batch-poll` deferred, ADR-0050) | 4 | `provider` | 2 |
 | `scoring` | `score.lead`, `score.rescore-icp` | 4 | `standard` | 2 |
 | `campaign-scheduler` | `campaign.schedule-tick`, `campaign.activate` | 1 | `none` (repeatable) | — |
 | `email-send` | `email.send` | 4 | `send` | 2 |
@@ -57,7 +57,7 @@ const JobEnvelope = z.object({
 | `website.crawl` | `crawl_{analysisRunId}` |
 | `discovery.run` | `disc_{discoveryRunId}` |
 | `import.process` | `import_{importId}` |
-| `verify.email` | `ver_{workspaceId}_{emailHashHex}_{yyyymmdd}` (dedupes the same email within a day) |
+| `verify.email` | `ver_{workspaceId}_{emailHashHex}_{yyyymmdd}` (dedupes the same email within a day). As implemented (ADR-0050): `verify.batch` uses `verify_{workspaceId}_{uuid}` and the enrichment jobs `enrich_{kind}_{workspaceId}_{uuid}`; the payload carries the workspace only, the pending markers in Postgres say what to do, and the 60-day freshness lookup plus one verification job per workspace at a time prevent double charges |
 | `draft.generate` | `draft_{enrollmentId}_{stepId}_{draftVersion}` |
 | `email.send` | `send_{enrollmentId}_{stepId}` |
 | `inbox.sync` | `sync_{mailboxId}_{minuteBucket}` |
@@ -166,13 +166,15 @@ BullMQ OSS has no per-group concurrency, so fairness uses two mechanisms:
 | Reconciler | Finds | Action |
 |-----------|-------|--------|
 | Stale runs | `analysis_runs`, `discovery_runs`, `imports` in `QUEUED`/`RUNNING` past their timeout | Re-enqueue (same jobId) or mark `FAILED` after 3 reconciles |
-| Pipeline gaps | Contacts `UNVERIFIED` older than 30 min with auto-verify on and credits available | Enqueue `verify.email` |
+| Pipeline gaps | Contacts `UNVERIFIED` older than 30 min with auto-verify on and credits available | Enqueue `verify.email` (as implemented: reconciler `verification-auto` marks them and enqueues `verify.batch`, ADR-0050) |
 | Stuck sends | `email_messages.status = SENDING` older than 10 min | `MailboxProvider.findSentByMessageId()`: found → `SENT`. Not found on a provider with reliable Sent copies → `FAILED` and clear `scheduled_send_at` (rescheduled next window). Not found on an SMTP host without Sent copies → `SENT` + `delivery_unconfirmed=true` (**never resend when uncertain**, ADR-0023) |
 | Orphan scheduled sends | `scheduled_send_at < now − 15 min` with no `email_messages` row and no BullMQ job | Clear `scheduled_send_at` |
 | Draft generation | Enrollments due within 24 h with no draft and no job | Enqueue `draft.generate` |
 | Credit reservations | `usage_records.status = RESERVED` older than 1 h | Release |
 | Webhooks | `webhook_events.status = RECEIVED` older than 5 min | Re-enqueue |
 | Inbox sync | Mailboxes `CONNECTED` with `last_synced_at` older than 15 min | Enqueue sync + raise `inbox_sync_lag` alert if repeated |
+
+**As implemented (P2.6, ADR-0050):** queues `verification` (`verify.batch`) and `enrichment` (`enrich.contact`, `enrich.company`, `research.company`), concurrency 2 each, provider retry policy (6 attempts, exponential from 60 s). A job processes one batch of pending contacts or companies for its workspace (pending markers `verification_requested_at`, `email_search_requested_at`, `enrichment_requested_at`, `research_requested_at`) and enqueues the next batch while more are pending. One job per workspace (per kind for enrichment) runs at a time through the Valkey lease; a final failed attempt clears the markers and releases reserved credits. Reconcilers: `verification-auto` (UNVERIFIED contacts with an email older than 30 min, auto-verify on, capped by the balance), `verification-requests-stale` and `enrichment-requests-stale` (re-enqueue after 30 min, clear markers after 6 h), `email-verifications-retention` (12 months) and `research-facts-expired` (facts past `expires_at`).
 
 **As implemented (P1.3, ADR-0042):** `icp.generate` runs on the `ai` queue (job id `icp_<generationId>`, 4 attempts, 20 s backoff); `icp_generations` holds its status. Reconciler `icp-generation-stuck` re-enqueues lost jobs and times out stalled runs (30 min). Confirming a business profile emits `business_profile.confirmed` (in-process event) and the icp module starts an AUTO generation.
 
@@ -194,7 +196,7 @@ BullMQ OSS has no per-group concurrency, so fairness uses two mechanisms:
 | Reconcilers | every 5 min | §9 |
 | `mailbox.token-refresh` | every 10 min | OAuth tokens expiring within 15 min |
 | `domain.dns-check` | daily 04:00 UTC + on demand | |
-| `ai.batch-poll`, `verify.batch-poll` | every 5 min while batches are open | |
+| `ai.batch-poll`, `verify.batch-poll` | every 5 min while batches are open | `verify.batch-poll` deferred until volume needs the bulk-file API (ADR-0050) |
 | `analytics.rollup` | hourly (today) + nightly 01:00 UTC (last 3 days) | |
 | `billing.trial-expiry`, `billing.usage-alerts` | hourly | |
 | `billing.reconcile` | nightly 05:00 UTC | Compare provider subscriptions with the DB |

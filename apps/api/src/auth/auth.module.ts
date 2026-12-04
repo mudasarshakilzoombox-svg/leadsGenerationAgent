@@ -21,6 +21,7 @@ import { ImportsController } from '../imports/imports.controller.js';
 import { LeadListsController } from '../records/lead-lists.controller.js';
 import { RecordsController } from '../records/records.controller.js';
 import { IntegrationsController } from '../integrations/integrations.controller.js';
+import { EnrichmentController } from '../enrichment/enrichment.controller.js';
 
 /** HTTP surface for identity and workspaces. Business logic lives in @lga/core (ADR-0032). */
 @Module({
@@ -42,6 +43,7 @@ import { IntegrationsController } from '../integrations/integrations.controller.
     ImportsController,
     RecordsController,
     LeadListsController,
+    EnrichmentController,
   ],
   providers: [TenantGuard, { provide: APP_GUARD, useClass: SessionGuard }],
 })

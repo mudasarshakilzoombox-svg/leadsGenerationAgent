@@ -26,11 +26,19 @@ import { SharedCircuitBreaker } from '../infrastructure/shared-circuit-breaker.j
 import { PROVIDER_TRANSPORTS, type ProviderTransports } from '../infrastructure/transport.js';
 import { CredentialVault } from './credential-vault.js';
 import { PROVENANCE_SINK, type ProvenanceRequest, type ProvenanceSink } from './provenance.js';
+import {
+  PLATFORM_CREDENTIALS,
+  type PlatformCredentials,
+  platformCredentialsFromEnv,
+} from './platform-credentials.js';
 
 export interface ProviderCallContext {
   workspaceId: string;
   provider: string;
-  /** The stored connection whose key is used (decrypted only for this call). */
+  /**
+   * The stored connection whose key is used (decrypted only for this call). Not used for
+   * platform providers (`credentialSource: 'platform'`), whose key comes from the server env.
+   */
   connectionId?: string | undefined;
   /** An unsaved key being tested before it is stored (add, rotate). Never stored or logged here. */
   credential?: string | undefined;
@@ -101,6 +109,11 @@ export class ProviderCaller {
     @Inject(PROVIDER_TRANSPORTS) private readonly transports: ProviderTransports,
     @Inject(PROVENANCE_SINK) private readonly provenance: ProvenanceSink,
     @InjectPinoLogger(ProviderCaller.name) private readonly logger: PinoLogger,
+    // Last so tests can construct the caller without it (fake keys); Nest always injects it.
+    @Inject(PLATFORM_CREDENTIALS)
+    private readonly platformCredentials: PlatformCredentials = platformCredentialsFromEnv({
+      INTEGRATIONS_MODE: 'fake',
+    }),
   ) {}
 
   async call<T>(
@@ -110,7 +123,8 @@ export class ProviderCaller {
     const def = providerDefinition(ctx.provider);
     const adapter = providerAdapter(ctx.provider);
     if (!def || !adapter) throw new Error(`No adapter for provider ${ctx.provider}`);
-    if (!ctx.connectionId && ctx.credential === undefined) {
+    const platform = def.credentialSource === 'platform';
+    if (!platform && !ctx.connectionId && ctx.credential === undefined) {
       throw new Error('A provider call needs a connection or a credential');
     }
 
@@ -131,9 +145,12 @@ export class ProviderCaller {
         });
       }
       probe = gate.probe;
-      secret =
-        ctx.credential ?? (await this.loadCredential(ctx.workspaceId, ctx.connectionId!, def));
-      const limiterId = ctx.connectionId ?? `pending-${ctx.entityId ?? 'key'}`;
+      secret = platform
+        ? this.platformKey(def)
+        : (ctx.credential ?? (await this.loadCredential(ctx.workspaceId, ctx.connectionId!, def)));
+      const limiterId = platform
+        ? 'platform'
+        : (ctx.connectionId ?? `pending-${ctx.entityId ?? 'key'}`);
       await this.acquireSlot(def, limiterId, ctx.interactive === true);
       if (op.rpm !== undefined) {
         await this.acquireSlot(def, limiterId, ctx.interactive === true, op);
@@ -148,6 +165,7 @@ export class ProviderCaller {
           ? Math.min(def.timeoutMs, INTERACTIVE_TIMEOUT_MS)
           : def.timeoutMs,
         authHeaders: adapter.authHeaders(secret),
+        ...(adapter.authQuery ? { authQuery: adapter.authQuery(secret) } : {}),
         errorMessage: (body) => adapter.errorMessage(body),
         ...(adapter.classifyFailure
           ? {
@@ -247,6 +265,18 @@ export class ProviderCaller {
     }
     this.logger.info(log, 'provider.call');
     return { value: value as T, callId, dataSourceId, attempts };
+  }
+
+  /** The platform's own key (ADR-0050); missing in real mode = the provider is not set up. */
+  private platformKey(def: ProviderDefinition): string {
+    const key = this.platformCredentials.keyFor(def.key);
+    if (!key) {
+      throw new ProviderError('NOT_CONNECTED', {
+        provider: def.key,
+        providerMessage: `${def.name} is not set up on this server.`,
+      });
+    }
+    return key;
   }
 
   private async loadCredential(

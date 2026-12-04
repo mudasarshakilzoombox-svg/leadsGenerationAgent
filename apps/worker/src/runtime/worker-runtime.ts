@@ -23,7 +23,9 @@ import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { AiSelftestProcessor } from '../processors/ai-selftest.processor.js';
 import { HeartbeatProcessor } from '../processors/heartbeat.processor.js';
 import { DiscoveryProcessor } from '../processors/discovery.processor.js';
+import { EnrichmentProcessor } from '../processors/enrichment.processor.js';
 import { IcpProcessor } from '../processors/icp.processor.js';
+import { VerificationProcessor } from '../processors/verification.processor.js';
 import { WebsiteProcessor } from '../processors/website.processor.js';
 import {
   MaintenanceProcessor,
@@ -38,6 +40,8 @@ const BASE_CONCURRENCY: Record<QueueName, number> = {
   [QUEUE_NAMES.maintenance]: 1,
   [QUEUE_NAMES.website]: 2,
   [QUEUE_NAMES.discovery]: 2,
+  [QUEUE_NAMES.verification]: 2,
+  [QUEUE_NAMES.enrichment]: 2,
 };
 
 /**
@@ -59,6 +63,8 @@ export class WorkerRuntime implements OnApplicationBootstrap, OnApplicationShutd
     private readonly website: WebsiteProcessor,
     private readonly icp: IcpProcessor,
     private readonly discovery: DiscoveryProcessor,
+    private readonly verification: VerificationProcessor,
+    private readonly enrichment: EnrichmentProcessor,
     @InjectPinoLogger(WorkerRuntime.name) private readonly logger: PinoLogger,
   ) {}
 
@@ -72,6 +78,10 @@ export class WorkerRuntime implements OnApplicationBootstrap, OnApplicationShutd
     );
     this.startWorker(QUEUE_NAMES.website, (job, token) => this.website.handle(job, token));
     this.startWorker(QUEUE_NAMES.discovery, (job, token) => this.discovery.handle(job, token));
+    this.startWorker(QUEUE_NAMES.verification, (job, token) =>
+      this.verification.handle(job, token),
+    );
+    this.startWorker(QUEUE_NAMES.enrichment, (job, token) => this.enrichment.handle(job, token));
     await this.registerSchedules();
   }
 

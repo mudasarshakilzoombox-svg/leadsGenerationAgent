@@ -21,6 +21,11 @@
 > - Calls: `POST /v2/discover` (free company search: HQ country, industry mapped to Hunter's names, headcount, keywords, excluded domains; ≤ 100 per request, paging is paid-only), `GET /v2/domain-search` (1 Hunter search per domain: named people, `type=personal`, seniority and department), `GET /v2/account` (searches left). Revenue and technology filters are not used and are shown as notes.
 > - Capability ports `companySearch`, `peopleAtDomain`, `searchQuota` on `ProviderAdapter`, in our taxonomy; `classifyFailure` maps Hunter's statuses (403 = rate limit, `no_discover_access` = plan-limited, 429 without Retry-After = searches used up).
 > - Real mode stays off until the owner runs `HUNTER_CHECK_KEY=… pnpm provider:check hunter` (live shapes checked, redacted answers recorded with `--record`) and sets `realAdapter: true`.
+>
+> **Implemented 2026-12-04 (P2.6, [ADR-0050](architecture/adr/ADR-0050-enrichment-verification.md)):** enrichment and verification.
+> - Hunter gains `emailFinder` (`GET /v2/email-finder`, 0–100 score kept as `email_confidence`) and `companyEnrichment` (`GET /v2/companies/find`; 404 = unknown company, not a failure). Both use the workspace's own key (0 credits).
+> - **MillionVerifier** is the platform verifier (owner decision 2026-12-04): `GET /api/v3/?email=` per address and `GET /api/v3/credits` to test the key. The key is a query parameter (`authQuery`), redacted from URLs, error causes and logs. Platform keys come from `PLATFORM_CREDENTIALS` (`VERIFIER_API_KEY` in real mode); no workspace connection is needed. Real mode stays off until the owner runs `MILLIONVERIFIER_CHECK_KEY=… pnpm provider:check millionverifier`.
+> - Single checks in rate-limited batch jobs for now; the bulk-file flow below (`verifyBatch`/`getBatch`) is deferred until volume needs it (ADR-0050 §3).
 
 1. **Ports and adapters.** Domain modules depend on capability interfaces (`PeopleSearchProvider`, `EmailVerifier`, `MailboxProvider`, ...), never on vendor SDKs. Adapters live in `platform/integrations/providers/<vendor>/` (or `modules/<x>/infrastructure/` for module-specific ones).
 2. **One wrapper for all outbound provider calls.** It applies:
@@ -338,7 +343,7 @@ Complete one entry per provider before building its adapter:
 | Provider | Category | Status | Date | Notes |
 |----------|----------|--------|------|-------|
 | Hunter.io | Email finding / company data (BYOK) | **Adopt** (catalog and fake in P2.1; real adapter in P2.3) | 2026-12-01 | Gate 1 choice: ToS §4 allows API use through a third-party product. Storage/cache limits and the live request shape (`GET /v2/account`, `X-API-KEY`) are confirmed with the P2.3 adapter (ADR-0044) |
-| MillionVerifier (Bouncer fallback) | Email verification | Recommended at Gate 1, owner decision pending | 2026-11-29 | See docs/reviews/GATE-1.md §5 |
+| MillionVerifier (Bouncer fallback) | Email verification (platform-managed) | **Adopt** (owner, 2026-12-04; adapter and fake in P2.6, live check pending) | 2026-12-04 | Single checks per address (ADR-0050). Mapping: ok → VALID, catch_all → CATCH_ALL, invalid → INVALID, disposable → DISPOSABLE, unknown → UNKNOWN, role flag on ok/catch_all → ROLE; `error` is a provider failure |
 
 ---
 

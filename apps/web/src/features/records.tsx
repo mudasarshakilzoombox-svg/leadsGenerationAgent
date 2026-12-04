@@ -40,6 +40,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Ban,
   Building2,
+  Loader2,
   ListChecks,
   Pencil,
   Plus,
@@ -52,7 +53,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { type ReactNode, useMemo, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 import { z } from 'zod';
@@ -60,6 +61,8 @@ import {
   type Column,
   DataTable,
   DetailList,
+  EMAIL_STATUS_LABEL,
+  EmailStatusBadge,
   FilterPills,
   LoadMore,
   PageHeader,
@@ -109,6 +112,7 @@ import {
   useSelection,
 } from './records-tools';
 import { useWorkspaceList } from '@/lib/use-list';
+import { EnrichmentButton, HomepageFactsCard } from './enrichment';
 import { useCan, useWorkspace } from '@/lib/workspace-context';
 
 const RemovedCountSchema = z.object({ removed: z.number().int() });
@@ -404,7 +408,7 @@ function GridViewPills({
   );
 }
 
-/** Bulk actions shared by both grids; verify, enrich and enroll arrive in later phases. */
+/** Bulk actions shared by both grids (verify and enrich: ENR-01 to ENR-04, ADR-0050). */
 function GridBulkActions({
   resource,
   view,
@@ -462,29 +466,54 @@ function GridBulkActions({
           <Ban aria-hidden /> Exclude
         </Button>
       )}
-      {resource === 'contacts' ? (
-        <>
-          <ComingSoon
-            phase={PHASE.enrichment}
-            label="Verify"
-            size="sm"
-            className={cn(btn, 'hidden sm:inline-flex')}
-          />
-          <ComingSoon
-            phase={PHASE.campaigns}
-            label="Enroll"
-            size="sm"
-            className={cn(btn, 'hidden sm:inline-flex')}
-          />
-        </>
-      ) : (
-        <ComingSoon
-          phase={PHASE.enrichment}
-          label="Enrich"
-          size="sm"
-          className={cn(btn, 'hidden sm:inline-flex')}
-        />
-      )}
+      {view !== 'excluded' &&
+        (resource === 'contacts' ? (
+          <>
+            <EnrichmentButton
+              kind="verify"
+              ids={ids}
+              label="Verify"
+              size="sm"
+              variant="outline"
+              className={btn}
+              onDone={onDone}
+            />
+            <EnrichmentButton
+              kind="find-email"
+              ids={ids}
+              size="sm"
+              variant="outline"
+              className={btn}
+              onDone={onDone}
+            />
+            <ComingSoon
+              phase={PHASE.campaigns}
+              label="Enroll"
+              size="sm"
+              className={cn(btn, 'hidden sm:inline-flex')}
+            />
+          </>
+        ) : (
+          <>
+            <EnrichmentButton
+              kind="enrich"
+              ids={ids}
+              size="sm"
+              variant="outline"
+              className={btn}
+              onDone={onDone}
+            />
+            <EnrichmentButton
+              kind="research"
+              ids={ids}
+              label="Homepage facts"
+              size="sm"
+              variant="outline"
+              className={btn}
+              onDone={onDone}
+            />
+          </>
+        ))}
       {canDelete && (
         <Button
           size="sm"
@@ -529,7 +558,23 @@ const deletedColumn = <T extends { deletedAt: string | null }>(): Column<T> => (
 // ------------------------------------------------------------------ companies
 
 const companyColumns: Column<CompanyItem>[] = [
-  { key: 'name', header: 'Company', mobile: 'title', cell: (c) => c.name },
+  {
+    key: 'name',
+    header: 'Company',
+    mobile: 'title',
+    cell: (c) =>
+      c.enrichmentPending || c.researchPending ? (
+        <span className="inline-flex items-center gap-2">
+          {c.name}
+          <Badge variant="outline" className="gap-1 font-normal text-muted-foreground">
+            <Loader2 className="size-3 motion-safe:animate-spin" aria-hidden />
+            {c.enrichmentPending ? 'Enriching…' : 'Finding facts…'}
+          </Badge>
+        </span>
+      ) : (
+        c.name
+      ),
+  },
   {
     key: 'domain',
     header: 'Domain',
@@ -570,10 +615,13 @@ export function CompaniesView({ initial }: { initial: Initial<CompanyItem> }) {
     { key: 'employeeRange', label: 'Employees', options: sizeOptions },
     { key: 'hqCountry', label: 'Headquarters', options: countries },
   ];
-  const query = useWorkspaceList('companies', CompanyItemSchema, grid.params, {
-    ...initial,
-    params: {},
-  });
+  const query = useWorkspaceList(
+    'companies',
+    CompanyItemSchema,
+    grid.params,
+    { ...initial, params: {} },
+    { pollWhile: (c) => c.enrichmentPending || c.researchPending },
+  );
   const columns = [
     ...companyColumns.filter((c) => !grid.visibility.hidden.has(c.key)),
     ...(grid.view === 'deleted' ? [deletedColumn<CompanyItem>()] : []),
@@ -704,9 +752,21 @@ function DataSourcesCard({
   );
 }
 
+/** Server-rendered detail pages refresh every 3 s while background work on them is pending. */
+function useRefreshWhile(pending: boolean) {
+  const router = useRouter();
+  useEffect(() => {
+    if (!pending) return;
+    const timer = setInterval(() => router.refresh(), 3_000);
+    return () => clearInterval(timer);
+  }, [pending, router]);
+}
+
 export function CompanyDetailView({ company }: { company: CompanyDetail }) {
   const { href } = useWorkspace();
   const [editing, setEditing] = useState(false);
+  useRefreshWhile(company.enrichmentPending);
+  const active = company.status === 'ACTIVE';
   return (
     <div className="space-y-6">
       <PageHeader
@@ -716,6 +776,16 @@ export function CompanyDetailView({ company }: { company: CompanyDetail }) {
         actions={
           <>
             {company.status !== 'ACTIVE' && <StatusBadge status={company.status} />}
+            {active && (
+              <EnrichmentButton
+                kind="enrich"
+                ids={[company.id]}
+                label={company.enrichmentPending ? 'Enriching…' : 'Enrich'}
+                variant="outline"
+                className="min-h-11 sm:min-h-9"
+                disabled={company.enrichmentPending}
+              />
+            )}
             <RecordActions
               resource="companies"
               id={company.id}
@@ -745,7 +815,13 @@ export function CompanyDetailView({ company }: { company: CompanyDetail }) {
               items={[
                 { label: 'Industry', value: company.industry },
                 { label: 'Employees', value: company.employeeCount ?? company.employeeRange },
-                { label: 'Headquarters', value: company.hqCountry },
+                {
+                  label: 'Headquarters',
+                  value:
+                    [company.hqCity, company.hqRegion, company.hqCountry]
+                      .filter(Boolean)
+                      .join(', ') || null,
+                },
                 {
                   label: 'Funding stage',
                   value: company.fundingStage ? humanize(company.fundingStage) : null,
@@ -775,12 +851,17 @@ export function CompanyDetailView({ company }: { company: CompanyDetail }) {
                     </span>
                   ) : null,
                 },
+                {
+                  label: 'Details enriched',
+                  value: company.enrichedAt ? formatRelative(company.enrichedAt) : null,
+                },
               ]}
             />
           </CardContent>
         </Card>
         <DataSourcesCard rows={company.provenance} />
       </div>
+      {active && <HomepageFactsCard companyId={company.id} initial={company.research} />}
       <section className="space-y-3" aria-labelledby="company-contacts">
         <h2 id="company-contacts" className="text-base font-semibold">
           Contacts ({company.contactsCount})
@@ -839,7 +920,13 @@ const contactColumns: Column<ContactItem>[] = [
     key: 'emailStatus',
     header: 'Email status',
     mobile: 'meta',
-    cell: (c) => <StatusBadge status={c.emailStatus} />,
+    cell: (c) => (
+      <EmailStatusBadge
+        status={c.emailStatus}
+        pending={c.verificationPending || c.emailSearchPending}
+        pendingLabel={c.emailSearchPending ? 'Finding email…' : 'Verifying…'}
+      />
+    ),
   },
   { key: 'country', header: 'Country', priority: 3, cell: (c) => c.country ?? '—' },
   {
@@ -872,7 +959,7 @@ export function ContactsView({ initial }: { initial: Initial<ContactItem> }) {
     {
       key: 'emailStatus',
       label: 'Email status',
-      options: opts(EMAIL_STATUSES, (v) => (v === 'CATCH_ALL' ? 'Catch-all' : humanize(v))),
+      options: opts(EMAIL_STATUSES, (v) => EMAIL_STATUS_LABEL[v] ?? humanize(v)),
     },
     { key: 'source', label: 'Source', options: opts(RECORD_SOURCES) },
     { key: 'country', label: 'Country', options: countries },
@@ -883,10 +970,13 @@ export function ContactsView({ initial }: { initial: Initial<ContactItem> }) {
     { key: 'tier', label: 'Lead tier', options: opts(TIERS, (t) => `Tier ${t}`) },
   ];
   const params = { ...grid.params, companyId };
-  const query = useWorkspaceList('contacts', ContactItemSchema, params, {
-    ...initial,
-    params: {},
-  });
+  const query = useWorkspaceList(
+    'contacts',
+    ContactItemSchema,
+    params,
+    { ...initial, params: {} },
+    { pollWhile: (c) => c.verificationPending || c.emailSearchPending },
+  );
   const columns = [
     ...contactColumns.filter((c) => !grid.visibility.hidden.has(c.key)),
     ...(grid.view === 'deleted' ? [deletedColumn<ContactItem>()] : []),
@@ -993,6 +1083,7 @@ export function ContactDetailView({ contact }: { contact: ContactDetail }) {
   const [listOpen, setListOpen] = useState(false);
   const name = contact.fullName ?? contact.email ?? 'Contact';
   const excluded = contact.status !== 'ACTIVE';
+  useRefreshWhile(contact.verificationPending || contact.emailSearchPending);
   return (
     <div className="space-y-6">
       <PageHeader
@@ -1004,6 +1095,26 @@ export function ContactDetailView({ contact }: { contact: ContactDetail }) {
         actions={
           <>
             {excluded && <StatusBadge status={contact.status} />}
+            {!excluded &&
+              (contact.email ? (
+                <EnrichmentButton
+                  kind="verify"
+                  ids={[contact.id]}
+                  label={contact.verificationPending ? 'Verifying…' : 'Verify email'}
+                  variant="outline"
+                  className="min-h-11 sm:min-h-9"
+                  disabled={contact.verificationPending}
+                />
+              ) : (
+                <EnrichmentButton
+                  kind="find-email"
+                  ids={[contact.id]}
+                  label={contact.emailSearchPending ? 'Finding email…' : 'Find email'}
+                  variant="outline"
+                  className="min-h-11 sm:min-h-9"
+                  disabled={contact.emailSearchPending}
+                />
+              ))}
             {canEdit && (
               <Button
                 variant="outline"
@@ -1042,7 +1153,33 @@ export function ContactDetailView({ contact }: { contact: ContactDetail }) {
                   label: 'Email',
                   value: contact.email ? <span className="break-all">{contact.email}</span> : null,
                 },
-                { label: 'Email status', value: <StatusBadge status={contact.emailStatus} /> },
+                {
+                  label: 'Email status',
+                  value: (
+                    <span className="flex flex-col items-start gap-1">
+                      <EmailStatusBadge
+                        status={contact.emailStatus}
+                        pending={contact.verificationPending || contact.emailSearchPending}
+                        pendingLabel={contact.emailSearchPending ? 'Finding email…' : 'Verifying…'}
+                        showHint
+                      />
+                      {(contact.verification || contact.emailConfidence !== null) && (
+                        <span className="text-xs text-muted-foreground">
+                          {[
+                            contact.emailConfidence !== null
+                              ? `Found by the email finder · ${contact.emailConfidence}% confidence`
+                              : null,
+                            contact.verification
+                              ? `Checked ${formatRelative(contact.verification.checkedAt)}`
+                              : null,
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </span>
+                      )}
+                    </span>
+                  ),
+                },
                 { label: 'Seniority', value: humanize(contact.seniority) },
                 { label: 'Country', value: contact.country },
                 { label: 'Time zone', value: contact.timezone },

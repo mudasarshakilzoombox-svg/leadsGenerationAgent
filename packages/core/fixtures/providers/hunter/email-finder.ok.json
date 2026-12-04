@@ -1,0 +1,37 @@
+{
+  "_fixture": "Hunter GET /v2/email-finder, 200 (1 search). {{first_name}}, {{last_name}} and {{domain}} come from the request, so every person gets a stable fictional address. Shape from Hunter's public API v2 docs (read 2026-12-04); not recorded from the live API yet. Re-record with `pnpm --filter @lga/core provider:check hunter --record`.",
+  "status": 200,
+  "headers": {
+    "x-credits-used": "1"
+  },
+  "body": {
+    "data": {
+      "first_name": "{{first_name}}",
+      "last_name": "{{last_name}}",
+      "email": "{{first_name}}.{{last_name}}@{{domain}}",
+      "score": 91,
+      "domain": "{{domain}}",
+      "accept_all": false,
+      "position": null,
+      "twitter": null,
+      "linkedin_url": null,
+      "phone_number": null,
+      "company": null,
+      "sources": [],
+      "verification": {
+        "date": null,
+        "status": null
+      }
+    },
+    "meta": {
+      "params": {
+        "first_name": "{{first_name}}",
+        "last_name": "{{last_name}}",
+        "full_name": null,
+        "domain": "{{domain}}",
+        "company": null,
+        "max_duration": null
+      }
+    }
+  }
+}

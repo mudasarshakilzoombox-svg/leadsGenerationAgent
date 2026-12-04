@@ -85,6 +85,11 @@ describe('maintenance queue against real infrastructure', () => {
       'import-stuck',
       'import-files-purge',
       'records-deleted-purge',
+      'verification-auto',
+      'verification-requests-stale',
+      'email-verifications-retention',
+      'enrichment-requests-stale',
+      'research-facts-expired',
     ]);
   });
 

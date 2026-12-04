@@ -122,6 +122,11 @@ import {
   CreateConnectionRequestSchema,
   ProviderConnectionSchema,
   RotateCredentialsRequestSchema,
+  CompanyFactsSchema,
+  CompanyIdsRequestSchema,
+  ContactIdsRequestSchema,
+  CreateFactRequestSchema,
+  EnrichmentRequestResultSchema,
 } from '@lga/contracts';
 import { z } from 'zod';
 
@@ -141,6 +146,7 @@ export type Tag =
   | 'Discovery'
   | 'Imports'
   | 'Records'
+  | 'Enrichment'
   | 'System';
 
 export interface RouteDoc {
@@ -825,6 +831,62 @@ export const ROUTE_DOCS: Record<string, RouteDoc> = {
     summary: 'Remove leads from a list',
     body: RemoveListMembersRequestSchema,
     response: RemovedCountSchema,
+  },
+  // ---- Enrichment and verification (ENR-01 to ENR-04 basic, ADR-0050)
+  'POST workspaces/:workspaceId/verifications': {
+    tag: 'Enrichment',
+    summary: "Verify contacts' emails (1 credit each; free when checked in the last 60 days)",
+    body: ContactIdsRequestSchema,
+    response: EnrichmentRequestResultSchema,
+  },
+  'POST workspaces/:workspaceId/contacts/enrich': {
+    tag: 'Enrichment',
+    summary: "Find missing emails with the workspace's Hunter key",
+    body: ContactIdsRequestSchema,
+    response: EnrichmentRequestResultSchema,
+  },
+  'POST workspaces/:workspaceId/contacts/:contactId/enrich': {
+    tag: 'Enrichment',
+    summary: "Find this contact's email with the workspace's Hunter key",
+    response: EnrichmentRequestResultSchema,
+  },
+  'POST workspaces/:workspaceId/companies/enrich': {
+    tag: 'Enrichment',
+    summary: "Fill missing company details with the workspace's Hunter key",
+    body: CompanyIdsRequestSchema,
+    response: EnrichmentRequestResultSchema,
+  },
+  'POST workspaces/:workspaceId/companies/:companyId/enrich': {
+    tag: 'Enrichment',
+    summary: "Fill this company's missing details",
+    response: EnrichmentRequestResultSchema,
+  },
+  'POST workspaces/:workspaceId/companies/research': {
+    tag: 'Enrichment',
+    summary: 'Find homepage facts (2 credits per company; cached 90 days)',
+    body: CompanyIdsRequestSchema,
+    response: EnrichmentRequestResultSchema,
+  },
+  'POST workspaces/:workspaceId/companies/:companyId/research': {
+    tag: 'Enrichment',
+    summary: "Find this company's homepage facts (2 credits; cached 90 days)",
+    response: EnrichmentRequestResultSchema,
+  },
+  'GET workspaces/:workspaceId/companies/:companyId/facts': {
+    tag: 'Enrichment',
+    summary: 'Homepage facts and research state',
+    response: CompanyFactsSchema,
+  },
+  'POST workspaces/:workspaceId/companies/:companyId/facts': {
+    tag: 'Enrichment',
+    summary: 'Add a fact by hand, with its source link',
+    body: CreateFactRequestSchema,
+    response: CompanyFactsSchema,
+  },
+  'DELETE workspaces/:workspaceId/companies/:companyId/facts/:factId': {
+    tag: 'Enrichment',
+    summary: 'Remove a fact',
+    response: CompanyFactsSchema,
   },
   'POST workspaces/:workspaceId/discovery-runs/:runId/cancel': {
     tag: 'Discovery',

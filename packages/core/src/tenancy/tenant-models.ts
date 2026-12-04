@@ -52,6 +52,8 @@ export const MODEL_SCOPES = {
   LeadListMember: 'tenant',
   DataSource: 'tenant',
   FieldProvenance: 'tenant',
+  EmailVerification: 'tenant',
+  ResearchFact: 'tenant',
   ProviderConnection: 'tenant',
   ProviderCall: 'tenant-optional',
   ImportBatch: 'tenant',

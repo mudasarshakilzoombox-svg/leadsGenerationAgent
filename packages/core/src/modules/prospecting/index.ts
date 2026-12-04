@@ -8,6 +8,7 @@ export * from './application/discovery.service.js';
 export * from './application/discovery.runner.js';
 export * from './application/discovery.reconciler.js';
 export * from './application/contact-admission.js';
+export * from './application/field-provenance.js';
 export * from './application/import-mapper.js';
 export * from './application/import.queries.js';
 export * from './application/import.service.js';

@@ -1,0 +1,19 @@
+{
+  "_fixture": "MillionVerifier GET /api/v3/, the server did not answer in time. Shape from MillionVerifier's public API v3 docs (read 2026-12-04); not recorded from the live API yet. Re-record with `pnpm --filter @lga/core provider:check millionverifier --record`.",
+  "status": 200,
+  "headers": {},
+  "body": {
+    "email": "{{email}}",
+    "quality": "risky",
+    "result": "unknown",
+    "resultcode": 3,
+    "subresult": "timeout",
+    "free": false,
+    "role": false,
+    "didyousuggest": "",
+    "credits": 99000,
+    "executiontime": 1,
+    "error": "",
+    "livemode": true
+  }
+}

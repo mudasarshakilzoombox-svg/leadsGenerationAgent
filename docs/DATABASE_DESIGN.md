@@ -392,7 +392,9 @@ Columns `id`, `workspace_id`, `created_at` and `updated_at` are implied on every
 | `description` | text | |
 | `technologies`, `keywords` | text[] | IDX GIN |
 | `status` | enum `ACTIVE`,`EXCLUDED`,`DO_NOT_CONTACT` | |
-| `enriched_at`, `deleted_at` | timestamptz | |
+| `enriched_at`, `deleted_at` | timestamptz | `enriched_at`: last company enrichment (ENR-03) |
+| `enrichment_requested_at`, `research_requested_at` | timestamptz NULL | Since P2.6 (ADR-0050): pending markers for company enrichment and homepage facts; partial indexes `WHERE … IS NOT NULL` |
+| `research_outcome`, `researched_at` | enum `FOUND`,`NONE`,`UNREACHABLE`,`BLOCKED` NULL, timestamptz NULL | Since P2.6: the last homepage research. `NONE` within 90 days is not charged again |
 
 **`contacts`**
 
@@ -404,6 +406,8 @@ Columns `id`, `workspace_id`, `created_at` and `updated_at` are implied on every
 | `email`, `email_normalized` | text | UQ(`workspace_id`,`email_normalized`) WHERE `email_normalized IS NOT NULL AND deleted_at IS NULL` |
 | `email_status` | enum `UNVERIFIED`,`NOT_FOUND`,`VALID`,`CATCH_ALL`,`UNKNOWN`,`INVALID`,`DISPOSABLE`,`ROLE` | `NOT_FOUND` = email finder found nothing, so the contact can't be enrolled (PRD ENR-01) |
 | `email_verified_at` | timestamptz | Freshness check before send (default 60 days) |
+| `email_confidence` | smallint NULL | Since P2.6 (ADR-0050): the email finder's 0–100 score (CHECK 0–100); cleared when the address is edited |
+| `verification_requested_at`, `email_search_requested_at` | timestamptz NULL | Since P2.6: pending markers for verification and email finding (the "Verifying…" state, the stale reconcilers); partial indexes `WHERE … IS NOT NULL` |
 | `linkedin_url` | text | Profile URL only |
 | `country`, `timezone` | char(2), text | Drives country policy and send window |
 | `lawful_basis` | enum `LEGITIMATE_INTEREST`,`CONSENT`,`CUSTOMER_PROVIDED` | Required |
@@ -419,8 +423,10 @@ Columns `id`, `workspace_id`, `created_at` and `updated_at` are implied on every
   *As implemented (`import_batches`, P2.4, ADR-0048, migration `20261204100000_csv_import`):* no `file_objects`; the file key, SHA-256 and size are inline (`file_storage_key`, `file_sha256`, `file_size_bytes`) and the report is `error_report_key`. The attestation is four columns (`lawful_basis`, `source_description`, `attested_by_user_id`, `attested_at`), nullable while mapping and required from `QUEUED` on (CHECK `import_batches_attested_chk`). Added: `encoding`, `columns`, `icp_id`, `data_source_id`, `rows_processed` (resume cursor), `rows_duplicate`, `rows_suppressed`, `error_code`, `error_message`, `recoveries`, status `EXPIRED`; partial unique `import_batches_one_active_per_workspace` (QUEUED/PROCESSING) and `(status, updated_at)`. `leads.import_batch_id` (composite FK, NO ACTION) supports "View leads".
 
 **`research_facts`**: `company_id` FK, `contact_id` NULL, `type` enum(`NEWS`,`HIRING`,`FUNDING`,`PRODUCT_LAUNCH`,`TECH_STACK`,`CONTENT`,`PARTNERSHIP`,`AWARD`,`OTHER`), `statement` (≤280 chars), `source_url` **NOT NULL**, `source_title`, `published_at`, `retrieved_at`, `expires_at`, `confidence numeric(3,2)`, `ai_run_id`. IDX(`workspace_id`,`company_id`,`expires_at`).
+  *As implemented (P2.6, ADR-0050, migration `20261206100000_enrichment_verification`):* company-level facts only, so no `contact_id` (AIC-ACT-RES) and no `published_at`. Added `created_by_user_id` (set for facts added by hand, ENR-04 AC3). CHECKs: `statement` 1–280 characters, `source_url ~* '^https?://'`. Composite FK to companies with cascade.
 
 **`email_verifications`**: `email_normalized`, `contact_id` NULL, `provider`, `result` enum(`VALID`,`INVALID`,`CATCH_ALL`,`UNKNOWN`,`DISPOSABLE`,`ROLE`), `sub_status`, `raw jsonb` (trimmed), `checked_at`, `expires_at`, `cost_micros`. IDX(`workspace_id`,`email_normalized`,`checked_at DESC`).
+  *As implemented (P2.6, ADR-0050):* `expires_at` = `checked_at` + 60 days, or `checked_at` for `UNKNOWN` (never re-used). A check younger than `expires_at` for the same address in the same workspace is copied to a contact at no charge (ENR-02 AC5). `raw` keeps only the provider's result flags. `cost_micros` stays NULL (the platform's price is on `provider_calls`). Composite FK to contacts with cascade.
 
 **`leads`**
 
@@ -631,6 +637,7 @@ Rollups are recomputed idempotently from `email_events`, `meetings` and `usage_r
 | Dedupe | `companies (workspace_id, domain)`, `contacts (workspace_id, email_normalized)`, both partial on `deleted_at IS NULL` |
 | Suppression check | `suppressions (workspace_id, email_hash)` and `(workspace_id, domain)` |
 | Fuzzy search | GIN `gin_trgm_ops` on `companies.name`, `contacts.full_name`; since P2.5 also `companies.domain`, `contacts.email_normalized`, `contacts.title` (ADR-0049) |
+| Pending work (P2.6, ADR-0050) | Partial btree on `contacts.verification_requested_at`, `contacts.email_search_requested_at`, `companies.enrichment_requested_at`, `companies.research_requested_at` (each `WHERE … IS NOT NULL`) |
 | Records grids (P2.5, ADR-0049) | Partial btree `WHERE deleted_at IS NULL`: contacts `(workspace_id, email_status)`, `(workspace_id, source)`, `(workspace_id, country)`, `(workspace_id, full_name, id)`; companies `(workspace_id, industry)`, `(workspace_id, hq_country)`, `(workspace_id, employee_range)`, `(workspace_id, name, id)`. "Recently deleted" and the purge use `(workspace_id, deleted_at) WHERE deleted_at IS NOT NULL` on both |
 | Array filters | GIN on `companies.technologies`, `companies.keywords` |
 | Time-series | BRIN on `email_events.occurred_at` |

@@ -1,0 +1,91 @@
+{
+  "_fixture": "Hunter GET /v2/companies/find, 200 (1 credit). {{domain}} comes from the request. Fictional company. Shape from Hunter's public API v2 docs (read 2026-12-04); not recorded from the live API yet. Re-record with `pnpm --filter @lga/core provider:check hunter --record`.",
+  "status": 200,
+  "headers": {},
+  "body": {
+    "data": {
+      "id": "fixture-company",
+      "name": "Fixture Org",
+      "legalName": null,
+      "domain": "{{domain}}",
+      "domainAliases": [],
+      "site": {
+        "phoneNumbers": [],
+        "emailAddresses": []
+      },
+      "category": {
+        "sector": "Information Technology",
+        "industryGroup": "Software & Services",
+        "industry": "Software Development",
+        "subIndustry": null,
+        "gicsCode": null,
+        "sicCode": null,
+        "naicsCode": null
+      },
+      "tags": ["B2B", "SaaS"],
+      "description": "Fixture Org builds workflow software for operations teams.",
+      "foundedYear": 2014,
+      "location": "Austin, TX, US",
+      "timeZone": "America/Chicago",
+      "utcOffset": -6,
+      "geo": {
+        "streetNumber": null,
+        "streetName": null,
+        "subPremise": null,
+        "streetAddress": null,
+        "city": "Austin",
+        "postalCode": null,
+        "state": "Texas",
+        "stateCode": "TX",
+        "country": "United States",
+        "countryCode": "US",
+        "lat": null,
+        "lng": null
+      },
+      "logo": null,
+      "facebook": {
+        "handle": null
+      },
+      "linkedin": {
+        "handle": null
+      },
+      "twitter": {
+        "handle": null
+      },
+      "crunchbase": {
+        "handle": null
+      },
+      "emailProvider": null,
+      "type": "private",
+      "company_type": "privately held",
+      "ticker": null,
+      "identifiers": {
+        "usEIN": null
+      },
+      "phone": null,
+      "metrics": {
+        "alexaUsRank": null,
+        "alexaGlobalRank": null,
+        "trafficRank": null,
+        "employees": "51-200",
+        "marketCap": null,
+        "raised": null,
+        "annualRevenue": null,
+        "estimatedAnnualRevenue": null,
+        "fiscalYearEnd": null
+      },
+      "indexedAt": "2026-11-01",
+      "tech": ["Google Workspace", "HubSpot", "Stripe"],
+      "techCategories": [],
+      "parent": {
+        "domain": null
+      },
+      "ultimateParent": {
+        "domain": null
+      }
+    },
+    "meta": {
+      "domain": "{{domain}}"
+    }
+  }
+}

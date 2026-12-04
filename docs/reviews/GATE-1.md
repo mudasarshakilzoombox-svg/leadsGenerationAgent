@@ -19,7 +19,7 @@
 | 4 | A backup is restored into a temporary container | **PASS (local); B2 pending** | Drill run 2026-11-29: fresh backup of the dev database (385 KB, age-encrypted). The drill restored it into a throwaway PostgreSQL 18 in **10 s (28 s total)** against an 8 h RTO, and migration plus 10 row counts matched (`infra/runbooks/restore-log.md`). Repeat against B2 after OPS_SETUP step 7 |
 | 5 | Conventions reviewed and approved | **Ready for owner sign-off** | §4 |
 | 6 | Primary LLM chosen from the eval | **Decision needed** | §5 |
-| 7 | First BYOK data provider and the verifier chosen | **Data provider decided: Hunter** (owner, 2026-12-01; adapter in P2.3, ADR-0047, live check pending). Verifier: decision needed | §5 |
+| 7 | First BYOK data provider and the verifier chosen | **Data provider decided: Hunter** (owner, 2026-12-01; adapter in P2.3, ADR-0047, live check pending). Verifier decided: MillionVerifier, Bouncer as fallback (owner, 2026-12-04; adapter in P2.6, ADR-0050, live check pending) | §5 |
 
 ## 2. Browser run of the account and team flows (criterion 1)
 Run step by step in one headless Chromium session:
@@ -134,7 +134,8 @@ Real containers, `deploy.sh --local`, images built from this code on 2026-11-28:
        (Discover) filters are paid-only.
      - **Apollo** has richer data but needs a written answer from Apollo on §3(g)(i)(1) and on
        which plans include the API before we build an adapter for it.
-   - **Recommendation: MillionVerifier as the verifier**, with Bouncer as the fallback. It is
+   - **Decided 2026-12-04 (owner): MillionVerifier as the verifier**, with Bouncer as the fallback
+     (ADR-0050). The original recommendation: it is
      the only one at or under the $4 per 1,000 target at 10k, and its credits never expire.
      - **Risk:** its 10k and 100k prices are third-party snapshots, and its catch-all accuracy
        is less proven.

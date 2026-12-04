@@ -87,6 +87,8 @@ export const WorkspaceSettingsSchema = z.looseObject({
   websiteUrl: z.string().max(2048).nullable().default(null).catch(null),
   /** PRD WS-08 AC2: the Owner dismissed the setup checklist (ISO time), or null. */
   onboardingDismissedAt: z.iso.datetime().nullable().default(null).catch(null),
+  /** PRD ENR-02 AC1: verify new contacts automatically (1 credit each). Defaults to ON. */
+  autoVerify: z.boolean().default(true).catch(true),
 });
 export type WorkspaceSettings = z.infer<typeof WorkspaceSettingsSchema>;
 
@@ -103,6 +105,7 @@ export const UpdateWorkspaceRequestSchema = z
     defaultTimezone: TimezoneSchema.optional(),
     defaultSendWindow: SendWindowSchema.optional(),
     launchRequiresApproval: z.boolean().optional(),
+    autoVerify: z.boolean().optional(),
   })
   .refine((b) => Object.values(b).some((v) => v !== undefined), {
     message: 'Nothing to update.',
@@ -129,6 +132,8 @@ export const WorkspaceDetailSchema = WorkspaceSummarySchema.extend({
   privacyNoticeUrl: z.string().nullable(),
   defaultSendWindow: SendWindowSchema,
   launchRequiresApproval: z.boolean(),
+  /** PRD ENR-02 AC1: new contacts are verified automatically (1 credit each). */
+  autoVerify: z.boolean(),
   launchReadiness: LaunchReadinessSchema,
   rowVersion: z.number().int().min(1),
   deletionRequestedAt: z.iso.datetime().nullable(),

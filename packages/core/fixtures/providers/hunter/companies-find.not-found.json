@@ -1,0 +1,14 @@
+{
+  "_fixture": "Hunter GET /v2/companies/find, 404 for a domain Hunter does not know (no credit used). Shape from Hunter's public API v2 docs (read 2026-12-04); not recorded from the live API yet. Re-record with `pnpm --filter @lga/core provider:check hunter --record`.",
+  "status": 404,
+  "headers": {},
+  "body": {
+    "errors": [
+      {
+        "id": "not_found",
+        "code": 404,
+        "details": "The company could not be found."
+      }
+    ]
+  }
+}

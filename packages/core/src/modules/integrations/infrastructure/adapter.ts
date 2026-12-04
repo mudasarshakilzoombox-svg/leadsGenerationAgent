@@ -1,8 +1,10 @@
 import type {
-  ByokProviderKey,
   CompanyQuery,
   Department,
+  EmployeeRange,
+  Industry,
   PeopleQuery,
+  ProviderKey,
   Seniority,
 } from '@lga/contracts';
 import type { ProviderFailureKind } from '../domain/index.js';
@@ -81,14 +83,72 @@ export interface SearchQuotaProvider {
   searchesRemaining(http: ProviderHttp): Promise<number | null>;
 }
 
+// ---------------------------------------------------------------- enrichment ports (ADR-0050)
+
+export interface FoundEmail {
+  email: string;
+  /** Provider's confidence 0-100, when it gives one. */
+  confidence: number | null;
+}
+
+export interface EmailFinderProvider {
+  /** The most likely business address of a named person at a company domain, or null. */
+  findEmail(
+    http: ProviderHttp,
+    person: { firstName: string; lastName: string; domain: string },
+  ): Promise<FoundEmail | null>;
+}
+
+/** Firmographics in our vocabulary; null where the provider does not say (never guessed). */
+export interface CompanyProfile {
+  name: string | null;
+  industry: Industry | null;
+  employeeRange: EmployeeRange | null;
+  employeeCount: number | null;
+  /** ISO 3166-1 alpha-2. */
+  hqCountry: string | null;
+  hqRegion: string | null;
+  hqCity: string | null;
+  description: string | null;
+  foundedYear: number | null;
+  technologies: string[];
+}
+
+export interface CompanyEnrichmentProvider {
+  /** What the provider knows about the company at this domain, or null when unknown. */
+  enrichCompany(http: ProviderHttp, domain: string): Promise<CompanyProfile | null>;
+}
+
+/** A verifier's answer mapped to our result (INTEGRATIONS.md §5, ADR-0050). */
+export type VerificationResult =
+  'VALID' | 'INVALID' | 'CATCH_ALL' | 'UNKNOWN' | 'DISPOSABLE' | 'ROLE';
+
+export interface EmailCheck {
+  result: VerificationResult;
+  /** The provider's own detail (e.g. `mailbox_not_found`), for support. */
+  subStatus: string | null;
+  /** The provider's result flags only, trimmed for storage (no other personal data). */
+  raw: Record<string, string | boolean | null>;
+}
+
+export interface EmailVerifierProvider {
+  /** Verifies one address through the provider's API (never SMTP probing from our servers). */
+  verifyEmail(http: ProviderHttp, email: string): Promise<EmailCheck>;
+}
+
 /**
  * A vendor adapter (INTEGRATIONS.md §1.1). Every adapter can test a credential; capability
  * ports are optional and declared per provider.
  */
 export interface ProviderAdapter {
-  readonly key: ByokProviderKey;
-  /** Auth headers for a credential. Keys never go in the URL. */
+  readonly key: ProviderKey;
+  /** Auth headers for a credential. */
   authHeaders(secret: string): Record<string, string>;
+  /**
+   * Query parameters for a credential, for providers that only accept the key in the URL
+   * (MillionVerifier). Avoid when headers work: the URL is redacted from every error and log.
+   */
+  authQuery?(secret: string): Record<string, string>;
   /** The provider's error text from an error body, if any. */
   errorMessage(body: unknown): string | null;
   /**
@@ -105,4 +165,7 @@ export interface ProviderAdapter {
   readonly companySearch?: CompanySearchProvider;
   readonly peopleAtDomain?: PeopleAtDomainProvider;
   readonly searchQuota?: SearchQuotaProvider;
+  readonly emailFinder?: EmailFinderProvider;
+  readonly companyEnrichment?: CompanyEnrichmentProvider;
+  readonly emailVerifier?: EmailVerifierProvider;
 }

@@ -48,6 +48,7 @@ const detail = (over: Partial<WorkspaceDetail> = {}): WorkspaceDetail => ({
   privacyNoticeUrl: null,
   defaultSendWindow: { days: [1, 2, 3, 4, 5], start: '09:00', end: '17:00' },
   launchRequiresApproval: true,
+  autoVerify: true,
   launchReadiness: { ready: false, missing: ['physicalAddress', 'privacyNoticeUrl'] },
   rowVersion: 4,
   deletionRequestedAt: null,

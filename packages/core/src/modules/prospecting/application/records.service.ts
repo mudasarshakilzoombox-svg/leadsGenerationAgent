@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import type {
   BulkRequest,
   BulkResult,
@@ -13,6 +14,10 @@ import type {
 } from '@lga/contracts';
 import { DomainError } from '../../../errors/domain-error.js';
 import { Prisma } from '../../../generated/prisma/client.js';
+import {
+  CONTACT_EMAIL_SET,
+  type ContactEmailSetEvent,
+} from '../../../platform/events/domain-events.js';
 import { staleVersion } from '../../../platform/http/etag.js';
 import type { TenantClient } from '../../../tenancy/tenant-client.js';
 import type { WorkspaceAccess } from '../../../tenancy/workspace-access.service.js';
@@ -35,8 +40,8 @@ import {
   type AdmissionTarget,
   findContact,
   upsertCompany,
-  valueHash,
 } from './contact-admission.js';
+import { replaceFieldProvenance } from './field-provenance.js';
 
 const isUniqueViolation = (error: unknown) =>
   error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';
@@ -83,6 +88,7 @@ export class RecordsService {
     private readonly limits: PlanLimitPolicy,
     private readonly suppression: SuppressionChecker,
     private readonly audit: AuditService,
+    private readonly events: EventEmitter2,
   ) {}
 
   // ---------------------------------------------------------------- contacts
@@ -190,6 +196,7 @@ export class RecordsService {
       );
       return row.id;
     });
+    if (email) this.emailSet(access, contactId);
     return this.queries.contact(access, contactId);
   }
 
@@ -257,9 +264,10 @@ export class RecordsService {
         if (taken) throw duplicate('contact', taken.id, '/email');
       }
       data.emailNormalized = email ? normalizeEmail(email) : null;
-      // A new address has not been verified (ENR-02).
+      // A new address has not been verified (ENR-02) and was not found by a provider (ENR-01).
       data.emailStatus = 'UNVERIFIED';
       data.emailVerifiedAt = null;
+      data.emailConfidence = null;
     }
     if (changes.firstName !== undefined || changes.lastName !== undefined) {
       const name = nextFullName(current, changes);
@@ -277,7 +285,7 @@ export class RecordsService {
         });
         if (updated.count === 0) throw staleVersion();
         const sourceId = await this.manualSource(tx, access, current.lawfulBasis, new Date());
-        await this.recordProvenance(tx, workspaceId, sourceId, { contactId }, fields);
+        await replaceFieldProvenance(tx, workspaceId, sourceId, { contactId }, fields);
         await this.audit.record(
           {
             action: 'contact.updated',
@@ -296,7 +304,18 @@ export class RecordsService {
       if (isUniqueViolation(error)) throw duplicate('contact', null, '/email');
       throw error;
     }
+    if (changes.email) this.emailSet(access, contactId);
     return this.queries.contact(access, contactId);
+  }
+
+  /** After commit: auto-verify reacts to a new address (ENR-02 AC1, ADR-0050). */
+  private emailSet(access: WorkspaceAccess, contactId: string): void {
+    const event: ContactEmailSetEvent = {
+      workspaceId: access.workspaceId,
+      contactId,
+      actorUserId: access.userId,
+    };
+    this.events.emit(CONTACT_EMAIL_SET, event);
   }
 
   /**
@@ -435,7 +454,7 @@ export class RecordsService {
         });
         // Company facts are business data (legitimate interest).
         const sourceId = await this.manualSource(tx, access, 'LEGITIMATE_INTEREST', now);
-        await this.recordProvenance(tx, workspaceId, sourceId, { companyId: company.id }, values);
+        await replaceFieldProvenance(tx, workspaceId, sourceId, { companyId: company.id }, values);
         await this.audit.record(
           {
             action: 'company.created',
@@ -520,7 +539,7 @@ export class RecordsService {
         });
         if (updated.count === 0) throw staleVersion();
         const sourceId = await this.manualSource(tx, access, 'LEGITIMATE_INTEREST', new Date());
-        await this.recordProvenance(tx, workspaceId, sourceId, { companyId }, changes);
+        await replaceFieldProvenance(tx, workspaceId, sourceId, { companyId }, changes);
         await this.audit.record(
           {
             action: 'company.updated',
@@ -746,38 +765,6 @@ export class RecordsService {
       select: { id: true },
     });
     return row.id;
-  }
-
-  /**
-   * Field provenance after a manual change (ADR-0049): the unique (record, field) row now points
-   * at the MANUAL source; a cleared field has no provenance.
-   */
-  private async recordProvenance(
-    tx: TenantClient,
-    workspaceId: string,
-    dataSourceId: string,
-    owner: { contactId: string } | { companyId: string },
-    fields: Readonly<Record<string, string | null | undefined>>,
-  ): Promise<void> {
-    const names = Object.keys(fields);
-    if (names.length === 0) return;
-    await tx.fieldProvenance.deleteMany({ where: { workspaceId, ...owner, field: { in: names } } });
-    const now = new Date();
-    const rows = Object.entries(fields).flatMap(([field, value]) =>
-      value
-        ? [
-            {
-              workspaceId,
-              dataSourceId,
-              ...owner,
-              field,
-              valueHash: valueHash(value),
-              observedAt: now,
-            },
-          ]
-        : [],
-    );
-    if (rows.length > 0) await tx.fieldProvenance.createMany({ data: rows });
   }
 
   /**

@@ -5,8 +5,13 @@ export type ProviderMethod = 'GET' | 'POST';
 
 export interface ProviderRequest {
   method: ProviderMethod;
-  /** Absolute https URL on one of the provider's hosts. Keys go in headers, never in the URL. */
+  /**
+   * Absolute https URL on one of the provider's hosts. Keys go in headers, except for providers
+   * that only accept them in the query (`secretParams` names those parameters).
+   */
   url: string;
+  /** Query parameters holding a credential: never logged, redacted from errors. */
+  secretParams?: readonly string[];
   headers?: Readonly<Record<string, string>>;
   /** JSON body for POST. */
   body?: unknown;

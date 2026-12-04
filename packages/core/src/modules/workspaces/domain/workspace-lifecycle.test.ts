@@ -189,6 +189,7 @@ describe('workspace settings contracts (WS-06)', () => {
       defaultSendWindow: DEFAULT_SEND_WINDOW,
       websiteUrl: null,
       onboardingDismissedAt: null,
+      autoVerify: true,
     });
     const parsed = parseWorkspaceSettings({
       launchRequiresApproval: false,
@@ -199,5 +200,7 @@ describe('workspace settings contracts (WS-06)', () => {
     expect(parsed.defaultSendWindow).toEqual(DEFAULT_SEND_WINDOW);
     expect(parsed.websiteUrl).toBe('https://x.example');
     expect(parseWorkspaceSettings('nonsense').launchRequiresApproval).toBe(true);
+    expect(parseWorkspaceSettings({ autoVerify: 'yes' }).autoVerify).toBe(true);
+    expect(parseWorkspaceSettings({ autoVerify: false }).autoVerify).toBe(false);
   });
 });

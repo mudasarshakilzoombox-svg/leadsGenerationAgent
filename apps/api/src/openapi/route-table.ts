@@ -24,6 +24,7 @@ import { ImportsController } from '../imports/imports.controller.js';
 import { LeadListsController } from '../records/lead-lists.controller.js';
 import { RecordsController } from '../records/records.controller.js';
 import { IntegrationsController } from '../integrations/integrations.controller.js';
+import { EnrichmentController } from '../enrichment/enrichment.controller.js';
 import { OnboardingController } from '../onboarding/onboarding.controller.js';
 import { HealthController } from '../health/health.controller.js';
 import { SystemController } from '../system/system.controller.js';
@@ -53,6 +54,7 @@ export const CONTROLLERS: Type[] = [
   ImportsController,
   RecordsController,
   LeadListsController,
+  EnrichmentController,
   HealthController,
   SystemController,
 ];

@@ -76,7 +76,9 @@ export class ProviderHttpClient implements ProviderTransport {
         error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError');
       throw new ProviderError(timedOut ? 'TIMEOUT' : 'UNAVAILABLE', {
         provider: this.options.provider,
-        cause: error,
+        cause: request.secretParams?.length
+          ? redactedCause(error, url, request.secretParams)
+          : error,
       });
     }
     if (res.status >= 300 && res.status < 400) {
@@ -135,4 +137,24 @@ export class ProviderHttpClient implements ProviderTransport {
       providerMessage: 'The provider response was too large.',
     });
   }
+}
+
+/**
+ * A network error's text can quote the URL; when the URL carries a key (query auth), keep only
+ * the error name and a message with the key replaced.
+ */
+export function redactedCause(error: unknown, url: URL, secretParams: readonly string[]): Error {
+  const safe = new URL(url.href);
+  const secrets: string[] = [];
+  for (const name of secretParams) {
+    const value = safe.searchParams.get(name);
+    if (value) secrets.push(value);
+    if (safe.searchParams.has(name)) safe.searchParams.set(name, 'REDACTED');
+  }
+  let message = error instanceof Error ? error.message : 'request failed';
+  message = message.replaceAll(url.href, safe.href);
+  for (const secret of secrets) message = message.replaceAll(secret, 'REDACTED');
+  const out = new Error(message);
+  out.name = error instanceof Error ? error.name : 'Error';
+  return out;
 }

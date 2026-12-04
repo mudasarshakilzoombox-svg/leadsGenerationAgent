@@ -3,6 +3,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type {
   CompanyDetail,
+  CompanyFacts,
   CompanyItem,
   CompanyListQuery,
   ContactDetail,
@@ -12,6 +13,7 @@ import type {
   LeadItem,
   LeadListDetail,
   ListQuery,
+  ResearchFact,
 } from '@lga/contracts';
 import { APP_CONFIG } from '../../config/config.module.js';
 import type { ApiEnv } from '../../config/env.js';
@@ -91,6 +93,9 @@ const contactSelect = {
   seniority: true,
   email: true,
   emailStatus: true,
+  emailVerifiedAt: true,
+  verificationRequestedAt: true,
+  emailSearchRequestedAt: true,
   country: true,
   status: true,
   source: true,
@@ -102,10 +107,38 @@ const contactSelect = {
 type ContactRow = Prisma.ContactGetPayload<{ select: typeof contactSelect }>;
 
 function toContact(c: ContactRow): ContactItem {
+  const { verificationRequestedAt, emailSearchRequestedAt, emailVerifiedAt, ...rest } = c;
   return {
-    ...c,
+    ...rest,
+    emailVerifiedAt: emailVerifiedAt?.toISOString() ?? null,
+    verificationPending: verificationRequestedAt !== null,
+    emailSearchPending: emailSearchRequestedAt !== null,
     createdAt: c.createdAt.toISOString(),
     deletedAt: c.deletedAt?.toISOString() ?? null,
+  };
+}
+
+const factSelect = {
+  id: true,
+  type: true,
+  statement: true,
+  sourceUrl: true,
+  sourceTitle: true,
+  retrievedAt: true,
+  expiresAt: true,
+  createdByUserId: true,
+} satisfies Prisma.ResearchFactSelect;
+
+function toFact(f: Prisma.ResearchFactGetPayload<{ select: typeof factSelect }>): ResearchFact {
+  return {
+    id: f.id,
+    type: f.type,
+    statement: f.statement,
+    sourceUrl: f.sourceUrl,
+    sourceTitle: f.sourceTitle,
+    retrievedAt: f.retrievedAt.toISOString(),
+    expiresAt: f.expiresAt.toISOString(),
+    manual: f.createdByUserId !== null,
   };
 }
 
@@ -117,6 +150,8 @@ const companySelect = {
   employeeRange: true,
   hqCountry: true,
   status: true,
+  enrichmentRequestedAt: true,
+  researchRequestedAt: true,
   createdAt: true,
   deletedAt: true,
 } satisfies Prisma.CompanySelect;
@@ -217,9 +252,11 @@ export class ProspectsQueries {
       this.secret,
     );
     return {
-      data: page.rows.map(({ _count, ...c }) => ({
+      data: page.rows.map(({ _count, enrichmentRequestedAt, researchRequestedAt, ...c }) => ({
         ...c,
         contactsCount: _count.contacts,
+        enrichmentPending: enrichmentRequestedAt !== null,
+        researchPending: researchRequestedAt !== null,
         createdAt: c.createdAt.toISOString(),
         deletedAt: c.deletedAt?.toISOString() ?? null,
       })),
@@ -238,6 +275,12 @@ export class ProspectsQueries {
           take: 100,
         },
         fieldProvenance: { select: provenanceSelect, orderBy: { observedAt: 'desc' } },
+        researchFacts: {
+          where: { expiresAt: { gt: new Date() } },
+          select: factSelect,
+          orderBy: { retrievedAt: 'desc' },
+          take: 20,
+        },
         _count: { select: { contacts: { where: { deletedAt: null } } } },
       },
     });
@@ -250,6 +293,11 @@ export class ProspectsQueries {
       employeeRange: c.employeeRange,
       employeeCount: c.employeeCount,
       hqCountry: c.hqCountry,
+      hqRegion: c.hqRegion,
+      hqCity: c.hqCity,
+      enrichedAt: c.enrichedAt?.toISOString() ?? null,
+      enrichmentPending: c.enrichmentRequestedAt !== null,
+      researchPending: c.researchRequestedAt !== null,
       status: c.status,
       excludedReason: c.excludedReason,
       rowVersion: c.rowVersion,
@@ -262,6 +310,37 @@ export class ProspectsQueries {
       createdAt: c.createdAt.toISOString(),
       contacts: c.contacts.map(toContact),
       provenance: c.fieldProvenance.map(toProvenance),
+      research: {
+        facts: c.researchFacts.map(toFact),
+        outcome: c.researchOutcome,
+        researchedAt: c.researchedAt?.toISOString() ?? null,
+        pending: c.researchRequestedAt !== null,
+      },
+    };
+  }
+
+  /** Homepage facts of one company (ENR-04), polled while research runs. */
+  async companyFacts(access: WorkspaceAccess, companyId: string): Promise<CompanyFacts> {
+    const c = await access.db.company.findFirst({
+      where: { id: companyId, deletedAt: null },
+      select: {
+        researchOutcome: true,
+        researchedAt: true,
+        researchRequestedAt: true,
+        researchFacts: {
+          where: { expiresAt: { gt: new Date() } },
+          select: factSelect,
+          orderBy: { retrievedAt: 'desc' },
+          take: 20,
+        },
+      },
+    });
+    if (!c) throw notFound('Company');
+    return {
+      facts: c.researchFacts.map(toFact),
+      outcome: c.researchOutcome,
+      researchedAt: c.researchedAt?.toISOString() ?? null,
+      pending: c.researchRequestedAt !== null,
     };
   }
 
@@ -299,6 +378,8 @@ export class ProspectsQueries {
         linkedinUrl: true,
         timezone: true,
         lawfulBasis: true,
+        emailNormalized: true,
+        emailConfidence: true,
         fieldProvenance: { select: provenanceSelect, orderBy: { observedAt: 'desc' } },
         leads: {
           select: {
@@ -318,7 +399,17 @@ export class ProspectsQueries {
       },
     });
     if (!c) throw notFound('Contact');
+    // The latest check of this address (it may have been made for another contact record).
+    const check = c.emailNormalized
+      ? await access.db.emailVerification.findFirst({
+          where: { emailNormalized: c.emailNormalized },
+          select: { provider: true, checkedAt: true, subStatus: true },
+          orderBy: { checkedAt: 'desc' },
+        })
+      : null;
     const {
+      emailNormalized: _emailNormalized,
+      emailConfidence,
       fieldProvenance,
       leads,
       linkedinUrl,
@@ -339,6 +430,15 @@ export class ProspectsQueries {
       linkedinUrl,
       timezone,
       lawfulBasis,
+      emailConfidence,
+      verification:
+        check && c.emailStatus !== 'UNVERIFIED' && c.emailStatus !== 'NOT_FOUND'
+          ? {
+              provider: check.provider,
+              checkedAt: check.checkedAt.toISOString(),
+              subStatus: check.subStatus,
+            }
+          : null,
       provenance: fieldProvenance.map(toProvenance),
       leads: leads.map((l) => {
         const breakdown = l.scores[0]?.breakdown as { reasons?: unknown } | undefined;

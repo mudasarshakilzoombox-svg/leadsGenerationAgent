@@ -63,6 +63,19 @@ export const AI_TASKS = {
     billedByCaller: true,
     untrustedInput: true,
   },
+  // Homepage facts (ENR-04 basic, ADR-0050): 2 credits per company, reserved by the research job.
+  'research.extract': {
+    key: 'research.extract',
+    tier: 'fast',
+    maxInputTokens: 12_000,
+    maxOutputTokens: 800,
+    effort: 'low',
+    temperature: 0.1,
+    timeoutMs: 45_000,
+    creditsMilli: null,
+    billedByCaller: true,
+    untrustedInput: true,
+  },
 } as const satisfies Record<string, AiTaskSpec>;
 
 export type AiTaskKey = keyof typeof AI_TASKS;

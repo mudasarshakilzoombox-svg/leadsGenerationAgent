@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ProviderError } from './provider-error.js';
-import { ProviderHttpClient } from './provider-http-client.js';
+import { ProviderHttpClient, redactedCause } from './provider-http-client.js';
 
 function client(fetchImpl: typeof fetch, maxBodyBytes?: number) {
   return new ProviderHttpClient({
@@ -140,5 +140,21 @@ describe('ProviderHttpClient', () => {
     const [, init] = fetchImpl.mock.calls[0] as unknown as [URL, RequestInit];
     expect(init.body).toBe('{"a":1}');
     expect((init.headers as Record<string, string>)['content-type']).toBe('application/json');
+  });
+});
+
+describe('redactedCause (query-string keys, ADR-0050)', () => {
+  it('removes the key from the URL and the message', () => {
+    const url = new URL(
+      'https://api.millionverifier.com/api/v3/?api=sekret_value_1&email=a%40b.test',
+    );
+    const cause = redactedCause(
+      new Error(`connect ECONNRESET ${url.href} (key sekret_value_1)`),
+      url,
+      ['api'],
+    );
+    expect(cause.message).not.toContain('sekret_value_1');
+    expect(cause.message).toContain('api=REDACTED');
+    expect(cause.name).toBe('Error');
   });
 });

@@ -11,6 +11,10 @@ export const QUEUE_NAMES = {
   website: 'website',
   /** Prospect discovery (concurrency 2, one run per workspace at a time; ADR-0047). */
   discovery: 'discovery',
+  /** Email verification (ADR-0050): platform verifier, one batch per workspace at a time. */
+  verification: 'verification',
+  /** Email finder, company enrichment and homepage research (ADR-0050). */
+  enrichment: 'enrichment',
 } as const;
 export type QueueName = (typeof QUEUE_NAMES)[keyof typeof QUEUE_NAMES];
 
@@ -34,6 +38,14 @@ export const JOB_NAMES = {
   discoveryRun: 'discovery.run',
   /** Imports one attested CSV (entity: import_batch), on the discovery queue (06 §2). */
   importProcess: 'import.process',
+  /** Verifies the workspace's pending contacts (entity: workspace; ENR-02, ADR-0050). */
+  verifyBatch: 'verify.batch',
+  /** Finds emails for the workspace's pending contacts (entity: workspace; ENR-01). */
+  enrichContact: 'enrich.contact',
+  /** Enriches the workspace's pending companies (entity: workspace; ENR-03). */
+  enrichCompany: 'enrich.company',
+  /** Homepage facts for the workspace's pending companies (entity: workspace; ENR-04). */
+  researchCompany: 'research.company',
 } as const;
 export type JobName = (typeof JOB_NAMES)[keyof typeof JOB_NAMES];
 

@@ -17,6 +17,8 @@ import {
   IntegrationsModule,
   ProspectingModule,
   DiscoveryWorkerModule,
+  EnrichmentModule,
+  EnrichmentWorkerModule,
 } from '@lga/core';
 import { HealthServer } from './health/health-server.js';
 import { WorkerHealthService } from './health/worker-health.service.js';
@@ -24,7 +26,9 @@ import { AiSelftestProcessor } from './processors/ai-selftest.processor.js';
 import { HeartbeatProcessor } from './processors/heartbeat.processor.js';
 import { MaintenanceProcessor } from './processors/maintenance.processor.js';
 import { DiscoveryProcessor } from './processors/discovery.processor.js';
+import { EnrichmentProcessor } from './processors/enrichment.processor.js';
 import { IcpProcessor } from './processors/icp.processor.js';
+import { VerificationProcessor } from './processors/verification.processor.js';
 import { WebsiteProcessor } from './processors/website.processor.js';
 import { WorkerRuntime } from './runtime/worker-runtime.js';
 
@@ -49,6 +53,8 @@ export class WorkerModule {
         ProspectingModule.forRoot(),
         IcpWorkerModule.forRoot(),
         DiscoveryWorkerModule.forRoot(),
+        EnrichmentModule.forRoot(),
+        EnrichmentWorkerModule.forRoot(),
         MaintenanceModule.forRoot(),
       ],
       providers: [
@@ -58,6 +64,8 @@ export class WorkerModule {
         WebsiteProcessor,
         IcpProcessor,
         DiscoveryProcessor,
+        VerificationProcessor,
+        EnrichmentProcessor,
         WorkerRuntime,
         WorkerHealthService,
         ...(options.healthServer === false ? [] : [HealthServer]),

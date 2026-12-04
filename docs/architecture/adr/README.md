@@ -53,3 +53,4 @@ Format: lightweight MADR (Context → Decision → Alternatives → Consequences
 | [0047](ADR-0047-discovery-implementation.md) | Discovery: search planner, Hunter adapter, runs with live counters, cancel and provenance (P2.3) | Accepted | — |
 | [0048](ADR-0048-csv-import-implementation.md) | CSV import: storage port, streamed upload, mapping, attestation, batched admission, error report (P2.4) | Accepted | — |
 | [0049](ADR-0049-records-management.md) | Records: grid filters and sorts, bulk actions, manual add and edit with provenance, soft delete with 30-day restore, streamed contacts export (P2.5) | Accepted | — |
+| [0050](ADR-0050-enrichment-verification.md) | Enrichment and verification: MillionVerifier single checks with exactly-once charging (60-day freshness), find email and company details with Hunter, manual homepage facts with sourced `research.extract`, pending markers (P2.6) | Accepted | — |

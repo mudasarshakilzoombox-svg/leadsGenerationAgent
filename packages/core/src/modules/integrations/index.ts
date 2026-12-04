@@ -3,6 +3,7 @@
 // only from here or from the pure ./domain/index.ts.
 export * from './application/provider-caller.js';
 export * from './application/provenance.js';
+export * from './application/platform-credentials.js';
 export * from './application/credential-vault.js';
 export * from './application/connections.service.js';
 export * from './application/connection-mapper.js';

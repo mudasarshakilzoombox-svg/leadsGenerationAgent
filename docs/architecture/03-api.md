@@ -97,7 +97,7 @@
 | `POST …/discovery-runs` | Spends provider quota and credits |
 | `POST …/imports` | Creates many records |
 | `POST …/verifications` | Spends credits |
-| `POST …/contacts/:id/enrich`, `POST …/companies/:id/research` | Spends credits |
+| `POST …/contacts/:id/enrich`, `POST …/companies/:id/research` | Spends credits (as implemented, ADR-0050: every enrichment POST, single and bulk, for contacts and companies, requires the key) |
 | `POST …/campaigns/:id/launch`, `…/submit-for-approval`, `POST …/campaign-approvals/:id/approve` | External effects |
 | `POST …/drafts/:id/regenerate`, `POST …/threads/:id/suggest-reply` | Spends credits |
 | `POST …/threads/:id/reply` | Sends an email |
@@ -129,7 +129,7 @@ Enforced by nginx (per IP, coarse) and `ThrottlerGuard` (Valkey, fine-grained). 
 | Auth: login, signup, reset, verify-resend | IP + account | 10/min per IP, 5 failed logins per 15 min per account (progressive delay, [08-authentication.md](08-authentication.md) §5) |
 | General authenticated | user | 300/min |
 | Expensive reads (analytics, search) | workspace | 60/min |
-| Credit-spending commands | workspace | 30/min |
+| Credit-spending commands | workspace | 30/min (as implemented for verification and enrichment requests, scope `enrichment:request`, ADR-0050) |
 | AI preview and regenerate | user | 20/min |
 | Exports | workspace | 10/hour |
 | Webhooks | provider IP | 600/min (nginx) |

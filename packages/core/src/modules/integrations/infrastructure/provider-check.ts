@@ -1,10 +1,14 @@
 /* eslint-disable no-console -- a command-line tool: its output is the report. */
-// `pnpm provider:check hunter [--record]` (ADR-0047): checks the Hunter adapter's request and
-// response shapes against the LIVE API with the owner's own key, before the adapter is marked
-// real (`realAdapter: true` in provider-registry.ts). Run it only on purpose:
+// `pnpm provider:check <hunter|millionverifier> [--record]` (ADR-0047, ADR-0050): checks an
+// adapter's request and response shapes against the LIVE API with the owner's own key, before the
+// adapter is marked real (`realAdapter: true` in provider-registry.ts). Run it only on purpose:
 //   HUNTER_CHECK_KEY=<your key> pnpm provider:check hunter
-// Calls: GET /v2/account (free), POST /v2/discover with every mapped industry (free, limit 1),
-// GET /v2/domain-search for stripe.com (limit 1: uses 1 search from your Hunter plan).
+//   MILLIONVERIFIER_CHECK_KEY=<your key> pnpm provider:check millionverifier
+// Hunter calls: GET /v2/account (free), POST /v2/discover with every mapped industry (free,
+// limit 1), GET /v2/domain-search for stripe.com (limit 1: 1 search), GET /v2/companies/find for
+// stripe.com and GET /v2/email-finder for a role address pattern at stripe.com (1 request each).
+// MillionVerifier calls: GET /api/v3/credits (free) and one verification of a role address
+// (1 MillionVerifier credit).
 // The key is read from the shell only (never from .env) and never printed. Output is counts and
 // pass/fail only. `--record` writes the raw answers, with people's data redacted, to
 // fixtures/providers/hunter/recorded/ for comparing with the hand-written fixtures.
@@ -18,6 +22,7 @@ import { ProviderHttp } from './provider-http.js';
 import { ProviderHttpClient } from './provider-http-client.js';
 import { PROVIDER_DEFINITIONS } from './provider-registry.js';
 import { hunterAdapter } from './providers/hunter/hunter.adapter.js';
+import { millionVerifierAdapter } from './providers/millionverifier/millionverifier.adapter.js';
 import type { ProviderHttpResponse, ProviderRequest, ProviderTransport } from './transport.js';
 
 const { positionals, values } = parseArgs({
@@ -30,10 +35,14 @@ function fail(message: string): never {
   process.exit(2);
 }
 
-if (positionals[0] !== 'hunter') fail('usage: pnpm provider:check hunter [--record]');
-const key = process.env.HUNTER_CHECK_KEY;
+const target = positionals[0];
+if (target !== 'hunter' && target !== 'millionverifier') {
+  fail('usage: pnpm provider:check <hunter|millionverifier> [--record]');
+}
+const keyVar = target === 'hunter' ? 'HUNTER_CHECK_KEY' : 'MILLIONVERIFIER_CHECK_KEY';
+const key = process.env[keyVar];
 if (!key || key.startsWith('fake_')) {
-  fail('set HUNTER_CHECK_KEY to a real Hunter API key in your shell for this one command');
+  fail(`set ${keyVar} to a real ${target} API key in your shell for this one command`);
 }
 
 /** Keeps the last raw answer per path, for --record. */
@@ -47,21 +56,23 @@ class RecordingTransport implements ProviderTransport {
   }
 }
 
-const def = PROVIDER_DEFINITIONS.hunter;
+const adapter = target === 'hunter' ? hunterAdapter : millionVerifierAdapter;
+const def = PROVIDER_DEFINITIONS[target];
 const transport = new RecordingTransport(
   new ProviderHttpClient({
-    provider: 'hunter',
+    provider: target,
     hosts: def.hosts,
     userAgent: 'LeadGenAgent/1.0 (provider check)',
   }),
 );
 const http = new ProviderHttp(transport, {
-  provider: 'hunter',
+  provider: target,
   baseUrl: def.baseUrl,
   timeoutMs: def.timeoutMs,
-  authHeaders: hunterAdapter.authHeaders(key),
-  errorMessage: (b) => hunterAdapter.errorMessage(b),
-  classifyFailure: (s, b, r) => hunterAdapter.classifyFailure!(s, b, r),
+  authHeaders: adapter.authHeaders(key),
+  ...(adapter.authQuery ? { authQuery: adapter.authQuery(key) } : {}),
+  errorMessage: (b) => adapter.errorMessage(b),
+  ...(adapter.classifyFailure ? { classifyFailure: adapter.classifyFailure.bind(adapter) } : {}),
   secrets: [key],
 });
 
@@ -78,65 +89,99 @@ async function check(call: string, run: () => Promise<string>): Promise<void> {
   }
 }
 
-await check('GET /v2/account', async () => {
-  const check = await hunterAdapter.testCredentials(http);
-  const remaining = await hunterAdapter.searchQuota!.searchesRemaining(http);
-  return `plan ${check.plan ?? 'unknown'}, searches left ${remaining ?? 'unknown'}`;
-});
+if (target === 'hunter') await checkHunter();
+else await checkMillionVerifier();
 
-await check('POST /v2/discover (every mapped industry)', async () => {
-  const result = await hunterAdapter.companySearch!.searchCompanies(
-    http,
-    {
-      industries: [...INDUSTRIES].slice(0, 20),
-      countries: ['US'],
-      employeeRanges: ['51-200'],
-      revenueRanges: [],
-      technologies: [],
-      keywords: [],
-      excludeIndustries: [...INDUSTRIES].slice(20, 40),
-      excludeCountries: [],
-      excludeDomains: [],
-    },
-    1,
-  );
-  const rest = await hunterAdapter.companySearch!.searchCompanies(
-    http,
-    {
-      industries: [...INDUSTRIES].slice(40),
-      countries: ['GB'],
-      employeeRanges: [],
-      revenueRanges: [],
-      technologies: [],
-      keywords: ['software'],
-      excludeIndustries: [],
-      excludeCountries: [],
-      excludeDomains: ['example.com'],
-    },
-    1,
-  );
-  return `${result.total} + ${rest.total} companies matched; ${result.companies.length + rest.companies.length} returned`;
-});
+async function checkMillionVerifier(): Promise<void> {
+  await check('GET /api/v3/credits', async () => {
+    await millionVerifierAdapter.testCredentials(http);
+    return 'key accepted';
+  });
+  await check('GET /api/v3/ (info@stripe.com, 1 credit)', async () => {
+    const result = await millionVerifierAdapter.emailVerifier!.verifyEmail(http, 'info@stripe.com');
+    return `${result.result}${result.subStatus ? ` (${result.subStatus})` : ''}`;
+  });
+}
 
-await check('GET /v2/domain-search (stripe.com, 1 search)', async () => {
-  const result = await hunterAdapter.peopleAtDomain!.searchDomain(
-    http,
-    'stripe.com',
-    { seniorities: ['DIRECTOR'], departments: [], titleKeywords: [] },
-    1,
-  );
-  return `${result.people.length} person returned, webmail ${result.webmail}`;
-});
+async function checkHunter(): Promise<void> {
+  await check('GET /v2/account', async () => {
+    const check = await hunterAdapter.testCredentials(http);
+    const remaining = await hunterAdapter.searchQuota!.searchesRemaining(http);
+    return `plan ${check.plan ?? 'unknown'}, searches left ${remaining ?? 'unknown'}`;
+  });
+
+  await check('POST /v2/discover (every mapped industry)', async () => {
+    const result = await hunterAdapter.companySearch!.searchCompanies(
+      http,
+      {
+        industries: [...INDUSTRIES].slice(0, 20),
+        countries: ['US'],
+        employeeRanges: ['51-200'],
+        revenueRanges: [],
+        technologies: [],
+        keywords: [],
+        excludeIndustries: [...INDUSTRIES].slice(20, 40),
+        excludeCountries: [],
+        excludeDomains: [],
+      },
+      1,
+    );
+    const rest = await hunterAdapter.companySearch!.searchCompanies(
+      http,
+      {
+        industries: [...INDUSTRIES].slice(40),
+        countries: ['GB'],
+        employeeRanges: [],
+        revenueRanges: [],
+        technologies: [],
+        keywords: ['software'],
+        excludeIndustries: [],
+        excludeCountries: [],
+        excludeDomains: ['example.com'],
+      },
+      1,
+    );
+    return `${result.total} + ${rest.total} companies matched; ${result.companies.length + rest.companies.length} returned`;
+  });
+
+  await check('GET /v2/domain-search (stripe.com, 1 search)', async () => {
+    const result = await hunterAdapter.peopleAtDomain!.searchDomain(
+      http,
+      'stripe.com',
+      { seniorities: ['DIRECTOR'], departments: [], titleKeywords: [] },
+      1,
+    );
+    return `${result.people.length} person returned, webmail ${result.webmail}`;
+  });
+
+  await check('GET /v2/companies/find (stripe.com)', async () => {
+    const profile = await hunterAdapter.companyEnrichment!.enrichCompany(http, 'stripe.com');
+    if (!profile) return 'not found';
+    const filled = Object.values(profile).filter(
+      (v) => v !== null && !(Array.isArray(v) && !v.length),
+    );
+    return `${filled.length} fields, industry ${profile.industry ?? 'unmapped'}`;
+  });
+
+  await check('GET /v2/email-finder (stripe.com)', async () => {
+    const found = await hunterAdapter.emailFinder!.findEmail(http, {
+      firstName: 'Patrick',
+      lastName: 'Collison',
+      domain: 'stripe.com',
+    });
+    return found ? `found, confidence ${found.confidence}` : 'not found';
+  });
+}
 
 for (const r of results) console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.call}  ${r.detail}`);
 
 if (values.record) {
-  const dir = path.join(PROVIDER_FIXTURES_DIR, 'hunter', 'recorded');
+  const dir = path.join(PROVIDER_FIXTURES_DIR, target, 'recorded');
   mkdirSync(dir, { recursive: true });
   for (const [pathname, res] of transport.answers) {
-    const name = pathname.replace(/^\/v2\//, '').replaceAll('/', '-');
+    const name = pathname.replace(/^\/(v2|api\/v3)\/?/, '').replaceAll('/', '-') || 'verify';
     const fixture = {
-      _fixture: `Recorded from the live Hunter API by provider:check on ${new Date().toISOString().slice(0, 10)}; people's data redacted.`,
+      _fixture: `Recorded from the live ${def.name} API by provider:check on ${new Date().toISOString().slice(0, 10)}; people's data redacted.`,
       status: res.status,
       headers: {},
       body: redact(res.body),

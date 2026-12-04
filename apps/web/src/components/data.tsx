@@ -387,6 +387,9 @@ const STATUS_TONE: Record<string, 'success' | 'warning' | 'muted' | 'danger' | '
   FAIL: 'danger',
   MISSING: 'danger',
   INVALID: 'danger',
+  DISPOSABLE: 'danger',
+  ROLE: 'warning',
+  NOT_FOUND: 'muted',
   EXCLUDED: 'warning',
   DO_NOT_CONTACT: 'warning',
   DISCONNECTED: 'danger',
@@ -409,6 +412,67 @@ export function StatusBadge({ status, label }: { status: string; label?: string 
     <Badge variant="outline" className={cn('font-medium', TONE_CLASS[tone])}>
       {label ?? humanize(status)}
     </Badge>
+  );
+}
+
+/** Email statuses in plain words (PRD ENR-02 AC2). */
+export const EMAIL_STATUS_LABEL: Record<string, string> = {
+  UNVERIFIED: 'Unverified',
+  NOT_FOUND: 'No email found',
+  VALID: 'Valid',
+  INVALID: 'Invalid',
+  CATCH_ALL: 'Catch-all',
+  UNKNOWN: 'Unknown',
+  DISPOSABLE: 'Disposable',
+  ROLE: 'Role address',
+};
+
+/** What each email status means for sending (shown as a hint next to the badge). */
+export const EMAIL_STATUS_HINT: Record<string, string> = {
+  UNVERIFIED: 'Not checked yet.',
+  NOT_FOUND: 'No business email was found for this person, so they cannot be emailed.',
+  VALID: 'The mailbox exists and accepts email.',
+  INVALID: 'The mailbox does not exist. Emails to it would bounce.',
+  CATCH_ALL: 'The domain accepts every address, so this one cannot be confirmed.',
+  UNKNOWN: 'The mail server did not answer. You can verify again later; this check was free.',
+  DISPOSABLE: 'A temporary address. It is never emailed.',
+  ROLE: 'A shared inbox like info@ or sales@. Left out of campaigns by default.',
+};
+
+/** An email status badge; "Verifying…" while a check is pending (ENR-02). */
+export function EmailStatusBadge({
+  status,
+  pending = false,
+  pendingLabel = 'Verifying…',
+  showHint = false,
+}: {
+  status: string;
+  pending?: boolean;
+  pendingLabel?: string;
+  showHint?: boolean;
+}) {
+  const badge = pending ? (
+    <Badge variant="outline" className={cn('gap-1 font-medium', TONE_CLASS.brand)}>
+      <Loader2 className="size-3 motion-safe:animate-spin" aria-hidden />
+      {pendingLabel}
+    </Badge>
+  ) : (
+    <Badge
+      variant="outline"
+      className={cn('font-medium', TONE_CLASS[STATUS_TONE[status] ?? 'muted'])}
+      title={EMAIL_STATUS_HINT[status]}
+    >
+      {EMAIL_STATUS_LABEL[status] ?? humanize(status)}
+    </Badge>
+  );
+  if (!showHint) return badge;
+  return (
+    <span className="flex flex-col items-start gap-1">
+      {badge}
+      <span className="text-xs text-muted-foreground">
+        {pending ? 'This takes a few moments.' : EMAIL_STATUS_HINT[status]}
+      </span>
+    </span>
   );
 }
 

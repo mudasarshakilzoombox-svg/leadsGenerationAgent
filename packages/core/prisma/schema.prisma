@@ -295,6 +295,45 @@ enum EmailStatus {
   @@map("email_status")
 }
 
+/// A verifier's answer for one address (ENR-02, ADR-0050). UNVERIFIED and NOT_FOUND are contact
+/// states only (`email_status`), never a verifier result.
+enum EmailVerificationResult {
+  VALID
+  INVALID
+  CATCH_ALL
+  UNKNOWN
+  DISPOSABLE
+  ROLE
+
+  @@map("email_verification_result")
+}
+
+/// Kind of a research fact (DATABASE_DESIGN §research_facts). Basic homepage facts (ENR-04, P2.6)
+/// use PRODUCT_LAUNCH, CONTENT, PARTNERSHIP, AWARD, TECH_STACK, HIRING or OTHER.
+enum ResearchFactType {
+  NEWS
+  HIRING
+  FUNDING
+  PRODUCT_LAUNCH
+  TECH_STACK
+  CONTENT
+  PARTNERSHIP
+  AWARD
+  OTHER
+
+  @@map("research_fact_type")
+}
+
+/// How the last homepage research of a company ended (ENR-04, ADR-0050).
+enum ResearchOutcome {
+  FOUND
+  NONE
+  UNREACHABLE
+  BLOCKED
+
+  @@map("research_outcome")
+}
+
 enum LawfulBasis {
   LEGITIMATE_INTEREST
   CONSENT
@@ -920,6 +959,8 @@ model Workspace {
   leadListMembers      LeadListMember[]
   dataSources          DataSource[]
   fieldProvenance      FieldProvenance[]
+  emailVerifications   EmailVerification[]
+  researchFacts        ResearchFact[]
   providerConnections  ProviderConnection[]
   importBatches        ImportBatch[]
   sendingDomains       SendingDomain[]
@@ -1408,40 +1449,47 @@ model TargetSegment {
 // ---------------------------------------------------------------------------
 
 model Company {
-  id             String        @id @default(uuid(7)) @db.Uuid
-  workspaceId    String        @map("workspace_id") @db.Uuid
-  name           String
+  id                    String           @id @default(uuid(7)) @db.Uuid
+  workspaceId           String           @map("workspace_id") @db.Uuid
+  name                  String
   /// Registrable domain, lower-case.
-  domain         String
-  websiteUrl     String?       @map("website_url")
-  linkedinUrl    String?       @map("linkedin_url")
-  industry       String?
-  subIndustry    String?       @map("sub_industry")
-  employeeCount  Int?          @map("employee_count")
-  employeeRange  String?       @map("employee_range")
-  revenueRange   String?       @map("revenue_range")
-  foundedYear    Int?          @map("founded_year") @db.SmallInt
-  hqCountry      String?       @map("hq_country") @db.Char(2)
-  hqRegion       String?       @map("hq_region")
-  hqCity         String?       @map("hq_city")
-  description    String?
-  technologies   String[]
-  keywords       String[]
-  fundingStage   String?       @map("funding_stage")
-  lastFundingAt  DateTime?     @map("last_funding_at") @db.Date
-  status         CompanyStatus @default(ACTIVE)
-  excludedReason String?       @map("excluded_reason")
-  enrichedAt     DateTime?     @map("enriched_at") @db.Timestamptz(3)
+  domain                String
+  websiteUrl            String?          @map("website_url")
+  linkedinUrl           String?          @map("linkedin_url")
+  industry              String?
+  subIndustry           String?          @map("sub_industry")
+  employeeCount         Int?             @map("employee_count")
+  employeeRange         String?          @map("employee_range")
+  revenueRange          String?          @map("revenue_range")
+  foundedYear           Int?             @map("founded_year") @db.SmallInt
+  hqCountry             String?          @map("hq_country") @db.Char(2)
+  hqRegion              String?          @map("hq_region")
+  hqCity                String?          @map("hq_city")
+  description           String?
+  technologies          String[]
+  keywords              String[]
+  fundingStage          String?          @map("funding_stage")
+  lastFundingAt         DateTime?        @map("last_funding_at") @db.Date
+  status                CompanyStatus    @default(ACTIVE)
+  excludedReason        String?          @map("excluded_reason")
+  enrichedAt            DateTime?        @map("enriched_at") @db.Timestamptz(3)
+  /// Pending markers (ADR-0050): set when enrichment or research is requested, cleared when the
+  /// job finishes. The UI shows "in progress"; reconcilers re-enqueue stale ones.
+  enrichmentRequestedAt DateTime?        @map("enrichment_requested_at") @db.Timestamptz(3)
+  researchRequestedAt   DateTime?        @map("research_requested_at") @db.Timestamptz(3)
+  researchOutcome       ResearchOutcome? @map("research_outcome")
+  researchedAt          DateTime?        @map("researched_at") @db.Timestamptz(3)
   /// Optimistic concurrency for manual edits (If-Match, ADR-0049).
-  rowVersion     Int           @default(1) @map("row_version")
-  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt      DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
-  deletedAt      DateTime?     @map("deleted_at") @db.Timestamptz(3)
+  rowVersion            Int              @default(1) @map("row_version")
+  createdAt             DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt             DateTime?        @map("deleted_at") @db.Timestamptz(3)
 
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   contacts        Contact[]
   fieldProvenance FieldProvenance[]
+  researchFacts   ResearchFact[]
 
   @@unique([workspaceId, id])
   @@unique([workspaceId, domain], map: "companies_domain_active_key", where: raw("deleted_at IS NULL"))
@@ -1453,36 +1501,43 @@ model Company {
   /// name sort: (workspace_id, industry), (workspace_id, hq_country), (workspace_id,
   /// employee_range), (workspace_id, name, id); companies_deleted_idx on (workspace_id,
   /// deleted_at) WHERE deleted_at IS NOT NULL for "Recently deleted" and the purge.
+  /// Hand-written (migration 20261206100000_enrichment_verification, ADR-0050):
+  /// companies_enrichment_pending_idx and companies_research_pending_idx, partial on the markers.
   @@map("companies")
 }
 
 model Contact {
-  id                 String        @id @default(uuid(7)) @db.Uuid
-  workspaceId        String        @map("workspace_id") @db.Uuid
-  companyId          String?       @map("company_id") @db.Uuid
-  firstName          String?       @map("first_name")
-  lastName           String?       @map("last_name")
-  fullName           String?       @map("full_name")
-  title              String?
-  seniority          Seniority     @default(UNKNOWN)
-  department         String?
-  email              String?
-  emailNormalized    String?       @map("email_normalized")
-  emailStatus        EmailStatus   @default(UNVERIFIED) @map("email_status")
-  emailVerifiedAt    DateTime?     @map("email_verified_at") @db.Timestamptz(3)
-  linkedinUrl        String?       @map("linkedin_url")
-  country            String?       @db.Char(2)
-  timezone           String?
-  lawfulBasis        LawfulBasis   @map("lawful_basis")
-  source             RecordSource
-  status             ContactStatus @default(ACTIVE)
-  doNotContactReason String?       @map("do_not_contact_reason")
-  lastContactedAt    DateTime?     @map("last_contacted_at") @db.Timestamptz(3)
+  id                      String        @id @default(uuid(7)) @db.Uuid
+  workspaceId             String        @map("workspace_id") @db.Uuid
+  companyId               String?       @map("company_id") @db.Uuid
+  firstName               String?       @map("first_name")
+  lastName                String?       @map("last_name")
+  fullName                String?       @map("full_name")
+  title                   String?
+  seniority               Seniority     @default(UNKNOWN)
+  department              String?
+  email                   String?
+  emailNormalized         String?       @map("email_normalized")
+  emailStatus             EmailStatus   @default(UNVERIFIED) @map("email_status")
+  emailVerifiedAt         DateTime?     @map("email_verified_at") @db.Timestamptz(3)
+  /// The email finder's confidence, 0-100, when the address was found by a provider (ENR-01).
+  emailConfidence         Int?          @map("email_confidence") @db.SmallInt
+  /// Pending markers (ADR-0050): set on request, cleared when the job finishes.
+  verificationRequestedAt DateTime?     @map("verification_requested_at") @db.Timestamptz(3)
+  emailSearchRequestedAt  DateTime?     @map("email_search_requested_at") @db.Timestamptz(3)
+  linkedinUrl             String?       @map("linkedin_url")
+  country                 String?       @db.Char(2)
+  timezone                String?
+  lawfulBasis             LawfulBasis   @map("lawful_basis")
+  source                  RecordSource
+  status                  ContactStatus @default(ACTIVE)
+  doNotContactReason      String?       @map("do_not_contact_reason")
+  lastContactedAt         DateTime?     @map("last_contacted_at") @db.Timestamptz(3)
   /// Optimistic concurrency for manual edits (If-Match, ADR-0049).
-  rowVersion         Int           @default(1) @map("row_version")
-  createdAt          DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt          DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
-  deletedAt          DateTime?     @map("deleted_at") @db.Timestamptz(3)
+  rowVersion              Int           @default(1) @map("row_version")
+  createdAt               DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt               DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt               DateTime?     @map("deleted_at") @db.Timestamptz(3)
 
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   company   Company?  @relation(fields: [workspaceId, companyId], references: [workspaceId, id], onDelete: NoAction)
@@ -1495,6 +1550,7 @@ model Contact {
   messageEvents      MessageEvent[]
   unsubscribes       Unsubscribe[]
   meetings           Meeting[]
+  emailVerifications EmailVerification[]
 
   @@unique([workspaceId, id])
   @@unique([workspaceId, emailNormalized], map: "contacts_email_active_key", where: raw("email_normalized IS NOT NULL AND deleted_at IS NULL"))
@@ -1509,6 +1565,9 @@ model Contact {
   /// sort: (workspace_id, email_status), (workspace_id, source), (workspace_id, country),
   /// (workspace_id, full_name, id); contacts_deleted_idx on (workspace_id, deleted_at) WHERE
   /// deleted_at IS NOT NULL for "Recently deleted" and the purge.
+  /// Hand-written (migration 20261206100000_enrichment_verification, ADR-0050):
+  /// contacts_verification_pending_idx and contacts_email_search_pending_idx (partial on the
+  /// markers); CHECK email_confidence BETWEEN 0 AND 100.
   @@map("contacts")
 }
 
@@ -1744,6 +1803,62 @@ model FieldProvenance {
   @@unique([companyId, field], map: "field_provenance_company_field_key", where: raw("company_id IS NOT NULL"))
   @@index([workspaceId, dataSourceId])
   @@map("field_provenance")
+}
+
+/// One verifier check of one address (ENR-02, ADR-0050; owner: verification). The latest row per
+/// (workspace, email) younger than 60 days is reused without a new charge. Kept 12 months.
+model EmailVerification {
+  id              String                  @id @default(uuid(7)) @db.Uuid
+  workspaceId     String                  @map("workspace_id") @db.Uuid
+  emailNormalized String                  @map("email_normalized")
+  contactId       String?                 @map("contact_id") @db.Uuid
+  provider        String
+  result          EmailVerificationResult
+  subStatus       String?                 @map("sub_status")
+  /// The verifier's result flags only (no other personal data).
+  raw             Json                    @default("{}")
+  checkedAt       DateTime                @map("checked_at") @db.Timestamptz(3)
+  /// checked_at + 60 days: the free re-use window (PRD ENR-02 AC5).
+  expiresAt       DateTime                @map("expires_at") @db.Timestamptz(3)
+  costMicros      BigInt?                 @map("cost_micros")
+  createdAt       DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  contact   Contact?  @relation(fields: [workspaceId, contactId], references: [workspaceId, id], onDelete: Cascade)
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, emailNormalized, checkedAt(sort: Desc)])
+  @@index([checkedAt])
+  @@map("email_verifications")
+}
+
+/// A sourced fact about a company (ENR-04 basic, ADR-0050; owner: enrichment). Company-level only
+/// (AIC-ACT-RES): no contact-level facts. Deleted at `expires_at`.
+model ResearchFact {
+  id              String           @id @default(uuid(7)) @db.Uuid
+  workspaceId     String           @map("workspace_id") @db.Uuid
+  companyId       String           @map("company_id") @db.Uuid
+  type            ResearchFactType
+  /// At most 280 characters (AIC-OUT-04).
+  statement       String
+  sourceUrl       String           @map("source_url")
+  sourceTitle     String?          @map("source_title")
+  publishedAt     DateTime?        @map("published_at") @db.Timestamptz(3)
+  retrievedAt     DateTime         @map("retrieved_at") @db.Timestamptz(3)
+  expiresAt       DateTime         @map("expires_at") @db.Timestamptz(3)
+  confidence      Decimal?         @db.Decimal(3, 2)
+  aiRunId         String?          @map("ai_run_id") @db.Uuid
+  /// Set for facts added by hand (ENR-04 AC3).
+  createdByUserId String?          @map("created_by_user_id") @db.Uuid
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  company   Company   @relation(fields: [workspaceId, companyId], references: [workspaceId, id], onDelete: Cascade)
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, companyId, expiresAt])
+  @@index([expiresAt])
+  @@map("research_facts")
 }
 
 /// Third-party connections with encrypted credentials (BYOK keys, OAuth tokens). ADR-0021.

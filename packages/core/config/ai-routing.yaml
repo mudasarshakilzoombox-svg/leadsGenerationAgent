@@ -37,3 +37,7 @@ tasks:
   icp.generate:
     promptVersion: 1
     disabled: false
+  # Homepage facts (ENR-04 basic, P2.6). Fast tier. Bump the version for any prompt change.
+  research.extract:
+    promptVersion: 1
+    disabled: false

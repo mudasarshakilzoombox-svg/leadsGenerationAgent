@@ -33,3 +33,15 @@ export interface ImportFinishedEvent {
   status: 'COMPLETED' | 'FAILED';
   actorUserId: string | null;
 }
+
+/**
+ * A contact got a new email address outside discovery and import: added or edited by hand, or
+ * found by the email finder (ENR-01). Verification reacts when auto-verify is on (ENR-02 AC1).
+ */
+export const CONTACT_EMAIL_SET = 'contact.email_set';
+
+export interface ContactEmailSetEvent {
+  workspaceId: string;
+  contactId: string;
+  actorUserId: string | null;
+}
