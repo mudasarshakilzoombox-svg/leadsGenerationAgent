@@ -42,14 +42,25 @@ export function rangeWindow(range: RangeKey, now = new Date()): RangeWindow {
   };
 }
 
+/**
+ * One formatter per time zone: building an Intl.DateTimeFormat costs far more than using one, and
+ * dayKey runs once per event and ledger row (thousands once verification charges per email).
+ */
+const DAY_FORMATTERS = new Map<string, Intl.DateTimeFormat>();
+
 /** Calendar day in the workspace time zone (rollups use the workspace calendar, 11-analytics §4). */
 function dayKey(date: Date, timezone: string): string {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: timezone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(date);
+  let formatter = DAY_FORMATTERS.get(timezone);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat('en-CA', {
+      timeZone: timezone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    });
+    DAY_FORMATTERS.set(timezone, formatter);
+  }
+  return formatter.format(date);
 }
 
 function daysBetween(from: Date, to: Date, timezone: string): string[] {

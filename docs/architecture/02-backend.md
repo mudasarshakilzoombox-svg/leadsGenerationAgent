@@ -39,6 +39,7 @@ Rules:
 - Guards are registered **globally** in that order. `SessionGuard` is default-deny: a route without `@Public()` requires a valid session. CI fails if a controller method has neither `@Public()` nor a permission decorator (custom lint rule `lga/require-authz-decorator`).
 - `TenantGuard` runs only on routes whose path contains `:workspaceId`. For those routes `@RequirePermission()` is **mandatory**.
 - Body limits: JSON 1 MB globally. CSV uploads stream through `/files` (20 MB hard limit, see [03-api.md](03-api.md) §9).
+- Keep-alive: the API's HTTP server keeps idle connections for 65 s (`headersTimeout` 66 s), longer than nginx's upstream keep-alive (60 s) and the local Next.js rewrite proxy. With Node's 5 s default, a request reused on a socket the API was closing failed with ECONNRESET before reaching the API (`apps/api/src/main.ts`).
 
 ## 3. RequestContext
 
