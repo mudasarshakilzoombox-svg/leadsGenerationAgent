@@ -51,6 +51,7 @@ export function toWorkspaceDetail(row: DetailRow, roleKey: string): WorkspaceDet
     defaultSendWindow: settings.defaultSendWindow,
     launchRequiresApproval: settings.launchRequiresApproval,
     autoVerify: settings.autoVerify,
+    autoResearch: settings.autoResearch,
     launchReadiness: launchReadiness(row),
     rowVersion: row.rowVersion,
     deletionRequestedAt: row.deletionRequestedAt?.toISOString() ?? null,
@@ -125,6 +126,7 @@ export class WorkspaceSettingsService {
         settings.defaultSendWindow = input.defaultSendWindow;
       }
       if (input.autoVerify !== undefined) settings.autoVerify = input.autoVerify;
+      if (input.autoResearch !== undefined) settings.autoResearch = input.autoResearch;
 
       const { count } = await tx.workspace.updateMany({
         where: { id: access.workspaceId, rowVersion: expectedVersion, deletedAt: null },
@@ -159,6 +161,7 @@ export class WorkspaceSettingsService {
               ? { launchRequiresApproval: input.launchRequiresApproval }
               : {}),
             ...(input.autoVerify !== undefined ? { autoVerify: input.autoVerify } : {}),
+            ...(input.autoResearch !== undefined ? { autoResearch: input.autoResearch } : {}),
           },
         },
         meta,

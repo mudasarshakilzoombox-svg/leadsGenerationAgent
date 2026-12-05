@@ -25,6 +25,7 @@ import { HeartbeatProcessor } from '../processors/heartbeat.processor.js';
 import { DiscoveryProcessor } from '../processors/discovery.processor.js';
 import { EnrichmentProcessor } from '../processors/enrichment.processor.js';
 import { IcpProcessor } from '../processors/icp.processor.js';
+import { ScoringProcessor } from '../processors/scoring.processor.js';
 import { VerificationProcessor } from '../processors/verification.processor.js';
 import { WebsiteProcessor } from '../processors/website.processor.js';
 import {
@@ -42,6 +43,7 @@ const BASE_CONCURRENCY: Record<QueueName, number> = {
   [QUEUE_NAMES.discovery]: 2,
   [QUEUE_NAMES.verification]: 2,
   [QUEUE_NAMES.enrichment]: 2,
+  [QUEUE_NAMES.scoring]: 2,
 };
 
 /**
@@ -65,6 +67,7 @@ export class WorkerRuntime implements OnApplicationBootstrap, OnApplicationShutd
     private readonly discovery: DiscoveryProcessor,
     private readonly verification: VerificationProcessor,
     private readonly enrichment: EnrichmentProcessor,
+    private readonly scoring: ScoringProcessor,
     @InjectPinoLogger(WorkerRuntime.name) private readonly logger: PinoLogger,
   ) {}
 
@@ -82,6 +85,7 @@ export class WorkerRuntime implements OnApplicationBootstrap, OnApplicationShutd
       this.verification.handle(job, token),
     );
     this.startWorker(QUEUE_NAMES.enrichment, (job, token) => this.enrichment.handle(job, token));
+    this.startWorker(QUEUE_NAMES.scoring, (job, token) => this.scoring.handle(job, token));
     await this.registerSchedules();
   }
 

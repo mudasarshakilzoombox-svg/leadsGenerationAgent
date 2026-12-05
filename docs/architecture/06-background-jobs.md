@@ -18,7 +18,7 @@
 | `discovery` | `discovery.run`, `import.process` (as implemented: 4 attempts from 15 s; resumes from `rows_processed`; reconcilers `import-stuck` and `import-files-purge`, ADR-0048) | 2 | `provider` | 1 |
 | `enrichment` | `enrich.contact`, `enrich.company`, `research.company` (as implemented: concurrency 2, one job per workspace per kind; `research.company` runs `research.extract` inline through `AiActionPipeline`, ADR-0050) | 4 | `provider` | 2 |
 | `verification` | `verify.email`, `verify.batch`, `verify.batch-poll` (as implemented: `verify.batch` only, single checks, concurrency 2, one job per workspace; `verify.email` and `verify.batch-poll` deferred, ADR-0050) | 4 | `provider` | 2 |
-| `scoring` | `score.lead`, `score.rescore-icp` | 4 | `standard` | 2 |
+| `scoring` | `score.lead`, `score.rescore-icp` (as implemented: `score.lead` only, concurrency 2, one job per workspace through the Fairness lease; it drains leads with a `score_requested_at` marker or inputs newer than `scored_at`; a rescore only marks leads pending; reconciler `scoring-pending`, ADR-0052) | 4 | `standard` | 2 |
 | `campaign-scheduler` | `campaign.schedule-tick`, `campaign.activate` | 1 | `none` (repeatable) | — |
 | `email-send` | `email.send` | 4 | `send` | 2 |
 | `inbox` | `inbox.sync-dispatch`, `inbox.sync`, `inbox.process-message`, `reply.classify` | 4 | `standard` | 2 |

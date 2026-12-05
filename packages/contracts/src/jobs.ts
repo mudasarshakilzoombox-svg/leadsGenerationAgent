@@ -15,6 +15,8 @@ export const QUEUE_NAMES = {
   verification: 'verification',
   /** Email finder, company enrichment and homepage research (ADR-0050). */
   enrichment: 'enrichment',
+  /** Deterministic lead scoring (ADR-0052): one job per workspace at a time. */
+  scoring: 'scoring',
 } as const;
 export type QueueName = (typeof QUEUE_NAMES)[keyof typeof QUEUE_NAMES];
 
@@ -46,6 +48,8 @@ export const JOB_NAMES = {
   enrichCompany: 'enrich.company',
   /** Homepage facts for the workspace's pending companies (entity: workspace; ENR-04). */
   researchCompany: 'research.company',
+  /** Scores the workspace's pending leads (entity: workspace; SCO-01, ADR-0052). */
+  scoreLead: 'score.lead',
 } as const;
 export type JobName = (typeof JOB_NAMES)[keyof typeof JOB_NAMES];
 

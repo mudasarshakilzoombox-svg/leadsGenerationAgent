@@ -1,6 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { JOB_NAMES, JobEnvelopeSchema, QUEUE_NAMES } from '@lga/contracts';
-import { Fairness, fairnessDelayMs, VerificationJobs, VerificationRunner } from '@lga/core';
+import {
+  Fairness,
+  fairnessDelayMs,
+  ScoringJobs,
+  VerificationJobs,
+  VerificationRunner,
+} from '@lga/core';
 import { DelayedError, type Job, UnrecoverableError } from 'bullmq';
 
 /** One batch of 100 checks fits comfortably; each contact renews the lease. */
@@ -19,6 +25,7 @@ export class VerificationProcessor {
     private readonly runner: VerificationRunner,
     private readonly jobs: VerificationJobs,
     private readonly fairness: Fairness,
+    private readonly scoring: ScoringJobs,
   ) {}
 
   async handle(job: Job, token?: string): Promise<unknown> {
@@ -46,6 +53,10 @@ export class VerificationProcessor {
         await this.fairness.acquire(queue, ref.workspaceId, holder, LEASE_MS);
       });
       if (result.more) await this.jobs.enqueue(ref);
+      if (result.verified + result.fresh > 0) {
+        // Email status is part of the lead score (data quality, ADR-0052).
+        await this.scoring.enqueue(ref);
+      }
       return result;
     } catch (error) {
       if (finalAttempt || error instanceof UnrecoverableError) await this.runner.giveUp(ref);

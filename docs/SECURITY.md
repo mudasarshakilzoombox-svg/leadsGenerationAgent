@@ -97,7 +97,7 @@ Permissions are checked in code with `@RequirePermission(...)`. Roles map to per
 | `audit.view` | — | ✅ | ✅ | — | — |
 | `contacts.export` (CSV exports of contacts, leads, results, meetings; re-auth) | — | ✅ | ✅ | — | — |
 | `contacts.delete` (soft delete and restore companies and contacts, ADR-0049) | — | ✅ | ✅ | — | — |
-| `contacts.edit` (add and edit companies and contacts, exclude/include, lead lists, ADR-0049) | — | ✅ | ✅ | ✅ | — |
+| `contacts.edit` (add and edit companies and contacts, exclude/include, lead lists, ADR-0049; tier override, disqualify/requalify and rescore, ADR-0052) | — | ✅ | ✅ | ✅ | — |
 | `business.edit`, `icp.edit` | — | ✅ | ✅ | ✅ | — |
 | `prospects.discover`, `prospects.import`, `contacts.enrich`, `contacts.verify` (spend credits) | — | ✅ | ✅ | ✅ | — |
 | `campaigns.edit`, `drafts.generate` | — | ✅ | ✅ | ✅ | — |

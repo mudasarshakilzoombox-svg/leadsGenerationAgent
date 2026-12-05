@@ -14,6 +14,7 @@ export * from './jobs.js';
 export * from './metrics.js';
 export * from './onboarding.js';
 export * from './records.js';
+export * from './scoring.js';
 export * from './system.js';
 export * from './taxonomy.js';
 export * from './workspaces.js';

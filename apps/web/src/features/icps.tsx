@@ -24,6 +24,8 @@ import {
   ProfileIcpsSchema,
   SENIORITIES,
   SENIORITY_LABELS,
+  type ScoringWeights,
+  ScoringWeightsSchema,
   UpdateIcpRequestSchema,
 } from '@lga/contracts';
 import { Badge } from '@lga/ui/components/badge';
@@ -66,6 +68,7 @@ import { ApiError, errorMessage } from '@/lib/api/errors';
 import { formatDate } from '@/lib/format';
 import { useUnsavedGuard } from '@/lib/use-unsaved-guard';
 import { useCan, useWorkspace } from '@/lib/workspace-context';
+import { IcpScoringCard, ScoringWeightsField } from './scoring';
 
 // ------------------------------------------------------------------ options
 
@@ -403,6 +406,7 @@ const IcpFormSchema = z.object({
   buyingTriggers: z.array(z.string()),
   rationale: z.string().max(2000),
   personas: z.array(PersonaSchema).min(1, 'Keep at least one persona.').max(5),
+  scoringWeights: ScoringWeightsSchema,
 });
 type IcpForm = z.infer<typeof IcpFormSchema>;
 
@@ -423,6 +427,7 @@ function toForm(icp: IcpDetail): IcpForm {
       painPoints: p.painPoints,
       goals: p.goals,
     })),
+    scoringWeights: icp.scoringWeights,
   };
 }
 
@@ -505,6 +510,7 @@ export function IcpEditorView({
           'personas',
           'firmographics',
           'exclusions',
+          'scoringWeights',
         ]);
     }
   });
@@ -1070,6 +1076,29 @@ export function IcpEditorView({
             </CardContent>
           </Card>
 
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Lead scoring</CardTitle>
+              <CardDescription>
+                Every lead gets a score from 0 to 100: how well the company fits, how well the
+                person matches a persona, and how complete and verified the data is.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Controller
+                control={form.control}
+                name="scoringWeights"
+                render={({ field }) => (
+                  <ScoringWeightsField
+                    value={field.value}
+                    onChange={field.onChange}
+                    disabled={disabled}
+                  />
+                )}
+              />
+            </CardContent>
+          </Card>
+
           {!readOnly && (
             <div className="sticky bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom))] -mx-4 flex sm:bottom-0 justify-end border-t bg-background/95 px-4 py-3 backdrop-blur sm:mx-0 sm:rounded-lg sm:border">
               <SubmitButton
@@ -1085,6 +1114,7 @@ export function IcpEditorView({
         </form>
 
         <aside className="space-y-3" aria-label="Version history">
+          {icp.status === 'ACTIVE' && <IcpScoringCard icpId={icp.id} />}
           <Card className="gap-3 py-4">
             <CardHeader className="px-4">
               <CardTitle className="flex items-center gap-2 text-base">
@@ -1148,10 +1178,15 @@ const FIELD_LABELS: Record<string, string> = {
   buyingTriggers: 'Buying triggers',
   rationale: 'Rationale',
   personas: 'Personas',
+  scoringWeights: 'Scoring weights',
 };
 
 function show(field: string, value: unknown): string {
   if (value === null || value === undefined || (Array.isArray(value) && !value.length)) return '—';
+  if (field === 'scoringWeights' && typeof value === 'object') {
+    const w = value as Partial<ScoringWeights>;
+    return `Fit ${w.fit ?? '?'} · Persona ${w.persona ?? '?'} · Data quality ${w.dataQuality ?? '?'}`;
+  }
   if (field === 'personas' && Array.isArray(value))
     return value.map((p) => (p as { name?: string }).name ?? '').join(', ');
   if (field.endsWith('countries') && Array.isArray(value))

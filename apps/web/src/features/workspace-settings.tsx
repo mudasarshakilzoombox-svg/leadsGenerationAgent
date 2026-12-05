@@ -594,20 +594,23 @@ function ApprovalCard({ onStale }: { onStale: () => void }) {
 
 // ------------------------------------------------------------------ automatic verification
 
-const AutoVerifySchema = z.object({ autoVerify: z.boolean() });
+const AutoVerifySchema = z.object({ autoVerify: z.boolean(), autoResearch: z.boolean() });
 type AutoVerify = z.infer<typeof AutoVerifySchema>;
 
-/** PRD ENR-02 AC1: new contacts with an email are verified automatically (1 credit each). */
+/**
+ * PRD ENR-02 AC1: new contacts with an email are verified automatically (1 credit each).
+ * ENR-04 AC1 (ADR-0052): companies of leads entering tier A or B get homepage research.
+ */
 function AutoVerifyCard({ onStale }: { onStale: () => void }) {
   const { detail, editable, save } = useSettings();
   const form = useForm<AutoVerify>({
     resolver: zodResolver(AutoVerifySchema),
-    defaultValues: { autoVerify: detail.autoVerify },
+    defaultValues: { autoVerify: detail.autoVerify, autoResearch: detail.autoResearch },
   });
   return (
     <SettingsCard
-      title="Email verification"
-      description="Recommended. Checks new addresses before they can be emailed, so campaigns do not bounce."
+      title="Verification and research"
+      description="Recommended. Checks new addresses before they can be emailed, so campaigns do not bounce, and researches your best-fit companies."
       icon={<MailCheck className="size-4 text-muted-foreground" aria-hidden />}
     >
       <form
@@ -615,7 +618,13 @@ function AutoVerifyCard({ onStale }: { onStale: () => void }) {
         noValidate
         className="space-y-4"
         onSubmit={form.handleSubmit((v) =>
-          submitPatch(form, save, { autoVerify: v.autoVerify }, ['autoVerify'], onStale),
+          submitPatch(
+            form,
+            save,
+            { autoVerify: v.autoVerify, autoResearch: v.autoResearch },
+            ['autoVerify', 'autoResearch'],
+            onStale,
+          ),
         )}
       >
         <fieldset disabled={!editable}>
@@ -633,10 +642,25 @@ function AutoVerifyCard({ onStale }: { onStale: () => void }) {
               </span>
             </span>
           </label>
+          <label className="mt-3 flex min-h-11 items-start gap-3 text-sm">
+            <input
+              type="checkbox"
+              className="mt-0.5 size-5 shrink-0 accent-[var(--brand)] sm:size-4"
+              {...form.register('autoResearch')}
+            />
+            <span>
+              <span className="font-medium">Research tier A and B companies automatically</span>
+              <span className="block text-muted-foreground">
+                When a lead reaches tier A or B, the company homepage is read for facts to
+                personalize outreach. 2 credits per company, charged only when facts are found.
+                Research is reused for 90 days.
+              </span>
+            </span>
+          </label>
         </fieldset>
         {editable && (
           <SubmitButton pending={form.formState.isSubmitting} disabled={!form.formState.isDirty}>
-            Save verification setting
+            Save these settings
           </SubmitButton>
         )}
       </form>

@@ -26,6 +26,7 @@ import {
   SuppressionsController,
 } from '../compliance/compliance.controller.js';
 import { EnrichmentController } from '../enrichment/enrichment.controller.js';
+import { ScoringController } from '../scoring/scoring.controller.js';
 
 /** HTTP surface for identity and workspaces. Business logic lives in @lga/core (ADR-0032). */
 @Module({
@@ -50,6 +51,7 @@ import { EnrichmentController } from '../enrichment/enrichment.controller.js';
     EnrichmentController,
     SuppressionsController,
     CountryPolicyController,
+    ScoringController,
   ],
   providers: [TenantGuard, { provide: APP_GUARD, useClass: SessionGuard }],
 })

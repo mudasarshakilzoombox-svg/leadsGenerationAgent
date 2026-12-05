@@ -399,6 +399,7 @@ enum LeadActivityType {
   NOTE
   DISQUALIFIED
   SUPPRESSED
+  TIER_OVERRIDDEN
 
   @@map("lead_activity_type")
 }
@@ -1585,8 +1586,16 @@ model Lead {
   score              Int?      @db.SmallInt
   tier               LeadTier?
   scoreOverride      Int?      @map("score_override") @db.SmallInt
+  /// A tier chosen by a person (SCO-03, ADR-0052). `tier` holds the effective tier
+  /// (override ?? computed); the computed one is in the latest LeadScore.
+  tierOverride       LeadTier? @map("tier_override")
+  overrideReason     String?   @map("override_reason")
+  overriddenAt       DateTime? @map("overridden_at") @db.Timestamptz(3)
   overriddenByUserId String?   @map("overridden_by_user_id") @db.Uuid
   scoredAt           DateTime? @map("scored_at") @db.Timestamptz(3)
+  /// Pending marker for `score.lead` (ADR-0052): set on insert (DB default) and by a rescore,
+  /// cleared when the lead is scored.
+  scoreRequestedAt   DateTime? @default(now()) @map("score_requested_at") @db.Timestamptz(3)
   disqualifiedReason String?   @map("disqualified_reason")
   /// The discovery run that created or matched this lead (DISC-03 "View leads"), if any.
   discoveryRunId     String?   @map("discovery_run_id") @db.Uuid
@@ -1615,6 +1624,9 @@ model Lead {
   @@index([workspaceId, stage])
   @@index([workspaceId, discoveryRunId])
   @@index([workspaceId, importBatchId])
+  /// Hand-written (migration 20261208100000_lead_scoring, ADR-0052): leads_score_pending_idx on
+  /// (workspace_id, icp_id) WHERE score_requested_at IS NOT NULL; CHECK override_reason and
+  /// disqualified_reason at most 500 characters.
   @@map("leads")
 }
 
@@ -2413,12 +2425,12 @@ model Suppression {
 
   unsubscribes Unsubscribe[]
 
-  /// Hand-written (migration 20261207100000_compliance, ADR-0051): GIN trigram indexes on
-  /// email_normalized and domain for the suppression list search.
-  @@index([workspaceId, createdAt(sort: Desc), id], map: "suppressions_list_idx")
   @@unique([workspaceId, id])
   @@unique([workspaceId, emailHash], map: "suppressions_email_hash_key", where: raw("email_hash IS NOT NULL"))
   @@unique([workspaceId, domain], map: "suppressions_domain_key", where: raw("domain IS NOT NULL"))
+  /// Hand-written (migration 20261207100000_compliance, ADR-0051): GIN trigram indexes on
+  /// email_normalized and domain for the suppression list search.
+  @@index([workspaceId, createdAt(sort: Desc), id], map: "suppressions_list_idx")
   @@map("suppressions")
 }
 

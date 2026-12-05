@@ -17,6 +17,8 @@ import { Prisma } from '../../../generated/prisma/client.js';
 import {
   CONTACT_EMAIL_SET,
   type ContactEmailSetEvent,
+  LEAD_INPUTS_CHANGED,
+  type LeadInputsChangedEvent,
 } from '../../../platform/events/domain-events.js';
 import { staleVersion } from '../../../platform/http/etag.js';
 import type { TenantClient } from '../../../tenancy/tenant-client.js';
@@ -197,6 +199,7 @@ export class RecordsService {
       return row.id;
     });
     if (email) this.emailSet(access, contactId);
+    this.inputsChanged(access);
     return this.queries.contact(access, contactId);
   }
 
@@ -305,7 +308,17 @@ export class RecordsService {
       throw error;
     }
     if (changes.email) this.emailSet(access, contactId);
+    this.inputsChanged(access);
     return this.queries.contact(access, contactId);
+  }
+
+  /** After commit: lead scores read contact and company fields (ADR-0052). */
+  private inputsChanged(access: WorkspaceAccess): void {
+    const event: LeadInputsChangedEvent = {
+      workspaceId: access.workspaceId,
+      actorUserId: access.userId,
+    };
+    this.events.emit(LEAD_INPUTS_CHANGED, event);
   }
 
   /** After commit: auto-verify reacts to a new address (ENR-02 AC1, ADR-0050). */
@@ -557,6 +570,7 @@ export class RecordsService {
       if (isUniqueViolation(error)) throw duplicate('company', null, '/website');
       throw error;
     }
+    this.inputsChanged(access);
     return this.queries.company(access, companyId);
   }
 

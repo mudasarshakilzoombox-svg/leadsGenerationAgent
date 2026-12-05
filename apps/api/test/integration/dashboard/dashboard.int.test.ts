@@ -130,7 +130,25 @@ async function seedGraph(workspaceId: string) {
       leadId: leads[0]!.id,
       score: 90,
       tier: 'A',
-      breakdown: { reasons: ['Industry match'] },
+      breakdown: {
+        fit: 90,
+        persona: 90,
+        dataQuality: 90,
+        intent: null,
+        engagement: null,
+        aiAdjustment: null,
+        weights: { fit: 50, persona: 30, dataQuality: 20 },
+        reasons: [
+          {
+            component: 'fit',
+            code: 'industry',
+            outcome: 'MATCH',
+            text: 'Industry matches: Software',
+          },
+        ],
+        inputHash: 'dashboard-test',
+        schemaVersion: 1,
+      },
       scoringVersion: 'v1',
       icpVersion: 1,
     },
@@ -557,7 +575,10 @@ describe('records', () => {
     const contact = ContactDetailSchema.parse(
       (await owner.client.get(path(`contacts/${ids.contact}`))).body,
     );
-    expect(contact.leads[0]).toMatchObject({ tier: 'A', reasons: ['Industry match'] });
+    expect(contact.leads[0]).toMatchObject({ tier: 'A', computedTier: 'A' });
+    expect(contact.leads[0]!.breakdown?.reasons.map((r) => r.text)).toEqual([
+      'Industry matches: Software',
+    ]);
     expect(contact.provenance[0]).toMatchObject({ field: 'email' });
     const catchAll = await owner.client.get(path('contacts?emailStatus=CATCH_ALL'));
     expect((catchAll.body as { data: { fullName: string }[] }).data.map((c) => c.fullName)).toEqual(

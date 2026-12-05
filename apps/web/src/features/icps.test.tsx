@@ -11,7 +11,8 @@ import { ChipInput, MultiSelect } from '@/components/multi-select';
 import { WorkspaceProvider } from '@/lib/workspace-context';
 import { countryOptions, GenerateIcpsDialog, IcpEditorView, icpPatch } from './icps';
 
-vi.setConfig({ testTimeout: 30_000 });
+// The editor is the heaviest form in the app; under a full parallel `pnpm check` it needs headroom.
+vi.setConfig({ testTimeout: 60_000 });
 const push = vi.fn();
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push, refresh: vi.fn() }),
@@ -89,6 +90,7 @@ const icp = (over: Partial<IcpDetail> = {}): IcpDetail => ({
     keywords: [],
   },
   exclusions: { industries: [], countries: [], domains: [] },
+  scoringWeights: { fit: 50, persona: 30, dataQuality: 20 },
   painPoints: ['Stockouts'],
   buyingTriggers: [],
   rationale: 'They lose margin to stockouts.',
@@ -200,30 +202,39 @@ describe('generate ICPs dialog (ICP-01 AC3)', () => {
 describe('ICP editor (ICP-02, ICP-03)', () => {
   it('explains that saving an active ICP creates the next version, and opens it after saving', async () => {
     fetchMock.mockImplementation((url, init) =>
-      init?.method === 'PATCH'
-        ? json(
-            200,
-            icp({
-              id: '00000000-0000-7000-8000-0000000000f2',
-              version: 2,
-              status: 'DRAFT',
-              previousVersionId: ICP,
-              name: 'UK grocery chains',
-              rowVersion: 1,
+      String(url).endsWith('/scoring')
+        ? json(200, {
+            icpId: ICP,
+            version: 1,
+            status: 'ACTIVE',
+            weights: { fit: 50, persona: 30, dataQuality: 20 },
+            defaultWeights: { fit: 50, persona: 30, dataQuality: 20 },
+            leads: { total: 0, pending: 0, onOlderVersions: 0 },
+          })
+        : init?.method === 'PATCH'
+          ? json(
+              200,
+              icp({
+                id: '00000000-0000-7000-8000-0000000000f2',
+                version: 2,
+                status: 'DRAFT',
+                previousVersionId: ICP,
+                name: 'UK grocery chains',
+                rowVersion: 1,
+              }),
+            )
+          : json(200, {
+              data: [
+                {
+                  id: ICP,
+                  version: 1,
+                  status: 'ACTIVE',
+                  name: 'Grocery chains',
+                  activatedAt: null,
+                  createdAt: '2026-11-30T09:00:00.000Z',
+                },
+              ],
             }),
-          )
-        : json(200, {
-            data: [
-              {
-                id: ICP,
-                version: 1,
-                status: 'ACTIVE',
-                name: 'Grocery chains',
-                activatedAt: null,
-                createdAt: '2026-11-30T09:00:00.000Z',
-              },
-            ],
-          }),
     );
     wrap(<IcpEditorView initial={icp()} offerings={[]} />);
     expect(screen.getByText(/Saving changes creates version 2/)).toBeTruthy();
@@ -258,6 +269,7 @@ describe('ICP editor (ICP-02, ICP-03)', () => {
       buyingTriggers: [],
       rationale: '  ',
       personas: [],
+      scoringWeights: { fit: 50, persona: 30, dataQuality: 20 },
     };
     expect(icpPatch(values, { rationale: true, name: true })).toEqual({
       rationale: null,

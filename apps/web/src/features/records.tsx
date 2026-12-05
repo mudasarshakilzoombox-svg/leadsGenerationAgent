@@ -2,6 +2,7 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
+  BULK_MAX_IDS,
   type CompanyDetail,
   type CompanyItem,
   type DiscoveryRunPage,
@@ -12,6 +13,7 @@ import {
   ContactItemSchema,
   EMAIL_STATUSES,
   type IcpOverview,
+  type LEAD_SORTS,
   type LeadItem,
   LeadItemSchema,
   type LeadListDetail,
@@ -35,6 +37,13 @@ import {
   DialogTitle,
 } from '@lga/ui/components/dialog';
 import { Input } from '@lga/ui/components/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@lga/ui/components/select';
 import { cn } from '@lga/ui/lib/utils';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
@@ -66,7 +75,6 @@ import {
   FilterPills,
   LoadMore,
   PageHeader,
-  ScoreBadge,
   SearchInput,
   StatusBadge,
   type TableSelection,
@@ -114,11 +122,13 @@ import {
 } from './records-tools';
 import { useWorkspaceList } from '@/lib/use-list';
 import { EnrichmentButton, HomepageFactsCard } from './enrichment';
+import { LeadScoreCell, LeadScoresCard } from './scoring';
 import { useCan, useWorkspace } from '@/lib/workspace-context';
 
 const RemovedCountSchema = z.object({ removed: z.number().int() });
 
 type Initial<T> = { data: T[]; nextCursor: string | null };
+type LeadSort = (typeof LEAD_SORTS)[number];
 
 /** What a list body needs from `useWorkspaceList`. */
 export interface ListQueryState<T> {
@@ -207,7 +217,7 @@ const leadColumns: Column<LeadItem>[] = [
     key: 'score',
     header: 'Score',
     mobile: 'meta',
-    cell: (l) => <ScoreBadge tier={l.tier} score={l.score} />,
+    cell: (l) => <LeadScoreCell lead={l} />,
   },
   {
     key: 'stage',
@@ -247,21 +257,53 @@ export function FindLeadsView({
   imports?: ImportPage | null;
 }) {
   const { href } = useWorkspace();
+  const canEdit = useCan('contacts.edit');
   const search = useSearchParams();
-  const [runId, setRunId] = useState<string | undefined>(search.get('run') ?? undefined);
-  const [importId, setImportId] = useState<string | undefined>(search.get('import') ?? undefined);
-  const [tier, setTier] = useState<'' | 'A' | 'B' | 'C' | 'D'>('');
-  const [q, setQ] = useState('');
+  const selection = useSelection();
+  const [listOpen, setListOpen] = useState(false);
+  // Changing what is shown clears the selection, so a bulk action never hits hidden rows.
+  const resetting =
+    <A,>(set: (v: A) => void) =>
+    (v: A) => {
+      set(v);
+      selection.clear();
+    };
+  const [runId, setRunIdRaw] = useState<string | undefined>(search.get('run') ?? undefined);
+  const [importId, setImportIdRaw] = useState<string | undefined>(
+    search.get('import') ?? undefined,
+  );
+  const [tier, setTierRaw] = useState<'' | 'A' | 'B' | 'C' | 'D'>('');
+  const [q, setQRaw] = useState('');
+  const [sort, setSortRaw] = useState<LeadSort>('newest');
+  const setRunId = resetting(setRunIdRaw);
+  const setImportId = resetting(setImportIdRaw);
+  const setTier = resetting(setTierRaw);
+  const setQ = resetting(setQRaw);
+  const setSort = resetting(setSortRaw);
   const params = {
     tier: tier || undefined,
     q: q || undefined,
     discoveryRunId: runId,
     importBatchId: importId,
+    sort: sort === 'newest' ? undefined : sort,
   };
-  const query = useWorkspaceList('leads', LeadItemSchema, params, {
-    ...initial,
-    params: { tier: undefined, q: undefined, discoveryRunId: undefined, importBatchId: undefined },
-  });
+  const query = useWorkspaceList(
+    'leads',
+    LeadItemSchema,
+    params,
+    {
+      ...initial,
+      params: {
+        tier: undefined,
+        q: undefined,
+        discoveryRunId: undefined,
+        importBatchId: undefined,
+        sort: undefined,
+      },
+    },
+    { pollWhile: (l) => l.scoringPending },
+  );
+  const ids = [...selection.selected];
   return (
     <div className="space-y-6">
       <PageHeader
@@ -296,18 +338,30 @@ export function FindLeadsView({
       )}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <SearchInput value={q} onChange={setQ} placeholder="Search name, email or company" />
-        <FilterPills
-          label="Tier"
-          value={tier}
-          onChange={setTier}
-          options={[
-            { value: '', label: 'All tiers' },
-            { value: 'A', label: 'Tier A' },
-            { value: 'B', label: 'Tier B' },
-            { value: 'C', label: 'Tier C' },
-            { value: 'D', label: 'Tier D' },
-          ]}
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          <FilterPills
+            label="Tier"
+            value={tier}
+            onChange={setTier}
+            options={[
+              { value: '', label: 'All tiers' },
+              { value: 'A', label: 'Tier A' },
+              { value: 'B', label: 'Tier B' },
+              { value: 'C', label: 'Tier C' },
+              { value: 'D', label: 'Tier D' },
+            ]}
+          />
+          <Select value={sort} onValueChange={(v) => setSort(v as LeadSort)}>
+            <SelectTrigger className="min-h-11 w-auto sm:min-h-9" aria-label="Sort leads">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="newest">Newest first</SelectItem>
+              <SelectItem value="score">Highest score</SelectItem>
+            </SelectContent>
+          </Select>
+          {canEdit && <SelectToggle selection={selection} />}
+        </div>
       </div>
       <ListBody
         query={query}
@@ -316,11 +370,20 @@ export function FindLeadsView({
         href={(l: LeadItem) => href(`contacts/${l.contact.id}`)}
         filtered={Boolean(tier || q || runId || importId)}
         onClear={() => {
-          setTier('');
-          setQ('');
-          setRunId(undefined);
-          setImportId(undefined);
+          setTierRaw('');
+          setQRaw('');
+          setRunIdRaw(undefined);
+          setImportIdRaw(undefined);
+          selection.clear();
         }}
+        {...(canEdit
+          ? {
+              selection: {
+                ...selection,
+                label: (l: LeadItem) => l.contact.fullName ?? l.contact.email ?? 'Unnamed lead',
+              },
+            }
+          : {})}
         empty={
           <EmptyState
             icon={Search}
@@ -330,6 +393,23 @@ export function FindLeadsView({
             secondary={<ImportCsvLink />}
           />
         }
+      />
+      <BulkBar count={ids.length} onClear={selection.clear}>
+        <Button
+          size="sm"
+          className="min-h-11 sm:min-h-8"
+          disabled={ids.length > BULK_MAX_IDS}
+          title={ids.length > BULK_MAX_IDS ? `Select at most ${BULK_MAX_IDS} leads` : undefined}
+          onClick={() => setListOpen(true)}
+        >
+          <ListChecks aria-hidden /> Add to list
+        </Button>
+      </BulkBar>
+      <AddToListDialog
+        open={listOpen}
+        onOpenChange={setListOpen}
+        target={{ leadIds: ids }}
+        onDone={selection.clear}
       />
     </div>
   );
@@ -1246,32 +1326,7 @@ export function ContactDetailView({ contact }: { contact: ContactDetail }) {
             />
           </CardContent>
         </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Lead score</CardTitle>
-            <CardDescription>Why this contact fits</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {contact.leads.length === 0 && (
-              <p className="text-sm text-muted-foreground">Not scored against an ICP yet.</p>
-            )}
-            {contact.leads.map((l) => (
-              <div key={l.id} className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-medium">{l.icpName}</span>
-                  <ScoreBadge tier={l.tier} score={l.score} />
-                </div>
-                {l.reasons.length > 0 && (
-                  <ul className="list-disc space-y-0.5 pl-5 text-sm text-muted-foreground">
-                    {l.reasons.map((r) => (
-                      <li key={r}>{r}</li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            ))}
-          </CardContent>
-        </Card>
+        <LeadScoresCard contactId={contact.id} leads={contact.leads} />
       </div>
       <div className="grid-cols-1 grid gap-6 lg:grid-cols-2">
         <Card>

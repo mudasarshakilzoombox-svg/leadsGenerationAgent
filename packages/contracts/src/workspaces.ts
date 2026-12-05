@@ -91,6 +91,11 @@ export const WorkspaceSettingsSchema = z.looseObject({
   /** PRD ENR-02 AC1: verify new contacts automatically (1 credit each). Defaults to ON. */
   autoVerify: z.boolean().default(true).catch(true),
   /**
+   * PRD ENR-04 AC1 (ADR-0052): read the homepage of companies whose leads reach tier A or B
+   * (2 credits each, charged only when facts are found). Defaults to ON.
+   */
+  autoResearch: z.boolean().default(true).catch(true),
+  /**
    * PRD CMP-02 AC2: per-country policy overrides, each with its attestation (ADR-0051). A
    * malformed value falls back to "no overrides", which is the stricter default.
    */
@@ -114,6 +119,7 @@ export const UpdateWorkspaceRequestSchema = z
     defaultSendWindow: SendWindowSchema.optional(),
     launchRequiresApproval: z.boolean().optional(),
     autoVerify: z.boolean().optional(),
+    autoResearch: z.boolean().optional(),
   })
   .refine((b) => Object.values(b).some((v) => v !== undefined), {
     message: 'Nothing to update.',
@@ -142,6 +148,8 @@ export const WorkspaceDetailSchema = WorkspaceSummarySchema.extend({
   launchRequiresApproval: z.boolean(),
   /** PRD ENR-02 AC1: new contacts are verified automatically (1 credit each). */
   autoVerify: z.boolean(),
+  /** PRD ENR-04 AC1: A and B tier companies get homepage facts automatically (2 credits each). */
+  autoResearch: z.boolean(),
   launchReadiness: LaunchReadinessSchema,
   rowVersion: z.number().int().min(1),
   deletionRequestedAt: z.iso.datetime().nullable(),

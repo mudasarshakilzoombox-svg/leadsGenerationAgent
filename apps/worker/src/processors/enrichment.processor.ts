@@ -6,6 +6,7 @@ import {
   EnrichmentRunner,
   Fairness,
   fairnessDelayMs,
+  ScoringJobs,
 } from '@lga/core';
 import { DelayedError, type Job, UnrecoverableError } from 'bullmq';
 
@@ -31,6 +32,7 @@ export class EnrichmentProcessor {
     private readonly runner: EnrichmentRunner,
     private readonly jobs: EnrichmentJobs,
     private readonly fairness: Fairness,
+    private readonly scoring: ScoringJobs,
   ) {}
 
   async handle(job: Job, token?: string): Promise<unknown> {
@@ -63,6 +65,10 @@ export class EnrichmentProcessor {
             ? await this.runner.enrichCompanies(ref, keepAlive)
             : await this.runner.research(ref, { finalAttempt }, keepAlive);
       if (result.more) await this.jobs.enqueue(kind, ref);
+      if (kind !== 'research') {
+        // Found emails and company fields are part of the lead score (ADR-0052).
+        await this.scoring.enqueue(ref);
+      }
       return result;
     } catch (error) {
       if (finalAttempt || error instanceof UnrecoverableError) await this.runner.giveUp(ref, kind);

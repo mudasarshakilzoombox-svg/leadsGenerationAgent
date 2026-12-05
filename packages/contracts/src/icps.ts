@@ -7,6 +7,7 @@ import {
   RevenueRangeSchema,
   SenioritySchema,
 } from './taxonomy.js';
+import { ScoringWeightsSchema } from './scoring.js';
 
 /**
  * Ideal customer profiles (PRD ICP-01 to ICP-03, ADR-0042). Every version of one ICP shares a
@@ -64,6 +65,8 @@ export const UpdateIcpRequestSchema = z
     buyingTriggers: chips(12, 200),
     rationale: z.string().trim().max(2000).nullable(),
     personas: z.array(PersonaSchema).min(1, 'Keep at least one persona.').max(5),
+    /** Score weights for this ICP (SCO-01 AC2). */
+    scoringWeights: ScoringWeightsSchema,
   })
   .partial()
   .refine((value) => Object.keys(value).length > 0, 'Change at least one field.');
@@ -84,6 +87,8 @@ export const IcpDetailSchema = z.object({
   buyingTriggers: z.array(z.string()),
   rationale: z.string().nullable(),
   personas: z.array(PersonaSchema.extend({ id: z.uuid() })),
+  /** The weights in use: the PRD defaults until someone changes them (SCO-01 AC2). */
+  scoringWeights: ScoringWeightsSchema,
   origin: z.enum(['AI', 'USER']),
   activatedAt: z.iso.datetime().nullable(),
   createdAt: z.iso.datetime(),

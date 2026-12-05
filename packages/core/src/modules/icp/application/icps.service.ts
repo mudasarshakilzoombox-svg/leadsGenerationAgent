@@ -25,6 +25,7 @@ const FIELD_COLUMNS = [
   'painPoints',
   'buyingTriggers',
   'rationale',
+  'scoringWeights',
 ] as const;
 
 /**
@@ -110,6 +111,8 @@ export class IcpsService {
                 painPoints: row.painPoints as Prisma.InputJsonValue,
                 buyingTriggers: row.buyingTriggers as Prisma.InputJsonValue,
                 rationale: row.rationale,
+                // Weights carry over to the next version (SCO-01 AC2, ADR-0052).
+                scoringWeights: row.scoringWeights as Prisma.InputJsonValue,
                 origin: 'USER',
                 createdByUserId: access.userId,
                 ...columns(patch),
@@ -287,6 +290,7 @@ interface IcpColumns {
   painPoints?: Prisma.InputJsonValue;
   buyingTriggers?: Prisma.InputJsonValue;
   rationale?: string | null;
+  scoringWeights?: Prisma.InputJsonValue;
 }
 
 function columns(patch: UpdateIcpRequest): IcpColumns {

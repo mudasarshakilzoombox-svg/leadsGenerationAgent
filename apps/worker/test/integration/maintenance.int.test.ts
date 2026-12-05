@@ -90,6 +90,7 @@ describe('maintenance queue against real infrastructure', () => {
       'email-verifications-retention',
       'enrichment-requests-stale',
       'research-facts-expired',
+      'scoring-pending',
     ]);
   });
 

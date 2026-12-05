@@ -312,7 +312,7 @@ Columns `id`, `workspace_id`, `created_at` and `updated_at` are implied on every
 | `physical_address` | jsonb | **Required before any launch** (email footer). Shape (`PhysicalAddressSchema`): `{line1, line2?, city, region?, postalCode?, country}` with an ISO alpha-2 country |
 | `privacy_notice_url` | text | Required before launch |
 | `default_timezone` | text | |
-| `settings` | jsonb | `{launchRequiresApproval: true, defaultSendWindow, discoveryConfirmThreshold: 500, autoVerify: true, features, retention, countryPolicyOverrides, complianceAttestations}`. `countryPolicyOverrides.<CC>` = `{policy, attestedByUserId, attestedAt, textVersion}`; `complianceAttestations.IMPLIED_CONSENT_CA_AU` and `.WARNING_COUNTRIES` = `{attestedByUserId, attestedAt, textVersion}` (ADR-0051; written one entry at a time by `WorkspaceSettingsService.setComplianceEntry`, which bumps `row_version`). `defaultSendWindow` = `{days: 1..7[], start: "HH:MM", end: "HH:MM"}`, default Mon–Fri 09:00–17:00 (`WorkspaceSettingsSchema` in contracts) |
+| `settings` | jsonb | `{launchRequiresApproval: true, defaultSendWindow, discoveryConfirmThreshold: 500, autoVerify: true, autoResearch: true (ADR-0052), features, retention, countryPolicyOverrides, complianceAttestations}`. `countryPolicyOverrides.<CC>` = `{policy, attestedByUserId, attestedAt, textVersion}`; `complianceAttestations.IMPLIED_CONSENT_CA_AU` and `.WARNING_COUNTRIES` = `{attestedByUserId, attestedAt, textVersion}` (ADR-0051; written one entry at a time by `WorkspaceSettingsService.setComplianceEntry`, which bumps `row_version`). `defaultSendWindow` = `{days: 1..7[], start: "HH:MM", end: "HH:MM"}`, default Mon–Fri 09:00–17:00 (`WorkspaceSettingsSchema` in contracts) |
 | `deletion_requested_at`, `purge_after` | timestamptz | 30-day restorable grace period. Partial index `workspaces_purge_due_idx` WHERE `status = 'PENDING_DELETION'` |
 | `status_before_deletion` | `workspace_status` NULL | Status at the deletion request. Restore puts it back (ADR-0038) |
 | `deleted_at` | timestamptz | |
@@ -363,7 +363,7 @@ Columns `id`, `workspace_id`, `created_at` and `updated_at` are implied on every
 | `pain_points`, `buying_triggers` | jsonb | |
 | `rationale` | text | Why this ICP (AI-generated, shown to the user) |
 | `provider_filters` | jsonb | `{ apollo: {...}, pdl: {...} }` mapped filters |
-| `scoring_weights` | jsonb | Overrides for default weights |
+| `scoring_weights` | jsonb | `{fit, persona, dataQuality}` integers that add up to 100; `{}` or invalid means the defaults 50/30/20 (P2.8, ADR-0052). Copied to each new version |
 | `created_by` | enum `AI`,`USER` | |
 | `activated_at` | timestamptz | |
 
@@ -443,6 +443,12 @@ Columns `id`, `workspace_id`, `created_at` and `updated_at` are implied on every
 | `disqualified_reason` | text | |
 
 IDX(`workspace_id`,`icp_id`,`tier`,`score DESC`).
+
+  *As implemented (P2.8, ADR-0052, migration `20261208100000_lead_scoring`):* `persona_id` is `segment_id` (→ `target_segments`, the best-matching persona). There is no `score_breakdown` or `scoring_version` column on `leads`: each change is a `lead_scores` row (below). `tier` is the **effective** tier (`tier_override` if set, else the computed tier), so tier filters and the index read one column. Added `tier_override lead_tier`, `override_reason` (CHECK ≤ 500), `overridden_at` (with `overridden_by_user_id`); `score_override` stays unused. `score_requested_at` (DEFAULT `now()`) is the pending marker for `score.lead`: set on insert and by a rescore, cleared when scored; partial index `leads_score_pending_idx (workspace_id, icp_id) WHERE score_requested_at IS NOT NULL`. `disqualified_reason` has a 500-character CHECK (NOT VALID). Disqualify sets `stage = DISQUALIFIED`; the previous stage is kept in the `DISQUALIFIED` activity's metadata (`{from}`) for requalify. Also `discovery_run_id` and `import_batch_id` (P2.3, P2.4).
+
+**`lead_scores`** (P2.8): one row per change of a lead's score: `score`, `tier` (computed), `breakdown jsonb` (`{fit, persona, dataQuality, intent: null, engagement: null, aiAdjustment: null, weights, reasons[{component, code, outcome, text}], inputHash, schemaVersion: 1}`), `scoring_version` (`v1`), `icp_version`, `ai_adjustment` (NULL until SCO-06), `computed_at`. IDX(`workspace_id`,`lead_id`,`computed_at DESC`). A rescore with the same `inputHash` adds no row.
+
+**`lead_activities`**: the lead timeline: `type` enum (`CREATED`, `SCORED` with `{leadScoreId}`, `STAGE_CHANGED`, `DISQUALIFIED` with `{from}`, `TIER_OVERRIDDEN` with `{from, to}`, …), `actor_type`, `actor_user_id`, `metadata jsonb`, `occurred_at`. Owned by `scoring`.
 
 **`lead_lists`**: `name`, `description`, `created_by_user_id`.
 **`lead_list_members`**: PK(`lead_list_id`,`lead_id`), `workspace_id`, `added_by_user_id`, `added_at`.

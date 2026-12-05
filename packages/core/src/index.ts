@@ -66,6 +66,7 @@ export * from './modules/compliance/index.js';
 export * from './modules/prospecting/index.js';
 export * from './modules/verification/index.js';
 export * from './modules/enrichment/index.js';
+export * from './modules/scoring/index.js';
 export * from './database/uuidv7.js';
 export * from './platform/events/domain-events.js';
 export * from './platform/http/etag.js';

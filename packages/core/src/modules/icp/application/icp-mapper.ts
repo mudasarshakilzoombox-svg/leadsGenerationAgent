@@ -12,6 +12,7 @@ import {
   SENIORITIES,
 } from '@lga/contracts';
 import { MILLICREDITS_PER_CREDIT } from '../../../platform/billing/plans.js';
+import { weightsOf } from '../../scoring/domain/index.js';
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -56,6 +57,7 @@ export const icpSelect = {
   painPoints: true,
   buyingTriggers: true,
   rationale: true,
+  scoringWeights: true,
   origin: true,
   activatedAt: true,
   createdAt: true,
@@ -89,6 +91,7 @@ export interface IcpRow {
   painPoints: unknown;
   buyingTriggers: unknown;
   rationale: string | null;
+  scoringWeights: unknown;
   origin: 'AI' | 'USER';
   activatedAt: Date | null;
   createdAt: Date;
@@ -129,6 +132,7 @@ export function toIcpDetail(row: IcpRow, draftVersionId: string | null = null): 
       painPoints: strings(s.painPoints),
       goals: strings(s.goals),
     })),
+    scoringWeights: weightsOf(row.scoringWeights),
     origin: row.origin,
     activatedAt: row.activatedAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),

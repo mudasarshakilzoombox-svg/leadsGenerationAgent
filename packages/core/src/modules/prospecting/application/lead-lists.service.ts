@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import type {
   AddListMembersRequest,
   AddListMembersResult,
@@ -8,6 +9,10 @@ import type {
   UpdateLeadListRequest,
 } from '@lga/contracts';
 import { DomainError } from '../../../errors/domain-error.js';
+import {
+  LEAD_INPUTS_CHANGED,
+  type LeadInputsChangedEvent,
+} from '../../../platform/events/domain-events.js';
 import { Prisma } from '../../../generated/prisma/client.js';
 import type { TenantClient } from '../../../tenancy/tenant-client.js';
 import type { WorkspaceAccess } from '../../../tenancy/workspace-access.service.js';
@@ -33,7 +38,10 @@ const isUniqueViolation = (error: unknown) =>
  */
 @Injectable()
 export class LeadListsService {
-  constructor(private readonly audit: AuditService) {}
+  constructor(
+    private readonly audit: AuditService,
+    private readonly events: EventEmitter2,
+  ) {}
 
   async create(
     access: WorkspaceAccess,
@@ -139,7 +147,7 @@ export class LeadListsService {
   ): Promise<AddListMembersResult> {
     const workspaceId = access.workspaceId;
     await this.activeList(access.db, workspaceId, listId);
-    return access.db.$transaction(async (raw) => {
+    const result = await access.db.$transaction(async (raw) => {
       const tx = raw as unknown as TenantClient;
       let leadIds: string[];
       let requested: number;
@@ -232,6 +240,12 @@ export class LeadListsService {
         skipped: requested - leadIds.length,
       };
     });
+    if (result.leadsCreated > 0) {
+      // New leads are scored right away (ADR-0052).
+      const event: LeadInputsChangedEvent = { workspaceId, actorUserId: access.userId };
+      this.events.emit(LEAD_INPUTS_CHANGED, event);
+    }
+    return result;
   }
 
   async removeMembers(

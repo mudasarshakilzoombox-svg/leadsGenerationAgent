@@ -190,6 +190,7 @@ describe('workspace settings contracts (WS-06)', () => {
       websiteUrl: null,
       onboardingDismissedAt: null,
       autoVerify: true,
+      autoResearch: true,
       countryPolicyOverrides: {},
       complianceAttestations: {},
     });
@@ -204,6 +205,8 @@ describe('workspace settings contracts (WS-06)', () => {
     expect(parseWorkspaceSettings('nonsense').launchRequiresApproval).toBe(true);
     expect(parseWorkspaceSettings({ autoVerify: 'yes' }).autoVerify).toBe(true);
     expect(parseWorkspaceSettings({ autoVerify: false }).autoVerify).toBe(false);
+    expect(parseWorkspaceSettings({ autoResearch: 'no' }).autoResearch).toBe(true);
+    expect(parseWorkspaceSettings({ autoResearch: false }).autoResearch).toBe(false);
     // A malformed compliance section falls back to "nothing accepted, no overrides" (ADR-0051).
     expect(
       parseWorkspaceSettings({ countryPolicyOverrides: { DE: { policy: 'NOPE' } } })

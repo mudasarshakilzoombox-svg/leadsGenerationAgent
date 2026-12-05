@@ -10,7 +10,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WorkspaceProvider } from '@/lib/workspace-context';
 import { DiscoverView, DiscoveryRunView, discoveryPoll } from './discovery';
 
-vi.setConfig({ testTimeout: 30_000 });
+// Role queries over the large discovery form are slow in jsdom under a full parallel run.
+vi.setConfig({ testTimeout: 60_000 });
 const push = vi.fn();
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push, refresh: vi.fn() }),

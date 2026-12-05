@@ -45,3 +45,26 @@ export interface ContactEmailSetEvent {
   contactId: string;
   actorUserId: string | null;
 }
+
+/**
+ * Something a lead score is computed from changed outside discovery and import: a verification
+ * result, enriched fields, a manual edit, new leads from "add to list" (ADR-0052). Scoring
+ * enqueues `score.lead`; the job finds the changed leads itself.
+ */
+export const LEAD_INPUTS_CHANGED = 'lead.inputs_changed';
+
+export interface LeadInputsChangedEvent {
+  workspaceId: string;
+  actorUserId: string | null;
+}
+
+/**
+ * Leads entered tier A or B (by score or by a person's override). Enrichment reads those
+ * companies' homepages when auto research is on (ENR-04 AC1, ADR-0050 §3, ADR-0052).
+ */
+export const LEADS_TOP_TIER = 'leads.top_tier';
+
+export interface LeadsTopTierEvent {
+  workspaceId: string;
+  companyIds: string[];
+}

@@ -3,6 +3,11 @@
 // table, not from here. test/openapi.test.ts fails when a route is missing from this map or
 // an entry no longer matches a route.
 import {
+  DisqualifyLeadRequestSchema,
+  IcpScoringSchema,
+  LeadScoreCardSchema,
+  RescoreLeadsRequestSchema,
+  TierOverrideRequestSchema,
   AcceptAttestationRequestSchema,
   CountryPolicyViewSchema,
   CreateSuppressionRequestSchema,
@@ -157,6 +162,7 @@ export type Tag =
   | 'Records'
   | 'Enrichment'
   | 'Compliance'
+  | 'Scoring'
   | 'System';
 
 export interface RouteDoc {
@@ -948,6 +954,40 @@ export const ROUTE_DOCS: Record<string, RouteDoc> = {
     tag: 'Compliance',
     summary: 'Withdraw a workspace attestation',
     response: CountryPolicyViewSchema,
+  },
+  // ---- Scoring: overrides, disqualification, rescoring (SCO-03, SCO-04, ADR-0052)
+  'PUT workspaces/:workspaceId/leads/:leadId/tier-override': {
+    tag: 'Scoring',
+    summary: 'Set the tier of a lead by hand, with a reason (kept on rescoring)',
+    body: TierOverrideRequestSchema,
+    response: LeadScoreCardSchema,
+  },
+  'DELETE workspaces/:workspaceId/leads/:leadId/tier-override': {
+    tag: 'Scoring',
+    summary: 'Remove the override: the computed tier applies again',
+    response: LeadScoreCardSchema,
+  },
+  'POST workspaces/:workspaceId/leads/:leadId/disqualify': {
+    tag: 'Scoring',
+    summary: 'Disqualify a lead with a reason',
+    body: DisqualifyLeadRequestSchema,
+    response: LeadScoreCardSchema,
+  },
+  'POST workspaces/:workspaceId/leads/:leadId/requalify': {
+    tag: 'Scoring',
+    summary: 'Undo a disqualification (the earlier stage is restored)',
+    response: LeadScoreCardSchema,
+  },
+  'POST workspaces/:workspaceId/leads/rescore': {
+    tag: 'Scoring',
+    summary: 'Rescore every lead of an ICP with its active version (202; poll the ICP scoring)',
+    body: RescoreLeadsRequestSchema,
+    response: IcpScoringSchema,
+  },
+  'GET workspaces/:workspaceId/icps/:icpId/scoring': {
+    tag: 'Scoring',
+    summary: 'Scoring weights of an ICP version and rescore progress',
+    response: IcpScoringSchema,
   },
   'POST workspaces/:workspaceId/discovery-runs/:runId/cancel': {
     tag: 'Discovery',

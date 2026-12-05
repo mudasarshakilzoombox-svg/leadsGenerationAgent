@@ -5,6 +5,7 @@ import { METRIC_KEYS, RangeKeySchema } from './metrics.js';
 import { LAWFUL_BASES } from './imports.js';
 import { CountryPolicyEvaluationSchema } from './compliance.js';
 import { CompanyFactsSchema } from './enrichment.js';
+import { LeadScoreCardSchema, ScoreReasonSchema, TierSchema } from './scoring.js';
 import { MilestoneSchema } from './onboarding.js';
 import { COUNTRY_CODES, EMPLOYEE_RANGES, INDUSTRIES, SENIORITIES } from './taxonomy.js';
 
@@ -29,8 +30,6 @@ export const ListQuerySchema = z.object({
 });
 export type ListQuery = z.infer<typeof ListQuerySchema>;
 
-export const TIERS = ['A', 'B', 'C', 'D'] as const;
-export const TierSchema = z.enum(TIERS);
 export const LEAD_STAGES = [
   'NEW',
   'QUALIFIED',
@@ -213,7 +212,10 @@ const ContactRefSchema = z.object({
   email: z.string().nullable(),
 });
 
+/** Find Leads sorts (SCO-01): newest first, or the highest score first (unscored last). */
+export const LEAD_SORTS = ['newest', 'score'] as const;
 export const LeadQuerySchema = ListQuerySchema.extend({
+  sort: z.enum(LEAD_SORTS).default('newest'),
   tier: TierSchema.optional(),
   stage: z.enum(LEAD_STAGES).optional(),
   icpId: id.optional(),
@@ -228,6 +230,12 @@ export const LeadItemSchema = z.object({
   tier: TierSchema.nullable(),
   score: z.number().int().nullable(),
   scoredAt: iso.nullable(),
+  /** The tier was set by a person (SCO-03). */
+  tierOverridden: z.boolean(),
+  /** The scoring job has not caught up with a change yet (ADR-0052). */
+  scoringPending: z.boolean(),
+  /** The first reasons of the latest score, for the grid tooltip (SCO-02). */
+  topReasons: z.array(ScoreReasonSchema),
   createdAt: iso,
   contact: ContactRefSchema.extend({
     title: z.string().nullable(),
@@ -387,16 +395,8 @@ export const ContactDetailSchema = ContactItemSchema.extend({
   verification: z
     .object({ provider: z.string(), checkedAt: iso, subStatus: z.string().nullable() })
     .nullable(),
-  leads: z.array(
-    z.object({
-      id,
-      icpName: z.string(),
-      stage: z.enum(LEAD_STAGES),
-      tier: TierSchema.nullable(),
-      score: z.number().int().nullable(),
-      reasons: z.array(z.string()),
-    }),
-  ),
+  /** One score card per ICP the contact is a lead for (SCO-02, SCO-03). */
+  leads: z.array(LeadScoreCardSchema),
   provenance: z.array(ProvenanceSchema),
   activity: z.array(z.object({ id, type: z.string(), occurredAt: iso })),
 });

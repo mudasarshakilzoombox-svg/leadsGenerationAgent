@@ -25,13 +25,12 @@ import {
   workspaceCountryPolicy,
 } from '../compliance/index.js';
 import type { Prisma } from '../../generated/prisma/client.js';
+import { LeadScoreCards, topReasons } from '../scoring/index.js';
 import {
-  afterDesc,
-  decodeCursor,
   decodeSortCursor,
   keysetAfter,
   keysetOrderBy,
-  pageOf,
+  type SortSpec,
   sortedPageOf,
 } from '../../platform/pagination/cursor.js';
 import type { WorkspaceAccess } from '../../tenancy/workspace-access.service.js';
@@ -54,9 +53,12 @@ const leadSelect = {
   id: true,
   stage: true,
   tier: true,
+  tierOverride: true,
   score: true,
   scoredAt: true,
+  scoreRequestedAt: true,
   createdAt: true,
+  scores: { select: { breakdown: true }, orderBy: { computedAt: 'desc' }, take: 1 },
   icp: { select: { id: true, name: true } },
   contact: {
     select: {
@@ -72,6 +74,23 @@ const leadSelect = {
 
 type LeadRow = Prisma.LeadGetPayload<{ select: typeof leadSelect }>;
 
+/** Cursor binding for the newest-first sort (a cursor of the other sort is a 400). */
+const LEAD_NEWEST_SORT = {
+  key: 'newest',
+  field: 'createdAt',
+  dir: 'desc',
+  kind: 'date',
+} as const satisfies SortSpec;
+
+/** Cursor binding for the score sort (numbers travel as text; NULLs come last). */
+const LEAD_SCORE_SORT = {
+  key: 'score',
+  field: 'score',
+  dir: 'desc',
+  kind: 'text',
+  nullable: true,
+} as const satisfies SortSpec;
+
 function toLead(l: LeadRow): LeadItem {
   return {
     id: l.id,
@@ -79,6 +98,9 @@ function toLead(l: LeadRow): LeadItem {
     tier: l.tier,
     score: l.score,
     scoredAt: l.scoredAt?.toISOString() ?? null,
+    tierOverridden: l.tierOverride !== null,
+    scoringPending: l.scoreRequestedAt !== null,
+    topReasons: topReasons(l.scores[0]?.breakdown),
     createdAt: l.createdAt.toISOString(),
     icp: l.icp,
     contact: {
@@ -194,6 +216,7 @@ export class ProspectsQueries {
   constructor(
     @Inject(APP_CONFIG) private readonly env: ApiEnv,
     private readonly suppression: SuppressionChecker,
+    private readonly scoreCards: LeadScoreCards,
   ) {}
 
   private get secret(): string {
@@ -203,6 +226,7 @@ export class ProspectsQueries {
   async leads(
     access: WorkspaceAccess,
     query: ListQuery & {
+      sort?: 'newest' | 'score' | undefined;
       tier?: string | undefined;
       stage?: string | undefined;
       icpId?: string | undefined;
@@ -210,34 +234,69 @@ export class ProspectsQueries {
       importBatchId?: string | undefined;
     },
   ): Promise<PageResult<LeadItem>> {
-    const position = decodeCursor(query.cursor, this.secret);
-    const where: Prisma.LeadWhereInput = {
-      AND: [
-        afterDesc('createdAt', position),
-        query.tier ? { tier: query.tier as LeadRow['tier'] & string } : {},
-        query.stage ? { stage: query.stage as LeadRow['stage'] } : {},
-        query.icpId ? { icpId: query.icpId } : {},
-        query.discoveryRunId ? { discoveryRunId: query.discoveryRunId } : {},
-        query.importBatchId ? { importBatchId: query.importBatchId } : {},
-        { contact: { deletedAt: null } },
-        query.q
-          ? {
-              OR: [
-                { contact: { fullName: insensitive(query.q) } },
-                { contact: { email: insensitive(query.q) } },
-                { contact: { company: { name: insensitive(query.q) } } },
-              ],
-            }
-          : {},
-      ],
-    };
+    const filters: Prisma.LeadWhereInput[] = [
+      query.tier ? { tier: query.tier as LeadRow['tier'] & string } : {},
+      query.stage ? { stage: query.stage as LeadRow['stage'] } : {},
+      query.icpId ? { icpId: query.icpId } : {},
+      query.discoveryRunId ? { discoveryRunId: query.discoveryRunId } : {},
+      query.importBatchId ? { importBatchId: query.importBatchId } : {},
+      { contact: { deletedAt: null } },
+      query.q
+        ? {
+            OR: [
+              { contact: { fullName: insensitive(query.q) } },
+              { contact: { email: insensitive(query.q) } },
+              { contact: { company: { name: insensitive(query.q) } } },
+            ],
+          }
+        : {},
+    ];
+    if (query.sort === 'score') return this.leadsByScore(access, query, filters);
+
+    const position = decodeSortCursor(query.cursor, this.secret, LEAD_NEWEST_SORT);
     const rows = await access.db.lead.findMany({
-      where,
+      where: { AND: [keysetAfter(LEAD_NEWEST_SORT, position), ...filters] },
       select: leadSelect,
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      orderBy: keysetOrderBy(LEAD_NEWEST_SORT) as Prisma.LeadOrderByWithRelationInput[],
       take: query.limit + 1,
     });
-    const page = pageOf(rows, query.limit, (r) => r.createdAt, this.secret);
+    const page = sortedPageOf(rows, query.limit, LEAD_NEWEST_SORT, (r) => r.createdAt, this.secret);
+    return { data: page.rows.map(toLead), nextCursor: page.nextCursor };
+  }
+
+  /** Highest score first, unscored leads last (SCO-01; keyset on score, id). */
+  private async leadsByScore(
+    access: WorkspaceAccess,
+    query: ListQuery,
+    filters: Prisma.LeadWhereInput[],
+  ): Promise<PageResult<LeadItem>> {
+    const position = decodeSortCursor(query.cursor, this.secret, LEAD_SCORE_SORT);
+    let after: Prisma.LeadWhereInput = {};
+    if (position) {
+      after =
+        position.k === null
+          ? { score: null, id: { lt: position.id } }
+          : {
+              OR: [
+                { score: { lt: Number(position.k) } },
+                { score: Number(position.k), id: { lt: position.id } },
+                { score: null },
+              ],
+            };
+    }
+    const rows = await access.db.lead.findMany({
+      where: { AND: [after, ...filters] },
+      select: leadSelect,
+      orderBy: [{ score: { sort: 'desc', nulls: 'last' } }, { id: 'desc' }],
+      take: query.limit + 1,
+    });
+    const page = sortedPageOf(
+      rows,
+      query.limit,
+      LEAD_SCORE_SORT,
+      (r) => (r.score === null ? null : String(r.score)),
+      this.secret,
+    );
     return { data: page.rows.map(toLead), nextCursor: page.nextCursor };
   }
 
@@ -401,11 +460,6 @@ export class ProspectsQueries {
         leads: {
           select: {
             id: true,
-            stage: true,
-            tier: true,
-            score: true,
-            icp: { select: { name: true } },
-            scores: { select: { breakdown: true }, orderBy: { computedAt: 'desc' }, take: 1 },
             activities: {
               select: { id: true, type: true, occurredAt: true },
               orderBy: { occurredAt: 'desc' },
@@ -465,20 +519,10 @@ export class ProspectsQueries {
             }
           : null,
       provenance: fieldProvenance.map(toProvenance),
-      leads: leads.map((l) => {
-        const breakdown = l.scores[0]?.breakdown as { reasons?: unknown } | undefined;
-        const reasons = Array.isArray(breakdown?.reasons)
-          ? breakdown.reasons.filter((r): r is string => typeof r === 'string')
-          : [];
-        return {
-          id: l.id,
-          icpName: l.icp.name,
-          stage: l.stage,
-          tier: l.tier,
-          score: l.score,
-          reasons,
-        };
-      }),
+      leads: await this.scoreCards.forLeads(
+        access,
+        leads.map((l) => l.id),
+      ),
       activity: leads
         .flatMap((l) => l.activities)
         .sort((a, b) => b.occurredAt.getTime() - a.occurredAt.getTime())

@@ -201,7 +201,7 @@ flowchart TB
 | `prospecting` | Discovery runs, companies, contacts, dedupe and merge, CSV import, provenance | `discovery_runs`, `companies`, `contacts`, `data_provenance`, `imports` | `discovery.run`, `import.process` |
 | `enrichment` | Contact/company enrichment waterfall, research facts for personalization | `research_facts` | `enrich.contact`, `enrich.company`, `research.company` |
 | `verification` | Email verification via providers, freshness policy | `email_verifications` | `verify.email`, `verify.batch` (as implemented: `verify.batch` only, ADR-0050) |
-| `scoring` | Leads (contact Ã— ICP), fit/persona/quality/engagement scoring, tiers, lists | `leads`, `lead_lists`, `lead_list_members` | `score.lead`, `score.rescore-icp` |
+| `scoring` | Leads (contact Ã— ICP), fit/persona/quality/engagement scoring, tiers, overrides, rescoring (as implemented, ADR-0052: lists stay in `prospecting`, ADR-0049) | `leads` (shared with prospecting), `lead_scores`, `lead_activities` | `score.lead` (as implemented: a rescore marks leads pending, no `score.rescore-icp`) |
 | `mailboxes` | Mailbox connections, sending domains, DNS health (SPF/DKIM/DMARC), caps, ramp-up, health | `mailboxes`, `sending_domains` | `mailbox.health-check`, `domain.dns-check`, `mailbox.token-refresh` |
 | `campaigns` | Campaigns, sequences and steps, enrollments, draft generation and approval, launch checks, **launch approval requests**, scheduling decisions | `campaigns`, `campaign_steps`, `campaign_mailboxes`, `campaign_enrollments`, `message_drafts`, `campaign_approvals` | `campaign.schedule-tick`, `draft.generate` |
 | `email-engine` | MIME composition, sending through mailbox adapters, threading, inbox sync, bounce parsing | `email_threads`, `email_messages`, `email_events` | `email.send`, `inbox.sync`, `inbox.process-message` |
@@ -355,12 +355,12 @@ flowchart LR
     supp -- "yes" --> drop["Skip and record reason"]
     supp -- "no" --> enr["enrich.contact<br/>provider waterfall"]
     enr --> ver["verify.email"]
-    ver --> res["research.company<br/>facts with sources"]
-    res --> score["score.lead<br/>fit + persona + quality + AI adj."]
+    ver --> score["score.lead<br/>fit + persona + quality (+ AI adj. in V1)"]
     score --> lead["Lead tier A/B/C/D"]
+    lead -- "entered A/B" --> res["research.company<br/>facts with sources"]
 ```
 
-Each stage is a BullMQ job (fan-out via BullMQ Flows). Each stage updates the entity's DB status, so the pipeline can resume after any failure. Credits are reserved before a paid provider call and settled after it.
+Each stage is a BullMQ job (as implemented, stages are chained through DB markers rather than Flows, and research follows tiering, ADR-0052). Each stage updates the entity's DB status, so the pipeline can resume after any failure. Credits are reserved before a paid provider call and settled after it.
 
 ### 7.3 Campaign sending
 
@@ -612,7 +612,7 @@ All paths except Auth, Public, Platform admin and the Workspaces row are prefixe
 | `discovery` | `discovery.run`, `import.process` | 2 | Credit reservation |
 | `enrichment` | `enrich.contact`, `enrich.company`, `research.company` | 4 | Provider waterfall |
 | `verification` | `verify.email`, `verify.batch` | 4 | |
-| `scoring` | `score.lead`, `score.rescore-icp` | 4 | Mostly CPU-light deterministic logic |
+| `scoring` | `score.lead` | 2 | Deterministic scorer, batches of 500 per workspace; one job per workspace (ADR-0052) |
 | `campaign-scheduler` | `campaign.schedule-tick` (repeatable, every 60 s) | 1 | Single-flight via lock |
 | `email-send` | `email.send` | 4 | Per-mailbox spacing enforced by the scheduler and re-checked at send |
 | `inbox` | `inbox.sync` (repeatable per mailbox), `inbox.process-message`, `reply.classify` | 4 | |

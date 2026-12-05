@@ -132,6 +132,15 @@ import {
   VerificationService,
 } from './verification/index.js';
 import {
+  LeadScoreCards,
+  LeadScoringService,
+  ScoringJobs,
+  ScoringPendingReconciler,
+  ScoringRunner,
+  ScoringTriggers,
+} from './scoring/index.js';
+import {
+  AutoResearch,
   EnrichmentJobs,
   EnrichmentRequestsStaleReconciler,
   EnrichmentRunner,
@@ -239,6 +248,9 @@ export class IdentityModule {
       // Suppression list and country policy, API side (CMP-01/02, ADR-0051).
       SuppressionService,
       CountryPolicyService,
+      // Lead scoring, API side (SCO-02 to SCO-04, ADR-0052).
+      LeadScoreCards,
+      LeadScoringService,
       {
         provide: BREACHED_PASSWORD_CHECKER,
         inject: [APP_CONFIG],
@@ -318,6 +330,7 @@ export class MaintenanceModule {
       EmailVerificationsRetentionReconciler,
       EnrichmentRequestsStaleReconciler,
       ResearchFactsExpiredReconciler,
+      ScoringPendingReconciler,
     ];
     const providers = [
       WorkspacePurgeService,
@@ -476,7 +489,7 @@ export class DiscoveryWorkerModule {
 @Module({})
 export class EnrichmentModule {
   static forRoot(): DynamicModule {
-    const providers = [VerificationJobs, VerificationService, EnrichmentJobs];
+    const providers = [VerificationJobs, VerificationService, EnrichmentJobs, AutoResearch];
     return { module: EnrichmentModule, global: true, providers, exports: providers };
   }
 }
@@ -490,5 +503,26 @@ export class EnrichmentWorkerModule {
   static forRoot(): DynamicModule {
     const providers = [VerificationRunner, EnrichmentRunner];
     return { module: EnrichmentWorkerModule, global: true, providers, exports: providers };
+  }
+}
+
+/**
+ * Lead scoring, shared by api and worker (SCO-01, ADR-0052): the `score.lead` producer and the
+ * listeners that queue it. Requires QueueModule and DomainEventsModule.
+ */
+@Module({})
+export class ScoringModule {
+  static forRoot(): DynamicModule {
+    const providers = [ScoringJobs, ScoringTriggers];
+    return { module: ScoringModule, global: true, providers, exports: providers };
+  }
+}
+
+/** Worker side of lead scoring: the batch runner. Requires ScoringModule. */
+@Module({})
+export class ScoringWorkerModule {
+  static forRoot(): DynamicModule {
+    const providers = [ScoringRunner];
+    return { module: ScoringWorkerModule, global: true, providers, exports: providers };
   }
 }
