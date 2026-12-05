@@ -284,6 +284,19 @@ describe('VerificationRunner', () => {
     expect(await row(sub)).toMatchObject({ verificationRequestedAt: null });
   });
 
+  it('a contact whose company was excluded after its request is skipped and never charged (Gate 2 F1)', async () => {
+    await grant(10);
+    const id = await contact('valid.excluded@northwind.test');
+    await prisma.company.update({ where: { id: W.ids.company }, data: { status: 'EXCLUDED' } });
+    expect(await runner.run(ref())).toMatchObject({ verified: 0, fresh: 0, more: false });
+    expect(verifyCalls()).toBe(0);
+    expect(await ledger()).toHaveLength(0);
+    expect(await row(id)).toMatchObject({
+      emailStatus: 'UNVERIFIED',
+      verificationRequestedAt: null,
+    });
+  });
+
   it('a failed check releases its credit and keeps the contact pending for the retry', async () => {
     await grant(10);
     const id = await contact('mverror.x@northwind.test');
@@ -372,6 +385,30 @@ describe('VerificationService.autoSweep (ENR-02 AC1)', () => {
     });
     expect(await service.autoSweep(W.workspaceId, null)).toBe(0);
     expect(enqueue).not.toHaveBeenCalled();
+  });
+
+  it('never marks contacts of an excluded or do-not-contact company (Gate 2 F1)', async () => {
+    await grant(5);
+    await contact('valid.skip@northwind.test', false);
+    await prisma.company.update({
+      where: { id: W.ids.company },
+      data: { status: 'DO_NOT_CONTACT' },
+    });
+    expect(await service.autoSweep(W.workspaceId, null)).toBe(0);
+    expect(enqueue).not.toHaveBeenCalled();
+    // A contact without a company is still verified.
+    const loose = await prisma.contact.create({
+      data: {
+        workspaceId: W.workspaceId,
+        fullName: 'loose',
+        email: 'valid.loose@elsewhere.test',
+        emailNormalized: 'valid.loose@elsewhere.test',
+        lawfulBasis: 'LEGITIMATE_INTEREST',
+        source: 'MANUAL',
+      },
+    });
+    expect(await service.autoSweep(W.workspaceId, null)).toBe(1);
+    expect((await row(loose.id)).verificationRequestedAt).not.toBeNull();
   });
 
   it('marks nothing when there are no credits to pay for the checks', async () => {

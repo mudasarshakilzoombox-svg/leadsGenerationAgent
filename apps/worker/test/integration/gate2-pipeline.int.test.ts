@@ -151,11 +151,23 @@ describe('Gate 2 pipeline rehearsal', () => {
   });
 
   afterAll(async () => {
+    // Verification and scoring can still be finishing a late job: stop taking new ones and let
+    // the running ones end before the cascade delete, or the two deadlock.
+    const queues = QUEUES.map((name) => app.get(QueueRegistry).get(name));
+    for (const queue of queues) {
+      await queue.pause();
+      await queue.drain(true);
+    }
+    for (let i = 0; i < 240; i++) {
+      const active = await Promise.all(queues.map((q) => q.getActiveCount()));
+      if (active.every((n) => n === 0)) break;
+      await sleep(250);
+    }
     await prisma.workspace.deleteMany({ where: { id: workspaceId } });
-    for (const queue of QUEUES) await app.get(QueueRegistry).get(queue).drain(true);
+    for (const queue of queues) await queue.resume();
     await app.close();
     await rm(storage, { recursive: true, force: true });
-  });
+  }, 180_000);
 
   async function until(label: string, done: () => Promise<boolean>, seconds = 180) {
     for (let i = 0; i < seconds * 4; i++) {

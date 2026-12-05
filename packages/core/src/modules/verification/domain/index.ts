@@ -36,6 +36,8 @@ export interface VerifiableContact {
   status: string;
   deletedAt: Date | null;
   verificationRequestedAt: Date | null;
+  /** The contact's company status; null when it has no company. */
+  companyStatus?: string | null;
 }
 
 export type VerifyDecision =
@@ -51,6 +53,9 @@ export type VerifyDecision =
 export function decideVerify(contact: VerifiableContact, now: Date): VerifyDecision {
   if (contact.deletedAt) return { kind: 'skip', reason: 'DELETED' };
   if (contact.status !== 'ACTIVE') return { kind: 'skip', reason: 'EXCLUDED' };
+  // A company the user excluded or marked do not contact is never checked or charged (Gate 2 F1).
+  if (contact.companyStatus && contact.companyStatus !== 'ACTIVE')
+    return { kind: 'skip', reason: 'EXCLUDED' };
   if (!contact.email) return { kind: 'skip', reason: 'NO_EMAIL' };
   if (contact.verificationRequestedAt) return { kind: 'skip', reason: 'PENDING' };
   const checked = !['UNVERIFIED', 'NOT_FOUND', 'UNKNOWN'].includes(contact.emailStatus);

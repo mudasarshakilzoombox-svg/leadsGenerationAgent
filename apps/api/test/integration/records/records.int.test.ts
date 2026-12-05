@@ -709,6 +709,78 @@ describe('lead lists (add to list)', () => {
     expect(draft.status).toBe(409);
   });
 
+  it('keeps suppressed people and excluded companies out of lists and restores (Gate 2 F4)', async () => {
+    const p = h.prisma;
+    const own = await member.client.post(path('/lead-lists'), { name: 'Gate 2 F4' });
+    expect(own.status).toBe(201);
+    const gateList: string = own.body.id;
+    await p.suppression.create({
+      data: { workspaceId: ws, domain: 'blocked-list.example', reason: 'COMPETITOR' },
+    });
+    const blockedCo = await p.company.create({
+      data: { workspaceId: ws, name: 'Blocked', domain: 'blocked-list.example' },
+    });
+    const excludedCo = await p.company.create({
+      data: { workspaceId: ws, name: 'Gone', domain: 'excluded-list.example', status: 'EXCLUDED' },
+    });
+    const okCo = await p.company.create({
+      data: { workspaceId: ws, name: 'Fine', domain: 'fine-list.example' },
+    });
+    const person = async (companyId: string, email: string, deleted = false) =>
+      (
+        await p.contact.create({
+          data: {
+            workspaceId: ws,
+            companyId,
+            fullName: email,
+            email,
+            emailNormalized: email,
+            lawfulBasis: 'LEGITIMATE_INTEREST',
+            source: 'MANUAL',
+            deletedAt: deleted ? new Date() : null,
+          },
+        })
+      ).id;
+    const blocked = await person(blockedCo.id, 'a@blocked-list.example');
+    const excluded = await person(excludedCo.id, 'b@excluded-list.example');
+    const fine = await person(okCo.id, 'c@fine-list.example');
+
+    const add = await member.client.post(path(`/lead-lists/${gateList}/members`), {
+      contactIds: [blocked, excluded, fine],
+      icpId,
+    });
+    expect(add.status, JSON.stringify(add.body)).toBe(200);
+    expect(add.body).toEqual({ added: 1, alreadyInList: 0, leadsCreated: 1, skipped: 2 });
+    expect(
+      await p.lead.count({ where: { workspaceId: ws, contactId: { in: [blocked, excluded] } } }),
+    ).toBe(0);
+
+    // Adding existing leads directly is filtered the same way.
+    const lead = await p.lead.create({ data: { workspaceId: ws, contactId: blocked, icpId } });
+    const byLead = await member.client.post(path(`/lead-lists/${gateList}/members`), {
+      leadIds: [lead.id],
+    });
+    expect(byLead.body).toMatchObject({ added: 0, skipped: 1 });
+
+    // A contact suppressed while deleted stays deleted.
+    const later = await person(okCo.id, 'later@fine-list.example', true);
+    const sup = await owner.client.post(path('/suppressions'), {
+      email: 'later@fine-list.example',
+      reason: 'EXISTING_CUSTOMER',
+    });
+    expect(sup.status, JSON.stringify(sup.body)).toBe(201);
+    const restore = await owner.client.post(
+      path('/contacts/bulk'),
+      { action: 'restore', ids: [later] },
+      idem(),
+    );
+    expect(restore.body).toMatchObject({
+      updated: 0,
+      skipped: [{ id: later, reason: 'SUPPRESSED' }],
+    });
+    expect((await p.contact.findUniqueOrThrow({ where: { id: later } })).deletedAt).not.toBeNull();
+  });
+
   it('lists, renames, removes members and deletes; deleted contacts are not counted', async () => {
     const detail = (await reader.client.get(path(`/lead-lists/${listId}`))).body;
     expect(detail.membersCount).toBe(2);

@@ -72,8 +72,12 @@ export class EnrichmentService {
         status: true,
         deletedAt: true,
         emailSearchRequestedAt: true,
-        company: { select: { domain: true, deletedAt: true } },
+        company: { select: { domain: true, deletedAt: true, status: true } },
       },
+    });
+    // A suppressed domain is never sent to the provider (CMP-01, Gate 2 F3).
+    const hit = await this.suppression.check(access.workspaceId, {
+      domains: rows.flatMap((r) => (r.company ? [r.company.domain] : [])),
     });
     const byId = new Map(rows.map((r) => [r.id, r]));
     const skipped: Skipped = [];
@@ -82,10 +86,14 @@ export class EnrichmentService {
       const row = byId.get(id);
       const reason: EnrichmentSkipReason | null = !row
         ? 'NOT_FOUND'
-        : decideFindEmail({
+        : (decideFindEmail({
             ...row,
             companyDomain: row.company && !row.company.deletedAt ? row.company.domain : null,
-          });
+            companyStatus: row.company?.status ?? null,
+          }) ??
+          (row.company && hit.domains.has(normalizeDomain(row.company.domain))
+            ? 'SUPPRESSED'
+            : null));
       if (reason) skipped.push({ id, reason });
       else queue.push(id);
     }
@@ -110,10 +118,24 @@ export class EnrichmentService {
     await this.assertDataProvider(access);
     const rows = await access.db.company.findMany({
       where: { workspaceId: access.workspaceId, id: { in: [...companyIds] } },
-      select: { id: true, status: true, deletedAt: true, enrichmentRequestedAt: true },
+      select: {
+        id: true,
+        domain: true,
+        status: true,
+        deletedAt: true,
+        enrichmentRequestedAt: true,
+      },
     });
-    const { queue, skipped } = this.partition(companyIds, rows, (r) =>
-      decideCompany({ ...r, requestedAt: r.enrichmentRequestedAt }),
+    // A suppressed domain is never sent to the provider (CMP-01, Gate 2 F3).
+    const hit = await this.suppression.check(access.workspaceId, {
+      domains: rows.map((r) => r.domain),
+    });
+    const { queue, skipped } = this.partition(
+      companyIds,
+      rows,
+      (r) =>
+        decideCompany({ ...r, requestedAt: r.enrichmentRequestedAt }) ??
+        (hit.domains.has(normalizeDomain(r.domain)) ? 'SUPPRESSED' : null),
     );
     if (queue.length > 0) {
       await access.db.company.updateMany({

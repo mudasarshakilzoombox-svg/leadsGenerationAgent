@@ -261,6 +261,45 @@ describe('ImportRunner', () => {
     ).toBe(3);
   });
 
+  it('a row matching a do-not-contact person fills blanks but creates no lead (Gate 2 F2)', async () => {
+    const company = await prisma.company.create({
+      data: { workspaceId: W.workspaceId, name: 'Acme', domain: 'acme.io' },
+    });
+    const dnc = await prisma.contact.create({
+      data: {
+        workspaceId: W.workspaceId,
+        companyId: company.id,
+        email: 'dee@acme.io',
+        emailNormalized: 'dee@acme.io',
+        firstName: 'Dee',
+        lastName: 'Fox',
+        status: 'DO_NOT_CONTACT',
+        lawfulBasis: 'LEGITIMATE_INTEREST',
+        source: 'MANUAL',
+      },
+    });
+    await prisma.icp.update({ where: { id: W.ids.icp }, data: { status: 'ACTIVE' } });
+    const csv =
+      HEADER +
+      'dee@acme.io,Dee,Fox,CFO,Acme,acme.io,France\r\n' +
+      'eve@acme.io,Eve,Gray,CTO,Acme,acme.io,\r\n';
+    const { id } = await queuedImport(csv, { icpId: W.ids.icp });
+    await runner.run(ref(id));
+
+    expect(await batch(id)).toMatchObject({ rowsImported: 1, rowsUpdated: 1 });
+    expect(await prisma.contact.findUniqueOrThrow({ where: { id: dnc.id } })).toMatchObject({
+      title: 'CFO',
+      country: 'FR',
+      status: 'DO_NOT_CONTACT',
+    });
+    expect(
+      await prisma.lead.count({ where: { workspaceId: W.workspaceId, contactId: dnc.id } }),
+    ).toBe(0);
+    expect(
+      await prisma.lead.count({ where: { workspaceId: W.workspaceId, importBatchId: id } }),
+    ).toBe(1);
+  });
+
   it('never stores suppressed rows, skips webmail, fails invalid rows and reports each one', async () => {
     await prisma.suppression.createMany({
       data: [

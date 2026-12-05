@@ -42,6 +42,7 @@ const verifySelect = {
   status: true,
   deletedAt: true,
   verificationRequestedAt: true,
+  company: { select: { status: true } },
 } satisfies Prisma.ContactSelect;
 
 /**
@@ -85,7 +86,7 @@ export class VerificationService {
         skip(id, 'NOT_FOUND');
         continue;
       }
-      const decision = decideVerify(row, now);
+      const decision = decideVerify({ ...row, companyStatus: row.company?.status ?? null }, now);
       if (decision.kind === 'skip') skip(id, decision.reason);
       else if (decision.kind === 'fresh') alreadyFresh += 1;
       else candidates.push({ id, email: row.email! });
@@ -170,6 +171,8 @@ export class VerificationService {
         emailStatus: 'UNVERIFIED',
         email: { not: null },
         verificationRequestedAt: null,
+        // Contacts of excluded companies are never checked or charged (Gate 2 F1).
+        OR: [{ companyId: null }, { company: { status: 'ACTIVE' } }],
         ...(options.olderThan ? { createdAt: { lt: options.olderThan } } : {}),
       },
       select: { id: true, email: true },

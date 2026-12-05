@@ -10,6 +10,7 @@ import {
   PrismaService,
   QueueRegistry,
   SharedCircuitBreaker,
+  SuppressionWriter,
   syncCatalogs,
   uuidv7,
 } from '@lga/core';
@@ -192,6 +193,48 @@ describe('Enrichment worker', () => {
     ).map((f) => f.field);
     expect(fields).toContain('employeeRange');
     expect(fields).not.toContain('industry');
+  });
+
+  it('never calls the provider for a suppressed domain or an excluded company (Gate 2 F3)', async () => {
+    const blocked = await company('blocked-enrich.test', { enrichmentRequestedAt: new Date() });
+    const excluded = await company('excluded-enrich.test', { status: 'EXCLUDED' });
+    await app
+      .get(SuppressionWriter)
+      .add(workspaceId, [{ kind: 'DOMAIN', domain: 'blocked-enrich.test' }], {
+        reason: 'MANUAL',
+        sourceType: 'manual',
+      });
+    const person = (companyId: string, firstName: string) =>
+      prisma.contact.create({
+        data: {
+          workspaceId,
+          companyId,
+          firstName,
+          lastName: 'Chen',
+          fullName: `${firstName} Chen`,
+          lawfulBasis: 'LEGITIMATE_INTEREST',
+          source: 'MANUAL',
+          emailSearchRequestedAt: new Date(),
+        },
+      });
+    const [a, b] = [await person(blocked.id, 'Maya'), await person(excluded.id, 'Maya')];
+    const calls = () => prisma.providerCall.count({ where: { workspaceId } });
+    const before = await calls();
+
+    await runner.findEmails(ref());
+    await runner.enrichCompanies(ref());
+
+    expect(await calls()).toBe(before);
+    for (const id of [a.id, b.id])
+      expect(await prisma.contact.findUniqueOrThrow({ where: { id } })).toMatchObject({
+        email: null,
+        emailStatus: 'UNVERIFIED',
+        emailSearchRequestedAt: null,
+      });
+    expect(await prisma.company.findUniqueOrThrow({ where: { id: blocked.id } })).toMatchObject({
+      enrichmentRequestedAt: null,
+      enrichedAt: null,
+    });
   });
 
   it('stores at most 3 sourced homepage facts, charges 2 credits once, and serves the cache for free', async () => {

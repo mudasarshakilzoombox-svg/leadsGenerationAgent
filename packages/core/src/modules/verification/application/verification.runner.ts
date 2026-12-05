@@ -39,6 +39,7 @@ const pendingSelect = {
   emailNormalized: true,
   status: true,
   deletedAt: true,
+  company: { select: { status: true } },
 } satisfies Prisma.ContactSelect;
 type PendingContact = Prisma.ContactGetPayload<{ select: typeof pendingSelect }>;
 
@@ -118,7 +119,9 @@ export class VerificationRunner {
       contact.deletedAt ||
       !contact.email ||
       !contact.emailNormalized ||
-      contact.status !== 'ACTIVE'
+      contact.status !== 'ACTIVE' ||
+      // Excluded since the request (Gate 2 F1): never checked, never charged.
+      (contact.company !== null && contact.company.status !== 'ACTIVE')
     ) {
       await this.clear(db, workspaceId, contact.id);
       return 'skipped';

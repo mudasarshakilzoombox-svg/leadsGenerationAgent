@@ -22,7 +22,7 @@ import {
   type PageFetcher,
   WebsiteCrawler,
 } from '../../business-profile/index.js';
-import { SuppressionChecker } from '../../compliance/index.js';
+import { normalizeDomain, SuppressionChecker } from '../../compliance/index.js';
 import { normalizeEmail } from '../../identity/domain/index.js';
 import {
   type CompanyProfile,
@@ -128,11 +128,17 @@ export class EnrichmentRunner {
         status: true,
         deletedAt: true,
         lawfulBasis: true,
-        company: { select: { domain: true } },
+        company: { select: { domain: true, status: true } },
       },
       orderBy: [{ emailSearchRequestedAt: 'asc' }, { id: 'asc' }],
       take: BATCH,
     });
+    // Suppressed since the request: never sent to the provider (CMP-01, Gate 2 F3).
+    const suppressedDomains = (
+      await this.suppression.check(ref.workspaceId, {
+        domains: pending.flatMap((c) => (c.company ? [c.company.domain] : [])),
+      })
+    ).domains;
     let done = 0;
     let firstFound: string | null = null;
     for (const c of pending) {
@@ -148,6 +154,8 @@ export class EnrichmentRunner {
         c.email ||
         c.status !== 'ACTIVE' ||
         !domain ||
+        c.company?.status !== 'ACTIVE' ||
+        suppressedDomains.has(normalizeDomain(domain)) ||
         !c.firstName ||
         !c.lastName
       ) {
@@ -295,6 +303,10 @@ export class EnrichmentRunner {
       orderBy: [{ enrichmentRequestedAt: 'asc' }, { id: 'asc' }],
       take: BATCH,
     });
+    // Suppressed since the request: never sent to the provider (CMP-01, Gate 2 F3).
+    const suppressedDomains = (
+      await this.suppression.check(ref.workspaceId, { domains: pending.map((c) => c.domain) })
+    ).domains;
     let done = 0;
     for (const c of pending) {
       await keepAlive();
@@ -303,7 +315,11 @@ export class EnrichmentRunner {
           where: { id: c.id, workspaceId: ref.workspaceId },
           data: { enrichmentRequestedAt: null },
         });
-      if (c.deletedAt || c.status !== 'ACTIVE') {
+      if (
+        c.deletedAt ||
+        c.status !== 'ACTIVE' ||
+        suppressedDomains.has(normalizeDomain(c.domain))
+      ) {
         await clear();
         continue;
       }

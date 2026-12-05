@@ -47,6 +47,10 @@ describe('find email rules (ENR-01)', () => {
     expect(decideFindEmail(findable({ emailSearchRequestedAt: now }))).toBe('PENDING');
     expect(decideFindEmail(findable({ deletedAt: now }))).toBe('DELETED');
     expect(decideFindEmail(findable({ status: 'DO_NOT_CONTACT' }))).toBe('EXCLUDED');
+    // Gate 2 F3: a contact of an excluded company is never sent to the finder.
+    expect(decideFindEmail(findable({ companyStatus: 'EXCLUDED' }))).toBe('EXCLUDED');
+    expect(decideFindEmail(findable({ companyStatus: 'DO_NOT_CONTACT' }))).toBe('EXCLUDED');
+    expect(decideFindEmail(findable({ companyStatus: 'ACTIVE' }))).toBeNull();
   });
 
   it('company requests skip deleted, excluded and pending companies', () => {

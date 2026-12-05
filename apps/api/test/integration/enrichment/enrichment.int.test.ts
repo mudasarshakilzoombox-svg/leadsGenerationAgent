@@ -237,6 +237,74 @@ describe('find email and company enrichment (ENR-01, ENR-03)', () => {
       (await member.client.post(path(`/companies/${unknownId}/enrich`), {}, idem())).status,
     ).toBe(404);
   });
+
+  it('skips suppressed domains and excluded companies before the provider (Gate 2 F1, F3)', async () => {
+    const p = h.prisma;
+    await p.suppression.create({
+      data: { workspaceId: ws, domain: 'blocked-enrich.example', reason: 'COMPETITOR' },
+    });
+    const blocked = await p.company.create({
+      data: { workspaceId: ws, name: 'Blocked', domain: 'eu.blocked-enrich.example' },
+    });
+    const excluded = await p.company.create({
+      data: {
+        workspaceId: ws,
+        name: 'Excluded',
+        domain: 'excluded-enrich.example',
+        status: 'EXCLUDED',
+      },
+    });
+    const person = async (companyId: string, email?: string) =>
+      (
+        await p.contact.create({
+          data: {
+            workspaceId: ws,
+            companyId,
+            firstName: 'Lena',
+            lastName: 'Hoffmann',
+            fullName: 'Lena Hoffmann',
+            email: email ?? null,
+            emailNormalized: email ?? null,
+            lawfulBasis: 'LEGITIMATE_INTEREST',
+            source: 'MANUAL',
+          },
+        })
+      ).id;
+    const [inBlocked, inExcluded] = [await person(blocked.id), await person(excluded.id)];
+    const reasons = (body: { skipped: Array<{ id: string; reason: string }> }) =>
+      Object.fromEntries(body.skipped.map((s) => [s.id, s.reason]));
+
+    const find = await owner.client.post(
+      path('/contacts/enrich'),
+      { contactIds: [inBlocked, inExcluded] },
+      idem(),
+    );
+    expect(find.status, JSON.stringify(find.body)).toBe(202);
+    expect(find.body.queued).toBe(0);
+    expect(reasons(find.body)).toEqual({ [inBlocked]: 'SUPPRESSED', [inExcluded]: 'EXCLUDED' });
+
+    const firmo = await owner.client.post(
+      path('/companies/enrich'),
+      { companyIds: [blocked.id, excluded.id] },
+      idem(),
+    );
+    expect(firmo.status).toBe(202);
+    expect(firmo.body.queued).toBe(0);
+    expect(reasons(firmo.body)).toEqual({ [blocked.id]: 'SUPPRESSED', [excluded.id]: 'EXCLUDED' });
+
+    // Verification never charges a contact of an excluded company.
+    const addressed = await person(excluded.id, 'valid.excluded@excluded-enrich.example');
+    const verify = await owner.client.post(
+      path('/verifications'),
+      { contactIds: [addressed] },
+      idem(),
+    );
+    expect(verify.status, JSON.stringify(verify.body)).toBe(202);
+    expect(verify.body).toMatchObject({
+      queued: 0,
+      skipped: [{ id: addressed, reason: 'EXCLUDED' }],
+    });
+  });
 });
 
 describe('homepage facts (ENR-04 basic)', () => {

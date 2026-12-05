@@ -14737,7 +14737,8 @@
                               "ALREADY",
                               "EMAIL_TAKEN",
                               "DOMAIN_TAKEN",
-                              "RESTORE_EXPIRED"
+                              "RESTORE_EXPIRED",
+                              "SUPPRESSED"
                             ]
                           }
                         },
@@ -21831,7 +21832,8 @@
                               "ALREADY",
                               "EMAIL_TAKEN",
                               "DOMAIN_TAKEN",
-                              "RESTORE_EXPIRED"
+                              "RESTORE_EXPIRED",
+                              "SUPPRESSED"
                             ]
                           }
                         },

@@ -25,7 +25,7 @@ import type { TenantClient } from '../../../tenancy/tenant-client.js';
 import type { WorkspaceAccess } from '../../../tenancy/workspace-access.service.js';
 import { AuditService, type RequestMeta } from '../../audit/index.js';
 import { limitLockKey, PlanLimitPolicy } from '../../billing/index.js';
-import { SuppressionChecker } from '../../compliance/index.js';
+import { normalizeDomain, SuppressionChecker } from '../../compliance/index.js';
 import { normalizeEmail } from '../../identity/domain/index.js';
 import { ProspectsQueries } from '../../prospects/index.js';
 import {
@@ -815,8 +815,29 @@ export class RecordsService {
           ).map((c) => c.emailNormalized)
         : [],
     );
+    // Suppressed since the delete (address or company domain): stays deleted (Gate 2 F4).
+    const domains = await tx.company.findMany({
+      where: {
+        workspaceId,
+        id: { in: [...new Set(fresh.flatMap((r) => (r.companyId ? [r.companyId] : [])))] },
+      },
+      select: { id: true, domain: true },
+    });
+    const domainOf = new Map(domains.map((c) => [c.id, c.domain]));
+    const hit = await this.suppression.check(workspaceId, {
+      emails,
+      domains: domains.map((c) => c.domain),
+    });
     const restore: typeof fresh = [];
     for (const row of fresh) {
+      const domain = row.companyId ? domainOf.get(row.companyId) : undefined;
+      if (
+        (row.emailNormalized && hit.emails.has(row.emailNormalized)) ||
+        (domain && hit.domains.has(normalizeDomain(domain)))
+      ) {
+        tally.skip([row.id], 'SUPPRESSED');
+        continue;
+      }
       if (row.emailNormalized && taken.has(row.emailNormalized)) {
         tally.skip([row.id], 'EMAIL_TAKEN');
         continue;

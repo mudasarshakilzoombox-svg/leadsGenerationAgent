@@ -1416,7 +1416,8 @@ export function AddToListDialog({
       const parts = [`${plural(result.added, 'lead')} added to ${name}.`];
       if (result.leadsCreated) parts.push(`${plural(result.leadsCreated, 'new lead')} created.`);
       if (result.alreadyInList) parts.push(`${result.alreadyInList} already in the list.`);
-      if (result.skipped) parts.push(`${result.skipped} excluded or deleted, not added.`);
+      if (result.skipped)
+        parts.push(`${result.skipped} excluded, suppressed or deleted, not added.`);
       toast.success(parts.join(' '));
       void qc.invalidateQueries({ queryKey: ['ws', membership.workspace.id] });
       onOpenChange(false);

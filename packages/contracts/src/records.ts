@@ -131,6 +131,7 @@ export const BULK_SKIP_REASONS = {
   EMAIL_TAKEN: 'Another contact now has this email',
   DOMAIN_TAKEN: 'Another company now has this domain',
   RESTORE_EXPIRED: 'Deleted more than 30 days ago',
+  SUPPRESSED: 'On the suppression list',
 } as const;
 export type BulkSkipReason = keyof typeof BULK_SKIP_REASONS;
 
@@ -178,7 +179,7 @@ export const AddListMembersResultSchema = z.object({
   added: z.number().int(),
   alreadyInList: z.number().int(),
   leadsCreated: z.number().int(),
-  /** Contacts that are deleted, excluded or not found (not added). */
+  /** Contacts that are deleted, excluded, suppressed or not found (not added). */
   skipped: z.number().int(),
 });
 export type AddListMembersResult = z.infer<typeof AddListMembersResultSchema>;

@@ -104,6 +104,8 @@ type Fillable = (typeof FILLABLE)[number];
 
 interface ExistingContact {
   id: string;
+  /** ACTIVE or DO_NOT_CONTACT: only an ACTIVE contact gets a new lead (Gate 2 F2). */
+  status: string;
   companyId: string | null;
   firstName: string | null;
   lastName: string | null;
@@ -115,6 +117,7 @@ interface ExistingContact {
 
 const existingSelect = {
   id: true,
+  status: true,
   companyId: true,
   firstName: true,
   lastName: true,
@@ -241,7 +244,7 @@ export async function admitContact(
         outcome = 'updated';
       }
     }
-    await ensureLead(tx, target, match.id, segmentId);
+    if (match.status === 'ACTIVE') await ensureLead(tx, target, match.id, segmentId);
     return outcome;
   }
   if (!canCreate) return 'limit';
@@ -543,7 +546,9 @@ export async function admitBatch(
         if (field !== 'companyId' && value)
           provenanceRows.push({ contactId: plan.contact.id, field, value });
       }
-      leadRows.push({ contactId: plan.contact.id, segmentId });
+      // A contact excluded or marked do not contact keeps its data but gets no new lead (F2).
+      if (plan.contact.status === 'ACTIVE')
+        leadRows.push({ contactId: plan.contact.id, segmentId });
       return Object.keys(plan.fills).length > 0 ? 'updated' : 'duplicate';
     }
     const id = createdIds[plan.slot];

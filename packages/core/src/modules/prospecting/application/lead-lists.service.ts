@@ -17,6 +17,7 @@ import { Prisma } from '../../../generated/prisma/client.js';
 import type { TenantClient } from '../../../tenancy/tenant-client.js';
 import type { WorkspaceAccess } from '../../../tenancy/workspace-access.service.js';
 import { AuditService, type RequestMeta } from '../../audit/index.js';
+import { normalizeDomain, SuppressionChecker } from '../../compliance/index.js';
 import { matchPersona, type PersonaRef } from '../domain/index.js';
 
 const notFound = (what: string) => new DomainError('NOT_FOUND', `${what} not found.`);
@@ -36,12 +37,48 @@ const isUniqueViolation = (error: unknown) =>
  * Contacts grid the user picks an ICP: contacts without a lead for it get one first (owner
  * decision 2026-12-03). Deleted and do-not-contact contacts are never added.
  */
+const listableSelect = {
+  id: true,
+  email: true,
+  company: { select: { domain: true, status: true } },
+} as const;
+
 @Injectable()
 export class LeadListsService {
   constructor(
     private readonly audit: AuditService,
     private readonly events: EventEmitter2,
+    private readonly suppression: SuppressionChecker,
   ) {}
+
+  /**
+   * Contacts that may join a list (Gate 2 F4): not suppressed (address or company domain) and not
+   * in a company the user excluded or marked do not contact. Phase 3 enrolls from lists.
+   */
+  private async listable(
+    workspaceId: string,
+    contacts: ReadonlyArray<{
+      id: string;
+      email: string | null;
+      company: { domain: string; status: string } | null;
+    }>,
+  ): Promise<Set<string>> {
+    const open = contacts.filter((c) => !c.company || c.company.status === 'ACTIVE');
+    if (open.length === 0) return new Set();
+    const hit = await this.suppression.check(workspaceId, {
+      emails: open.flatMap((c) => (c.email ? [c.email] : [])),
+      domains: open.flatMap((c) => (c.company ? [c.company.domain] : [])),
+    });
+    return new Set(
+      open
+        .filter(
+          (c) =>
+            !(c.email && hit.emails.has(c.email)) &&
+            !(c.company && hit.domains.has(normalizeDomain(c.company.domain))),
+        )
+        .map((c) => c.id),
+    );
+  }
 
   async create(
     access: WorkspaceAccess,
@@ -155,30 +192,35 @@ export class LeadListsService {
       if ('leadIds' in body) {
         const ids = [...new Set(body.leadIds)];
         requested = ids.length;
-        leadIds = (
-          await tx.lead.findMany({
-            where: {
-              workspaceId,
-              id: { in: ids },
-              contact: { deletedAt: null, status: 'ACTIVE' },
-            },
-            select: { id: true },
-          })
-        ).map((l) => l.id);
+        const leads = await tx.lead.findMany({
+          where: {
+            workspaceId,
+            id: { in: ids },
+            contact: { deletedAt: null, status: 'ACTIVE' },
+          },
+          select: { id: true, contact: { select: listableSelect } },
+        });
+        const ok = await this.listable(
+          workspaceId,
+          leads.map((l) => l.contact),
+        );
+        leadIds = leads.filter((l) => ok.has(l.contact.id)).map((l) => l.id);
       } else {
         const ids = [...new Set(body.contactIds)];
         requested = ids.length;
         const personas = await this.icpPersonas(tx, workspaceId, body.icpId);
-        const contacts = await tx.contact.findMany({
+        const found = await tx.contact.findMany({
           where: { workspaceId, id: { in: ids }, deletedAt: null, status: 'ACTIVE' },
           select: {
-            id: true,
+            ...listableSelect,
             title: true,
             seniority: true,
             department: true,
             leads: { where: { icpId: body.icpId }, select: { id: true } },
           },
         });
+        const ok = await this.listable(workspaceId, found);
+        const contacts = found.filter((c) => ok.has(c.id));
         const missing = contacts.filter((c) => c.leads.length === 0);
         if (missing.length > 0) {
           const created = await tx.lead.createManyAndReturn({

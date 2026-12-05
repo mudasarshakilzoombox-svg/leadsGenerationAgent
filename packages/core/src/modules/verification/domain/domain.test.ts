@@ -48,6 +48,14 @@ describe('verification rules (ENR-02, ADR-0050)', () => {
       kind: 'skip',
       reason: 'EXCLUDED',
     });
+    // Gate 2 F1: contacts of an excluded company are never checked or charged.
+    for (const companyStatus of ['EXCLUDED', 'DO_NOT_CONTACT'])
+      expect(decideVerify(contact({ companyStatus }), now)).toEqual({
+        kind: 'skip',
+        reason: 'EXCLUDED',
+      });
+    expect(decideVerify(contact({ companyStatus: 'ACTIVE' }), now)).toEqual({ kind: 'queue' });
+    expect(decideVerify(contact({ companyStatus: null }), now)).toEqual({ kind: 'queue' });
     expect(decideVerify(contact({ email: null }), now)).toEqual({
       kind: 'skip',
       reason: 'NO_EMAIL',

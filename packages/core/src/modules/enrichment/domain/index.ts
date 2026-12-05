@@ -28,12 +28,15 @@ export interface FindableContact {
   deletedAt: Date | null;
   emailSearchRequestedAt: Date | null;
   companyDomain: string | null;
+  /** The company's status; null when the contact has no company. */
+  companyStatus?: string | null;
 }
 
 /** ENR-01: the finder needs a first and last name and the company domain, and no address yet. */
 export function decideFindEmail(c: FindableContact): EnrichmentSkip | null {
   if (c.deletedAt) return 'DELETED';
   if (c.status !== 'ACTIVE') return 'EXCLUDED';
+  if (c.companyStatus && c.companyStatus !== 'ACTIVE') return 'EXCLUDED';
   if (c.email) return 'HAS_EMAIL';
   if (c.emailSearchRequestedAt) return 'PENDING';
   if (!c.firstName?.trim() || !c.lastName?.trim()) return 'MISSING_NAME';

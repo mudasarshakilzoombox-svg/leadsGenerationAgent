@@ -2,18 +2,17 @@
 
 - **Reviewed:** 2026-12-05, on branch `review/gate-2`. It is stacked on `feat/lead-scoring` (2f0fb19). P2.1 to P2.8 are pushed and **none are merged yet**, so this review covers the Phase 2 code as it sits at the end of that stack. Merging must not change the code reviewed here.
 - **Criteria:** ROADMAP Gate 2: "Data sourcing, provenance, suppression and credit ledger are correct and lawful before any sending code exists." The Phase 2 exit criteria are below. The prompt pack also asks for a review of lawful-basis capture, retention and DSAR readiness against `docs/SECURITY.md`.
-- **Verdict:** **Not yet signed off.**
-  - Criteria 3 and 4 are **met**.
+- **Verdict:** **Not yet signed off; only the owner's real run is left.**
+  - Criteria 2, 3 and 4 are **met**. Criterion 2 met after the follow-up `fix/gate2-suppression-gaps` (2026-12-05) closed the four gaps F1 to F4 the first pass found (§6.2).
   - Criterion 1 is **met in the fake-provider rehearsal**. It still needs the owner's design-partner run with real providers (§5).
-  - Criterion 2 is **met on every admission path**, but there are four gaps where suppressed or excluded people can still be processed or charged (§6.2, fixes F1 to F4). They are small and inside Phase 2 scope.
-  - The compliance review (§7) found that DSAR/erasure (PRD CMP-04, MVP) is in no ROADMAP phase, and the Phase 3 schema would block the documented erasure procedure. Both need an owner decision **before any sending code is written** (§8).
+  - The compliance review (§7) found that DSAR/erasure (PRD CMP-04, MVP) was in no ROADMAP phase, and the Phase 3 schema would block the documented erasure procedure. **Owner decision 2026-12-05:** both go into Phase 3, before P3.4 (sending) (§8, §9).
 
 ## 1. Exit criteria
 
 | # | Criterion | Result | Evidence |
 |---|---|---|---|
 | 1 | From an active ICP, at least 200 verified, scored leads for a design partner | **Rehearsal PASS (257). Owner run pending** | §2 rehearsal on real Postgres and Valkey with the fake Hunter and fake MillionVerifier. The real run is §5 |
-| 2 | Suppressed or excluded contacts are never admitted or charged | **PASS on admission. 4 gaps on later paths** | §2 planted records, §6 path matrix, metrics query 2a–2d (§5). Gaps F1–F4 (§8) |
+| 2 | Suppressed or excluded contacts are never admitted or charged | **PASS** | §2 planted records, §6 path matrix, metrics query 2a–2d (§5). The gaps F1–F4 found on later paths are fixed (§6.2) |
 | 3 | Provenance is recorded for 100% of contacts | **PASS** | §4: rehearsal 0 missing out of 335 contacts; dev DB 0 missing on every app-created contact (6 seed or fixture rows lack it) |
 | 4 | The ledger never goes negative under concurrent load, and charges match PRD §8.4 exactly | **PASS** | §3: DB CHECK constraint, 600-flow load test, the cost table compared with PRD §8.4 row by row, rehearsal charged 309 credits for 309 definite results |
 
@@ -149,15 +148,17 @@ _Pending._
 | Discovery (`discovery.runner.ts:351`, `:388`) | ✅ before the paid people search | ✅ | ✅ (plan `excludeDomains`, industries, countries) | Hunter searches on the customer's key only |
 | CSV import (`import.runner.ts:312`, `:325`) | ✅ per row, before admission | ✅ (row reported `EXCLUDED_COMPANY`) | ❌ by design (ADR-0048: an import is the customer's own list) | No |
 | Manual add and edit (`records.service.ts:718`) | ✅ (409) | n/a | ❌ by design | No |
-| Verification request and auto-verify (`verification.service.ts:95`, `:180`) and runner (`verification.runner.ts:127`) | ✅ before the reservation | ❌ **F1** | n/a | 1 credit |
-| Find email (`enrichment.runner.ts:146`) | ⚠️ the found address is checked after the call (`:232`); the domain is not checked before it | ❌ | n/a | Customer's Hunter key, 0 credits. **F3** |
-| Company enrichment (`enrichment.runner.ts:300`) | ❌ **F3** | ✅ (status ACTIVE only) | n/a | Customer's Hunter key, 0 credits |
+| Verification request and auto-verify (`verification.service.ts:95`, `:180`) and runner (`verification.runner.ts:127`) | ✅ before the reservation | ✅ (F1 fixed) | n/a | 1 credit |
+| Find email (`enrichment.runner.ts:146`) | ✅ the domain at request time and again before the call (F3 fixed); the found address after it (`:232`) | ✅ (F3 fixed) | n/a | Customer's Hunter key, 0 credits |
+| Company enrichment (`enrichment.runner.ts:300`) | ✅ at request time and before the call (F3 fixed) | ✅ (status ACTIVE only) | n/a | Customer's Hunter key, 0 credits |
 | Homepage research, manual and automatic (`enrichment.service.ts:151`, `auto-research.ts:68`) | ✅ before the reservation | ✅ | ❌ (see F5) | 2 credits, only when facts are found |
-| Batched admission matching an existing contact (`contact-admission.ts:546`) | ✅ (checked per row first) | n/a | n/a | No. **F2**: a contact that is already `EXCLUDED` or `DO_NOT_CONTACT` gets a new lead |
-| Add to list (`lead-lists.service.ts:163`, `:173`) | ❌ **F4** | ❌ **F4** (the contact must be ACTIVE; its company is not checked) | n/a | No |
-| Restore a deleted contact (`records.service.ts:789`) | ❌ **F4** | n/a | n/a | No |
+| Batched admission matching an existing contact (`contact-admission.ts:546`) | ✅ (checked per row first) | n/a | n/a | No. A matched contact that is not ACTIVE keeps its data but gets no new lead (F2 fixed) |
+| Add to list (`lead-lists.service.ts:163`, `:173`) | ✅ address and company domain (F4 fixed) | ✅ (F4 fixed) | n/a | No |
+| Restore a deleted contact (`records.service.ts:789`) | ✅ skipped as `SUPPRESSED` (F4 fixed) | n/a | n/a | No |
 
-### 6.2 What the gaps mean
+### 6.2 What the gaps meant (fixed 2026-12-05)
+
+All four are fixed on `fix/gate2-suppression-gaps`, each with integration tests (§8). The first-pass analysis is kept below.
 
 None of the gaps admits a suppressed or excluded person through discovery or import. These are the paths the criterion names, and the rehearsal shows they hold. The gaps are on later paths:
 - **F1** can charge 1 credit to verify a contact whose company the user excluded after admission.
@@ -236,7 +237,9 @@ None of these is urgent: the earliest real data reaches 12 months in late 2027. 
 
 ## 8. Risks and required fixes
 
-### Before Gate 2 sign-off (small, Phase 2 scope)
+### Before Gate 2 sign-off (small, Phase 2 scope): all fixed 2026-12-05
+
+Fixed on `fix/gate2-suppression-gaps` with the tests listed; the Gate 2 rehearsal still passes.
 
 | ID | Fix | Where | Test |
 |---|---|---|---|
@@ -267,11 +270,11 @@ None of these is urgent: the earliest real data reaches 12 months in late 2027. 
 
 | ID | Decision |
 |---|---|
-| D1 | Schedule CMP-04 (DSAR) and the erasure ADR (R1, R2). Recommended: Phase 3 |
-| D2 | Approve fixes F1 to F4 as a small Phase 2 follow-up before Gate 2 sign-off. R3 to R5 come at the start of Phase 3 |
+| D1 | **Decided 2026-12-05:** CMP-04 (DSAR) and the erasure ADR (R1, R2) go into Phase 3, before P3.4 (ROADMAP updated) |
+| D2 | **Decided 2026-12-05:** F1 to F4 fixed first (done), then P3.1. R3 to R5 come at the start of Phase 3 |
 | D3 | How the design-partner workspace gets the roughly 350 credits for the real run: a manual audited `ADJUSTMENT` grant, or a small audited CLI first (§5) |
 | D4 | The counsel items C1 to C5 |
-| D5 | The dev database still holds two `fixture-csv-import-*` workspaces (10k contacts each) left by an API test run. Deleting them is destructive and needs your approval |
+| D5 | **Decided 2026-12-05:** keep the two leftover `fixture-csv-import-*` dev workspaces |
 
 ## 10. How to reproduce
 
