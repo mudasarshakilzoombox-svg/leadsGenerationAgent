@@ -1,5 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { type EmailTemplate, type JobEnvelope, NotifyEmailArgsSchema } from '@lga/contracts';
+import {
+  type EmailTemplate,
+  INBOX_STATUS_LABELS,
+  type JobEnvelope,
+  MAILBOX_STATUS_REASON_TEXT,
+  type MailboxStatusReason,
+  NotifyEmailArgsSchema,
+} from '@lga/contracts';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { APP_CONFIG } from '../../config/config.module.js';
 import type { BaseServerEnv } from '../../config/env.js';
@@ -37,13 +44,15 @@ export class NotificationDeliveryService {
   }
 
   async deliver(envelope: JobEnvelope): Promise<DeliveryOutcome> {
-    const { template } = NotifyEmailArgsSchema.parse(envelope.args);
+    const { template, mailboxId } = NotifyEmailArgsSchema.parse(envelope.args);
     const outcome =
       envelope.entity.type === 'invitation'
         ? await this.deliverInvitation(template, envelope.entity.id)
         : envelope.entity.type === 'verification_token'
           ? await this.deliverVerificationToken(template, envelope.entity.id)
-          : await this.deliverToUser(template, envelope.entity.id);
+          : template === 'mailbox.attention'
+            ? await this.deliverMailboxAttention(envelope.entity.id, mailboxId)
+            : await this.deliverToUser(template, envelope.entity.id);
     this.logger.info(
       { template, entityType: envelope.entity.type, entityId: envelope.entity.id, outcome },
       'System email processed',
@@ -106,6 +115,7 @@ export class NotificationDeliveryService {
         data.link = this.link('/forgot-password');
         break;
       case 'workspace.invitation':
+      case 'mailbox.attention':
       case 'auth.email_change_verify':
       case 'auth.email_changed':
       case 'auth.identity_link':
@@ -176,6 +186,51 @@ export class NotificationDeliveryService {
       data.providerLabel = provider === 'microsoft' ? 'Microsoft' : 'Google';
     }
     await this.send(template, to, data);
+    return 'sent';
+  }
+
+  /**
+   * A mailbox needs attention (MBX-01 AC2, MBX-06): sent to its owner and the workspace Owner.
+   * Skipped when the mailbox is connected again by the time the job runs, or the recipient is no
+   * longer a member of the workspace.
+   */
+  private async deliverMailboxAttention(
+    userId: string,
+    mailboxId: string | undefined,
+  ): Promise<DeliveryOutcome> {
+    if (!mailboxId) return 'skipped';
+    const mailbox = await this.prisma.inboxConnection.findUnique({
+      where: { id: mailboxId },
+      select: {
+        workspaceId: true,
+        emailAddress: true,
+        status: true,
+        statusReason: true,
+        deletedAt: true,
+        workspace: { select: { name: true, slug: true, deletedAt: true } },
+      },
+    });
+    if (!mailbox || mailbox.deletedAt || mailbox.status === 'CONNECTED') return 'skipped';
+    if (mailbox.workspace.deletedAt) return 'skipped';
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        email: true,
+        name: true,
+        deletedAt: true,
+        memberships: { where: { workspaceId: mailbox.workspaceId }, select: { id: true } },
+      },
+    });
+    if (!user || user.deletedAt || user.memberships.length === 0) return 'skipped';
+    const reason = mailbox.statusReason as MailboxStatusReason | null;
+    await this.send('mailbox.attention', user.email, {
+      name: user.name,
+      workspaceName: mailbox.workspace.name,
+      mailboxAddress: mailbox.emailAddress,
+      statusLabel: INBOX_STATUS_LABELS[mailbox.status],
+      reasonText: (reason && MAILBOX_STATUS_REASON_TEXT[reason]) ?? null,
+      link: this.link(`/${mailbox.workspace.slug}/integrations`),
+    });
     return 'sent';
   }
 

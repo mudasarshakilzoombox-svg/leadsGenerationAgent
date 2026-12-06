@@ -1,0 +1,77 @@
+import type { MailboxErrorCode, MailServer } from '@lga/contracts';
+import {
+  resolvePublicAddresses,
+  type Resolver,
+  SafeFetchError,
+  systemResolver,
+} from '../../../security/address-policy.js';
+
+// The MailboxProvider port (INTEGRATIONS.md §6.1, ADR-0053). P3.1a implements the connection
+// test only; send, sync and sent-copy lookup arrive with P3.4 and P3.6.
+
+export interface SmtpImapSettings {
+  smtp: MailServer;
+  imap: MailServer;
+  username: string;
+  password: string;
+}
+
+export interface MailboxContext {
+  workspaceId: string;
+  mailboxId: string | null;
+  settings: SmtpImapSettings;
+}
+
+export interface ImapProbe {
+  /** UIDVALIDITY of INBOX, as a string (it is a 32-bit unsigned value). */
+  uidValidity: string;
+  /** The sync cursor starts here, so old mail is never imported (07 §3.1). */
+  uidNext: number;
+  /** Path of the `\Sent` special-use folder, when the server reports one. */
+  sentFolder: string | null;
+}
+
+export type ConnectionHealth =
+  { ok: true; imap: ImapProbe } | { ok: false; server: 'smtp' | 'imap'; code: MailboxErrorCode };
+
+export interface MailboxProvider {
+  readonly kind: 'SMTP_IMAP' | 'MICROSOFT' | 'GOOGLE';
+  /** Logs in to SMTP and IMAP (no send). Never throws for a provider failure: it maps it. */
+  verifyConnection(ctx: MailboxContext): Promise<ConnectionHealth>;
+}
+
+export const MAILBOX_PROVIDER = Symbol('MAILBOX_PROVIDER');
+
+/** Where a mail connection really goes: a pinned address plus the name for SNI and the cert. */
+export interface MailHostTarget {
+  address: string;
+  servername: string;
+}
+
+/** Host seam (ADR-0053, TM-06): resolves the name and refuses non-public addresses. */
+export type MailHostPolicy = (host: string) => Promise<MailHostTarget>;
+
+export class MailHostError extends Error {
+  constructor(readonly code: Extract<MailboxErrorCode, 'HOST_NOT_ALLOWED' | 'HOST_UNREACHABLE'>) {
+    super(code);
+    this.name = 'MailHostError';
+  }
+}
+
+/**
+ * The production policy: the SafeFetch address rules (ADR-0022). Every answer must be public;
+ * the connection is pinned to the first one, so a second lookup cannot be rebound.
+ */
+export function publicMailHostPolicy(resolver: Resolver = systemResolver): MailHostPolicy {
+  return async (host) => {
+    try {
+      const [first] = await resolvePublicAddresses(host, resolver);
+      return { address: first!.address, servername: host };
+    } catch (error) {
+      if (error instanceof SafeFetchError && error.reason === 'DNS_FAILED') {
+        throw new MailHostError('HOST_UNREACHABLE');
+      }
+      throw new MailHostError('HOST_NOT_ALLOWED');
+    }
+  };
+}

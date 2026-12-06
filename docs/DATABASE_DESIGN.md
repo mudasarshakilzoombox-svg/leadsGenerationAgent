@@ -455,27 +455,27 @@ IDX(`workspace_id`,`icp_id`,`tier`,`score DESC`).
 
 ### 5.4 Outreach
 
-**`sending_domains`**: `domain`, `spf_status`, `dkim_status`, `dmarc_status` (enum `PASS`,`FAIL`,`MISSING`,`UNKNOWN`), `dmarc_policy`, `mx_status`, `dkim_selectors text[]`, `check_details jsonb`, `last_checked_at`. UQ(`workspace_id`,`domain`).
+**`sending_domains`**: `domain`, `spf_status`, `dkim_status`, `dmarc_status` (enum `PASS`,`FAIL`,`MISSING`,`UNKNOWN`), `dmarc_policy`, `mx_status`, `dkim_selectors text[]`, `check_details jsonb`, `last_checked_at`. UQ(`workspace_id`,`domain`). As implemented (ADR-0053), `check_details` is `{managedBy, preset, spf, dkim (+selector), dmarc, mx, schemaVersion: 1}`, each record `{status, found[], problems[{code,text}], advisories[]}`; `managedBy` is set for consumer domains (gmail.com, outlook.com, …), which pass.
 
-**`mailboxes`**
+**`mailboxes`** (implemented as `inbox_connections`, owned by the `mailboxes` module, ADR-0033/0053)
 
 | Column | Type | Notes |
 |--------|------|-------|
 | `owner_user_id` | uuid FK | The person whose mailbox it is |
-| `connection_id` | uuid FK → `integration_connections` | Encrypted OAuth tokens or SMTP/IMAP credentials |
+| `provider_connection_id` | uuid FK → `provider_connections` | Encrypted OAuth tokens or SMTP/IMAP credentials (`category = MAILBOX`; SMTP/IMAP settings in its `config`, password sealed as JSON, no hint) |
 | `sending_domain_id` | uuid FK | |
 | `provider` | enum `GOOGLE`,`MICROSOFT`,`SMTP_IMAP` | |
-| `email_address`, `display_name` | text | UQ(`workspace_id`,`email_address`) |
+| `email_address`, `email_normalized`, `display_name` | text | Partial UQ(`workspace_id`,`email_normalized`) WHERE `deleted_at IS NULL`; disconnecting soft-deletes the row |
 | `signature_text`, `signature_html` | text | |
 | `status` | enum `CONNECTED`,`PAUSED`,`ERROR`,`DISCONNECTED` | |
-| `status_reason` | text | For example `auth_revoked`, `throttled`, `bounce_threshold` |
+| `status_reason` | text | `MANUAL`, `THROTTLED`, `BOUNCE_RATE`, `AUTH_FAILED`, `CONNECTION_FAILED`, `OWNER_REMOVED` (ADR-0053 §4) |
 | `daily_limit`, `min_interval_seconds` | int | Defaults 30 and 120 |
 | `ramp_up` | jsonb | `{startedAt, startLimit, dailyIncrement}` |
-| `sync_cursor` | jsonb | Gmail `historyId`, Graph `deltaLink` or IMAP `uidValidity`/`lastUid` |
+| `sync_cursor` | jsonb | Gmail `historyId`, Graph `deltaLink` or IMAP `{inbox: {uidValidity, uidNext}, sentFolder}` (set by the connect test) |
 | `next_free_slot_at` | timestamptz | Next send slot after spacing (scheduler, [architecture/06](architecture/06-background-jobs.md) §7) |
 | `smtp_saves_sent` | bool NULL | SMTP/IMAP only. If false, outreach is APPENDed to the IMAP Sent folder (ADR-0023) |
 | `last_synced_at`, `last_sent_at` | timestamptz | |
-| `health` | jsonb | Rolling 7-day sent, bounces, replies and errors |
+| `health` | jsonb | `{checkedAt, lastErrorCode, sent7d, hardBounces7d, bounceRate7d, pausedUntil}`; `pausedUntil` ends a throttle pause |
 
 **`campaigns`**
 

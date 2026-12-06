@@ -91,6 +91,9 @@ describe('maintenance queue against real infrastructure', () => {
       'enrichment-requests-stale',
       'research-facts-expired',
       'scoring-pending',
+      'mailbox-health-due',
+      'sending-domain-dns-due',
+      'mailbox-throttle-resume',
     ]);
   });
 

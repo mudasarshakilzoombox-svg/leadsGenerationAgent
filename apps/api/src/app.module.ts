@@ -23,6 +23,7 @@ import {
   ProspectingModule,
   EnrichmentModule,
   ScoringModule,
+  MailboxesModule,
 } from '@lga/core';
 import { AuthApiModule } from './auth/auth.module.js';
 import { HealthModule } from './health/health.module.js';
@@ -48,6 +49,7 @@ export class AppModule implements NestModule {
         ProspectingModule.forRoot(),
         EnrichmentModule.forRoot(),
         ScoringModule.forRoot(),
+        MailboxesModule.forRoot(),
         HealthModule,
         SystemModule,
         AuthApiModule,

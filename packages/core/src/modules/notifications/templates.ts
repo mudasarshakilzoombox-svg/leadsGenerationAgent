@@ -11,6 +11,10 @@ export interface TemplateData {
   maskedEmail?: string;
   /** Display name of a sign-in provider ("Google", "Microsoft"). */
   providerLabel?: string;
+  /** `mailbox.attention`: the user's own mailbox address, its status label and reason. */
+  mailboxAddress?: string;
+  statusLabel?: string;
+  reasonText?: string | null;
 }
 
 export interface RenderedEmail {
@@ -128,6 +132,17 @@ function content(template: EmailTemplate, d: TemplateData): Content {
         ],
         action: { label: `Connect ${d.providerLabel ?? 'account'}`, link: d.link! },
         footer: 'This link expires in 24 hours and works once.',
+      };
+    case 'mailbox.attention':
+      return {
+        subject: `Your mailbox ${d.mailboxAddress ?? ''} needs attention`,
+        paragraphs: [
+          hello,
+          `The mailbox ${d.mailboxAddress ?? ''} in ${d.workspaceName ?? 'your workspace'} is now: ${d.statusLabel ?? 'not sending'}.`,
+          ...(d.reasonText ? [d.reasonText] : []),
+          'No emails are sent from it until it is fixed. Other mailboxes keep sending.',
+        ],
+        action: { label: 'Open mailboxes', link: d.link! },
       };
     case 'workspace.invitation':
       return {

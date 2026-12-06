@@ -14,6 +14,8 @@ export interface NotifyContext {
   requestId?: string | undefined;
   actorUserId?: string | null | undefined;
   workspaceId?: string | null | undefined;
+  /** `mailbox.attention`: the mailbox the email is about (an id, never the address). */
+  mailboxId?: string | undefined;
 }
 
 /**
@@ -38,7 +40,7 @@ export class NotificationDispatcher {
       requestId: ctx.requestId ?? 'system',
       actorUserId: ctx.actorUserId ?? null,
       entity: target,
-      args: { template },
+      args: ctx.mailboxId ? { template, mailboxId: ctx.mailboxId } : { template },
     });
     try {
       await this.queues.get(QUEUE_NAMES.notifications).add(JOB_NAMES.notifyEmail, envelope, {

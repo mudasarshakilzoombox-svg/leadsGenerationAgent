@@ -25,7 +25,7 @@
 | `meetings` | `meeting.suggest-slots`, `meeting.sync` | 2 | `provider` | 1 |
 | `analytics` | `analytics.rollup` | 1 | `standard` | — |
 | `billing` | `billing.period-rollover`, `billing.trial-expiry`, `billing.usage-alerts`, `billing.reconcile` | 1 | `standard` | — |
-| `maintenance` | reconcilers, `mailbox.token-refresh`, `domain.dns-check`, retention purges, `workspace.purge`, `crypto.reencrypt` | 1 | `standard` | — |
+| `maintenance` | reconcilers, `mailbox.token-refresh`, `domain.dns-check`, `mailbox.health-check` (as implemented in P3.1a: IDs only, one job per mailbox or domain per day, ADR-0053), retention purges, `workspace.purge`, `crypto.reencrypt` | 1 | `standard` | — |
 | `webhooks` | `webhook.process` | 2 | `standard` | — |
 | `notifications` | `notify.email`, `notify.in-app`, `notify.digest` | 2 | `standard` | — |
 
@@ -186,6 +186,9 @@ BullMQ OSS has no per-group concurrency, so fairness uses two mechanisms:
 - **Live reconcilers:**
   - `workspace-purge-due`: enqueues `workspace.purge` with `jobId('workspace-purge', id)`.
   - `ai-run-payload-purge`: clears `ai_runs` payloads older than 30 days.
+  - `mailbox-health-due`: enqueues `mailbox.health-check` for `CONNECTED`/`ERROR` SMTP/IMAP mailboxes not checked for 24 h (ADR-0053).
+  - `sending-domain-dns-due`: enqueues `domain.dns-check` for domains with an active mailbox not checked for 24 h.
+  - `mailbox-throttle-resume`: resumes `THROTTLED` pauses whose `health.pausedUntil` has passed.
 
 ## 10. Repeatable schedules
 
@@ -195,7 +198,8 @@ BullMQ OSS has no per-group concurrency, so fairness uses two mechanisms:
 | `inbox.sync-dispatch` | every 60 s | Selects mailboxes with `last_synced_at < now − 3 min` (≤ 50 per dispatch, oldest first) and enqueues `inbox.sync` |
 | Reconcilers | every 5 min | §9 |
 | `mailbox.token-refresh` | every 10 min | OAuth tokens expiring within 15 min |
-| `domain.dns-check` | daily 04:00 UTC + on demand | |
+| `domain.dns-check` | daily + on demand | As implemented: the `sending-domain-dns-due` reconciler enqueues domains 24 h after their last check instead of a 04:00 scheduler; after connect and on Re-check (ADR-0053 §7) |
+| `mailbox.health-check` | daily | The `mailbox-health-due` reconciler; login recheck plus the 7-day bounce rate (MBX-06) |
 | `ai.batch-poll`, `verify.batch-poll` | every 5 min while batches are open | `verify.batch-poll` deferred until volume needs the bulk-file API (ADR-0050) |
 | `analytics.rollup` | hourly (today) + nightly 01:00 UTC (last 3 days) | |
 | `billing.trial-expiry`, `billing.usage-alerts` | hourly | |

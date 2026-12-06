@@ -30,6 +30,10 @@ import {
 } from '../compliance/compliance.controller.js';
 import { EnrichmentController } from '../enrichment/enrichment.controller.js';
 import { ScoringController } from '../scoring/scoring.controller.js';
+import {
+  MailboxesController,
+  SendingDomainsController,
+} from '../mailboxes/mailboxes.controller.js';
 import { OnboardingController } from '../onboarding/onboarding.controller.js';
 import { HealthController } from '../health/health.controller.js';
 import { SystemController } from '../system/system.controller.js';
@@ -63,6 +67,8 @@ export const CONTROLLERS: Type[] = [
   SuppressionsController,
   CountryPolicyController,
   ScoringController,
+  MailboxesController,
+  SendingDomainsController,
   HealthController,
   SystemController,
 ];

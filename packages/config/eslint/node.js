@@ -29,6 +29,16 @@ export function node(tsconfigRootDir) {
                 'LLM SDKs are imported only by the AiGateway provider adapters (AGENTS.md rule 7).',
             },
             {
+              name: 'nodemailer',
+              message:
+                'Mail sockets are opened only by the system mailer and the mailbox adapters (ADR-0053).',
+            },
+            {
+              name: 'imapflow',
+              message:
+                'Mail sockets are opened only by the system mailer and the mailbox adapters (ADR-0053).',
+            },
+            {
               name: 'openai',
               message:
                 'LLM SDKs are imported only by the AiGateway provider adapters (AGENTS.md rule 7).',

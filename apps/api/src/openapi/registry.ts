@@ -3,6 +3,15 @@
 // table, not from here. test/openapi.test.ts fails when a route is missing from this map or
 // an entry no longer matches a route.
 import {
+  ConnectSmtpImapRequestSchema,
+  MailboxListSchema,
+  MailboxSchema,
+  MailboxTestResultSchema,
+  ReplaceMailboxCredentialsRequestSchema,
+  SendingDomainListSchema,
+  SendingDomainSchema,
+  UpdateMailboxSettingsRequestSchema,
+  UpdateSendingDomainRequestSchema,
   DisqualifyLeadRequestSchema,
   IcpScoringSchema,
   LeadScoreCardSchema,
@@ -163,6 +172,7 @@ export type Tag =
   | 'Enrichment'
   | 'Compliance'
   | 'Scoring'
+  | 'Mailboxes'
   | 'System';
 
 export interface RouteDoc {
@@ -988,6 +998,70 @@ export const ROUTE_DOCS: Record<string, RouteDoc> = {
     tag: 'Scoring',
     summary: 'Scoring weights of an ICP version and rescore progress',
     response: IcpScoringSchema,
+  },
+  // ---- Mailboxes and sending domains (MBX-02, MBX-04 to MBX-06, ADR-0053)
+  'GET workspaces/:workspaceId/mailboxes': {
+    tag: 'Mailboxes',
+    summary: 'Mailboxes of the workspace, with status, limits, health and plan usage',
+    response: MailboxListSchema,
+  },
+  'POST workspaces/:workspaceId/mailboxes': {
+    tag: 'Mailboxes',
+    summary: 'Connect an SMTP/IMAP mailbox (tested first; 422 with the mapped error)',
+    body: ConnectSmtpImapRequestSchema,
+    response: MailboxSchema,
+  },
+  'GET workspaces/:workspaceId/mailboxes/:mailboxId': {
+    tag: 'Mailboxes',
+    summary: 'One mailbox (never its password)',
+    response: MailboxSchema,
+  },
+  'POST workspaces/:workspaceId/mailboxes/:mailboxId/test': {
+    tag: 'Mailboxes',
+    summary: 'Log in with the stored credentials and update the status',
+    response: MailboxTestResultSchema,
+  },
+  'PUT workspaces/:workspaceId/mailboxes/:mailboxId/credentials': {
+    tag: 'Mailboxes',
+    summary: 'Reconnect with a new password (tested first; the old one stays on failure)',
+    body: ReplaceMailboxCredentialsRequestSchema,
+    response: MailboxSchema,
+  },
+  'PATCH workspaces/:workspaceId/mailboxes/:mailboxId': {
+    tag: 'Mailboxes',
+    summary: 'Daily limit (above 50 needs the acknowledgement), spacing, name, signature',
+    body: UpdateMailboxSettingsRequestSchema,
+    response: MailboxSchema,
+  },
+  'POST workspaces/:workspaceId/mailboxes/:mailboxId/pause': {
+    tag: 'Mailboxes',
+    summary: 'Pause sending from the mailbox',
+    response: MailboxSchema,
+  },
+  'POST workspaces/:workspaceId/mailboxes/:mailboxId/resume': {
+    tag: 'Mailboxes',
+    summary: 'Resume a paused mailbox',
+    response: MailboxSchema,
+  },
+  'DELETE workspaces/:workspaceId/mailboxes/:mailboxId': {
+    tag: 'Mailboxes',
+    summary: 'Disconnect: delete the credentials and free the plan slot',
+  },
+  'GET workspaces/:workspaceId/sending-domains': {
+    tag: 'Mailboxes',
+    summary: 'Sending domains in use, with SPF, DKIM, DMARC and MX results',
+    response: SendingDomainListSchema,
+  },
+  'POST workspaces/:workspaceId/sending-domains/:domainId/check': {
+    tag: 'Mailboxes',
+    summary: 'Re-check the DNS records now',
+    response: SendingDomainSchema,
+  },
+  'PATCH workspaces/:workspaceId/sending-domains/:domainId': {
+    tag: 'Mailboxes',
+    summary: 'Set extra DKIM selectors to check, then re-check',
+    body: UpdateSendingDomainRequestSchema,
+    response: SendingDomainSchema,
   },
   'POST workspaces/:workspaceId/discovery-runs/:runId/cancel': {
     tag: 'Discovery',

@@ -21,6 +21,7 @@ import {
   EnrichmentWorkerModule,
   ScoringModule,
   ScoringWorkerModule,
+  MailboxesModule,
 } from '@lga/core';
 import { HealthServer } from './health/health-server.js';
 import { WorkerHealthService } from './health/worker-health.service.js';
@@ -60,6 +61,7 @@ export class WorkerModule {
         EnrichmentWorkerModule.forRoot(),
         ScoringModule.forRoot(),
         ScoringWorkerModule.forRoot(),
+        MailboxesModule.forRoot(),
         MaintenanceModule.forRoot(),
       ],
       providers: [

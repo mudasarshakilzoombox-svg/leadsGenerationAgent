@@ -119,7 +119,7 @@ Rules:
 - Admins cannot remove or demote the Owner.
 - Role changes take effect on the next request (permissions are resolved per request from `memberships`) and are audited.
 - Removing a member revokes access immediately. Their mailboxes are paused and reassigned to the Owner (PRD WS-04).
-- Resource-level ownership rules (for example, Members disconnect only their own mailbox) are enforced in services.
+- Resource-level ownership rules (for example, Members disconnect only their own mailbox) are enforced in services. Mailboxes (ADR-0053): `mailboxes.connect_own` connects and manages one's own mailboxes (test, reconnect, settings, pause/resume, disconnect, re-check its domain); `mailboxes.manage_all` does this for any mailbox; `sending_domains.manage` edits DKIM selectors. Responses carry `canManage`/`canCheck`.
 - Future Viewer/Client role: read-only analytics, optionally restricted to specific business profiles.
 
 ### 3.3 Tenant isolation [MVP]
@@ -197,9 +197,9 @@ TLS 1.2+ (prefer 1.3) at nginx with Let's Encrypt certificates. Internal contain
 
 | Credential | Scopes / least privilege | Storage | Lifecycle |
 |-----------|-------------------------|---------|-----------|
-| Google mailbox (Gmail API) | `gmail.send` (sensitive) + `gmail.readonly` or `gmail.modify` (restricted) for reply sync. No Drive or Contacts | `integration_connections` encrypted | Refresh token. Detect `invalid_grant`, then mark the mailbox DISCONNECTED and notify the owner |
-| Microsoft mailbox (Graph) | `Mail.Send`, `Mail.ReadWrite` (or `Mail.Read`), `offline_access`, `User.Read` | encrypted | Same |
-| SMTP/IMAP | App password or provider-issued credentials | encrypted | Test on connect. Mark ERROR on auth failure |
+| Google mailbox (Gmail API) | `gmail.send` (sensitive) + `gmail.readonly` (restricted) for reply sync; least privilege, no `gmail.modify` (ADR-0053). No Drive or Contacts | `provider_connections` encrypted | Refresh token. Detect `invalid_grant`, then mark the mailbox DISCONNECTED and notify the owner |
+| Microsoft mailbox (Graph) | `Mail.Send`, `Mail.Read`, `offline_access`, `User.Read`; least privilege, no `Mail.ReadWrite` (ADR-0053) | encrypted | Same |
+| SMTP/IMAP | App password or provider-issued credentials | `provider_connections` encrypted (sealed JSON, no hint shown) | Tested before storing and daily. An auth failure marks the mailbox `DISCONNECTED` ("Reconnect needed") and notifies the mailbox owner and the workspace Owner; an unreachable server marks it `ERROR` (ADR-0053) |
 | Calendars | Free/busy and event create only (`calendar.events` / `Calendars.ReadWrite`, minimal) | encrypted | |
 | Data and verification provider keys (BYOK) | Customer-provided | encrypted | Validated on save. Masked in UI (last 4 chars). **Implemented (ADR-0044):** `CredentialVault` (AAD = workspace ‖ connection ‖ column), tested before storing, rotation needs recent auth and keeps the old key if the new one fails, revoke deletes the ciphertext, re-encrypt reconciler for key rotation |
 | Platform AI and verification keys | Platform-owned | env | Spend limits configured at the provider |

@@ -10,10 +10,12 @@ import {
   ByokProviderKeySchema,
   ConnectionTestResultSchema,
   type Integrations,
+  type MailboxList,
   IntegrationsSchema,
   type ProviderCatalogEntry,
   type ProviderConnection,
   ProviderConnectionSchema,
+  type SendingDomainList,
 } from '@lga/contracts';
 import { Button } from '@lga/ui/components/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@lga/ui/components/card';
@@ -46,9 +48,7 @@ import {
   CalendarDays,
   Database,
   ExternalLink,
-  Globe,
   KeyRound,
-  Mail,
   MoreHorizontal,
   Plug,
   Plus,
@@ -68,6 +68,7 @@ import { api, idempotencyKey } from '@/lib/api/client';
 import { ApiError, errorMessage } from '@/lib/api/errors';
 import { formatRelative, humanize } from '@/lib/format';
 import { PHASE } from '@/lib/navigation';
+import { MailboxSections } from './mailboxes';
 import { useCan, useWorkspace } from '@/lib/workspace-context';
 
 // ------------------------------------------------------------------ layout
@@ -127,7 +128,13 @@ function Row({ title, subtitle, status }: { title: string; subtitle?: string; st
 
 // ------------------------------------------------------------------ page
 
-export function IntegrationsView({ data: initial }: { data: Integrations }) {
+export function IntegrationsView({
+  data: initial,
+  mailboxData,
+}: {
+  data: Integrations;
+  mailboxData: { mailboxes: MailboxList; domains: SendingDomainList };
+}) {
   const { membership } = useWorkspace();
   const base = `/workspaces/${membership.workspace.id}`;
   const { data } = useQuery({
@@ -143,59 +150,7 @@ export function IntegrationsView({ data: initial }: { data: Integrations }) {
         description="Where outreach is sent from and what powers it: mailboxes, sending domains, data providers and calendars. Credentials are encrypted and never shown."
       />
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <Section
-          icon={Mail}
-          title="Mailboxes"
-          description="Outreach is sent only from mailboxes you connect."
-          action={<ComingSoon phase={PHASE.mailboxes} label="Connect mailbox" size="sm" />}
-        >
-          {data.mailboxes.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No mailbox connected yet.</p>
-          ) : (
-            <ul className="divide-y">
-              {data.mailboxes.map((m) => (
-                <Row
-                  key={m.id}
-                  title={m.emailAddress}
-                  subtitle={`${humanize(m.provider)} · ${m.dailyLimit}/day · synced ${formatRelative(m.lastSyncedAt)}`}
-                  status={m.status}
-                />
-              ))}
-            </ul>
-          )}
-        </Section>
-        <Section
-          icon={Globe}
-          title="Sending domains"
-          description="SPF, DKIM and DMARC protect your deliverability."
-          action={<ComingSoon phase={PHASE.mailboxes} label="Check DNS" size="sm" />}
-        >
-          {data.domains.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              Domains appear when you connect a mailbox.
-            </p>
-          ) : (
-            <ul className="space-y-3">
-              {data.domains.map((d) => (
-                <li key={d.id} className="rounded-md border p-3">
-                  <p className="text-sm font-medium">{d.domain}</p>
-                  <div className="mt-2 flex flex-wrap gap-1.5">
-                    {(['spf', 'dkim', 'dmarc', 'mx'] as const).map((k) => (
-                      <StatusBadge
-                        key={k}
-                        status={d[k]}
-                        label={`${k.toUpperCase()} ${humanize(d[k]).toLowerCase()}`}
-                      />
-                    ))}
-                  </div>
-                  <p className="mt-2 text-xs text-muted-foreground">
-                    Checked {formatRelative(d.lastCheckedAt)}
-                  </p>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Section>
+        <MailboxSections initial={mailboxData} Section={Section} />
         <DataProviders providers={data.providers} catalog={data.catalog} />
         <Section
           icon={CalendarDays}

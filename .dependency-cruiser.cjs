@@ -13,6 +13,8 @@ const SERVER_NAMES = [
   '@anthropic-ai/sdk',
   'openid-client',
   'nodemailer',
+  'imapflow',
+  'smtp-server',
 ];
 
 /**

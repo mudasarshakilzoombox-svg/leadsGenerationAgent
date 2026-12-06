@@ -39,25 +39,26 @@ sequenceDiagram
     A->>SMTP: Connect TLS (465) or STARTTLS (587), AUTH, then QUIT (no send)
     A->>IMAP: Connect TLS 993, LOGIN, SELECT INBOX, read UIDVALIDITY and UIDNEXT, LOGOUT
     alt Both succeed
-        A->>A: FieldCrypto encrypt credentials, store integration_connections + mailbox (CONNECTED)
+        A->>A: FieldCrypto encrypt credentials, store provider_connections + inbox_connections (CONNECTED)
         A-->>U: 201 Connected, start DNS check
     else Failure
-        A-->>U: 422 with mapped error (wrong password, app password required, TLS error, host unreachable)
+        A-->>U: 422 with mapped error on the field to fix (wrong password, app password required, TLS error, host unreachable)
     end
 ```
 
 - Connection tests run in the API with a 15 s total timeout. The host must resolve to a public IP (the same IP policy as SafeFetch), which prevents probing internal services through "SMTP host" fields (TM-06).
 - Certificates are validated (`rejectUnauthorized: true`), with no plaintext auth fallback.
-- The initial IMAP cursor is set to `UIDNEXT`, so we don't import historical mail.
-- **Sent-copy detection:** after connecting, a self-addressed test send (optional, user-confirmed) or the provider preset tells us whether the SMTP server saves sent mail automatically (`mailboxes.smtp_saves_sent`). If it doesn't, every outreach send is followed by an IMAP `APPEND` to the Sent folder (detected via `SPECIAL-USE \Sent`), so the user sees it in their mail client and crash reconciliation can find it (ADR-0023).
+- The initial IMAP cursor is set to `UIDNEXT`, so we don't import historical mail. It is stored in `inbox_connections.sync_cursor` with the `\Sent` folder name.
+- **As implemented (P3.1a, ADR-0053):** the API connects to the resolved public IP with the hostname for SNI; SMTP and IMAP are tested in parallel; the password is sealed in `provider_connections` and never shown again; the sending domain is upserted and `domain.dns-check` is enqueued after commit. Ramp-up starts at the first connect.
+- **Sent-copy detection:** after connecting, a self-addressed test send (optional, user-confirmed) or the provider preset tells us whether the SMTP server saves sent mail automatically (`inbox_connections.smtp_saves_sent`; set from the preset in P3.1a, by the test send in P3.4). If it doesn't, every outreach send is followed by an IMAP `APPEND` to the Sent folder (detected via `SPECIAL-USE \Sent`), so the user sees it in their mail client and crash reconciliation can find it (ADR-0023).
 
 ### 3.2 Microsoft 365 (Graph, OAuth)
 
-Authorization code + PKCE with `state` bound to session + workspace + `mailbox.connect` intent. Scopes: `offline_access Mail.Send Mail.ReadWrite User.Read`. Tokens go to `integration_connections` (encrypted). `mailbox.token-refresh` refreshes 15 min before expiry. On `invalid_grant` the mailbox becomes `DISCONNECTED`, its campaigns stop scheduling from it, and the owner is notified (MBX-01 AC2).
+Authorization code + PKCE with `state` bound to session + workspace + `mailbox.connect` intent. Scopes (least privilege, ADR-0053): `offline_access Mail.Send Mail.Read User.Read`. Tokens go to `provider_connections` (encrypted). `mailbox.token-refresh` refreshes 15 min before expiry. On `invalid_grant` the mailbox becomes `DISCONNECTED`, its campaigns stop scheduling from it, and the owner is notified (MBX-01 AC2).
 
 ### 3.3 Gmail (OAuth, testing mode)
 
-The same flow with Google scopes `gmail.send gmail.modify`. The UI offers it only if the user's email is on the `GMAIL_OAUTH_TEST_USERS` allowlist (Google testing mode) and otherwise shows the app-password guide (ADR-0008).
+The same flow with Google scopes `gmail.send gmail.readonly` (least privilege, ADR-0053). The UI offers it only if the user's email is on the `GMAIL_OAUTH_TEST_USERS` allowlist (Google testing mode) and otherwise shows the app-password guide (ADR-0008).
 
 ## 4. Outbound pipeline
 
@@ -120,8 +121,8 @@ The mailto unsubscribe goes to the **sender's own mailbox**, so no inbound mail 
 |-----------------|---------------|--------|
 | SMTP 2xx / Graph 202 / Gmail 200 | Sent | Persist `SENT` |
 | SMTP 421, 450, 451, 452 / Graph 429, 503 / Gmail 429, 5xx | Transient | Retry (`send` policy). After 3 attempts, `FAILED` + reschedule next window |
-| SMTP 535 / OAuth `invalid_grant` / Graph 401 | Auth | Mailbox `DISCONNECTED`, owner notified |
-| SMTP 550 5.7.x policy, Gmail `rateLimitExceeded` / "daily sending quota", Graph `ErrorSubmissionQuotaExceeded` | Throttle or reputation | Mailbox `PAUSED` (`throttled`) for 24 h, alert the owner |
+| SMTP 535 / IMAP `AUTHENTICATIONFAILED` / OAuth `invalid_grant` / Graph 401 | Auth | Mailbox `DISCONNECTED` (`AUTH_FAILED`, shown as "Reconnect needed"), mailbox owner and workspace Owner notified |
+| SMTP 550 5.7.x policy, Gmail `rateLimitExceeded` / "daily sending quota", Graph `ErrorSubmissionQuotaExceeded` | Throttle or reputation | Mailbox `PAUSED` (`THROTTLED`) for 24 h (`health.pausedUntil`; the `mailbox-throttle-resume` reconciler resumes it), alert the owner |
 | SMTP 550 5.1.1 at submission (some servers check synchronously) | Hard bounce | As a DSN hard bounce (§7.2) |
 | Other 5xx | Permanent | `FAILED` with code, no retry |
 
@@ -202,7 +203,7 @@ Sync runs in system context with the mailbox's `workspace_id` set, holds a per-m
 | Send window | Mon–Fri 09:00–17:00 recipient time | CAM-06 |
 | Catch-all share | Off, or ≤ 10% of daily volume | ENR-02, CAM-02 |
 | Campaign auto-pause | > 3% hard bounces over the last 100 | SND-06 |
-| Mailbox auto-pause | Throttle/auth errors, > 5% hard bounces over 7 days | MBX-06 |
+| Mailbox auto-pause | Throttle (24 h), auth errors (`DISCONNECTED`), > 5% hard bounces over 7 days from 20 sends (a person resumes) | MBX-06, ADR-0053 |
 | Workspace flag | > 5% bounces or > 1% unsubscribes over 7 days → standing `WARNING` | SA-02 |
 | Content | Plain-text-first, no images or attachments, no tracking by default, lint | CAM-05 |
 
@@ -215,7 +216,7 @@ Sync runs in system context with the mailbox's `workspace_id` set, holds a per-m
 | DMARC | `TXT` at `_dmarc.{domain}` | Exists with `v=DMARC1` and a `p=` tag. `p=none` passes with an advisory to tighten later |
 | MX | `MX` records | Present (needed for replies) |
 
-DNS lookups use Node's resolver with a 5 s timeout per query, are cached 10 min in Valkey, and results are stored in `sending_domains.check_details` with copy-paste fix instructions per DNS host in the UI.
+DNS lookups use Node's resolver with a 5 s timeout per query, are cached 10 min in Valkey, and results are stored in `sending_domains.check_details` with copy-paste fix instructions per DNS host in the UI. Consumer domains (gmail.com, outlook.com, …) are "managed by" the provider and pass. `readyToSend` = SPF, DKIM and DMARC pass; the campaign launch check (P3.4) reads it. Checks run after connect, on Re-check, and daily through the `sending-domain-dns-due` reconciler (ADR-0053 §7).
 
 ## 10. System mail
 

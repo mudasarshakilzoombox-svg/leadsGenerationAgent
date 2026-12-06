@@ -1,4 +1,4 @@
-import { IntegrationsSchema } from '@lga/contracts';
+import { IntegrationsSchema, MailboxListSchema, SendingDomainListSchema } from '@lga/contracts';
 import type { Metadata } from 'next';
 import { IntegrationsView } from '@/features/integrations';
 import { serverApi, wsPath } from '@/lib/api/server';
@@ -12,6 +12,11 @@ export default async function IntegrationsPage({
   params: Promise<{ workspaceSlug: string }>;
 }) {
   const { membership } = await loadWorkspace(params);
-  const data = await serverApi(wsPath(membership.workspace.id, 'integrations'), IntegrationsSchema);
-  return <IntegrationsView data={data} />;
+  const id = membership.workspace.id;
+  const [data, mailboxes, domains] = await Promise.all([
+    serverApi(wsPath(id, 'integrations'), IntegrationsSchema),
+    serverApi(wsPath(id, 'mailboxes'), MailboxListSchema),
+    serverApi(wsPath(id, 'sending-domains'), SendingDomainListSchema),
+  ]);
+  return <IntegrationsView data={data} mailboxData={{ mailboxes, domains }} />;
 }

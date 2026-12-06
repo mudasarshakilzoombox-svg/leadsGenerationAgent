@@ -89,6 +89,7 @@ import {
   ConnectionsService,
   createProviderTransports,
   CredentialVault,
+  MailboxCredentials,
   PLATFORM_CREDENTIALS,
   platformCredentialsFromEnv,
   PROVENANCE_SINK,
@@ -147,6 +148,24 @@ import {
   EnrichmentService,
   ResearchFactsExpiredReconciler,
 } from './enrichment/index.js';
+import {
+  DomainDnsChecker,
+  FakeMailboxProvider,
+  FakeMailDnsResolver,
+  MAIL_DNS_RESOLVER,
+  MAILBOX_PROVIDER,
+  MailboxesService,
+  MailboxHealthDueReconciler,
+  MailboxHealthService,
+  MailboxJobs,
+  MailboxStatusWriter,
+  MailboxThrottleResumeReconciler,
+  NodeMailDnsResolver,
+  publicMailHostPolicy,
+  SendingDomainDnsDueReconciler,
+  SendingDomainsService,
+  SmtpImapProvider,
+} from './mailboxes/index.js';
 import {
   DEFAULT_FILE_STORAGE_DIR,
   FILE_STORAGE,
@@ -251,6 +270,9 @@ export class IdentityModule {
       // Lead scoring, API side (SCO-02 to SCO-04, ADR-0052).
       LeadScoreCards,
       LeadScoringService,
+      // Mailboxes and sending domains, API side (MBX-02, MBX-04 to MBX-06, ADR-0053).
+      MailboxesService,
+      SendingDomainsService,
       {
         provide: BREACHED_PASSWORD_CHECKER,
         inject: [APP_CONFIG],
@@ -331,9 +353,13 @@ export class MaintenanceModule {
       EnrichmentRequestsStaleReconciler,
       ResearchFactsExpiredReconciler,
       ScoringPendingReconciler,
+      MailboxHealthDueReconciler,
+      SendingDomainDnsDueReconciler,
+      MailboxThrottleResumeReconciler,
     ];
     const providers = [
       WorkspacePurgeService,
+      MailboxHealthService,
       ...reconcilers,
       {
         provide: RECONCILERS,
@@ -450,6 +476,7 @@ export class IntegrationsModule {
       },
       ProviderCaller,
       ConnectionsService,
+      MailboxCredentials,
     ];
     return { module: IntegrationsModule, global: true, providers, exports: providers };
   }
@@ -524,5 +551,39 @@ export class ScoringWorkerModule {
   static forRoot(): DynamicModule {
     const providers = [ScoringRunner];
     return { module: ScoringWorkerModule, global: true, providers, exports: providers };
+  }
+}
+
+/**
+ * Mailboxes, shared by api and worker (MBX-02, MBX-04 to MBX-06, ADR-0053): the mailbox provider
+ * (SMTP/IMAP, or the fake in fake mode), the DNS resolver (Valkey-cached), the DNS checker, the
+ * status writer and the job producer. Requires RedisModule, QueueModule, PlatformServicesModule
+ * and IntegrationsModule (MailboxCredentials).
+ */
+@Module({})
+export class MailboxesModule {
+  static forRoot(): DynamicModule {
+    const providers = [
+      {
+        provide: MAILBOX_PROVIDER,
+        inject: [APP_CONFIG],
+        useFactory: (env: BaseServerEnv) =>
+          env.INTEGRATIONS_MODE === 'fake'
+            ? new FakeMailboxProvider()
+            : new SmtpImapProvider({ hostPolicy: publicMailHostPolicy() }),
+      },
+      {
+        provide: MAIL_DNS_RESOLVER,
+        inject: [APP_CONFIG, REDIS],
+        useFactory: (env: BaseServerEnv, redis: Redis) =>
+          env.INTEGRATIONS_MODE === 'fake'
+            ? new FakeMailDnsResolver()
+            : new NodeMailDnsResolver(redis, valkeyKey(env, 'dns')),
+      },
+      MailboxJobs,
+      MailboxStatusWriter,
+      DomainDnsChecker,
+    ];
+    return { module: MailboxesModule, global: true, providers, exports: providers };
   }
 }

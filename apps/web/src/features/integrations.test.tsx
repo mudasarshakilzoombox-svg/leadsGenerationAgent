@@ -70,6 +70,8 @@ const data = (over: Partial<Integrations> = {}): Integrations => ({
   ...over,
 });
 
+const MBX = { mailboxes: { items: [], usage: { used: 0, limit: 1 } }, domains: { items: [] } };
+
 function wrap(ui: ReactNode, permissions = ['integrations.manage']) {
   const m: MembershipSummary = {
     membershipId: 'm',
@@ -125,7 +127,7 @@ function openActions() {
 
 describe('Data providers (DISC-01)', () => {
   it('adds a key: tested by the API, sent once, then shown only as its last 4 characters', async () => {
-    wrap(<IntegrationsView data={data()} />);
+    wrap(<IntegrationsView data={data()} mailboxData={MBX} />);
     expect(screen.getByText('No provider connected.')).toBeTruthy();
     fireEvent.click(screen.getAllByRole('button', { name: /Add provider/ })[0]!);
     const dialog = await screen.findByRole('dialog');
@@ -148,7 +150,7 @@ describe('Data providers (DISC-01)', () => {
   });
 
   it("shows the provider's rejection on the key field", async () => {
-    wrap(<IntegrationsView data={data()} />);
+    wrap(<IntegrationsView data={data()} mailboxData={MBX} />);
     fireEvent.click(screen.getAllByRole('button', { name: /Add provider/ })[0]!);
     const dialog = await screen.findByRole('dialog');
     fireEvent.change(within(dialog).getByLabelText('Hunter API key'), {
@@ -171,7 +173,7 @@ describe('Data providers (DISC-01)', () => {
   });
 
   it('validates the key before sending it', async () => {
-    wrap(<IntegrationsView data={data()} />);
+    wrap(<IntegrationsView data={data()} mailboxData={MBX} />);
     fireEvent.click(screen.getAllByRole('button', { name: /Add provider/ })[0]!);
     const dialog = await screen.findByRole('dialog');
     fireEvent.change(within(dialog).getByLabelText('Hunter API key'), {
@@ -196,6 +198,7 @@ describe('Data providers (DISC-01)', () => {
             }),
           ],
         })}
+        mailboxData={MBX}
       />,
     );
     const alert = screen.getByRole('alert');
@@ -218,7 +221,7 @@ describe('Data providers (DISC-01)', () => {
   });
 
   it('tests a connection from the row menu', async () => {
-    wrap(<IntegrationsView data={data({ providers: [connection()] })} />);
+    wrap(<IntegrationsView data={data({ providers: [connection()] })} mailboxData={MBX} />);
     openActions();
     fetchMock.mockImplementationOnce(() =>
       json(200, {
@@ -236,7 +239,7 @@ describe('Data providers (DISC-01)', () => {
   });
 
   it('revokes after a confirmation that names the consequence', async () => {
-    wrap(<IntegrationsView data={data({ providers: [connection()] })} />);
+    wrap(<IntegrationsView data={data({ providers: [connection()] })} mailboxData={MBX} />);
     openActions();
     fireEvent.click(await screen.findByRole('menuitem', { name: /Revoke/ }));
     const confirm = await screen.findByRole('dialog', { name: 'Revoke Hunter key?' });
@@ -253,6 +256,7 @@ describe('Data providers (DISC-01)', () => {
         data={data({
           providers: [connection({ status: 'ERROR', lastErrorMessage: 'Key expired' })],
         })}
+        mailboxData={MBX}
       />,
       ['analytics.view'],
     );
@@ -264,7 +268,7 @@ describe('Data providers (DISC-01)', () => {
   });
 
   it('shows Add provider as coming soon where no provider can be connected yet', () => {
-    wrap(<IntegrationsView data={data({ catalog: [] })} />);
+    wrap(<IntegrationsView data={data({ catalog: [] })} mailboxData={MBX} />);
     const add = screen.getAllByRole('button', { name: /Add provider/ })[0]!;
     expect(add.getAttribute('aria-disabled')).toBe('true');
   });

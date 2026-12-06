@@ -141,7 +141,7 @@ export class MembersService {
         data: {
           ownerUserId: owner?.userId ?? null,
           status: 'PAUSED',
-          statusReason: 'owner_removed',
+          statusReason: 'OWNER_REMOVED',
         },
       });
       await tx.workspaceMember.delete({ where: { id: memberId } });

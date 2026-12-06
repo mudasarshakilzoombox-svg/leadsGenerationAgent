@@ -13,7 +13,7 @@ them as you go. "Start by" follows ROADMAP.md (Gantt "Long-lead") and INTEGRATIO
 | 1 | Google sign-in OAuth client ([below](#google-sign-in-auth-03)) | AUTH-03 (Google sign-in) | You | 1 hour (no review for basic scopes) | Phase 1 | Not started |
 | 2 | Google brand verification of the consent screen ([below](#google-brand-verification-and-gmail-oauth-app-in-testing-mode)) | Google sign-in shows your name and logo | You | A few business days after you submit; needs items 7 and 8 first | Phase 1 | Not started |
 | 3 | Gmail OAuth app in **testing mode** for design partners ([below](#google-brand-verification-and-gmail-oauth-app-in-testing-mode)) | MBX-03 (Gmail API mailboxes for allow-listed users, AD-20) | You | 1 hour, no review in testing mode | Phase 1 | Not started |
-| 4 | Microsoft Entra app registration ([below](#microsoft-sign-in-auth-03)) | AUTH-03 (Microsoft sign-in), later MBX-02 (Graph mailboxes) | You | 1 hour | Phase 1 | Not started |
+| 4 | Microsoft Entra app registration ([below](#microsoft-sign-in-auth-03)) | AUTH-03 (Microsoft sign-in), later MBX-01 (Graph mailboxes, P3.1b) | You | 1 hour | Phase 1 | Not started |
 | 5 | Microsoft publisher verification ([below](#microsoft-entra-publisher-verification)) | Users in other Microsoft 365 tenants can consent to the app | You | 1–3 weeks, including the Partner Program ID | Phase 1 | Not started |
 | 6 | First data-provider and verifier accounts ([below](#first-data-provider-and-email-verifier)) | DISC-01, VER-01 (Phase 2) | You (decision), then engineering for the adapter | Days; longer if the vendor needs a sales call | Phase 1 | Waiting on your decision (GATE-1 §5) |
 | 7 | Product domain, links domain and Cloudflare DNS ([below](#domains-and-cloudflare-dns)) | Production, brand verification, unsubscribe links | You | 1 day; DNS changes can take up to 48 hours | Phase 1 | Not started |
@@ -65,9 +65,9 @@ Graph mailboxes in Phase 3.
    your product domain; this needs DNS access (item 7).
 3. Enter the Partner ID under **Publisher verification** and save. The consent screen then shows
    a blue "verified" badge.
-4. When MBX-02 (Graph mailboxes, Phase 3) starts, add the delegated mail permissions:
-   `Mail.Send`, `Mail.ReadWrite`, `offline_access`, `User.Read` (INTEGRATIONS.md, Microsoft
-   Graph). Sign-in keeps asking only for `openid email profile`.
+4. When MBX-01 (Graph mailboxes, P3.1b) starts, add the delegated mail permissions:
+   `Mail.Send`, `Mail.Read`, `offline_access`, `User.Read` (least privilege, ADR-0053;
+   INTEGRATIONS.md, Microsoft Graph). Sign-in keeps asking only for `openid email profile`.
 
 ## Google brand verification and Gmail OAuth app in testing mode
 

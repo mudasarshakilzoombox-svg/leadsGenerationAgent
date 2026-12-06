@@ -239,7 +239,7 @@ MIME is composed in-house (`nodemailer` MailComposer) with a deterministic `Mess
 
 | Item | Detail |
 |------|--------|
-| Scopes | `gmail.send` (classified *sensitive*) to send. Reading replies needs `gmail.readonly` or `gmail.modify` (classified *restricted*). Plus `openid email profile` |
+| Scopes | **Least privilege (owner decision 2026-12-05, ADR-0053):** `gmail.send` (classified *sensitive*) to send and `gmail.readonly` (classified *restricted*) to read replies, plus `openid email` to identify the account. No `gmail.modify` |
 | **Verification** | Sensitive scopes need Google OAuth app verification. **Restricted scopes also need an annual third-party security assessment (CASA)**, which has a cost and takes several weeks. Until verified, the app is limited to a small number of test users and shows an "unverified app" warning |
 | Sync | Polling `users.history.list` from the stored `historyId` every 2–5 min. Full resync if the history ID expires. Push via `users.watch` + Cloud Pub/Sub later |
 | Limits | Per-user sending limits apply (Workspace daily limits). Our caps are far below them. Handle `429` and `403 rateLimitExceeded` by pausing the mailbox |
@@ -251,7 +251,7 @@ MIME is composed in-house (`nodemailer` MailComposer) with a deterministic `Mess
 
 | Item | Detail |
 |------|--------|
-| Scopes (delegated) | `Mail.Send`, `Mail.ReadWrite` (or `Mail.Read`), `offline_access`, `User.Read` |
+| Scopes (delegated) | **Least privilege (owner decision 2026-12-05, ADR-0053):** `Mail.Send`, `Mail.Read`, `User.Read`, `offline_access`. No `Mail.ReadWrite` |
 | App registration | Multi-tenant Entra ID app. **Publisher verification** recommended, because many tenants restrict user consent to verified publishers or require admin consent |
 | Sync | Delta query on Inbox and SentItems (`/messages/delta`) every 2–5 min. Change-notification subscriptions later (need renewal and a public endpoint) |
 | Note | Exchange Online is retiring Basic-auth SMTP AUTH. Use Graph with OAuth for M365, not SMTP passwords |
@@ -260,12 +260,15 @@ MIME is composed in-house (`nodemailer` MailComposer) with a deterministic `Mess
 
 - SMTP submission over 465 (implicit TLS) or 587 (STARTTLS). TLS is required and certificates are validated.
 - IMAP polling with `UIDVALIDITY` + last UID cursor on INBOX (and Sent for reconciliation). No long-lived IDLE connections on KVM 2.
-- The connection test on save covers SMTP auth, IMAP login and a no-op send to self (optional).
-- **Presets** (PRD MBX-02): Gmail/Google Workspace (`smtp.gmail.com:465`, `imap.gmail.com:993`, app password required), Outlook.com, Zoho, Hostinger mail, Fastmail, generic. Errors are mapped to specific messages (wrong password, app password required, TLS failure, host unreachable).
+- Other port numbers are accepted, but TLS or STARTTLS is always required (certificate verified, TLS 1.2 or later, no plaintext fallback).
+- The connection test on save covers SMTP auth and IMAP login (INBOX UIDVALIDITY/UIDNEXT and the `\Sent` folder), in parallel under one 15 s deadline. The test send to self is P3.4.
+- **Presets** (PRD MBX-02, `MAILBOX_PRESETS` in `@lga/contracts`): Gmail/Google Workspace (`smtp.gmail.com:465`, `imap.gmail.com:993`, app password required), Outlook.com (with a notice that Microsoft is retiring passwords; use Microsoft sign-in), Zoho, Hostinger mail, Fastmail, generic. Errors are mapped to specific codes on the field to fix: `AUTH_FAILED`, `APP_PASSWORD_REQUIRED`, `TLS_ERROR`, `HOST_UNREACHABLE`, `HOST_NOT_ALLOWED`, `TIMEOUT`.
+- Mailbox servers are the customer's own servers, not providers: calls go through the mail host policy (public IPs only, ADR-0022) instead of `ProviderCaller`, and have their own rate limits (ADR-0053 §3). The password is sealed in `provider_connections` (`category = MAILBOX`, provider `smtp_imap`) and never shown again, not even its last characters.
+- Tests: an in-process `smtp-server` and a pinned GreenMail container (`greenmail/standalone:2.1.16`) in dev and CI. Fake mode uses `FakeMailboxProvider` (password prefixes choose the outcome).
 
 ### 6.5 DNS health checks (no third party)
 
-Node `dns/promises` lookups for SPF (`TXT v=spf1`, include the provider), DMARC (`_dmarc` TXT, policy), DKIM (`<selector>._domainkey`, known selectors: Google `google`, Microsoft `selector1`/`selector2`, plus user-supplied ones) and MX. Results are stored on `sending_domains` with fix-it instructions in the UI.
+Node `dns/promises` lookups for SPF (`TXT v=spf1`, include the provider), DMARC (`_dmarc` TXT, policy), DKIM (`<selector>._domainkey`, known selectors: Google `google`, Microsoft `selector1`/`selector2`, plus user-supplied ones) and MX. Results are stored on `sending_domains` with fix-it instructions per DNS host in the UI (`dns-guidance.ts` in contracts). Consumer domains (gmail.com, outlook.com, …) are shown as managed by the provider and count as passing (ADR-0053 §6).
 
 ---
 

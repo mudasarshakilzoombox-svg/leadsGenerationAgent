@@ -50,6 +50,10 @@ export const JOB_NAMES = {
   researchCompany: 'research.company',
   /** Scores the workspace's pending leads (entity: workspace; SCO-01, ADR-0052). */
   scoreLead: 'score.lead',
+  /** Checks SPF, DKIM, DMARC and MX of one sending domain (entity: sending_domain; MBX-04). */
+  domainDnsCheck: 'domain.dns-check',
+  /** Daily mailbox login check and auto-pause upkeep (entity: workspace or platform; MBX-06). */
+  mailboxHealthCheck: 'mailbox.health-check',
 } as const;
 export type JobName = (typeof JOB_NAMES)[keyof typeof JOB_NAMES];
 
@@ -90,9 +94,15 @@ export const EMAIL_TEMPLATES = [
   'auth.email_change_verify',
   'auth.email_changed',
   'auth.identity_link',
+  // Sent to a `user` with `args.mailboxId`: a mailbox was paused, disconnected or failed (MBX-06).
+  'mailbox.attention',
 ] as const;
 export const EmailTemplateSchema = z.enum(EMAIL_TEMPLATES);
 export type EmailTemplate = z.infer<typeof EmailTemplateSchema>;
 
 /** `args` of a `notify.email` job: identifiers only. */
-export const NotifyEmailArgsSchema = z.strictObject({ template: EmailTemplateSchema });
+export const NotifyEmailArgsSchema = z.strictObject({
+  template: EmailTemplateSchema,
+  /** `mailbox.attention` only: the mailbox the email is about. */
+  mailboxId: z.uuid().optional(),
+});

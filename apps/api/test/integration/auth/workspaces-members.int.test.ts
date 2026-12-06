@@ -213,7 +213,7 @@ describe('member management (WS-04)', () => {
     expect(moved).toMatchObject({
       ownerUserId: owner.id,
       status: 'PAUSED',
-      statusReason: 'owner_removed',
+      statusReason: 'OWNER_REMOVED',
     });
     expect(
       await h.prisma.auditLog.count({

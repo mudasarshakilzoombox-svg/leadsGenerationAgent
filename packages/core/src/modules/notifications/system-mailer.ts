@@ -1,4 +1,5 @@
 import { Logger } from '@nestjs/common';
+// eslint-disable-next-line no-restricted-imports -- the system mailer (ADR-0053)
 import { createTransport, type Transporter } from 'nodemailer';
 
 export interface SystemEmail {
