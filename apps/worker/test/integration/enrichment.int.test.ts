@@ -282,4 +282,87 @@ describe('Enrichment worker', () => {
     });
     expect(rows.map((r) => r.status)).toEqual(['RELEASED']);
   });
+  it('without a workspace key, uses ours: 1 credit per email found or company filled (ADR-0055)', async () => {
+    await prisma.providerConnection.updateMany({
+      where: { workspaceId, provider: 'hunter' },
+      data: { revokedAt: new Date(), credentialsEncrypted: null },
+    });
+    const acme = await company('acme-platform.test');
+    const person = (first: string, last: string) =>
+      prisma.contact.create({
+        data: {
+          workspaceId,
+          companyId: acme.id,
+          firstName: first,
+          lastName: last,
+          fullName: `${first} ${last}`,
+          lawfulBasis: 'LEGITIMATE_INTEREST',
+          source: 'MANUAL',
+          emailSearchRequestedAt: new Date(),
+        },
+      });
+    const found = await person('Maya', 'Chen');
+    const missing = await person('Pat', 'Nobody');
+    const firmo = await company('acme-platform-firmo.test', { enrichmentRequestedAt: new Date() });
+    const callsBefore = await prisma.providerCall.count({
+      where: { workspaceId, provider: 'hunter' },
+    });
+
+    expect(await runner.findEmails(ref())).toMatchObject({ done: 2, stopped: null });
+    expect(await runner.enrichCompanies(ref())).toMatchObject({ done: 1, stopped: null });
+
+    expect((await prisma.contact.findUniqueOrThrow({ where: { id: found.id } })).email).toBe(
+      'maya.chen@acme-platform.test',
+    );
+    const ledger = (action: string, id: string) =>
+      prisma.usageLedger.findMany({
+        where: { workspaceId, action, referenceId: id },
+        select: { status: true, quantity: true },
+      });
+    expect(await ledger('EMAIL_FINDER', found.id)).toEqual([
+      { status: 'SETTLED', quantity: 1_000n },
+    ]);
+    expect((await ledger('EMAIL_FINDER', missing.id)).map((r) => r.status)).toEqual(['RELEASED']);
+    expect(await ledger('COMPANY_ENRICHMENT', firmo.id)).toEqual([
+      { status: 'SETTLED', quantity: 1_000n },
+    ]);
+    // Our key: no workspace connection on the metered calls.
+    const calls = await prisma.providerCall.findMany({
+      where: { workspaceId, provider: 'hunter' },
+      orderBy: { createdAt: 'asc' },
+      skip: callsBefore,
+      select: { providerConnectionId: true, operation: true },
+    });
+    expect(calls.map((c) => c.operation).sort()).toEqual([
+      'company.enrich',
+      'email.find',
+      'email.find',
+    ]);
+    expect(calls.every((c) => c.providerConnectionId === null)).toBe(true);
+  });
+
+  it('without a workspace key and no credits, stops and clears the requests', async () => {
+    await prisma.creditGrant.updateMany({
+      where: { workspaceId },
+      data: { remainingMillicredits: 0n },
+    });
+    const acme = await company('acme-broke.test');
+    const c = await prisma.contact.create({
+      data: {
+        workspaceId,
+        companyId: acme.id,
+        firstName: 'Lee',
+        lastName: 'Broke',
+        fullName: 'Lee Broke',
+        lawfulBasis: 'LEGITIMATE_INTEREST',
+        source: 'MANUAL',
+        emailSearchRequestedAt: new Date(),
+      },
+    });
+    expect(await runner.findEmails(ref())).toMatchObject({ stopped: 'NO_CREDITS' });
+    expect(await prisma.contact.findUniqueOrThrow({ where: { id: c.id } })).toMatchObject({
+      email: null,
+      emailSearchRequestedAt: null,
+    });
+  });
 });

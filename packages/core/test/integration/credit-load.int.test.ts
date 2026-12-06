@@ -29,6 +29,9 @@ const PRD_8_4: Record<CreditAction, number> = {
   WEBSITE_ANALYSIS: 20,
   ICP_GENERATION: 5,
   SCORE_ADJUST: 0.2,
+  DISCOVERY_CONTACT: 1,
+  EMAIL_FINDER: 1,
+  COMPANY_ENRICHMENT: 1,
 };
 
 let prisma: PrismaClient;

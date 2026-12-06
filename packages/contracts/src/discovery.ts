@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DataCredentialSourceSchema } from './integrations.js';
 import {
   CountryCodeSchema,
   DepartmentSchema,
@@ -69,9 +70,19 @@ export const DiscoveryEstimateSchema = z.object({
   contacts: z.int().nonnegative(),
   /** Platform credits verifying them would use later (PRD DISC-02 AC2); not charged by discovery. */
   verificationCredits: z.number().nonnegative(),
-  /** Searches this run may use from the customer's own provider plan (at most one per company). */
+  /**
+   * Whose key the run uses (ADR-0055): the workspace's own (`BYOK`, 0 credits) or ours
+   * (`PLATFORM`). Estimates stored before ADR-0055 were all BYOK.
+   */
+  credentialSource: DataCredentialSourceSchema.default('BYOK'),
+  /**
+   * On our key: the most credits the run can use (1 per new contact found, so at most
+   * `contacts`); 0 on the workspace's own key.
+   */
+  discoveryCredits: z.number().nonnegative().default(0),
+  /** Searches this run may use from the provider plan (at most one per company). */
   providerSearches: z.int().nonnegative(),
-  /** What the provider says the plan has left this period, when it says. */
+  /** What the provider says the customer's plan has left this period; null on our key. */
   providerSearchesRemaining: z.int().nonnegative().nullable(),
   /** Plan fields this provider cannot filter on (shown as notes). */
   ignored: z.array(z.string()),
@@ -116,6 +127,8 @@ export const DiscoveryRunSchema = z.object({
   icp: z.object({ id, name: z.string() }),
   personaIds: z.array(id),
   provider: z.string(),
+  /** Whose key the run uses (ADR-0055). */
+  credentialSource: DataCredentialSourceSchema,
   status: DiscoveryRunStatusSchema,
   plan: SearchPlanSchema,
   estimate: DiscoveryEstimateSchema.nullable(),

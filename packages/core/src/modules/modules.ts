@@ -90,6 +90,7 @@ import {
   createProviderTransports,
   CredentialVault,
   MailboxCredentials,
+  DataProviderAccess,
   PLATFORM_CREDENTIALS,
   platformCredentialsFromEnv,
   PROVENANCE_SINK,
@@ -487,6 +488,7 @@ export class IntegrationsModule {
       ProviderCaller,
       ConnectionsService,
       MailboxCredentials,
+      DataProviderAccess,
     ];
     return { module: IntegrationsModule, global: true, providers, exports: providers };
   }

@@ -26,12 +26,17 @@ import { normalizeDomain, SuppressionChecker } from '../../compliance/index.js';
 import { normalizeEmail } from '../../identity/domain/index.js';
 import {
   type CompanyProfile,
+  DataProviderAccess,
+  type DataProviderKey,
   type FoundEmail,
+  type ProviderCallContext,
   ProviderCaller,
   ProviderError,
 } from '../../integrations/index.js';
 import { isWebmailDomain, replaceFieldProvenance } from '../../prospecting/index.js';
 import {
+  companyEnrichmentCreditKey,
+  emailFinderCreditKey,
   fillBlanks,
   provenanceValues,
   researchCreditKey,
@@ -39,13 +44,15 @@ import {
   researchIsFresh,
 } from '../domain/index.js';
 import type { EnrichmentJobRef } from '../infrastructure/enrichment-jobs.js';
-import { DATA_PROVIDER } from './enrichment.service.js';
 
 /** Records per job run; the processor re-enqueues while more are pending. */
 const BATCH = 50;
 /** Homepage research is slower (fetch + AI): fewer per run. */
 const RESEARCH_BATCH = 10;
-/** Failures only the customer can fix (their Hunter key or plan): stop and clear the markers. */
+/**
+ * Failures only the key's owner can fix (the customer's Hunter key or plan; on our key, ours):
+ * stop and clear the markers.
+ */
 const FATAL = new Set(['AUTH', 'NOT_CONNECTED', 'QUOTA_EXHAUSTED', 'PLAN_LIMITED']);
 /** This record's request was wrong or its answer unreadable: skip it. */
 const RECORD_FAILURES = new Set(['BAD_REQUEST', 'INVALID_RESPONSE']);
@@ -55,6 +62,11 @@ export interface EnrichmentRunResult {
   /** More records are pending: run again. */
   more: boolean;
   stopped: 'NO_DATA_PROVIDER' | 'PROVIDER_STOPPED' | 'NO_CREDITS' | null;
+}
+
+/** Credits held for one paid call on our own key (ADR-0055). */
+interface CreditHold {
+  reservationId: string;
 }
 
 /** AIC-ACT-RES (15 §6): the only effect is storing checked, sourced, company-level facts. */
@@ -99,6 +111,7 @@ export class EnrichmentRunner {
     private readonly prisma: PrismaService,
     private readonly caller: ProviderCaller,
     private readonly credits: CreditsService,
+    private readonly dataProviders: DataProviderAccess,
     private readonly suppression: SuppressionChecker,
     private readonly pipeline: AiActionPipeline,
     private readonly events: EventEmitter2,
@@ -116,8 +129,8 @@ export class EnrichmentRunner {
   ): Promise<EnrichmentRunResult> {
     const db = createTenantClient(this.prisma, ref.workspaceId);
     const marker = { emailSearchRequestedAt: { not: null } } as const;
-    const connectionId = await this.connection(db, ref.workspaceId);
-    if (!connectionId) return this.stop(ref, 'find-email', 'NO_DATA_PROVIDER');
+    const key = await this.dataProviders.forJob(db, ref.workspaceId);
+    if (!key) return this.stop(ref, 'find-email', 'NO_DATA_PROVIDER');
     const pending = await db.contact.findMany({
       where: { workspaceId: ref.workspaceId, ...marker },
       select: {
@@ -162,15 +175,18 @@ export class EnrichmentRunner {
         await clear();
         continue;
       }
+      // On our key: hold 1 credit; charged only when an address is stored (ADR-0055).
+      const hold = await this.hold(key, ref, 'EMAIL_FINDER', {
+        idempotencyKey: emailFinderCreditKey(c.id, this.now()),
+        reference: { type: 'contact', id: c.id },
+      });
+      if (hold === 'NO_CREDITS') return this.stop(ref, 'find-email', 'NO_CREDITS');
       let found: FoundEmail | null;
       let dataSourceId: string | null;
       try {
         const call = await this.caller.call(
           {
-            workspaceId: ref.workspaceId,
-            provider: DATA_PROVIDER,
-            connectionId,
-            actorUserId: ref.actorUserId,
+            ...this.keyContext(key, ref),
             entityType: 'contact',
             entityId: c.id,
             provenance: { type: 'ENRICHMENT', lawfulBasis: c.lawfulBasis },
@@ -192,12 +208,14 @@ export class EnrichmentRunner {
         found = call.value;
         dataSourceId = call.dataSourceId;
       } catch (error) {
-        const stop = await this.providerFailure(error, clear);
+        await this.release(ref, hold);
+        const stop = await this.providerFailure(error, clear, key);
         if (stop) return this.stop(ref, 'find-email', 'PROVIDER_STOPPED');
         continue;
       }
       done += 1;
       if (!found) {
+        await this.release(ref, hold);
         // ENR-01 AC2: nobody found; the contact cannot be enrolled until it has an address.
         await db.contact.updateMany({
           where: { id: c.id, workspaceId: ref.workspaceId, email: null },
@@ -205,9 +223,18 @@ export class EnrichmentRunner {
         });
         continue;
       }
-      if (await this.storeFoundEmail(db, ref.workspaceId, c.id, found, dataSourceId)) {
+      let stored = false;
+      try {
+        stored = await this.storeFoundEmail(db, ref.workspaceId, c.id, found, dataSourceId);
+      } catch (error) {
+        await this.release(ref, hold);
+        throw error;
+      }
+      if (stored) {
+        if (hold) await this.credits.settle(ref.workspaceId, hold.reservationId);
         firstFound ??= c.id;
       } else {
+        await this.release(ref, hold);
         await clear();
       }
     }
@@ -281,8 +308,8 @@ export class EnrichmentRunner {
     keepAlive: () => Promise<void> = () => Promise.resolve(),
   ): Promise<EnrichmentRunResult> {
     const db = createTenantClient(this.prisma, ref.workspaceId);
-    const connectionId = await this.connection(db, ref.workspaceId);
-    if (!connectionId) return this.stop(ref, 'company', 'NO_DATA_PROVIDER');
+    const key = await this.dataProviders.forJob(db, ref.workspaceId);
+    if (!key) return this.stop(ref, 'company', 'NO_DATA_PROVIDER');
     const pending = await db.company.findMany({
       where: { workspaceId: ref.workspaceId, enrichmentRequestedAt: { not: null } },
       select: {
@@ -323,15 +350,18 @@ export class EnrichmentRunner {
         await clear();
         continue;
       }
+      // On our key: hold 1 credit; charged only when a field was filled (ADR-0055).
+      const hold = await this.hold(key, ref, 'COMPANY_ENRICHMENT', {
+        idempotencyKey: companyEnrichmentCreditKey(c.id, this.now()),
+        reference: { type: 'company', id: c.id },
+      });
+      if (hold === 'NO_CREDITS') return this.stop(ref, 'company', 'NO_CREDITS');
       let profile: CompanyProfile | null;
       let dataSourceId: string | null;
       try {
         const call = await this.caller.call(
           {
-            workspaceId: ref.workspaceId,
-            provider: DATA_PROVIDER,
-            connectionId,
-            actorUserId: ref.actorUserId,
+            ...this.keyContext(key, ref),
             entityType: 'company',
             entityId: c.id,
             provenance: { type: 'ENRICHMENT', lawfulBasis: 'LEGITIMATE_INTEREST' },
@@ -349,38 +379,59 @@ export class EnrichmentRunner {
         profile = call.value;
         dataSourceId = call.dataSourceId;
       } catch (error) {
-        const stop = await this.providerFailure(error, clear);
+        await this.release(ref, hold);
+        const stop = await this.providerFailure(error, clear, key);
         if (stop) return this.stop(ref, 'company', 'PROVIDER_STOPPED');
         continue;
       }
       done += 1;
       const filled = profile ? fillBlanks(c, profile) : {};
       const now = this.now();
-      await db.$transaction(async (raw) => {
-        const tx = raw as unknown as TenantClient;
-        const changed = Object.keys(filled).length > 0;
-        await tx.company.updateMany({
-          where: { id: c.id, workspaceId: ref.workspaceId },
-          data: {
-            ...filled,
-            enrichedAt: now,
-            enrichmentRequestedAt: null,
-            ...(changed ? { rowVersion: { increment: 1 } } : {}),
-          },
-        });
-        if (changed && dataSourceId) {
-          await replaceFieldProvenance(
-            tx,
-            ref.workspaceId,
-            dataSourceId,
-            { companyId: c.id },
-            provenanceValues(filled),
-            now,
-          );
-        }
-      });
+      try {
+        await this.storeCompany(db, ref, c.id, filled, dataSourceId, now);
+      } catch (error) {
+        await this.release(ref, hold);
+        throw error;
+      }
+      if (hold && Object.keys(filled).length > 0) {
+        await this.credits.settle(ref.workspaceId, hold.reservationId);
+      } else await this.release(ref, hold);
     }
     return { done, more: await this.hasPending(db, ref.workspaceId, 'company'), stopped: null };
+  }
+
+  /** Fills the blanks found and clears the marker, with field provenance, in one transaction. */
+  private async storeCompany(
+    db: TenantClient,
+    ref: EnrichmentJobRef,
+    companyId: string,
+    filled: ReturnType<typeof fillBlanks>,
+    dataSourceId: string | null,
+    now: Date,
+  ): Promise<void> {
+    const changed = Object.keys(filled).length > 0;
+    await db.$transaction(async (raw) => {
+      const tx = raw as unknown as TenantClient;
+      await tx.company.updateMany({
+        where: { id: companyId, workspaceId: ref.workspaceId },
+        data: {
+          ...filled,
+          enrichedAt: now,
+          enrichmentRequestedAt: null,
+          ...(changed ? { rowVersion: { increment: 1 } } : {}),
+        },
+      });
+      if (changed && dataSourceId) {
+        await replaceFieldProvenance(
+          tx,
+          ref.workspaceId,
+          dataSourceId,
+          { companyId },
+          provenanceValues(filled),
+          now,
+        );
+      }
+    });
   }
 
   // ---------------------------------------------------------------- homepage facts (ENR-04)
@@ -558,9 +609,17 @@ export class EnrichmentRunner {
    * True when the job must stop (the customer's key or plan); a record-level failure clears that
    * record; an outage or rate limit is rethrown so the job retries with backoff.
    */
-  private async providerFailure(error: unknown, clear: () => Promise<unknown>): Promise<boolean> {
+  private async providerFailure(
+    error: unknown,
+    clear: () => Promise<unknown>,
+    key: DataProviderKey,
+  ): Promise<boolean> {
     const kind = error instanceof ProviderError ? error.kind : null;
-    if (kind && FATAL.has(kind)) return true;
+    if (kind && FATAL.has(kind)) {
+      // Our own key refused or out of quota: an ops problem, not the customer's (ADR-0055).
+      if (key.source === 'PLATFORM') this.logger.error({ kind }, 'enrichment.platform_key_failed');
+      return true;
+    }
     if (kind && RECORD_FAILURES.has(kind)) {
       await clear();
       return false;
@@ -568,13 +627,41 @@ export class EnrichmentRunner {
     throw error;
   }
 
-  private async connection(db: TenantClient, workspaceId: string): Promise<string | null> {
-    const row = await db.providerConnection.findFirst({
-      where: { workspaceId, provider: DATA_PROVIDER, revokedAt: null, status: { not: 'ERROR' } },
-      select: { id: true },
-      orderBy: { createdAt: 'asc' },
+  /** Who pays for a call: the workspace's own key, or ours (credits, ADR-0055). */
+  private keyContext(
+    key: DataProviderKey,
+    ref: EnrichmentJobRef,
+  ): Omit<ProviderCallContext, 'entityType' | 'entityId'> {
+    return {
+      workspaceId: ref.workspaceId,
+      provider: key.provider,
+      actorUserId: ref.actorUserId,
+      ...(key.source === 'BYOK' ? { connectionId: key.connectionId } : { platform: true as const }),
+    };
+  }
+
+  /**
+   * On our key, holds 1 credit before the paid call (null on the workspace's own key: free).
+   * `NO_CREDITS` stops the job, as research does.
+   */
+  private async hold(
+    key: DataProviderKey,
+    ref: EnrichmentJobRef,
+    action: 'EMAIL_FINDER' | 'COMPANY_ENRICHMENT',
+    request: { idempotencyKey: string; reference: { type: string; id: string } },
+  ): Promise<CreditHold | null | 'NO_CREDITS'> {
+    if (key.source === 'BYOK') return null;
+    const held = await this.credits.reserve({
+      workspaceId: ref.workspaceId,
+      action,
+      actorUserId: ref.actorUserId,
+      ...request,
     });
-    return row?.id ?? null;
+    return held.ok ? { reservationId: held.reservationId } : 'NO_CREDITS';
+  }
+
+  private async release(ref: EnrichmentJobRef, hold: CreditHold | null): Promise<void> {
+    if (hold) await this.credits.release(ref.workspaceId, hold.reservationId, 'FAILED');
   }
 
   private async hasPending(

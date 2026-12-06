@@ -105,3 +105,25 @@ export const ConnectionTestResultSchema = z.object({
   connection: ProviderConnectionSchema,
 });
 export type ConnectionTestResult = z.infer<typeof ConnectionTestResultSchema>;
+
+/**
+ * Whose data-provider key discovery, Find email and Enrich company use (owner decision
+ * 2026-12-06, ADR-0055): the workspace's own key when connected (`BYOK`, 0 credits), otherwise
+ * the platform's key (`PLATFORM`, credits per result found), or none (`NONE`).
+ */
+export const DATA_CREDENTIAL_SOURCES = ['BYOK', 'PLATFORM'] as const;
+export const DataCredentialSourceSchema = z.enum(DATA_CREDENTIAL_SOURCES);
+export type DataCredentialSource = z.infer<typeof DataCredentialSourceSchema>;
+
+export const DataSourceInfoSchema = z.object({
+  source: z.enum(['BYOK', 'PLATFORM', 'NONE']),
+  provider: ByokProviderKeySchema,
+  providerName: z.string(),
+  /** The workspace's own key status when `BYOK` (an `ERROR` key is never replaced silently). */
+  status: ConnectionStatusSchema.nullable(),
+  /** Credits per contact found (discovery, Find email) when `PLATFORM`; 0 otherwise. */
+  creditsPerContact: z.number().int().nonnegative(),
+  /** Credits when Enrich company fills at least one field, when `PLATFORM`; 0 otherwise. */
+  creditsPerCompany: z.number().int().nonnegative(),
+});
+export type DataSourceInfo = z.infer<typeof DataSourceInfoSchema>;

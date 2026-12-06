@@ -1,11 +1,17 @@
 /* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-call -- supertest bodies are untyped JSON; each assertion checks their shape. */
 // PRD DISC-02 (plan from an active ICP, estimate, confirmation above 500) and DISC-03 (start,
 // cancel, progress, run history, "View leads") for P2.3, against the fake Hunter: role matrix,
-// the stored-contact limit, cross-tenant 404s on every route, audit.
+// the stored-contact limit, cross-tenant 404s on every route, audit. Without a workspace key the
+// run uses our own Hunter key and credits (ADR-0055).
 import { randomBytes } from 'node:crypto';
 import { QUEUE_NAMES } from '@lga/contracts';
-import { QueueRegistry, SharedCircuitBreaker } from '@lga/core';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  PLATFORM_CREDENTIALS,
+  type PlatformCredentials,
+  QueueRegistry,
+  SharedCircuitBreaker,
+} from '@lga/core';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Harness, type TestUser } from '../auth/harness.js';
 
 let h: Harness;
@@ -96,11 +102,103 @@ afterAll(async () => {
   await h?.close();
 });
 
-describe('before a data provider is connected', () => {
-  it('asks to connect one (DISC-01 prerequisite)', async () => {
-    const res = await owner.client.post(ws('/discovery-runs'), { icpId }, idem());
-    expect(res.status).toBe(422);
-    expect(res.body.reason).toBe('NO_DATA_PROVIDER');
+describe('without a workspace key: our own Hunter key and credits (ADR-0055)', () => {
+  it('tells every member which key is used and what it costs; outsiders get 404', async () => {
+    for (const user of [owner, admin, member, reader]) {
+      const res = await user.client.get(ws('/integrations/data-source'));
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({
+        source: 'PLATFORM',
+        provider: 'hunter',
+        providerName: 'Hunter',
+        status: null,
+        creditsPerContact: 1,
+        creditsPerCompany: 1,
+      });
+    }
+    expect((await outsider.client.get(ws('/integrations/data-source'))).status).toBe(404);
+  });
+
+  it('asks to connect a key when this server has no key of its own', async () => {
+    const platform = h.app.get<PlatformCredentials>(PLATFORM_CREDENTIALS);
+    const original = platform.keyFor.bind(platform);
+    const spy = vi
+      .spyOn(platform, 'keyFor')
+      .mockImplementation((p) => (p === 'hunter' ? null : original(p)));
+    try {
+      const res = await owner.client.post(ws('/discovery-runs'), { icpId }, idem());
+      expect(res.status).toBe(422);
+      expect(res.body.reason).toBe('NO_DATA_PROVIDER');
+      expect((await owner.client.get(ws('/integrations/data-source'))).body.source).toBe('NONE');
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('estimates in credits, refuses to start with none, and starts with credits', async () => {
+    const run = await planned();
+    expect(run.credentialSource).toBe('PLATFORM');
+    expect(run.estimate).toMatchObject({
+      credentialSource: 'PLATFORM',
+      discoveryCredits: run.estimate.contacts,
+      providerSearchesRemaining: null,
+    });
+    const confirmed = { confirmed: run.estimate.requiresConfirmation };
+
+    const grants = await h.prisma.creditGrant.findMany({ where: { workspaceId } });
+    await h.prisma.creditGrant.updateMany({
+      where: { workspaceId },
+      data: { remainingMillicredits: 0n },
+    });
+    try {
+      const refused = await owner.client.post(
+        ws(`/discovery-runs/${run.id}/start`),
+        confirmed,
+        idem(),
+      );
+      expect(refused.status).toBe(402);
+      expect(refused.body.code).toBe('CREDITS_INSUFFICIENT');
+    } finally {
+      for (const g of grants) {
+        await h.prisma.creditGrant.update({
+          where: { id: g.id },
+          data: { remainingMillicredits: g.remainingMillicredits },
+        });
+      }
+    }
+
+    const started = await owner.client.post(
+      ws(`/discovery-runs/${run.id}/start`),
+      confirmed,
+      idem(),
+    );
+    expect(started.status, JSON.stringify(started.body)).toBe(202);
+    expect(started.body).toMatchObject({ status: 'QUEUED', credentialSource: 'PLATFORM' });
+    const audit = await h.prisma.auditLog.findFirst({
+      where: { workspaceId, action: 'discovery.started', targetId: run.id },
+    });
+    expect(audit?.metadata).toMatchObject({ credentialSource: 'PLATFORM' });
+    // Free the ICP for the tests below (one active run per ICP).
+    await owner.client.post(ws(`/discovery-runs/${run.id}/cancel`), {}, idem());
+    await h.app.get(QueueRegistry).get(QUEUE_NAMES.discovery).drain(true);
+  });
+
+  it('refuses to start when a key was connected after the estimate', async () => {
+    const run = await planned();
+    const conn = await h.prisma.providerConnection.create({
+      data: { workspaceId, provider: 'hunter', category: 'DATA' },
+    });
+    try {
+      const res = await owner.client.post(
+        ws(`/discovery-runs/${run.id}/start`),
+        { confirmed: true },
+        idem(),
+      );
+      expect(res.status).toBe(409);
+      expect(res.body.reason).toBe('CREDENTIAL_SOURCE_CHANGED');
+    } finally {
+      await h.prisma.providerConnection.delete({ where: { id: conn.id } });
+    }
   });
 });
 

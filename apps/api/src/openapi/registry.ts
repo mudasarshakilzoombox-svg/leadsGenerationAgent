@@ -145,6 +145,7 @@ import {
   OnboardingStateSchema,
   ConnectionTestResultSchema,
   CreateConnectionRequestSchema,
+  DataSourceInfoSchema,
   ProviderConnectionSchema,
   RotateCredentialsRequestSchema,
   CompanyFactsSchema,
@@ -676,6 +677,12 @@ export const ROUTE_DOCS: Record<string, RouteDoc> = {
     response: IntegrationsSchema,
   },
   // ---- Integrations (DISC-01, ADR-0044)
+  'GET workspaces/:workspaceId/integrations/data-source': {
+    tag: 'Integrations',
+    summary:
+      'Whose data-provider key discovery and enrichment use (own key or ours) and its credit cost (ADR-0055)',
+    response: DataSourceInfoSchema,
+  },
   'POST workspaces/:workspaceId/integrations': {
     tag: 'Integrations',
     summary: 'Connect a provider with your own API key (tested before it is stored)',
@@ -869,18 +876,20 @@ export const ROUTE_DOCS: Record<string, RouteDoc> = {
   },
   'POST workspaces/:workspaceId/contacts/enrich': {
     tag: 'Enrichment',
-    summary: "Find missing emails with the workspace's Hunter key",
+    summary:
+      'Find missing emails (own Hunter key: 0 credits; ours: 1 credit per email found, ADR-0055)',
     body: ContactIdsRequestSchema,
     response: EnrichmentRequestResultSchema,
   },
   'POST workspaces/:workspaceId/contacts/:contactId/enrich': {
     tag: 'Enrichment',
-    summary: "Find this contact's email with the workspace's Hunter key",
+    summary: "Find this contact's email (our key: 1 credit when found)",
     response: EnrichmentRequestResultSchema,
   },
   'POST workspaces/:workspaceId/companies/enrich': {
     tag: 'Enrichment',
-    summary: "Fill missing company details with the workspace's Hunter key",
+    summary:
+      'Fill missing company details (own Hunter key: 0 credits; ours: 1 credit when fields are filled)',
     body: CompanyIdsRequestSchema,
     response: EnrichmentRequestResultSchema,
   },

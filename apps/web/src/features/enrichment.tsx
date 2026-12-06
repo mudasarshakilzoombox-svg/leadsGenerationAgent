@@ -42,13 +42,15 @@ import { api, idempotencyKey } from '@/lib/api/client';
 import { ApiError, errorMessage } from '@/lib/api/errors';
 import { formatDate, humanize } from '@/lib/format';
 import { useCan, useWorkspace } from '@/lib/workspace-context';
+import { useDataSource } from './data-source';
 
 /**
  * Verification and enrichment actions (PRD ENR-01 to ENR-04 basic, ADR-0050). Requests only queue
  * work; the grids and detail pages show "Verifying…" / "Finding facts…" until the worker is done.
  * Verification costs 1 credit per address (free when checked in the last 60 days); homepage facts
- * cost 2 credits per company (free within 90 days); finding emails and company details use the
- * workspace's own Hunter key.
+ * cost 2 credits per company (free within 90 days). Finding emails and company details are free
+ * on the workspace's own Hunter key; on ours (ADR-0055) they cost 1 credit per email found or
+ * company filled in.
  */
 
 export type EnrichmentKind = 'verify' | 'find-email' | 'enrich' | 'research';
@@ -166,15 +168,30 @@ const LABEL: Record<EnrichmentKind, string> = {
 };
 
 /** What a credit-spending request may cost, shown before it is sent. */
-function costLine(kind: 'verify' | 'research', n: number): string {
-  return kind === 'verify'
-    ? `Uses up to ${count(n, ['credit', 'credits'])} (1 per email). Emails checked in the last 60 days are free, and so are checks the verifier cannot answer.`
-    : `Uses up to ${count(n * 2, ['credit', 'credits'])} (2 per company), only when facts are found. Companies researched in the last 90 days are free.`;
+function costLine(kind: EnrichmentKind, n: number, provider: string): string {
+  switch (kind) {
+    case 'verify':
+      return `Uses up to ${count(n, ['credit', 'credits'])} (1 per email). Emails checked in the last 60 days are free, and so are checks the verifier cannot answer.`;
+    case 'research':
+      return `Uses up to ${count(n * 2, ['credit', 'credits'])} (2 per company), only when facts are found. Companies researched in the last 90 days are free.`;
+    case 'find-email':
+      return `Uses our ${provider} account: up to ${count(n, ['credit', 'credits'])}, 1 per email found. Contacts with no email found are free.`;
+    case 'enrich':
+      return `Uses our ${provider} account: up to ${count(n, ['credit', 'credits'])}, 1 per company whose details get filled in. Nothing new found is free.`;
+  }
 }
 
+const CONFIRM: Record<EnrichmentKind, { title: string; label: string }> = {
+  verify: { title: 'Verify', label: 'Verify' },
+  research: { title: 'Find homepage facts for', label: 'Find facts' },
+  'find-email': { title: 'Find emails for', label: 'Find emails' },
+  enrich: { title: 'Enrich', label: 'Enrich' },
+};
+
 /**
- * One enrichment action button. Credit-spending actions (verify, homepage facts) ask for
- * confirmation with the most they can cost; the others run at once. Hidden without permission.
+ * One enrichment action button. Credit-spending actions (verify, homepage facts, and Find email
+ * and Enrich on our Hunter key) ask for confirmation with the most they can cost; the others run
+ * at once. Hidden without permission.
  */
 export function EnrichmentButton({
   kind,
@@ -190,6 +207,11 @@ export function EnrichmentButton({
 } & Omit<ComponentProps<typeof Button>, 'onClick' | 'children'>) {
   const allowed = useCan(PERMISSION[kind]);
   const [confirm, setConfirm] = useState(false);
+  const usesDataProvider = kind === 'find-email' || kind === 'enrich';
+  const sourceQuery = useDataSource(undefined, usesDataProvider && allowed);
+  const source = sourceQuery.data;
+  // Until it is known whose key is used, the cost is unknown: wait rather than run unconfirmed.
+  const sourcePending = usesDataProvider && sourceQuery.isPending;
   const request = useEnrichmentRequest(kind, () => {
     setConfirm(false);
     onDone?.();
@@ -197,12 +219,13 @@ export function EnrichmentButton({
   if (!allowed) return null;
   const Icon = ICON[kind];
   const text = label ?? LABEL[kind];
-  const spendsCredits = kind === 'verify' || kind === 'research';
+  const spendsCredits =
+    kind === 'verify' || kind === 'research' || (usesDataProvider && source?.source === 'PLATFORM');
   return (
     <>
       <Button
         {...button}
-        disabled={request.isPending || ids.length === 0 || button.disabled}
+        disabled={request.isPending || sourcePending || ids.length === 0 || button.disabled}
         onClick={() => (spendsCredits ? setConfirm(true) : request.mutate(ids))}
       >
         {request.isPending ? (
@@ -217,13 +240,9 @@ export function EnrichmentButton({
           open={confirm}
           onOpenChange={setConfirm}
           destructive={false}
-          title={
-            kind === 'verify'
-              ? `Verify ${count(ids.length, NOUN.verify)}?`
-              : `Find homepage facts for ${count(ids.length, NOUN.research)}?`
-          }
-          consequence={costLine(kind, ids.length)}
-          confirmLabel={kind === 'verify' ? 'Verify' : 'Find facts'}
+          title={`${CONFIRM[kind].title} ${count(ids.length, NOUN[kind])}?`}
+          consequence={costLine(kind, ids.length, source?.providerName ?? 'Hunter')}
+          confirmLabel={CONFIRM[kind].label}
           pending={request.isPending}
           onConfirm={() => request.mutate(ids)}
         />

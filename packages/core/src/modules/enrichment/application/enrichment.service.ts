@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import {
   type CompanyFacts,
   type CreateFactRequest,
@@ -7,14 +7,12 @@ import {
   type EnrichmentSkipReason,
   RESEARCH_CACHE_DAYS,
 } from '@lga/contracts';
-import { APP_CONFIG } from '../../../config/config.module.js';
-import type { BaseServerEnv } from '../../../config/env.js';
 import { DomainError } from '../../../errors/domain-error.js';
 import type { WorkspaceAccess } from '../../../tenancy/workspace-access.service.js';
 import { AuditService, type RequestMeta } from '../../audit/index.js';
 import { CreditsService } from '../../billing/index.js';
 import { normalizeDomain, SuppressionChecker } from '../../compliance/index.js';
-import { isProviderAvailable, providerDefinition } from '../../integrations/index.js';
+import { DataProviderAccess } from '../../integrations/index.js';
 import { ProspectsQueries } from '../../prospects/index.js';
 import { ENRICHMENT_REQUEST_LIMIT } from '../../verification/index.js';
 import { RateLimiter } from '../../../platform/rate-limit/rate-limiter.js';
@@ -27,7 +25,7 @@ import {
 } from '../domain/index.js';
 import { type EnrichmentKind, EnrichmentJobs } from '../infrastructure/enrichment-jobs.js';
 
-/** The BYOK data provider used for finding emails and company enrichment (Gate 1). */
+/** The data provider used for finding emails and company enrichment (Gate 1, ADR-0055). */
 export const DATA_PROVIDER = 'hunter';
 const RESEARCH_MILLI = CreditsService.cost('RESEARCH');
 
@@ -36,8 +34,9 @@ type Skipped = EnrichmentRequestResult['skipped'];
 /**
  * Enrichment requests (PRD ENR-01, ENR-03, ENR-04 basic; ADR-0050). Each request marks the
  * records and enqueues one job per workspace; the worker does the provider and AI calls.
- * - Find email (ENR-01) and company enrichment (ENR-03) use the customer's own Hunter key: 0
- *   credits.
+ * - Find email (ENR-01) and company enrichment (ENR-03) use the customer's own Hunter key (0
+ *   credits), or ours when none is connected (ADR-0055): 1 credit per email found, 1 per company
+ *   with fields filled, charged by the job.
  * - Homepage facts (ENR-04) cost 2 credits per company, reserved by the job, and are not charged
  *   again within 90 days.
  * Facts can be added (always with a source) or removed by hand (ENR-04 AC3).
@@ -51,7 +50,7 @@ export class EnrichmentService {
     private readonly audit: AuditService,
     private readonly limiter: RateLimiter,
     private readonly suppression: SuppressionChecker,
-    @Inject(APP_CONFIG) private readonly env: Pick<BaseServerEnv, 'INTEGRATIONS_MODE'>,
+    private readonly dataProviders: DataProviderAccess,
   ) {}
 
   /** POST /contacts/enrich and /contacts/:id/enrich: find missing emails (ENR-01). */
@@ -61,7 +60,7 @@ export class EnrichmentService {
     meta: RequestMeta,
   ): Promise<EnrichmentRequestResult> {
     await this.limiter.consume(ENRICHMENT_REQUEST_LIMIT, access.workspaceId);
-    await this.assertDataProvider(access);
+    await this.assertDataProvider(access, 'Finding an email');
     const rows = await access.db.contact.findMany({
       where: { workspaceId: access.workspaceId, id: { in: [...contactIds] } },
       select: {
@@ -115,7 +114,7 @@ export class EnrichmentService {
     meta: RequestMeta,
   ): Promise<EnrichmentRequestResult> {
     await this.limiter.consume(ENRICHMENT_REQUEST_LIMIT, access.workspaceId);
-    await this.assertDataProvider(access);
+    await this.assertDataProvider(access, 'Enriching a company');
     const rows = await access.db.company.findMany({
       where: { workspaceId: access.workspaceId, id: { in: [...companyIds] } },
       select: {
@@ -271,33 +270,18 @@ export class EnrichmentService {
   }
 
   /**
-   * The workspace's Hunter key must be connected and healthy (BYOK, 0 credits). Same messages as
-   * discovery (ADR-0047).
+   * A usable key (ADR-0055): the workspace's own Hunter key when connected and healthy, else ours
+   * when this server has one; then, on ours, at least 1 credit must be available (PRD §9).
    */
-  private async assertDataProvider(access: WorkspaceAccess): Promise<void> {
-    const def = providerDefinition(DATA_PROVIDER)!;
-    if (!isProviderAvailable(def, this.env.INTEGRATIONS_MODE)) {
-      throw new DomainError('UNPROCESSABLE', `${def.name} enrichment is not available yet.`, {
-        extensions: { reason: 'PROVIDER_UNAVAILABLE', provider: def.key },
-      });
-    }
-    const row = await access.db.providerConnection.findFirst({
-      where: { workspaceId: access.workspaceId, provider: DATA_PROVIDER, revokedAt: null },
-      select: { status: true },
-      orderBy: { createdAt: 'asc' },
-    });
-    if (!row) {
+  private async assertDataProvider(access: WorkspaceAccess, what: string): Promise<void> {
+    const key = await this.dataProviders.resolve(access.db, access.workspaceId, 'enrichment');
+    if (key.source !== 'PLATFORM') return;
+    const balance = await this.credits.balance(access.workspaceId);
+    if (balance.availableMillicredits < CreditsService.cost('EMAIL_FINDER')) {
       throw new DomainError(
-        'UNPROCESSABLE',
-        `Connect your ${def.name} key on the Channels page to find emails and enrich companies.`,
-        { extensions: { reason: 'NO_DATA_PROVIDER' } },
-      );
-    }
-    if (row.status === 'ERROR') {
-      throw new DomainError(
-        'UNPROCESSABLE',
-        `Your ${def.name} key needs attention. Fix it on the Channels page, then try again.`,
-        { extensions: { reason: 'DATA_PROVIDER_ERROR', provider: def.key } },
+        'CREDITS_INSUFFICIENT',
+        `${what} uses 1 credit when something is found, and none are available.`,
+        { extensions: { required: 1, available: 0 } },
       );
     }
   }

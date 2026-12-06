@@ -4,6 +4,7 @@
 - **Implements:** PRD ENR-01 (find email), ENR-02 (verification), ENR-03 (company enrichment), ENR-04 basic
   (homepage facts). Amends INTEGRATIONS §5, 06-background-jobs (verification flow), 10-billing §5.1 (freshness
   rule) and DATABASE_DESIGN (new columns).
+- **Amended by [ADR-0055](ADR-0055-platform-data-key.md) (2026-12-06):** without a key of the workspace's own, these calls use our Hunter key and are charged in credits per result found.
 - **Owner decisions (2026-12-04):**
   1. The platform verifier is **MillionVerifier**. Bouncer stays the documented fallback.
   2. **INVALID and DISPOSABLE: status now, suppression list later.** P2.6 stores the status. Enrollment and

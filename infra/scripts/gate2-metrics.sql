@@ -84,7 +84,8 @@ FROM credit_grants WHERE workspace_id = :'ws' ORDER BY expires_at;
 
 \echo '-- 4b. Charges per action against PRD §8.4 (off_price = settled rows not a whole multiple of the unit).'
 WITH prd(action, unit) AS (VALUES ('VERIFICATION', 1000), ('AI_DRAFT', 1000), ('AI_REPLY', 1000),
-  ('RESEARCH', 2000), ('WEBSITE_ANALYSIS', 20000), ('ICP_GENERATION', 5000), ('SCORE_ADJUST', 200))
+  ('RESEARCH', 2000), ('WEBSITE_ANALYSIS', 20000), ('ICP_GENERATION', 5000), ('SCORE_ADJUST', 200),
+  ('DISCOVERY_CONTACT', 1000), ('EMAIL_FINDER', 1000), ('COMPANY_ENRICHMENT', 1000))
 SELECT u.action, u.status, count(*) AS rows, sum(u.quantity) AS millicredits,
        count(*) FILTER (WHERE u.status = 'SETTLED' AND u.quantity % p.unit <> 0) AS off_price,
        count(*) FILTER (WHERE u.shortfall_millicredits > 0) AS with_shortfall

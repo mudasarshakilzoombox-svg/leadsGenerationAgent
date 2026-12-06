@@ -6,8 +6,13 @@
 // 404s on every route.
 import { randomBytes } from 'node:crypto';
 import { CompanyFactsSchema, EnrichmentRequestResultSchema, QUEUE_NAMES } from '@lga/contracts';
-import { QueueRegistry, SharedCircuitBreaker } from '@lga/core';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  PLATFORM_CREDENTIALS,
+  type PlatformCredentials,
+  QueueRegistry,
+  SharedCircuitBreaker,
+} from '@lga/core';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Harness, type TestUser } from '../auth/harness.js';
 
 let h: Harness;
@@ -173,10 +178,18 @@ describe('POST /verifications (ENR-02)', () => {
     await client.post('/auth/login', { email, password });
     const created = await client.post('/workspaces', { name: 'Unverified Co' });
     h.trackWorkspace(created.body.id);
-    for (const route of ['/verifications', '/companies/research']) {
+    // Find email and company enrichment may run on our key and spend credits too (ADR-0055).
+    for (const route of [
+      '/verifications',
+      '/companies/research',
+      '/contacts/enrich',
+      '/companies/enrich',
+    ]) {
       const res = await client.post(
         `/workspaces/${created.body.id}${route}`,
-        route === '/verifications' ? { contactIds: [unknownId] } : { companyIds: [unknownId] },
+        route.startsWith('/contacts') || route === '/verifications'
+          ? { contactIds: [unknownId] }
+          : { companyIds: [unknownId] },
         idem(),
       );
       expect(res.status, route).toBe(403);
@@ -186,20 +199,63 @@ describe('POST /verifications (ENR-02)', () => {
 });
 
 describe('find email and company enrichment (ENR-01, ENR-03)', () => {
-  it('asks to connect Hunter first', async () => {
+  it('asks to connect Hunter when this server has no key of its own', async () => {
+    const platform = h.app.get<PlatformCredentials>(PLATFORM_CREDENTIALS);
+    const original = platform.keyFor.bind(platform);
+    const spy = vi
+      .spyOn(platform, 'keyFor')
+      .mockImplementation((p) => (p === 'hunter' ? null : original(p)));
+    try {
+      const res = await owner.client.post(
+        path('/contacts/enrich'),
+        { contactIds: [c.noEmail] },
+        idem(),
+      );
+      expect(res.status).toBe(422);
+      expect(res.body.reason).toBe('NO_DATA_PROVIDER');
+      const company = await owner.client.post(
+        path('/companies/enrich'),
+        { companyIds: [co.acme] },
+        idem(),
+      );
+      expect(company.status).toBe(422);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('without a workspace key, queues on our key, and refuses with no credits (ADR-0055)', async () => {
     const res = await owner.client.post(
       path('/contacts/enrich'),
       { contactIds: [c.noEmail] },
       idem(),
     );
-    expect(res.status).toBe(422);
-    expect(res.body.reason).toBe('NO_DATA_PROVIDER');
-    const company = await owner.client.post(
-      path('/companies/enrich'),
-      { companyIds: [co.acme] },
-      idem(),
-    );
-    expect(company.status).toBe(422);
+    expect(res.status, JSON.stringify(res.body)).toBe(202);
+    expect(res.body).toMatchObject({ queued: 1 });
+
+    const grants = await h.prisma.creditGrant.findMany({ where: { workspaceId: ws } });
+    await h.prisma.creditGrant.updateMany({
+      where: { workspaceId: ws },
+      data: { remainingMillicredits: 0n },
+    });
+    try {
+      const refused = await owner.client.post(path(`/companies/${co.acme}/enrich`), {}, idem());
+      expect(refused.status).toBe(402);
+      expect(refused.body.code).toBe('CREDITS_INSUFFICIENT');
+    } finally {
+      for (const g of grants) {
+        await h.prisma.creditGrant.update({
+          where: { id: g.id },
+          data: { remainingMillicredits: g.remainingMillicredits },
+        });
+      }
+      // Leave the records as the tests below expect them.
+      await h.prisma.contact.updateMany({
+        where: { workspaceId: ws },
+        data: { emailSearchRequestedAt: null },
+      });
+      await h.app.get(QueueRegistry).get(QUEUE_NAMES.enrichment).drain(true);
+    }
   });
 
   it('queues contacts the finder can search and skips the rest', async () => {

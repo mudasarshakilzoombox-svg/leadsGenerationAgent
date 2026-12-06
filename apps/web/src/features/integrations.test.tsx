@@ -1,6 +1,11 @@
 // @vitest-environment jsdom
 // PRD DISC-01 (P2.1, ADR-0044): add, test, replace and revoke BYOK provider keys on Channels.
-import type { Integrations, MembershipSummary, ProviderConnection } from '@lga/contracts';
+import type {
+  DataSourceInfo,
+  Integrations,
+  MembershipSummary,
+  ProviderConnection,
+} from '@lga/contracts';
 import { TooltipProvider } from '@lga/ui/components/misc';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -19,8 +24,24 @@ const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), message: vi.
 vi.mock('sonner', () => ({ toast }));
 
 const fetchMock = vi.fn<typeof fetch>();
+// Which key data-provider actions use (ADR-0055). Answered here, outside `fetchMock`, so the
+// refetch after a key change does not count as the call under test.
+const NO_SOURCE: DataSourceInfo = {
+  source: 'NONE',
+  provider: 'hunter',
+  providerName: 'Hunter',
+  status: null,
+  creditsPerContact: 0,
+  creditsPerCompany: 0,
+};
+let dataSource: DataSourceInfo = NO_SOURCE;
 beforeEach(() => {
-  vi.stubGlobal('fetch', fetchMock);
+  dataSource = NO_SOURCE;
+  vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) =>
+    String(input).endsWith('/integrations/data-source')
+      ? json(200, dataSource)
+      : fetchMock(input, init),
+  );
   fetchMock.mockReset();
   toast.success.mockReset();
   toast.error.mockReset();
@@ -133,7 +154,7 @@ function openActions() {
 describe('Data providers (DISC-01)', () => {
   it('adds a key: tested by the API, sent once, then shown only as its last 4 characters', async () => {
     wrap(<IntegrationsView data={data()} mailboxData={MBX} />);
-    expect(screen.getByText('No provider connected.')).toBeTruthy();
+    expect(screen.getByText(/^No provider connected\./)).toBeTruthy();
     fireEvent.click(screen.getAllByRole('button', { name: /Add provider/ })[0]!);
     const dialog = await screen.findByRole('dialog');
     const keyInput = within(dialog).getByLabelText('Hunter API key') as HTMLInputElement;
@@ -152,6 +173,15 @@ describe('Data providers (DISC-01)', () => {
     expect(call.headers['Idempotency-Key']).toMatch(/^[a-f0-9]{32}$/);
     expect(document.body.textContent).not.toContain('fake_ok_secret_9876wxyz');
     expect(toast.success).toHaveBeenCalled();
+  });
+
+  it('is optional: without a key it says our Hunter account is used, paid in credits (ADR-0055)', async () => {
+    dataSource = { ...NO_SOURCE, source: 'PLATFORM', creditsPerContact: 1, creditsPerCompany: 1 };
+    wrap(<IntegrationsView data={data()} mailboxData={MBX} />);
+    expect(screen.getByText(/Optional\. Connect your own key/)).toBeTruthy();
+    expect(await screen.findByText('Using our Hunter account')).toBeTruthy();
+    expect(screen.getByText(/1 credit per contact found/)).toBeTruthy();
+    expect(screen.queryByText(/No provider connected/)).toBeNull();
   });
 
   it("shows the provider's rejection on the key field", async () => {
@@ -251,7 +281,7 @@ describe('Data providers (DISC-01)', () => {
     expect(confirm.textContent).toContain('cannot be recovered');
     fetchMock.mockImplementationOnce(() => Promise.resolve(new Response(null, { status: 204 })));
     fireEvent.click(within(confirm).getByRole('button', { name: 'Revoke key' }));
-    await waitFor(() => expect(screen.getByText('No provider connected.')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/^No provider connected\./)).toBeTruthy());
     expect(lastCall().url).toBe(`/api/v1/workspaces/w1/integrations/${ID}/revoke`);
   });
 

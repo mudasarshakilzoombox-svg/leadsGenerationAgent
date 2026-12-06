@@ -1,4 +1,4 @@
-import { IcpOverviewSchema, IntegrationsSchema } from '@lga/contracts';
+import { DataSourceInfoSchema, IcpOverviewSchema, IntegrationsSchema } from '@lga/contracts';
 import type { Metadata } from 'next';
 import { DiscoverView } from '@/features/discovery';
 import { serverApi, wsPath } from '@/lib/api/server';
@@ -13,9 +13,10 @@ export default async function DiscoverPage({
 }) {
   const { membership } = await loadWorkspace(params);
   const id = membership.workspace.id;
-  const [overview, integrations] = await Promise.all([
+  const [overview, integrations, dataSource] = await Promise.all([
     serverApi(wsPath(id, 'icps'), IcpOverviewSchema),
     serverApi(wsPath(id, 'integrations'), IntegrationsSchema),
+    serverApi(wsPath(id, 'integrations/data-source'), DataSourceInfoSchema),
   ]);
-  return <DiscoverView overview={overview} integrations={integrations} />;
+  return <DiscoverView overview={overview} integrations={integrations} dataSource={dataSource} />;
 }

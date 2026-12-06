@@ -42,6 +42,11 @@ export interface ProviderCallContext {
   connectionId?: string | undefined;
   /** An unsaved key being tested before it is stored (add, rotate). Never stored or logged here. */
   credential?: string | undefined;
+  /**
+   * Use our own key for a BYOK provider with a platform fallback (Hunter, ADR-0055). The caller
+   * has decided the workspace has no key of its own and reserves credits for the call.
+   */
+  platform?: true | undefined;
   actorUserId?: string | null | undefined;
   /** What the call is about, for attribution (e.g. `provider_connection`, `discovery_run`). */
   entityType?: string | null | undefined;
@@ -123,7 +128,10 @@ export class ProviderCaller {
     const def = providerDefinition(ctx.provider);
     const adapter = providerAdapter(ctx.provider);
     if (!def || !adapter) throw new Error(`No adapter for provider ${ctx.provider}`);
-    const platform = def.credentialSource === 'platform';
+    if (ctx.platform && def.platformFallback !== true) {
+      throw new Error(`${def.key} has no platform key fallback`);
+    }
+    const platform = def.credentialSource === 'platform' || ctx.platform === true;
     if (!platform && !ctx.connectionId && ctx.credential === undefined) {
       throw new Error('A provider call needs a connection or a credential');
     }

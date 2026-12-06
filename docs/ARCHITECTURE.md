@@ -590,7 +590,7 @@ app/
 | Billing | `GET /billing/plans`, `GET /billing/subscription`, `POST /billing/checkout` (plan or credit pack), `POST /billing/portal`, `GET /billing/usage`, `GET /billing/credits` (balance + grants + notice level) and `GET /billing/credits/history` (ledger, signed cursor): implemented in P2.2 (ADR-0046) |
 | Notifications | `GET /notifications`, `POST /notifications/:id/read`, `PATCH /me/notification-preferences` |
 | Platform admin (`SUPER_ADMIN`, `/api/v1/admin`) | `/admin/workspaces`, `PATCH /admin/workspaces/:id/standing`, `POST /admin/workspaces/:id/credit-adjustments`, `POST /admin/kill-switches`, `POST /admin/impersonations`, `GET /admin/system-health` |
-| Integrations | `GET /integrations` (masked connections + catalog), `POST /integrations` (BYOK key, tested on save), `POST /integrations/:connectionId/test`, `PUT /integrations/:connectionId/credentials` (recent auth), `POST /integrations/:connectionId/revoke` (ADR-0044) |
+| Integrations | `GET /integrations` (masked connections + catalog), `POST /integrations` (BYOK key, tested on save), `POST /integrations/:connectionId/test`, `PUT /integrations/:connectionId/credentials` (recent auth), `POST /integrations/:connectionId/revoke` (ADR-0044), `GET /integrations/data-source` (whose key discovery and enrichment use and the credit cost, every role; ADR-0055) |
 | Public (no session) | `GET/POST /u/:token` (unsubscribe, RFC 8058), `POST /webhooks/:provider`, `GET /health/live`, `GET /health/ready` |
 
 All paths except Auth, Public, Platform admin and the Workspaces row are prefixed with `/api/v1/workspaces/:workspaceId`.
@@ -1020,7 +1020,7 @@ SSH key-only access with root login disabled. `ufw` allows only 22 (ideally an I
 1. **Multi-tenant SaaS from day one.** External customers sign up, and it is not an internal-only tool.
 2. **Primary users** are freelancers, startups, marketing agencies, sales teams, B2B companies and lead-gen agencies (PRD Â§3). Agencies run multiple clients through multiple `business_profiles` in one workspace, not through nested tenants.
 3. **B2B outreach only**, to business email addresses. No consumer marketing, SMS, calling or LinkedIn automation.
-4. **Data providers are BYOK first.** Customers connect their own data-provider API keys, which keeps the customer as the licensee. Verification and AI are platform-managed and billed as usage. See INTEGRATIONS.md Â§8.
+4. **Data providers are BYOK first.** Customers connect their own data-provider API keys, which keeps the customer as the licensee. Without one, discovery and enrichment fall back to our Hunter key, paid in credits (ADR-0055). Verification and AI are platform-managed and billed as usage. See INTEGRATIONS.md Â§8.
 5. **Expected launch scale:** at most 50 active workspaces, 250 mailboxes, 10k sends/day and 1M contacts. That fits on KVM 2.
 6. **Team:** 1â€“3 engineers using AI coding assistants. The roadmap durations assume this.
 7. **English UI first.** Email generation in other languages is V1.

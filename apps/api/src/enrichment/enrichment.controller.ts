@@ -55,7 +55,9 @@ async function single(
  * Verification and enrichment (PRD ENR-01 to ENR-04 basic, ADR-0050). Every request marks the
  * records and returns 202 `{queued, alreadyFresh, skipped}`; the worker does the provider and AI
  * calls. Verification (1 credit) and homepage facts (2 credits) spend credits, so they need a
- * verified email; finding emails and company enrichment use the customer's own Hunter key.
+ * verified email. Finding emails and company enrichment use the customer's own Hunter key (0
+ * credits) or ours when none is connected (credits per result found, ADR-0055), so they need a
+ * verified email too.
  * All requests take an Idempotency-Key and are limited to 30 per minute per workspace.
  */
 @Controller('workspaces/:workspaceId')
@@ -81,9 +83,10 @@ export class EnrichmentController {
     return this.verification.request(access, body.contactIds, meta);
   }
 
-  /** ENR-01: find missing emails (the workspace's Hunter key, 0 credits). */
+  /** ENR-01: find missing emails (own Hunter key: 0 credits; ours: 1 per email found). */
   @Post('contacts/enrich')
   @RequirePermission('contacts.enrich')
+  @RequireVerifiedEmail()
   @UseInterceptors(IdempotencyInterceptor)
   @HttpCode(202)
   findEmails(
@@ -96,6 +99,7 @@ export class EnrichmentController {
 
   @Post('contacts/:contactId/enrich')
   @RequirePermission('contacts.enrich')
+  @RequireVerifiedEmail()
   @UseInterceptors(IdempotencyInterceptor)
   @HttpCode(202)
   findEmail(
@@ -106,9 +110,10 @@ export class EnrichmentController {
     return single(this.enrichment.findEmails(access, [contactId], meta), 'Contact');
   }
 
-  /** ENR-03: fill missing firmographics (the workspace's Hunter key, 0 credits). */
+  /** ENR-03: fill missing firmographics (own key: 0 credits; ours: 1 when fields are filled). */
   @Post('companies/enrich')
   @RequirePermission('contacts.enrich')
+  @RequireVerifiedEmail()
   @UseInterceptors(IdempotencyInterceptor)
   @HttpCode(202)
   enrichCompanies(
@@ -121,6 +126,7 @@ export class EnrichmentController {
 
   @Post('companies/:companyId/enrich')
   @RequirePermission('contacts.enrich')
+  @RequireVerifiedEmail()
   @UseInterceptors(IdempotencyInterceptor)
   @HttpCode(202)
   enrichCompany(

@@ -1,6 +1,7 @@
 # ADR-0011: BYOK prospect data with provenance recording
 
 - **Status:** Proposed · **Date:** 2026-11-26 · **Maps to:** AD-11, PRD D2
+- **Amended by [ADR-0055](ADR-0055-platform-data-key.md) (2026-12-06):** without a key of its own, a workspace runs discovery, Find email and Enrich company on our platform Hunter key, paid in credits (1 per contact found, 1 per company filled in). BYOK stays free and takes precedence. Provenance rules are unchanged.
 
 ## Context
 Contact-data providers generally forbid reselling or sharing their data without partner agreements. GDPR Art. 14 requires disclosing data sources to data subjects. Data costs are a significant risk for a startup.

@@ -2,7 +2,8 @@
 // add (tested on save), test, replace (with password confirmation when needed) and revoke. The
 // key is never shown again, only its last 4 characters. Runs at 360 px, then checks desktop.
 // Then discovery with that key (PRD DISC-02/03, P2.3, ADR-0047): plan, estimate, run, progress,
-// View leads. Both tests share the seed workspace's one Hunter key, so they run serially here.
+// View leads. Then discovery with no key of the workspace's own, on our key paid in credits
+// (ADR-0055). The tests share the seed workspace's one Hunter key, so they run serially here.
 import type { Page } from '@playwright/test';
 import {
   expect,
@@ -134,4 +135,34 @@ test('discovery: plan from the active ICP, estimate, run, follow progress and op
     await page.goto(`/${SEED.workspace}/integrations`);
     await revokeIfConnected(page);
   }
+});
+
+test('discovery without a key of its own uses ours and shows the cost in credits (ADR-0055)', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-chrome', 'runs once; shares the seed Hunter key');
+  await page.setViewportSize({ width: 360, height: 780 });
+  await page.goto(`/${SEED.workspace}/integrations`);
+  await expect(page.getByRole('heading', { level: 1, name: 'Channels' })).toBeVisible();
+  await revokeIfConnected(page);
+  await expect(page.getByText('Using our Hunter account')).toBeVisible();
+  await expect(page.getByText(/1 credit per contact found/)).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+
+  await page.goto(`/${SEED.workspace}/find-leads/discover`);
+  await expect(page.getByRole('heading', { level: 1, name: 'Run discovery' })).toBeVisible();
+  await expect(page.getByText('Connect a data provider first')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Build search plan' }).click();
+  await expect(page.getByText('Discovery credits (up to)', { exact: true })).toBeVisible();
+  await expect(page.getByText(/You have [\d,.]+ credits/)).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+  await expectAccessible(page);
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.getByRole('button', { name: 'Run discovery' }).click();
+  await page.waitForURL(/\/find-leads\/runs\//);
+  await expect(page.getByText(/Discovery (finished|stopped)/)).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText('Discovery finished')).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+  await expectAccessible(page);
 });

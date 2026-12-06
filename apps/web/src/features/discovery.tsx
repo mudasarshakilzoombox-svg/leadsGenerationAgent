@@ -1,6 +1,8 @@
 'use client';
 
 import {
+  type DataCredentialSource,
+  type DataSourceInfo,
   DEPARTMENTS,
   DISCOVERY_MAX_COMPANIES,
   DISCOVERY_MAX_CONTACTS_PER_COMPANY,
@@ -23,6 +25,7 @@ import { Input } from '@lga/ui/components/input';
 import { cn } from '@lga/ui/lib/utils';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, CircleSlash, Plug, Sparkles, Target } from 'lucide-react';
+import { toast } from 'sonner';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { type FormEvent, useMemo, useRef, useState } from 'react';
@@ -41,13 +44,16 @@ import { api, idempotencyKey } from '@/lib/api/client';
 import { ApiError } from '@/lib/api/errors';
 import { formatDateTime, formatRelative, humanize } from '@/lib/format';
 import { Can, useCan, useWorkspace } from '@/lib/workspace-context';
+import { formatCredits, useCreditBalance } from './billing-credits';
+import { useDataSource, useInvalidateDataSource } from './data-source';
 import { countryName, countryOptions } from './icps';
 
 /**
  * Prospect discovery (PRD DISC-02, DISC-03, ADR-0047): plan a search from an active ICP, review
  * and edit the filters, see the provider's estimate, confirm large runs, then follow the run's
  * live counters, cancel it, and open the leads it found. Discovery uses the customer's own data
- * provider plan (0 platform credits).
+ * provider key when connected (0 credits), otherwise our own key at 1 credit per new contact found
+ * (ADR-0055).
  */
 
 const ACTIVE = new Set<DiscoveryRunStatus>(['QUEUED', 'RUNNING']);
@@ -199,16 +205,22 @@ interface ActiveIcp {
 export function DiscoverView({
   overview,
   integrations,
+  dataSource: initialSource,
 }: {
   overview: IcpOverview;
   integrations: Integrations;
+  dataSource: DataSourceInfo;
 }) {
   const { href } = useWorkspace();
   const canDiscover = useCan('prospects.discover');
+  const { data: dataSource = initialSource } = useDataSource(initialSource);
   // Only providers discovery can use (the catalog), not legacy or unknown connections.
   const connection = integrations.providers.find(
     (p) => p.category === 'DATA' && integrations.catalog.some((c) => c.key === p.provider),
   );
+  // Without a key of its own the workspace uses ours (ADR-0055); a broken key of its own is
+  // reported, never replaced by ours.
+  const broken = dataSource.source === 'BYOK' && dataSource.status === 'ERROR';
   const icps: ActiveIcp[] = useMemo(
     () =>
       overview.profiles.flatMap((p) =>
@@ -233,20 +245,20 @@ export function DiscoverView({
       </div>
     );
   }
-  if (!connection || connection.status === 'ERROR') {
+  if (dataSource.source === 'NONE' || broken) {
     return (
       <div className="space-y-6">
         {header}
         <EmptyState
           icon={Plug}
           title={
-            connection ? 'Your data provider key needs attention' : 'Connect a data provider first'
+            broken ? 'Your data provider key needs attention' : 'Connect a data provider first'
           }
           description={
-            connection
-              ? (connection.lastErrorMessage ??
-                'The provider rejected the key. Replace it on the Channels page.')
-              : 'Discovery uses your own data provider account (for example Hunter). Searches are billed by your provider, not in credits.'
+            broken
+              ? (connection?.lastErrorMessage ??
+                'The provider rejected the key. Fix or remove it on the Channels page.')
+              : 'Discovery needs a data provider key (for example Hunter). Connect yours on the Channels page, or import a CSV instead.'
           }
           action={
             <Can
@@ -286,15 +298,30 @@ export function DiscoverView({
   return (
     <div className="space-y-6">
       {header}
-      <DiscoverFlow icps={icps} provider={providerName(integrations, connection.provider)} />
+      <DiscoverFlow
+        icps={icps}
+        provider={
+          connection ? providerName(integrations, connection.provider) : dataSource.providerName
+        }
+        source={dataSource.source === 'PLATFORM' ? 'PLATFORM' : 'BYOK'}
+      />
     </div>
   );
 }
 
-function DiscoverFlow({ icps, provider }: { icps: ActiveIcp[]; provider: string }) {
+function DiscoverFlow({
+  icps,
+  provider,
+  source: currentSource,
+}: {
+  icps: ActiveIcp[];
+  provider: string;
+  source: DataCredentialSource;
+}) {
   const { membership, href } = useWorkspace();
   const router = useRouter();
   const qc = useQueryClient();
+  const invalidateSource = useInvalidateDataSource();
   const wsId = membership.workspace.id;
   const [icpId, setIcpId] = useState(icps[0]!.id);
   const icp = icps.find((i) => i.id === icpId) ?? icps[0]!;
@@ -361,12 +388,28 @@ function DiscoverFlow({ icps, provider }: { icps: ActiveIcp[]; provider: string 
         setLimit({ used: l?.used ?? 0, limit: l?.limit ?? 0 });
         return;
       }
+      if (error instanceof ApiError && error.code === 'CREDITS_INSUFFICIENT') {
+        void qc.invalidateQueries({ queryKey: ['ws', wsId, 'credits'] });
+        toast.error(error.message, {
+          action: { label: 'View credits', onClick: () => router.push(href('billing')) },
+        });
+        return;
+      }
+      if (error instanceof ApiError && error.extensions.reason === 'CREDENTIAL_SOURCE_CHANGED') {
+        // A key was added or removed since the estimate: estimate again with the new source.
+        void invalidateSource();
+        toast.error(error.message);
+        if (run) update.mutate(run.plan);
+        return;
+      }
       applyApiError(error);
     },
   });
 
   const dirty = Boolean(run && plan && JSON.stringify(plan) !== JSON.stringify(run.plan));
   const estimate = run?.estimate ?? null;
+  // The estimate records the source it was made for; before one exists, the current source.
+  const credits = (estimate?.credentialSource ?? currentSource) === 'PLATFORM';
   const needsConfirm = Boolean(estimate?.requiresConfirmation);
   const canRun = run?.status === 'AWAITING_CONFIRMATION' && !dirty && (!needsConfirm || confirmed);
 
@@ -478,6 +521,7 @@ function DiscoverFlow({ icps, provider }: { icps: ActiveIcp[]; provider: string 
               <CardDescription>
                 Build the search plan to see how many companies and people {provider} can find.
                 Nothing runs until you press Run discovery.
+                {credits && ' Each new contact found uses 1 credit; nothing found costs nothing.'}
               </CardDescription>
             </CardHeader>
           </Card>
@@ -486,8 +530,9 @@ function DiscoverFlow({ icps, provider }: { icps: ActiveIcp[]; provider: string 
             <CardHeader>
               <CardTitle className="text-base">3. Estimate</CardTitle>
               <CardDescription>
-                From {provider}&apos;s free company search. Searches are billed by {provider}, not
-                in credits.
+                {credits
+                  ? `From ${provider}'s free company search, using our ${provider} account. Each new contact found uses 1 credit; duplicates and nothing found cost nothing.`
+                  : `From ${provider}'s free company search. Searches are billed by ${provider} on your own key, not in credits.`}
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -503,13 +548,18 @@ function DiscoverFlow({ icps, provider }: { icps: ActiveIcp[]; provider: string 
                       { label: 'Companies matching', value: fmt(estimate.companiesMatching) },
                       { label: 'Companies to search', value: fmt(estimate.companiesToSearch) },
                       { label: 'Contacts (up to)', value: fmt(estimate.contacts) },
-                      {
-                        label: `${provider} searches (up to)`,
-                        value:
-                          estimate.providerSearchesRemaining === null
-                            ? fmt(estimate.providerSearches)
-                            : `${fmt(estimate.providerSearches)} of ${fmt(estimate.providerSearchesRemaining)} left`,
-                      },
+                      credits
+                        ? {
+                            label: 'Discovery credits (up to)',
+                            value: `${fmt(estimate.discoveryCredits)} credits`,
+                          }
+                        : {
+                            label: `${provider} searches (up to)`,
+                            value:
+                              estimate.providerSearchesRemaining === null
+                                ? fmt(estimate.providerSearches)
+                                : `${fmt(estimate.providerSearches)} of ${fmt(estimate.providerSearchesRemaining)} left`,
+                          },
                       {
                         label: 'Verification later',
                         value: `${fmt(estimate.verificationCredits)} credits`,
@@ -517,6 +567,7 @@ function DiscoverFlow({ icps, provider }: { icps: ActiveIcp[]; provider: string 
                     ]}
                   />
                 ) : null}
+                {estimate && credits && <CreditsAvailable needed={estimate.discoveryCredits} />}
                 {dirty && (
                   <p className="text-sm text-muted-foreground">
                     You changed the plan. Update the estimate before running.
@@ -531,8 +582,9 @@ function DiscoverFlow({ icps, provider }: { icps: ActiveIcp[]; provider: string 
                       className="mt-0.5 size-5 shrink-0 accent-[var(--brand)] sm:size-4"
                     />
                     <span>
-                      I understand this search may add up to {fmt(estimate.contacts)} contacts and
-                      use up to {fmt(estimate.providerSearches)} searches from my {provider} plan.
+                      {credits
+                        ? `I understand this search may add up to ${fmt(estimate.contacts)} contacts and use up to ${fmt(estimate.discoveryCredits)} credits, 1 per new contact found.`
+                        : `I understand this search may add up to ${fmt(estimate.contacts)} contacts and use up to ${fmt(estimate.providerSearches)} searches from my ${provider} plan.`}
                     </span>
                   </label>
                 )}
@@ -890,12 +942,13 @@ export function DiscoveryRunView({ initial }: { initial: DiscoveryRun }) {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
-            {run.errorCode === 'CONTACT_LIMIT' && run.errorMessage && (
-              <p className="rounded-lg border border-warning/40 bg-warning/5 p-3 text-sm">
-                {run.errorMessage}
-              </p>
-            )}
-            <OutcomeActions leadsHref={leadsHref} />
+            {(run.errorCode === 'CONTACT_LIMIT' || run.errorCode === 'NO_CREDITS') &&
+              run.errorMessage && (
+                <p className="rounded-lg border border-warning/40 bg-warning/5 p-3 text-sm">
+                  {run.errorMessage}
+                </p>
+              )}
+            <OutcomeActions leadsHref={leadsHref} billing={run.errorCode === 'NO_CREDITS'} />
           </CardContent>
         </Card>
       )}
@@ -990,9 +1043,11 @@ export function DiscoveryRunView({ initial }: { initial: DiscoveryRun }) {
 function OutcomeActions({
   leadsHref,
   channels = false,
+  billing = false,
 }: {
   leadsHref: string | null;
   channels?: boolean;
+  billing?: boolean;
 }) {
   const { href } = useWorkspace();
   return (
@@ -1008,6 +1063,40 @@ function OutcomeActions({
           <Link href={href('integrations')}>Check your data provider</Link>
         </Button>
       )}
+      {billing && (
+        <Button asChild variant="ghost" className="min-h-11 sm:min-h-9">
+          <Link href={href('billing')}>View credits</Link>
+        </Button>
+      )}
     </div>
+  );
+}
+
+/** On our key: the credits the workspace has against what the search may use (ADR-0055). */
+function CreditsAvailable({ needed }: { needed: number }) {
+  const { href } = useWorkspace();
+  const { data, isPending, isError } = useCreditBalance();
+  if (isPending || isError) return null;
+  const short = data.available < needed;
+  return (
+    <p
+      className={cn(
+        'rounded-lg border p-3 text-sm',
+        short ? 'border-warning/40 bg-warning/5' : 'text-muted-foreground',
+      )}
+    >
+      You have {formatCredits(data.available)} credits.
+      {data.available < 1 ? (
+        <>
+          {' '}
+          Add credits to run this search.{' '}
+          <Link href={href('billing')} className="font-medium underline underline-offset-4">
+            View credits
+          </Link>
+        </>
+      ) : short ? (
+        ' The search stops when they run out; leads found by then are kept.'
+      ) : null}
+    </p>
   );
 }

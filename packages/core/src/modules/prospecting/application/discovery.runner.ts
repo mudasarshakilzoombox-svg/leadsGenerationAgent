@@ -10,7 +10,8 @@ import {
   type DiscoveryFinishedEvent,
 } from '../../../platform/events/domain-events.js';
 import { createTenantClient, type TenantClient } from '../../../tenancy/tenant-client.js';
-import { PlanLimitPolicy } from '../../billing/index.js';
+import { CREDIT_COSTS_MILLI } from '../../../platform/billing/plans.js';
+import { CreditsService, PlanLimitPolicy } from '../../billing/index.js';
 import { SuppressionChecker } from '../../compliance/index.js';
 import { normalizeEmail } from '../../identity/domain/index.js';
 import {
@@ -20,7 +21,14 @@ import {
   ProviderCaller,
   ProviderError,
 } from '../../integrations/index.js';
-import { companySkipReason, type PersonaRef } from '../domain/index.js';
+import {
+  affordableContacts,
+  companySkipReason,
+  contactsToHold,
+  discoveryCharge,
+  discoveryCreditKey,
+  type PersonaRef,
+} from '../domain/index.js';
 import type { DiscoveryJobRef } from '../infrastructure/discovery-jobs.js';
 import { type AdmissionTarget, admitContact, upsertCompany } from './contact-admission.js';
 import { planOf } from './discovery-mapper.js';
@@ -56,10 +64,17 @@ export type DiscoveryErrorCode =
   | 'PROVIDER_UNAVAILABLE'
   | 'SEARCH_FAILED'
   | 'CONTACT_LIMIT'
+  | 'NO_CREDITS'
   | 'STUCK';
 
+const PER_CONTACT = CREDIT_COSTS_MILLI.DISCOVERY_CONTACT;
+
+/** Our own key failed in a way only we can fix (ADR-0055): never blame the customer's key. */
+const PLATFORM_UNAVAILABLE =
+  'Lead search is temporarily unavailable. Results found so far are kept; try again later.';
+
 const MESSAGES: Record<
-  'PROVIDER_UNAVAILABLE' | 'SEARCH_FAILED' | 'CONTACT_LIMIT' | 'STUCK',
+  'PROVIDER_UNAVAILABLE' | 'SEARCH_FAILED' | 'CONTACT_LIMIT' | 'NO_CREDITS' | 'STUCK',
   string
 > = {
   PROVIDER_UNAVAILABLE:
@@ -67,8 +82,16 @@ const MESSAGES: Record<
   SEARCH_FAILED: 'The data provider could not run this search. Adjust the plan and try again.',
   CONTACT_LIMIT:
     'Stopped at your plan’s stored-contact limit. Results found so far are kept; delete contacts or upgrade to continue.',
+  NO_CREDITS:
+    'Stopped because your credits ran out. Results found so far are kept; add credits to find more.',
   STUCK: 'This run stopped making progress. Results found so far are kept; run the search again.',
 };
+
+/** Credits held for one company's paid search on our key (ADR-0055). */
+interface CompanyHold {
+  reservationId: string;
+  contacts: number;
+}
 
 interface CompanyOutcome {
   found: number;
@@ -80,6 +103,9 @@ interface CompanyOutcome {
 
 const ZERO: CompanyOutcome = { found: 0, new: 0, duplicate: 0, suppressed: 0, excluded: 0 };
 
+/** The balance cannot pay for one more contact: the run stops with what it has. */
+const NO_CREDITS = Symbol('NO_CREDITS');
+
 /**
  * Worker side of discovery (PRD DISC-03, ADR-0047). For one run:
  * 1. fix the candidate companies with the provider's free company search (provenance recorded);
@@ -89,6 +115,9 @@ const ZERO: CompanyOutcome = { found: 0, new: 0, duplicate: 0, suppressed: 0, ex
  * 3. per person: skip suppressed addresses, match existing contacts (email, else name + company),
  *    and admit the rest as contact + lead with field provenance, in one transaction.
  * Counters, cancel requests and the stored-contact limit are checked between companies.
+ * On our own key (`credential_source = PLATFORM`, ADR-0055) each company's paid search holds
+ * credits for the contacts it may add and charges only the new ones; out of credits stops the run
+ * as COMPLETED with NO_CREDITS. A retried company replays its hold and is never charged twice.
  * Idempotent: unique keys, ON CONFLICT DO NOTHING and compare-and-set progress make a
  * redelivered job continue where the last one stopped. Logs carry ids and counts only.
  */
@@ -99,6 +128,7 @@ export class DiscoveryRunner {
     private readonly caller: ProviderCaller,
     private readonly suppressions: SuppressionChecker,
     private readonly limits: PlanLimitPolicy,
+    private readonly credits: CreditsService,
     private readonly events: EventEmitter2,
     @InjectPinoLogger(DiscoveryRunner.name) private readonly logger: PinoLogger,
   ) {}
@@ -114,6 +144,7 @@ export class DiscoveryRunner {
         personaIds: true,
         provider: true,
         providerConnectionId: true,
+        credentialSource: true,
         queryPlan: true,
         candidates: true,
         dataSourceId: true,
@@ -131,13 +162,14 @@ export class DiscoveryRunner {
       });
       if (claimed.count === 0) return 'skipped';
     }
-    if (!run.providerConnectionId) return this.fail(ref, 'NOT_CONNECTED');
+    const platform = run.credentialSource === 'PLATFORM';
+    if (!platform && !run.providerConnectionId) return this.fail(ref, 'NOT_CONNECTED');
 
     const plan = planOf(run);
     const ctx: ProviderCallContext = {
       workspaceId: ref.workspaceId,
       provider: run.provider,
-      connectionId: run.providerConnectionId,
+      ...(platform ? { platform: true as const } : { connectionId: run.providerConnectionId! }),
       actorUserId: run.createdByUserId,
       entityType: 'discovery_run',
       entityId: ref.runId,
@@ -165,7 +197,9 @@ export class DiscoveryRunner {
           personas,
           companyDataSourceId: candidates.dataSourceId,
           capacity: limit - used,
+          charge: platform ? { index: i, actorUserId: run.createdByUserId } : null,
         });
+        if (outcome === NO_CREDITS) return this.finish(db, ref, 'COMPLETED', 'NO_CREDITS');
         used += outcome.new;
         const advanced = await db.discoveryRun.updateMany({
           where: { ...where, status: 'RUNNING', companiesProcessed: i },
@@ -186,6 +220,14 @@ export class DiscoveryRunner {
       if (!(error instanceof ProviderError)) throw error;
       if (error.kind === 'RATE_LIMITED') throw new DiscoveryDeferred(error.retryAfterSeconds ?? 60);
       if (FATAL.has(error.kind)) {
+        if (platform) {
+          // Our key was refused or ran out: an ops problem, not the customer's (ADR-0055).
+          this.logger.error(
+            { workspaceId: ref.workspaceId, runId: ref.runId, kind: error.kind },
+            'discovery.platform_key_failed',
+          );
+          return this.fail(ref, 'PROVIDER_UNAVAILABLE', PLATFORM_UNAVAILABLE);
+        }
         return this.fail(ref, error.kind as DiscoveryErrorCode, providerFailureMessage(error));
       }
       if (error.kind === 'BAD_REQUEST' || error.kind === 'INVALID_RESPONSE') {
@@ -226,7 +268,7 @@ export class DiscoveryRunner {
     db: TenantClient,
     ref: DiscoveryJobRef,
     status: 'COMPLETED' | 'CANCELED',
-    code?: 'CONTACT_LIMIT',
+    code?: 'CONTACT_LIMIT' | 'NO_CREDITS',
   ): Promise<'completed' | 'canceled'> {
     const moved = await db.discoveryRun.updateMany({
       where: { id: ref.runId, workspaceId: ref.workspaceId, status: 'RUNNING' },
@@ -337,8 +379,14 @@ export class DiscoveryRunner {
     plan: SearchPlan,
     ctx: ProviderCallContext,
     candidate: Candidate,
-    opts: { personas: PersonaRef[]; companyDataSourceId: string | null; capacity: number },
-  ): Promise<CompanyOutcome> {
+    opts: {
+      personas: PersonaRef[];
+      companyDataSourceId: string | null;
+      capacity: number;
+      /** Set on our own key: hold credits before the paid search, charge new contacts after. */
+      charge: { index: number; actorUserId: string | null } | null;
+    },
+  ): Promise<CompanyOutcome | typeof NO_CREDITS> {
     const domain = candidate.domain;
     const existing = await db.company.findFirst({
       where: { workspaceId: ref.workspaceId, domain, deletedAt: null },
@@ -351,6 +399,76 @@ export class DiscoveryRunner {
     const domainCheck = await this.suppressions.check(ref.workspaceId, { domains: [domain] });
     if (domainCheck.domains.size > 0) return { ...ZERO, suppressed: 1 };
 
+    let hold: CompanyHold | null = null;
+    if (opts.charge) {
+      hold = await this.hold(
+        ref,
+        opts.charge,
+        contactsToHold(plan.contactsPerCompany, opts.capacity),
+      );
+      if (!hold) return NO_CREDITS;
+    }
+    try {
+      const outcome = await this.searchAndAdmit(db, ref, icpId, plan, ctx, candidate, {
+        ...opts,
+        capacity: hold ? Math.min(opts.capacity, hold.contacts) : opts.capacity,
+      });
+      if (hold) {
+        if (outcome.new > 0) {
+          await this.credits.settle(ref.workspaceId, hold.reservationId, {
+            actualMillicredits: discoveryCharge(outcome.new, PER_CONTACT),
+          });
+        } else {
+          await this.credits.release(ref.workspaceId, hold.reservationId, 'NOT_STARTED');
+        }
+      }
+      return outcome;
+    } catch (error) {
+      if (hold) await this.credits.release(ref.workspaceId, hold.reservationId, 'FAILED');
+      throw error;
+    }
+  }
+
+  /**
+   * Holds credits for up to `contacts` new contacts; with less available, for as many as the
+   * balance pays for. Null = not even one (or spending is blocked).
+   */
+  private async hold(
+    ref: DiscoveryJobRef,
+    charge: { index: number; actorUserId: string | null },
+    contacts: number,
+  ): Promise<CompanyHold | null> {
+    if (contacts < 1) return null;
+    const request = {
+      workspaceId: ref.workspaceId,
+      action: 'DISCOVERY_CONTACT' as const,
+      idempotencyKey: discoveryCreditKey(ref.runId, charge.index),
+      actorUserId: charge.actorUserId,
+      reference: { type: 'discovery_run', id: ref.runId },
+    };
+    let held = await this.credits.reserve({ ...request, quantity: contacts });
+    if (!held.ok && held.reason === 'INSUFFICIENT') {
+      const affordable = affordableContacts(held.availableMillicredits, PER_CONTACT);
+      if (affordable >= 1) held = await this.credits.reserve({ ...request, quantity: affordable });
+    }
+    if (!held.ok) return null;
+    return {
+      reservationId: held.reservationId,
+      contacts: Number(held.millicredits / BigInt(PER_CONTACT)),
+    };
+  }
+
+  /** The paid people search at one domain, then admission (at most `capacity` new contacts). */
+  private async searchAndAdmit(
+    db: TenantClient,
+    ref: DiscoveryJobRef,
+    icpId: string,
+    plan: SearchPlan,
+    ctx: ProviderCallContext,
+    candidate: Candidate,
+    opts: { personas: PersonaRef[]; companyDataSourceId: string | null; capacity: number },
+  ): Promise<CompanyOutcome> {
+    const domain = candidate.domain;
     let result: { value: DomainPeopleResult; dataSourceId: string | null };
     try {
       result = await this.caller.call(ctx, {

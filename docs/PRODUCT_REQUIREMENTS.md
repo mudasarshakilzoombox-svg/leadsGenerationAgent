@@ -67,7 +67,7 @@ These resolve the open questions in ARCHITECTURE.md §19 with the **lowest-cost,
 | # | Question | Decision for launch | Why it's right for a startup |
 |---|----------|--------------------|-----------------------------|
 | D1 | Tenant model and agencies | **Workspace = tenant.** A user can belong to many workspaces. Agencies manage multiple clients as **Business Profiles inside one workspace**. Client logins and white-label are Future. | One tenancy level is simpler, cheaper and faster to build. Agencies still get per-client separation of ICPs, mailboxes and campaigns. |
-| D2 | Prospect data source | **BYOK** (customer connects their own data-provider API key) **plus CSV import**. No platform-resold contact data. | Zero data-licensing contracts, zero data cost risk, no reseller agreements. |
+| D2 | Prospect data source | **BYOK** (customer connects their own data-provider API key) **plus CSV import**. No platform-resold contact data. **Owner decision 2026-12-06 (ADR-0055):** connecting a key is optional. Without one, discovery, email finding and company enrichment use our Hunter key, paid in credits (§8.4). The customer's own key always takes precedence and stays free. | Zero data-licensing contracts, zero data cost risk, no reseller agreements. The fallback lets new customers start without a provider account. |
 | D3 | Verification, AI, research | **Platform-managed and paid with credits** (§8). Use the lowest-cost reliable verifier and cheap "fast" AI models where quality allows. | Small per-unit cost with a healthy margin. A simple user experience. |
 | D4 | Mailbox providers | **Launch with SMTP/IMAP (any host, including Gmail and Google Workspace via app passwords where allowed) and Microsoft 365 (OAuth).** Gmail OAuth runs in Google "testing" mode until verification. The paid Google security assessment is deferred until revenue justifies it. | Avoids weeks of delay and a security-assessment fee before launch. |
 | D5 | Autonomy | **Approve every email (L1) by default.** "Manual" (L0) is also available. Sample approval (L2) is V1. | Protects customers' domains and our reputation. Builds trust. |
@@ -342,10 +342,11 @@ Acceptance criteria (AC) are written to be testable. "User" means any role allow
 **DISC-01 Connect data provider (BYOK)** (MVP)
 - AC1: Owners and Admins can add an API key for a supported data provider. The key is tested on save and stored encrypted, and only the last 4 characters are ever shown.
 - AC2: An invalid or expired key shows status "Error" with the provider's message and a link to fix it.
+- AC3 (ADR-0055): Connecting a key is optional. Without one, the Channels page says our Hunter account is used and what it costs in credits. A key in "Error" is never silently replaced by ours.
 
 **DISC-02 Search plan and estimate** (MVP)
 - AC1: From an Active ICP, the system builds provider search filters that the user can review and edit before running.
-- AC2: Before running, the UI shows the estimated number of companies and contacts, plus the platform credits needed for verification (provider charges are the customer's own).
+- AC2: Before running, the UI shows the estimated number of companies and contacts, plus the platform credits needed for verification (provider charges are the customer's own). On our key (ADR-0055) it also shows the most credits the run can use (1 per new contact found) and the balance.
 - AC3: Runs above the workspace's confirmation threshold (default 500 contacts) require explicit confirmation.
 
 **DISC-03 Run discovery** (MVP)
@@ -374,7 +375,7 @@ Acceptance criteria (AC) are written to be testable. "User" means any role allow
 ### 6.6 Lead enrichment and verification (`ENR`)
 
 **ENR-01 Email finding** (MVP)
-- AC1: For contacts without an email, the system uses the connected BYOK email-finder or data provider to find a business email. The result and its confidence are stored.
+- AC1: For contacts without an email, the system uses the connected BYOK email-finder or data provider (or, without one, our Hunter key at 1 credit per email found, ADR-0055) to find a business email. The result and its confidence are stored.
 - AC2: Contacts where no email is found are marked "No email found" and excluded from campaign enrollment.
 
 **ENR-02 Email verification** (MVP)
@@ -783,6 +784,9 @@ BIZ-07 change detection · ICP-05 ICP insights · DISC-08 lookalike discovery, D
 | AI lead score adjustment (V1) | 0.2 per lead (billed per 5 leads) | |
 | Reply classification | **0** | Always free and always on |
 | Discovery and email finding via BYOK | **0 platform credits** | The customer's provider bills them directly |
+| Discovery on our Hunter key (no key of the workspace's own) | 1 per new contact found | Duplicates, suppressed, excluded and nothing found are free (ADR-0055) |
+| Email finding on our Hunter key | 1 per email found | Not charged when no email is found (ADR-0055) |
+| Company enrichment on our Hunter key | 1 per company | Only when at least one empty field was filled in (ADR-0055) |
 | Unsubscribe, bounce processing, DNS checks, analytics | 0 | |
 
 ### 8.5 Credit packs (one-time, valid 12 months)

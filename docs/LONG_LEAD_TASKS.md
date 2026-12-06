@@ -22,6 +22,7 @@ them as you go. "Start by" follows ROADMAP.md (Gantt "Long-lead") and INTEGRATIO
 | 10 | Production setup: VPS, DNS, TLS, GitHub environments, B2 and age key, Sentry, Grafana Cloud, UptimeRobot ([OPS_SETUP.md](OPS_SETUP.md)) | First production release (Gate 1 criterion 2) | You | 1–2 days | Phase 0 | Not started |
 | 11 | Stripe account and Stripe Tax, or a merchant-of-record application | BIL-01 to BIL-03 (Phase 5) | You | 1–2 weeks for merchant-of-record approval | Phase 2 | Not started |
 | 12 | Gmail restricted-scope verification and the CASA assessment | Gmail API for everyone (V1, deferred by AD-20) | You | 4–8 weeks, paid assessment | V1 | Later |
+| 13 | Our own Hunter key for workspaces without one ([below](#our-own-hunter-key-adr-0055)) | Discovery, Find email and Enrich company without a customer key (ADR-0055) | You, then engineering to switch on the real adapter | Days; longer if Hunter needs a sales call | Phase 3 | Not started |
 
 ## Google sign-in (AUTH-03)
 
@@ -135,6 +136,19 @@ GATE-1 §5 recommends **Hunter.io** (its terms allow API use through a third-par
    in the repository.
 5. In the OpenAI account, turn off training on API data, since provider fields will reach
    prompts.
+
+## Our own Hunter key (ADR-0055)
+
+Without a key of their own, workspaces use ours and pay in credits (1 per contact found). Until
+this is done, the fallback works only in fake mode.
+1. Ask Hunter in writing whether its terms allow our account to run searches on behalf of our
+   customers and to store the results in their workspaces. Keep the answer with the contract.
+   Do not continue without a yes.
+2. Choose a Hunter plan whose price per search keeps 1 credit per contact found inside the PRD
+   §8.6 guardrails.
+3. Put the key in the server `.env` only: `HUNTER_API_KEY=...`.
+4. Check it without storing it anywhere else: `HUNTER_CHECK_KEY=... pnpm provider:check hunter`.
+5. Tell the engineer, who switches on Hunter's real adapter (`realAdapter`) and runs the release.
 
 ## Domains and Cloudflare DNS
 

@@ -13915,7 +13915,7 @@
         ],
         "summary": "Fill this company's missing details",
         "operationId": "post_workspaces_workspaceId_companies_companyId_enrich",
-        "description": "Permission: `contacts.enrich`. 403 WORKSPACE_RESTRICTED while the workspace is read-only or pending deletion.",
+        "description": "Permission: `contacts.enrich`. Needs a verified email address. 403 WORKSPACE_RESTRICTED while the workspace is read-only or pending deletion.",
         "security": [
           {
             "session": []
@@ -14890,9 +14890,9 @@
         "tags": [
           "Enrichment"
         ],
-        "summary": "Fill missing company details with the workspace's Hunter key",
+        "summary": "Fill missing company details (own Hunter key: 0 credits; ours: 1 credit when fields are filled)",
         "operationId": "post_workspaces_workspaceId_companies_enrich",
-        "description": "Permission: `contacts.enrich`. 403 WORKSPACE_RESTRICTED while the workspace is read-only or pending deletion.",
+        "description": "Permission: `contacts.enrich`. Needs a verified email address. 403 WORKSPACE_RESTRICTED while the workspace is read-only or pending deletion.",
         "security": [
           {
             "session": []
@@ -21692,9 +21692,9 @@
         "tags": [
           "Enrichment"
         ],
-        "summary": "Find this contact's email with the workspace's Hunter key",
+        "summary": "Find this contact's email (our key: 1 credit when found)",
         "operationId": "post_workspaces_workspaceId_contacts_contactId_enrich",
-        "description": "Permission: `contacts.enrich`. 403 WORKSPACE_RESTRICTED while the workspace is read-only or pending deletion.",
+        "description": "Permission: `contacts.enrich`. Needs a verified email address. 403 WORKSPACE_RESTRICTED while the workspace is read-only or pending deletion.",
         "security": [
           {
             "session": []
@@ -21985,9 +21985,9 @@
         "tags": [
           "Enrichment"
         ],
-        "summary": "Find missing emails with the workspace's Hunter key",
+        "summary": "Find missing emails (own Hunter key: 0 credits; ours: 1 credit per email found, ADR-0055)",
         "operationId": "post_workspaces_workspaceId_contacts_enrich",
-        "description": "Permission: `contacts.enrich`. 403 WORKSPACE_RESTRICTED while the workspace is read-only or pending deletion.",
+        "description": "Permission: `contacts.enrich`. Needs a verified email address. 403 WORKSPACE_RESTRICTED while the workspace is read-only or pending deletion.",
         "security": [
           {
             "session": []
@@ -23224,6 +23224,13 @@
                     "provider": {
                       "type": "string"
                     },
+                    "credentialSource": {
+                      "type": "string",
+                      "enum": [
+                        "BYOK",
+                        "PLATFORM"
+                      ]
+                    },
                     "status": {
                       "type": "string",
                       "enum": [
@@ -24076,6 +24083,19 @@
                               "type": "number",
                               "minimum": 0
                             },
+                            "credentialSource": {
+                              "default": "BYOK",
+                              "type": "string",
+                              "enum": [
+                                "BYOK",
+                                "PLATFORM"
+                              ]
+                            },
+                            "discoveryCredits": {
+                              "default": 0,
+                              "type": "number",
+                              "minimum": 0
+                            },
                             "providerSearches": {
                               "type": "integer",
                               "minimum": 0,
@@ -24118,6 +24138,8 @@
                             "companiesToSearch",
                             "contacts",
                             "verificationCredits",
+                            "credentialSource",
+                            "discoveryCredits",
                             "providerSearches",
                             "providerSearchesRemaining",
                             "ignored",
@@ -24262,6 +24284,7 @@
                     "icp",
                     "personaIds",
                     "provider",
+                    "credentialSource",
                     "status",
                     "plan",
                     "estimate",
@@ -24385,6 +24408,13 @@
                           },
                           "provider": {
                             "type": "string"
+                          },
+                          "credentialSource": {
+                            "type": "string",
+                            "enum": [
+                              "BYOK",
+                              "PLATFORM"
+                            ]
                           },
                           "status": {
                             "type": "string",
@@ -25238,6 +25268,19 @@
                                     "type": "number",
                                     "minimum": 0
                                   },
+                                  "credentialSource": {
+                                    "default": "BYOK",
+                                    "type": "string",
+                                    "enum": [
+                                      "BYOK",
+                                      "PLATFORM"
+                                    ]
+                                  },
+                                  "discoveryCredits": {
+                                    "default": 0,
+                                    "type": "number",
+                                    "minimum": 0
+                                  },
                                   "providerSearches": {
                                     "type": "integer",
                                     "minimum": 0,
@@ -25280,6 +25323,8 @@
                                   "companiesToSearch",
                                   "contacts",
                                   "verificationCredits",
+                                  "credentialSource",
+                                  "discoveryCredits",
                                   "providerSearches",
                                   "providerSearchesRemaining",
                                   "ignored",
@@ -25424,6 +25469,7 @@
                           "icp",
                           "personaIds",
                           "provider",
+                          "credentialSource",
                           "status",
                           "plan",
                           "estimate",
@@ -25546,6 +25592,13 @@
                     },
                     "provider": {
                       "type": "string"
+                    },
+                    "credentialSource": {
+                      "type": "string",
+                      "enum": [
+                        "BYOK",
+                        "PLATFORM"
+                      ]
                     },
                     "status": {
                       "type": "string",
@@ -26399,6 +26452,19 @@
                               "type": "number",
                               "minimum": 0
                             },
+                            "credentialSource": {
+                              "default": "BYOK",
+                              "type": "string",
+                              "enum": [
+                                "BYOK",
+                                "PLATFORM"
+                              ]
+                            },
+                            "discoveryCredits": {
+                              "default": 0,
+                              "type": "number",
+                              "minimum": 0
+                            },
                             "providerSearches": {
                               "type": "integer",
                               "minimum": 0,
@@ -26441,6 +26507,8 @@
                             "companiesToSearch",
                             "contacts",
                             "verificationCredits",
+                            "credentialSource",
+                            "discoveryCredits",
                             "providerSearches",
                             "providerSearchesRemaining",
                             "ignored",
@@ -26585,6 +26653,7 @@
                     "icp",
                     "personaIds",
                     "provider",
+                    "credentialSource",
                     "status",
                     "plan",
                     "estimate",
@@ -27535,6 +27604,13 @@
                     "provider": {
                       "type": "string"
                     },
+                    "credentialSource": {
+                      "type": "string",
+                      "enum": [
+                        "BYOK",
+                        "PLATFORM"
+                      ]
+                    },
                     "status": {
                       "type": "string",
                       "enum": [
@@ -28387,6 +28463,19 @@
                               "type": "number",
                               "minimum": 0
                             },
+                            "credentialSource": {
+                              "default": "BYOK",
+                              "type": "string",
+                              "enum": [
+                                "BYOK",
+                                "PLATFORM"
+                              ]
+                            },
+                            "discoveryCredits": {
+                              "default": 0,
+                              "type": "number",
+                              "minimum": 0
+                            },
                             "providerSearches": {
                               "type": "integer",
                               "minimum": 0,
@@ -28429,6 +28518,8 @@
                             "companiesToSearch",
                             "contacts",
                             "verificationCredits",
+                            "credentialSource",
+                            "discoveryCredits",
                             "providerSearches",
                             "providerSearchesRemaining",
                             "ignored",
@@ -28573,6 +28664,7 @@
                     "icp",
                     "personaIds",
                     "provider",
+                    "credentialSource",
                     "status",
                     "plan",
                     "estimate",
@@ -28693,6 +28785,13 @@
                     "provider": {
                       "type": "string"
                     },
+                    "credentialSource": {
+                      "type": "string",
+                      "enum": [
+                        "BYOK",
+                        "PLATFORM"
+                      ]
+                    },
                     "status": {
                       "type": "string",
                       "enum": [
@@ -29545,6 +29644,19 @@
                               "type": "number",
                               "minimum": 0
                             },
+                            "credentialSource": {
+                              "default": "BYOK",
+                              "type": "string",
+                              "enum": [
+                                "BYOK",
+                                "PLATFORM"
+                              ]
+                            },
+                            "discoveryCredits": {
+                              "default": 0,
+                              "type": "number",
+                              "minimum": 0
+                            },
                             "providerSearches": {
                               "type": "integer",
                               "minimum": 0,
@@ -29587,6 +29699,8 @@
                             "companiesToSearch",
                             "contacts",
                             "verificationCredits",
+                            "credentialSource",
+                            "discoveryCredits",
                             "providerSearches",
                             "providerSearchesRemaining",
                             "ignored",
@@ -29731,6 +29845,7 @@
                     "icp",
                     "personaIds",
                     "provider",
+                    "credentialSource",
                     "status",
                     "plan",
                     "estimate",
@@ -29878,6 +29993,13 @@
                     "provider": {
                       "type": "string"
                     },
+                    "credentialSource": {
+                      "type": "string",
+                      "enum": [
+                        "BYOK",
+                        "PLATFORM"
+                      ]
+                    },
                     "status": {
                       "type": "string",
                       "enum": [
@@ -30730,6 +30852,19 @@
                               "type": "number",
                               "minimum": 0
                             },
+                            "credentialSource": {
+                              "default": "BYOK",
+                              "type": "string",
+                              "enum": [
+                                "BYOK",
+                                "PLATFORM"
+                              ]
+                            },
+                            "discoveryCredits": {
+                              "default": 0,
+                              "type": "number",
+                              "minimum": 0
+                            },
                             "providerSearches": {
                               "type": "integer",
                               "minimum": 0,
@@ -30772,6 +30907,8 @@
                             "companiesToSearch",
                             "contacts",
                             "verificationCredits",
+                            "credentialSource",
+                            "discoveryCredits",
                             "providerSearches",
                             "providerSearchesRemaining",
                             "ignored",
@@ -30916,6 +31053,7 @@
                     "icp",
                     "personaIds",
                     "provider",
+                    "credentialSource",
                     "status",
                     "plan",
                     "estimate",
@@ -39820,6 +39958,107 @@
                     "outcome",
                     "message",
                     "connection"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem details (RFC 9457) with a stable `code`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/integrations/data-source": {
+      "get": {
+        "tags": [
+          "Integrations"
+        ],
+        "summary": "Whose data-provider key discovery and enrichment use (own key or ours) and its credit cost (ADR-0055)",
+        "operationId": "get_workspaces_workspaceId_integrations_data_source",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "enum": [
+                        "BYOK",
+                        "PLATFORM",
+                        "NONE"
+                      ]
+                    },
+                    "provider": {
+                      "type": "string",
+                      "enum": [
+                        "hunter"
+                      ]
+                    },
+                    "providerName": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "ACTIVE",
+                            "ERROR",
+                            "EXPIRED",
+                            "REVOKED"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "creditsPerContact": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "creditsPerCompany": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "source",
+                    "provider",
+                    "providerName",
+                    "status",
+                    "creditsPerContact",
+                    "creditsPerCompany"
                   ],
                   "additionalProperties": false
                 }

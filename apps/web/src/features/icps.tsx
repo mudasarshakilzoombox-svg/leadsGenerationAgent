@@ -781,8 +781,8 @@ export function IcpEditorView({
                 </Field>
               </div>
               <p className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">
-                Matching companies: unavailable. Connect a data provider (Phase 2) to see a live
-                estimate.
+                Matching companies: see the live estimate when you run discovery from this ICP on
+                the Find Leads page.
               </p>
             </CardContent>
           </Card>

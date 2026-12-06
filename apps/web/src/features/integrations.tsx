@@ -1,14 +1,16 @@
 'use client';
 
-// Channels page (PRD DISC-01, ADR-0044): mailboxes, sending domains, BYOK data providers and
+// Channels page (PRD DISC-01, ADR-0044): mailboxes, sending domains, data providers and
 // calendars. Provider keys are write-only: the page sends them once and only ever shows the last
-// 4 characters. Owners and Admins add, test, replace and revoke keys; everyone else reads.
+// 4 characters. Owners and Admins add, test, replace and revoke keys; everyone else reads. A data
+// provider key is optional: without one, our own key is used and paid in credits (ADR-0055).
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
   ApiKeyInputSchema,
   ByokProviderKeySchema,
   ConnectionTestResultSchema,
+  type DataSourceInfo,
   type Integrations,
   IntegrationsSchema,
   type ProviderCatalogEntry,
@@ -67,6 +69,7 @@ import { ApiError, errorMessage } from '@/lib/api/errors';
 import { formatRelative, humanize } from '@/lib/format';
 import { PHASE } from '@/lib/navigation';
 import { type MailboxInitialData, MailboxSections } from './mailboxes';
+import { useDataSource, useInvalidateDataSource } from '@/features/data-source';
 import { useCan, useWorkspace } from '@/lib/workspace-context';
 
 // ------------------------------------------------------------------ layout
@@ -129,9 +132,11 @@ function Row({ title, subtitle, status }: { title: string; subtitle?: string; st
 export function IntegrationsView({
   data: initial,
   mailboxData,
+  dataSource,
 }: {
   data: Integrations;
   mailboxData: MailboxInitialData;
+  dataSource?: DataSourceInfo;
 }) {
   const { membership } = useWorkspace();
   const base = `/workspaces/${membership.workspace.id}`;
@@ -149,7 +154,7 @@ export function IntegrationsView({
       />
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <MailboxSections initial={mailboxData} Section={Section} />
-        <DataProviders providers={data.providers} catalog={data.catalog} />
+        <DataProviders providers={data.providers} catalog={data.catalog} dataSource={dataSource} />
         <Section
           icon={CalendarDays}
           title="Calendars and booking"
@@ -183,9 +188,11 @@ function useProviderCache() {
   const { membership } = useWorkspace();
   const queryClient = useQueryClient();
   const key = ['ws', membership.workspace.id, 'integrations'];
+  const invalidateSource = useInvalidateDataSource();
   return {
     base: `/workspaces/${membership.workspace.id}/integrations`,
     upsert(connection: ProviderConnection) {
+      void invalidateSource();
       queryClient.setQueryData<Integrations>(key, (old) =>
         old
           ? {
@@ -198,6 +205,7 @@ function useProviderCache() {
       );
     },
     remove(id: string) {
+      void invalidateSource();
       queryClient.setQueryData<Integrations>(key, (old) =>
         old ? { ...old, providers: old.providers.filter((p) => p.id !== id) } : old,
       );
@@ -212,11 +220,14 @@ function nameOf(provider: string, catalog: ProviderCatalogEntry[]): string {
 export function DataProviders({
   providers,
   catalog,
+  dataSource: initialSource,
 }: {
   providers: ProviderConnection[];
   catalog: ProviderCatalogEntry[];
+  dataSource?: DataSourceInfo | undefined;
 }) {
   const canManage = useCan('integrations.manage');
+  const { data: source } = useDataSource(initialSource);
   const [adding, setAdding] = useState(false);
   const [replacing, setReplacing] = useState<ProviderConnection | null>(null);
   const [revoking, setRevoking] = useState<ProviderConnection | null>(null);
@@ -240,12 +251,25 @@ export function DataProviders({
     <Section
       icon={Database}
       title="Data providers"
-      description="Bring your own keys for discovery and email finding. Your provider bills you directly."
+      description="Optional. Connect your own key for discovery and email finding and your provider bills you directly, with no credits used here."
       action={action}
     >
-      {providers.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No provider connected.</p>
-      ) : (
+      {/* The source, not the list: a connection outside the catalog is not a usable key. */}
+      {source?.source === 'PLATFORM' && (
+        <div className="space-y-1 text-sm" role="status">
+          <p className="font-medium">Using our {source.providerName} account</p>
+          <p className="text-muted-foreground">
+            Discovery and Find email use 1 credit per contact found. Enrich company uses 1 credit
+            when it fills in details. Nothing found costs nothing.
+          </p>
+        </div>
+      )}
+      {providers.length === 0 && source?.source !== 'PLATFORM' && (
+        <p className="text-sm text-muted-foreground">
+          No provider connected. Connect a key to discover leads, or import a CSV.
+        </p>
+      )}
+      {providers.length > 0 && (
         <ul className="divide-y" aria-label="Connected data providers">
           {providers.map((p) => (
             <ProviderRow
@@ -330,7 +354,10 @@ function ProviderRow({
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="truncate text-sm font-medium">{name}</p>
-          <p className="text-xs break-words text-muted-foreground">{details.join(' · ')}</p>
+          {/* Relative times can cross a minute between server and browser render. */}
+          <p className="text-xs break-words text-muted-foreground" suppressHydrationWarning>
+            {details.join(' · ')}
+          </p>
         </div>
         <div className="flex shrink-0 items-center gap-1">
           <StatusBadge

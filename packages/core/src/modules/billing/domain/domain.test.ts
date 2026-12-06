@@ -114,6 +114,9 @@ describe('credit cost table', () => {
       WEBSITE_ANALYSIS: 20, // after the first per profile
       ICP_GENERATION: 5, // after the first 3 per profile
       SCORE_ADJUST: 0.2, // per lead
+      DISCOVERY_CONTACT: 1, // per new contact, our Hunter key only (ADR-0055)
+      EMAIL_FINDER: 1, // per email found, our Hunter key only
+      COMPANY_ENRICHMENT: 1, // per company with fields filled, our Hunter key only
     });
   });
 

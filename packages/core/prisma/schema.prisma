@@ -1124,7 +1124,7 @@ model UsageLedger {
   id                    String      @id @default(uuid(7)) @db.Uuid
   workspaceId           String      @map("workspace_id") @db.Uuid
   metric                UsageMetric
-  /// For CREDITS: VERIFICATION, AI_DRAFT, AI_REPLY, RESEARCH, WEBSITE_ANALYSIS, ICP_GENERATION, SCORE_ADJUST.
+  /// For CREDITS: VERIFICATION, AI_DRAFT, AI_REPLY, RESEARCH, WEBSITE_ANALYSIS, ICP_GENERATION, SCORE_ADJUST, and on our data key (ADR-0055) DISCOVERY_CONTACT, EMAIL_FINDER, COMPANY_ENRICHMENT.
   action                String?
   /// Millicredits for CREDITS, a count otherwise.
   quantity              BigInt
@@ -1706,6 +1706,14 @@ model LeadListMember {
   @@map("lead_list_members")
 }
 
+/// Whose data-provider key a call uses (ADR-0055).
+enum DataCredentialSource {
+  BYOK
+  PLATFORM
+
+  @@map("data_credential_source")
+}
+
 /// One prospect discovery run (DISC-02/03, ADR-0047): the search plan in our vocabulary, the
 /// estimate, the candidate companies fixed at start (so a retried job resumes on the same list)
 /// and live counters. Counters live on the row because skipped candidates never become rows.
@@ -1716,8 +1724,11 @@ model DiscoveryRun {
   icpId                String             @map("icp_id") @db.Uuid
   personaIds           String[]           @map("persona_ids") @db.Uuid
   provider             String
-  /// The connection used (no FK: a revoked connection keeps its row; ADR-0044).
+  /// The connection used (no FK: a revoked connection keeps its row; ADR-0044). Null on our key.
   providerConnectionId String?            @map("provider_connection_id") @db.Uuid
+  /// Whose key the run uses (ADR-0055): the workspace's own (0 credits) or ours (credits per new
+  /// contact). Fixed when the run starts, so a key added mid-run does not change its billing.
+  credentialSource     DataCredentialSource @default(BYOK) @map("credential_source")
   status               DiscoveryRunStatus @default(PLANNED)
   /// SearchPlan (contracts/discovery.ts): company + people queries, maxCompanies, contactsPerCompany.
   queryPlan            Json               @map("query_plan")

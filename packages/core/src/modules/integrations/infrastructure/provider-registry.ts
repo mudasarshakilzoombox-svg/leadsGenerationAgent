@@ -19,6 +19,11 @@ export interface ProviderDefinition extends Omit<ProviderCatalogEntry, 'key'> {
    * passes the access token per call; never in the provider catalog.
    */
   credentialSource: 'byok' | 'platform' | 'oauth';
+  /**
+   * A `byok` provider that may also run on our own key when a workspace has not connected one
+   * (owner decision 2026-12-06, ADR-0055). Such calls pass `platform: true` and cost credits.
+   */
+  platformFallback?: true;
   /** Exact host names the adapter may call (ProviderHttpClient allow-list). */
   hosts: readonly string[];
   baseUrl: string;
@@ -46,6 +51,8 @@ const HUNTER: ProviderDefinition = {
   docsUrl: 'https://hunter.io/api-keys',
   keyLabel: 'Hunter API key',
   credentialSource: 'byok',
+  // Without a workspace key, discovery and enrichment use our key (HUNTER_API_KEY, ADR-0055).
+  platformFallback: true,
   hosts: ['api.hunter.io'],
   baseUrl: 'https://api.hunter.io',
   rpm: 300,
@@ -151,6 +158,18 @@ export type IntegrationsMode = 'real' | 'fake';
 /** Whether a provider can be connected in this environment. */
 export function isProviderAvailable(def: ProviderDefinition, mode: IntegrationsMode): boolean {
   return mode === 'fake' || def.realAdapter;
+}
+
+/**
+ * Whether our own key can stand in for a missing workspace key (ADR-0055): fake mode always;
+ * real mode once the adapter is real and the server has the key.
+ */
+export function isPlatformFallbackAvailable(
+  def: ProviderDefinition,
+  mode: IntegrationsMode,
+  hasPlatformKey: boolean,
+): boolean {
+  return def.platformFallback === true && isProviderAvailable(def, mode) && hasPlatformKey;
 }
 
 /** The catalog shown on the Channels page. */

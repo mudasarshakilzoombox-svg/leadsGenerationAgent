@@ -55,6 +55,12 @@ const baseShape = {
    */
   VERIFIER_API_KEY: z.string().min(1).optional(),
   /**
+   * Our own Hunter key (ADR-0055), real mode only: discovery, Find email and Enrich company use it
+   * when a workspace has not connected its own key, and charge credits per result found. Unset =
+   * those features need the workspace's own key, as before.
+   */
+  HUNTER_API_KEY: z.string().min(1).optional(),
+  /**
    * Microsoft Entra app (api and worker): sign-in with Microsoft (AUTH-03) and Microsoft 365
    * mailboxes through Graph (MBX-01, ADR-0054). The worker refreshes mailbox tokens with it.
    * Enabled in real mode when both values are set.

@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Get,
   HttpCode,
   Param,
   Post,
@@ -12,12 +13,14 @@ import {
   type ConnectionTestResult,
   type CreateConnectionRequest,
   CreateConnectionRequestSchema,
+  type DataSourceInfo,
   type ProviderConnection,
   type RotateCredentialsRequest,
   RotateCredentialsRequestSchema,
 } from '@lga/contracts';
 import {
   ConnectionsService,
+  DataProviderAccess,
   type RequestMeta,
   type WorkspaceAccess,
   ZodValidationPipe,
@@ -40,7 +43,20 @@ import { IdempotencyInterceptor } from '../common/idempotency.interceptor.js';
 @Controller('workspaces/:workspaceId/integrations')
 @UseGuards(TenantGuard)
 export class IntegrationsController {
-  constructor(private readonly connections: ConnectionsService) {}
+  constructor(
+    private readonly connections: ConnectionsService,
+    private readonly dataProviders: DataProviderAccess,
+  ) {}
+
+  /**
+   * Whose data-provider key discovery, Find email and Enrich company use, and what it costs
+   * (ADR-0055): the workspace's own key (0 credits), ours (credits per result), or none. Every
+   * member may read it: the screens show the cost before an action.
+   */
+  @Get('data-source')
+  dataSource(@CurrentAccess() access: WorkspaceAccess): Promise<DataSourceInfo> {
+    return this.dataProviders.info(access.db, access.workspaceId);
+  }
 
   /** Test the key with the provider, then store it encrypted (DISC-01 AC1). */
   @Post()

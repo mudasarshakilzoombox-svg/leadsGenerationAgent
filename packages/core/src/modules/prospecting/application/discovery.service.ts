@@ -1,6 +1,5 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import {
-  BYOK_PROVIDER_KEYS,
   type CreateDiscoveryRunRequest,
   DISCOVERY_MAX_COMPANIES,
   type DiscoveryRun,
@@ -10,20 +9,19 @@ import {
   type UpdateDiscoveryRunRequest,
 } from '@lga/contracts';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
-import { APP_CONFIG } from '../../../config/config.module.js';
-import type { BaseServerEnv } from '../../../config/env.js';
 import { DomainError } from '../../../errors/domain-error.js';
 import { Prisma } from '../../../generated/prisma/client.js';
+import { CREDIT_COSTS_MILLI } from '../../../platform/billing/plans.js';
 import { RateLimiter } from '../../../platform/rate-limit/rate-limiter.js';
 import type { WorkspaceAccess } from '../../../tenancy/workspace-access.service.js';
 import { AuditService, type RequestMeta } from '../../audit/index.js';
-import { PlanLimitPolicy } from '../../billing/index.js';
+import { CreditsService, PlanLimitPolicy } from '../../billing/index.js';
 import { IcpQueries } from '../../icp/index.js';
 import {
-  isProviderAvailable,
+  DataProviderAccess,
+  type DataProviderKey,
   ProviderCaller,
   ProviderError,
-  providerDefinition,
 } from '../../integrations/index.js';
 import {
   buildEstimate,
@@ -42,17 +40,13 @@ import { providerFailureMessage } from './provider-messages.js';
 const PLAN_LIMIT = { scope: 'ws:discovery-plan', limit: 60, windowSeconds: 60 * 60 } as const;
 const START_LIMIT = { scope: 'ws:discovery-start', limit: 20, windowSeconds: 60 * 60 } as const;
 
-interface DataConnection {
-  id: string;
-  provider: string;
-}
-
 /**
  * Prospect discovery, API side (PRD DISC-02, DISC-03, ADR-0047): build a search plan from an
  * ACTIVE ICP, estimate it with the provider's free search, let the user edit and re-estimate,
  * then start it (confirmation above the threshold, stored-contact limit pre-check) and cancel it.
  * The import itself runs in the worker (`DiscoveryRunner`); the job carries ids only and is
- * enqueued after commit. Discovery spends 0 platform credits (PRD §8.4).
+ * enqueued after commit. On the workspace's own key discovery spends 0 credits (PRD §8.4); on our
+ * key each new contact costs credits, charged by the runner (ADR-0055).
  */
 @Injectable()
 export class DiscoveryService {
@@ -64,7 +58,8 @@ export class DiscoveryService {
     private readonly audit: AuditService,
     private readonly jobs: DiscoveryJobs,
     private readonly queries: DiscoveryQueries,
-    @Inject(APP_CONFIG) private readonly env: Pick<BaseServerEnv, 'INTEGRATIONS_MODE'>,
+    private readonly dataProviders: DataProviderAccess,
+    private readonly credits: CreditsService,
     @InjectPinoLogger(DiscoveryService.name) private readonly logger: PinoLogger,
   ) {}
 
@@ -103,7 +98,8 @@ export class DiscoveryService {
         icpId: icp.id,
         personaIds: personas.map((p) => p.id),
         provider: connection.provider,
-        providerConnectionId: connection.id,
+        providerConnectionId: connection.source === 'BYOK' ? connection.connectionId : null,
+        credentialSource: connection.source,
         queryPlan: plan,
         createdByUserId: access.userId,
       },
@@ -152,7 +148,9 @@ export class DiscoveryService {
       },
       data: {
         queryPlan: body.plan,
-        providerConnectionId: connection.id,
+        provider: connection.provider,
+        providerConnectionId: connection.source === 'BYOK' ? connection.connectionId : null,
+        credentialSource: connection.source,
         rowVersion: { increment: 1 },
       },
     });
@@ -196,7 +194,28 @@ export class DiscoveryService {
         },
       );
     }
-    await this.connection(access);
+    const connection = await this.connection(access);
+    if (connection.source !== estimate.credentialSource) {
+      // A key was added or removed since the estimate: what the user saw no longer applies.
+      throw new DomainError(
+        'CONFLICT',
+        connection.source === 'PLATFORM'
+          ? 'Your data provider key was removed, so this search now uses credits. Check the estimate and run it again.'
+          : 'Your own data provider key is now connected. Check the estimate and run it again.',
+        { extensions: { reason: 'CREDENTIAL_SOURCE_CHANGED' } },
+      );
+    }
+    if (connection.source === 'PLATFORM') {
+      // Refuse up front when not even one contact can be paid for (PRD §9 "out of credits").
+      const balance = await this.credits.balance(access.workspaceId);
+      if (balance.availableMillicredits < CREDIT_COSTS_MILLI.DISCOVERY_CONTACT) {
+        throw new DomainError(
+          'CREDITS_INSUFFICIENT',
+          'Each new contact found uses 1 credit and none are available.',
+          { extensions: { required: estimate.discoveryCredits, available: 0 } },
+        );
+      }
+    }
     // Stored-contact limit (PRD §8.3, 10-billing §4): pre-check here, per batch in the runner.
     const [used, limit] = await Promise.all([
       access.db.contact.count({ where: { workspaceId: access.workspaceId, deletedAt: null } }),
@@ -230,6 +249,9 @@ export class DiscoveryService {
         where: { id: runId, workspaceId: access.workspaceId, status: 'AWAITING_CONFIRMATION' },
         data: {
           status: 'QUEUED',
+          provider: connection.provider,
+          providerConnectionId: connection.source === 'BYOK' ? connection.connectionId : null,
+          credentialSource: connection.source,
           confirmedAt: estimate.requiresConfirmation ? new Date() : null,
           rowVersion: { increment: 1 },
         },
@@ -249,6 +271,7 @@ export class DiscoveryService {
             companies: estimate.companiesToSearch,
             contacts: estimate.contacts,
             confirmed: estimate.requiresConfirmation,
+            credentialSource: connection.source,
           },
         },
         meta,
@@ -319,39 +342,9 @@ export class DiscoveryService {
     return run;
   }
 
-  /** The workspace's data-provider connection, usable for discovery. */
-  private async connection(access: WorkspaceAccess): Promise<DataConnection> {
-    const row = await access.db.providerConnection.findFirst({
-      where: {
-        workspaceId: access.workspaceId,
-        category: 'DATA',
-        provider: { in: [...BYOK_PROVIDER_KEYS] },
-        revokedAt: null,
-      },
-      select: { id: true, provider: true, status: true },
-      orderBy: { createdAt: 'asc' },
-    });
-    const def = row ? providerDefinition(row.provider) : null;
-    if (!row || !def) {
-      throw new DomainError(
-        'UNPROCESSABLE',
-        'Connect a data provider (Channels) before running discovery.',
-        { extensions: { reason: 'NO_DATA_PROVIDER' } },
-      );
-    }
-    if (!isProviderAvailable(def, this.env.INTEGRATIONS_MODE)) {
-      throw new DomainError('UNPROCESSABLE', `${def.name} discovery is not available yet.`, {
-        extensions: { reason: 'PROVIDER_UNAVAILABLE', provider: def.key },
-      });
-    }
-    if (row.status === 'ERROR') {
-      throw new DomainError(
-        'UNPROCESSABLE',
-        `Your ${def.name} key needs attention. Fix it on the Channels page, then try again.`,
-        { extensions: { reason: 'DATA_PROVIDER_ERROR', provider: def.key } },
-      );
-    }
-    return { id: row.id, provider: def.key };
+  /** Whose key discovery uses (ADR-0055): the workspace's own, else ours, else a 422. */
+  private connection(access: WorkspaceAccess): Promise<DataProviderKey> {
+    return this.dataProviders.resolve(access.db, access.workspaceId, 'discovery');
   }
 
   /**
@@ -363,12 +356,14 @@ export class DiscoveryService {
     access: WorkspaceAccess,
     runId: string,
     plan: SearchPlan,
-    connection: DataConnection,
+    connection: DataProviderKey,
   ): Promise<void> {
     const ctx = {
       workspaceId: access.workspaceId,
       provider: connection.provider,
-      connectionId: connection.id,
+      ...(connection.source === 'BYOK'
+        ? { connectionId: connection.connectionId }
+        : { platform: true as const }),
       actorUserId: access.userId,
       entityType: 'discovery_run',
       entityId: runId,
@@ -386,17 +381,19 @@ export class DiscoveryService {
         units: (v) => v.companies.length,
       });
       let remaining: number | null = null;
-      try {
-        remaining = (
-          await this.caller.call(ctx, {
-            name: 'account.quota',
-            run: (adapter, http) =>
-              adapter.searchQuota?.searchesRemaining(http) ?? Promise.resolve(null),
-          })
-        ).value;
-      } catch {
-        // The quota is a hint for the user; the estimate stands without it.
-      }
+      // Our own account's quota is not the customer's business (ADR-0055).
+      if (connection.source === 'BYOK')
+        try {
+          remaining = (
+            await this.caller.call(ctx, {
+              name: 'account.quota',
+              run: (adapter, http) =>
+                adapter.searchQuota?.searchesRemaining(http) ?? Promise.resolve(null),
+            })
+          ).value;
+        } catch {
+          // The quota is a hint for the user; the estimate stands without it.
+        }
       const estimate = buildEstimate({
         plan,
         total: search.value.total,
@@ -404,6 +401,7 @@ export class DiscoveryService {
         providerSearchesRemaining: remaining,
         ignored: search.value.ignored,
         now: new Date(),
+        credentialSource: connection.source,
       });
       await access.db.discoveryRun.updateMany({
         where: {

@@ -1,5 +1,6 @@
-import { CREDIT_COSTS_MILLI } from '../../../platform/billing/plans.js';
+import { CREDIT_COSTS_MILLI, MILLICREDITS_PER_CREDIT } from '../../../platform/billing/plans.js';
 import {
+  type DataCredentialSource,
   DISCOVERY_CONFIRM_THRESHOLD,
   type DiscoveryEstimate,
   type SearchPlan,
@@ -34,7 +35,10 @@ export function buildEstimate(input: {
   ignored: readonly string[];
   now: Date;
   threshold?: number;
+  /** Whose key the run uses (ADR-0055); BYOK when omitted. */
+  credentialSource?: DataCredentialSource;
 }): DiscoveryEstimate {
+  const credentialSource = input.credentialSource ?? 'BYOK';
   const threshold = input.threshold ?? DISCOVERY_CONFIRM_THRESHOLD;
   const toSearch = input.companies.slice(0, input.plan.maxCompanies);
   const contacts = estimateContacts(toSearch, input.plan.contactsPerCompany);
@@ -42,10 +46,18 @@ export function buildEstimate(input: {
     companiesMatching: Math.max(input.total, toSearch.length),
     companiesToSearch: toSearch.length,
     contacts,
-    verificationCredits: (contacts * CREDIT_COSTS_MILLI.VERIFICATION) / 1000,
+    verificationCredits: (contacts * CREDIT_COSTS_MILLI.VERIFICATION) / MILLICREDITS_PER_CREDIT,
+    credentialSource,
+    // On our key each new contact costs credits (ADR-0055); `contacts` is the upper bound.
+    discoveryCredits:
+      credentialSource === 'PLATFORM'
+        ? (contacts * CREDIT_COSTS_MILLI.DISCOVERY_CONTACT) / MILLICREDITS_PER_CREDIT
+        : 0,
     // One domain search per company that has anyone to find.
     providerSearches: toSearch.filter((c) => c.personalEmails !== 0).length,
-    providerSearchesRemaining: input.providerSearchesRemaining,
+    // Our own account's quota is never shown to customers.
+    providerSearchesRemaining:
+      credentialSource === 'PLATFORM' ? null : input.providerSearchesRemaining,
     ignored: [...input.ignored],
     requiresConfirmation: contacts > threshold,
     threshold,

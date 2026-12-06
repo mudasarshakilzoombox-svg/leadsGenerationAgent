@@ -17,6 +17,19 @@ export function researchCreditKey(companyId: string, now: Date): string {
   return `research:${companyId}:${now.toISOString().slice(0, 7).replace('-', '')}`;
 }
 
+/**
+ * On our own Hunter key (ADR-0055): `find:{contactId}:{yyyymmdd}` for Find email and
+ * `coenrich:{companyId}:{yyyymm}` for Enrich company. A retried job replays the hold; a charged
+ * one is never charged again in the same period.
+ */
+export function emailFinderCreditKey(contactId: string, now: Date): string {
+  return `find:${contactId}:${now.toISOString().slice(0, 10).replaceAll('-', '')}`;
+}
+
+export function companyEnrichmentCreditKey(companyId: string, now: Date): string {
+  return `coenrich:${companyId}:${now.toISOString().slice(0, 7).replace('-', '')}`;
+}
+
 export type EnrichmentSkip =
   'DELETED' | 'EXCLUDED' | 'SUPPRESSED' | 'PENDING' | 'HAS_EMAIL' | 'MISSING_NAME' | 'NO_DOMAIN';
 

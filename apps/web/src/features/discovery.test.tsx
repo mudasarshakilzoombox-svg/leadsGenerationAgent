@@ -1,7 +1,14 @@
 // @vitest-environment jsdom
 // PRD DISC-02/DISC-03 (P2.3, ADR-0047): plan → estimate → confirm → start, the run's live
 // counters and outcomes, cancel, and the empty states (no provider, no active ICP, no access).
-import type { DiscoveryRun, IcpOverview, Integrations, MembershipSummary } from '@lga/contracts';
+// ADR-0055: without a key of its own the workspace runs discovery on our key, paid in credits.
+import type {
+  DataSourceInfo,
+  DiscoveryRun,
+  IcpOverview,
+  Integrations,
+  MembershipSummary,
+} from '@lga/contracts';
 import { TooltipProvider } from '@lga/ui/components/misc';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -104,12 +111,25 @@ const integrations = (providerStatus: string | null = 'ACTIVE'): Integrations =>
     domains: [],
   }) as unknown as Integrations;
 
+const dataSource = (
+  source: DataSourceInfo['source'] = 'BYOK',
+  status: DataSourceInfo['status'] = source === 'BYOK' ? 'ACTIVE' : null,
+): DataSourceInfo => ({
+  source,
+  provider: 'hunter',
+  providerName: 'Hunter',
+  status,
+  creditsPerContact: source === 'PLATFORM' ? 1 : 0,
+  creditsPerCompany: source === 'PLATFORM' ? 1 : 0,
+});
+
 const run = (over: Partial<DiscoveryRun> = {}): DiscoveryRun => ({
   id: RUN_ID,
   businessProfileId: '00000000-0000-7000-8000-0000000000b1',
   icp: { id: ICP_ID, name: 'Support teams' },
   personaIds: [PERSONA_ID],
   provider: 'hunter',
+  credentialSource: 'BYOK',
   status: 'AWAITING_CONFIRMATION',
   plan: {
     company: {
@@ -132,6 +152,8 @@ const run = (over: Partial<DiscoveryRun> = {}): DiscoveryRun => ({
     companiesToSearch: 12,
     contacts: 50,
     verificationCredits: 50,
+    credentialSource: 'BYOK',
+    discoveryCredits: 0,
     providerSearches: 10,
     providerSearchesRemaining: 22,
     ignored: ['Revenue range (Hunter has no revenue filter).'],
@@ -198,8 +220,14 @@ function wrap(ui: ReactNode, permissions: string[] = OWNER) {
 }
 
 describe('DiscoverView (DISC-02)', () => {
-  it('asks to connect a data provider first', () => {
-    wrap(<DiscoverView overview={overview()} integrations={integrations(null)} />);
+  it('asks to connect a data provider only when no key can be used', () => {
+    wrap(
+      <DiscoverView
+        overview={overview()}
+        integrations={integrations(null)}
+        dataSource={dataSource('NONE')}
+      />,
+    );
     expect(screen.getByText('Connect a data provider first')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Go to Channels' }).getAttribute('href')).toBe(
       '/acme/integrations',
@@ -207,24 +235,49 @@ describe('DiscoverView (DISC-02)', () => {
   });
 
   it('shows the provider message when the key needs attention', () => {
-    wrap(<DiscoverView overview={overview()} integrations={integrations('ERROR')} />);
+    wrap(
+      <DiscoverView
+        overview={overview()}
+        integrations={integrations('ERROR')}
+        dataSource={dataSource('BYOK', 'ERROR')}
+      />,
+    );
     expect(screen.getByText('Your data provider key needs attention')).toBeTruthy();
     expect(screen.getByText('Hunter rejected this key.')).toBeTruthy();
   });
 
   it('asks to activate an ICP when none is active', () => {
-    wrap(<DiscoverView overview={overview('DRAFT')} integrations={integrations()} />);
+    wrap(
+      <DiscoverView
+        overview={overview('DRAFT')}
+        integrations={integrations()}
+        dataSource={dataSource()}
+      />,
+    );
     expect(screen.getByText('Activate an ICP first')).toBeTruthy();
   });
 
   it('is read-only for members without prospects.discover', () => {
-    wrap(<DiscoverView overview={overview()} integrations={integrations()} />, READER);
+    wrap(
+      <DiscoverView
+        overview={overview()}
+        integrations={integrations()}
+        dataSource={dataSource()}
+      />,
+      READER,
+    );
     expect(screen.getByText(/You don.t have access to discovery/)).toBeTruthy();
   });
 
   it('builds the plan, shows the estimate, then starts the run', async () => {
     fetchMock.mockImplementationOnce(() => reply(run(), 201));
-    wrap(<DiscoverView overview={overview()} integrations={integrations()} />);
+    wrap(
+      <DiscoverView
+        overview={overview()}
+        integrations={integrations()}
+        dataSource={dataSource()}
+      />,
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Build search plan' }));
     await screen.findByText('Companies matching');
     expect(screen.getByText('1,284')).toBeTruthy();
@@ -247,12 +300,58 @@ describe('DiscoverView (DISC-02)', () => {
     const big = run();
     big.estimate = { ...big.estimate!, contacts: 1000, requiresConfirmation: true };
     fetchMock.mockImplementationOnce(() => reply(big, 201));
-    wrap(<DiscoverView overview={overview()} integrations={integrations()} />);
+    wrap(
+      <DiscoverView
+        overview={overview()}
+        integrations={integrations()}
+        dataSource={dataSource()}
+      />,
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Build search plan' }));
     const start = await screen.findByRole('button', { name: 'Run discovery' });
     expect((start as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByRole('checkbox', { name: /may add up to 1,000 contacts/ }));
     expect((start as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('runs on our key without one of its own and shows the cost in credits (ADR-0055)', async () => {
+    const platform = run({ credentialSource: 'PLATFORM' });
+    platform.estimate = {
+      ...platform.estimate!,
+      credentialSource: 'PLATFORM',
+      discoveryCredits: 40,
+      providerSearchesRemaining: null,
+      requiresConfirmation: true,
+    };
+    fetchMock.mockImplementation((url) =>
+      String(url).endsWith('/billing/credits')
+        ? reply({
+            available: 20,
+            reserved: 0,
+            granted: 150,
+            usedPercent: 87,
+            level: 'low',
+            grants: [],
+          })
+        : reply(platform, 201),
+    );
+    wrap(
+      <DiscoverView
+        overview={overview()}
+        integrations={integrations(null)}
+        dataSource={dataSource('PLATFORM')}
+      />,
+    );
+    expect(screen.queryByText('Connect a data provider first')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Build search plan' }));
+    expect(await screen.findByText('Discovery credits (up to)')).toBeTruthy();
+    expect(screen.getByText('40 credits')).toBeTruthy();
+    expect(screen.queryByText(/searches \(up to\)/)).toBeNull();
+    expect(await screen.findByText(/You have 20 credits/)).toBeTruthy();
+    expect(screen.getByText(/stops when they run out/)).toBeTruthy();
+    expect(
+      screen.getByRole('checkbox', { name: /use up to 40 credits, 1 per new contact found/ }),
+    ).toBeTruthy();
   });
 
   it('shows why an estimate failed', async () => {
@@ -269,7 +368,13 @@ describe('DiscoverView (DISC-02)', () => {
         201,
       ),
     );
-    wrap(<DiscoverView overview={overview()} integrations={integrations()} />);
+    wrap(
+      <DiscoverView
+        overview={overview()}
+        integrations={integrations()}
+        dataSource={dataSource()}
+      />,
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Build search plan' }));
     expect(await screen.findByText("We couldn't estimate this search")).toBeTruthy();
     expect(
@@ -317,6 +422,24 @@ describe('DiscoveryRunView (DISC-03)', () => {
     expect(screen.getByText('Discovery finished')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'View leads' }).getAttribute('href')).toBe(
       `/acme/find-leads?run=${RUN_ID}`,
+    );
+  });
+
+  it('explains a run that ran out of credits with a link to Billing (ADR-0055)', () => {
+    wrap(
+      <DiscoveryRunView
+        initial={run({
+          status: 'COMPLETED',
+          credentialSource: 'PLATFORM',
+          errorCode: 'NO_CREDITS',
+          errorMessage: 'Stopped because your credits ran out. Results found so far are kept.',
+          progress,
+        })}
+      />,
+    );
+    expect(screen.getByText(/your credits ran out/)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'View credits' }).getAttribute('href')).toBe(
+      '/acme/billing',
     );
   });
 

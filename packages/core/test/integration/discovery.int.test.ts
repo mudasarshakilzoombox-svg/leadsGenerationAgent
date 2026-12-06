@@ -11,7 +11,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import type { BaseServerEnv } from '../../src/config/env.js';
 import { uuidv7 } from '../../src/database/uuidv7.js';
 import type { PrismaClient } from '../../src/generated/prisma/client.js';
-import { PlanLimitPolicy } from '../../src/modules/billing/index.js';
+import { AuditService } from '../../src/modules/audit/index.js';
+import { CreditsService, PlanLimitPolicy } from '../../src/modules/billing/index.js';
 import { SuppressionChecker, suppressionEmailHash } from '../../src/modules/compliance/index.js';
 import { createHunterFake } from '../../src/modules/integrations/infrastructure/providers/hunter/hunter.fake.js';
 import {
@@ -54,7 +55,50 @@ let W: TenantFixture;
 let fake: ReturnType<typeof createHunterFake>;
 let caller: ProviderCaller;
 let runner: DiscoveryRunner;
+let credits: CreditsService;
 let personaId: string;
+const DAY = 86_400_000;
+
+async function grant(amount: number): Promise<void> {
+  const milli = BigInt(amount * 1000);
+  await prisma.creditGrant.create({
+    data: {
+      workspaceId: W.workspaceId,
+      source: 'PLAN',
+      grantedMillicredits: milli,
+      remainingMillicredits: milli,
+      expiresAt: new Date(Date.now() + 365 * DAY),
+    },
+  });
+}
+
+/** Settled discovery charges of this workspace, in credits. */
+async function charged(): Promise<number> {
+  const rows = await prisma.usageLedger.findMany({
+    where: { workspaceId: W.workspaceId, action: 'DISCOVERY_CONTACT', status: 'SETTLED' },
+    select: { quantity: true },
+  });
+  return rows.reduce((sum, r) => sum + Number(r.quantity), 0) / 1000;
+}
+
+/** A run on our own Hunter key (ADR-0055): no workspace connection. */
+async function createPlatformRun(patch: Partial<SearchPlan> = {}, icpId = W.ids.icp) {
+  const run = await prisma.discoveryRun.create({
+    data: {
+      workspaceId: W.workspaceId,
+      businessProfileId: W.ids.businessProfile,
+      icpId,
+      personaIds: [],
+      provider: 'hunter',
+      providerConnectionId: null,
+      credentialSource: 'PLATFORM',
+      status: 'QUEUED',
+      queryPlan: plan(patch),
+      createdByUserId: W.ownerId,
+    },
+  });
+  return run.id;
+}
 
 const plan = (patch: Partial<SearchPlan> = {}): SearchPlan => ({
   company: {
@@ -150,11 +194,13 @@ beforeEach(async () => {
     logger,
   );
   caller.sleep = vi.fn(() => Promise.resolve());
+  credits = new CreditsService(service, new AuditService(service), logger);
   runner = new DiscoveryRunner(
     service,
     caller,
     new SuppressionChecker(service, env),
     new PlanLimitPolicy(service),
+    credits,
     new EventEmitter2(),
     logger,
   );
@@ -448,6 +494,119 @@ describe('DiscoveryRunner', () => {
     await prisma.discoveryRun.update({ where: { id: runId }, data: { status: 'CANCELED' } });
     await expect(runner.run(ref(runId))).resolves.toBe('skipped');
     expect(fake.calls).toHaveLength(0);
+  });
+});
+
+describe('DiscoveryRunner on our own Hunter key (ADR-0055)', () => {
+  it('charges 1 credit per new contact and nothing for duplicates; calls carry no connection', async () => {
+    await grant(100);
+    const first = await createPlatformRun();
+    await expect(runner.run(ref(first))).resolves.toBe('completed');
+    const run = await runRow(first);
+    // 12 companies minus gmail.com and juniper-legal.test (excluded), minus empty-harbor: 9 × 5.
+    expect(run).toMatchObject({ status: 'COMPLETED', resultsNew: 45, errorCode: null });
+    expect(await charged()).toBe(45);
+    const calls = await prisma.providerCall.findMany({
+      where: { workspaceId: W.workspaceId, provider: 'hunter' },
+      select: { providerConnectionId: true },
+    });
+    expect(calls.length).toBeGreaterThan(0);
+    expect(calls.every((c) => c.providerConnectionId === null)).toBe(true);
+    expect(
+      await prisma.usageLedger.count({ where: { workspaceId: W.workspaceId, status: 'RESERVED' } }),
+    ).toBe(0);
+
+    // The same people for another ICP: leads only, no new contacts, no charge.
+    const otherIcp = await prisma.icp.create({
+      data: { workspaceId: W.workspaceId, businessProfileId: W.ids.businessProfile, name: 'Two' },
+    });
+    const second = await createPlatformRun({}, otherIcp.id);
+    await expect(runner.run(ref(second))).resolves.toBe('completed');
+    expect((await runRow(second)).resultsNew).toBe(0);
+    expect(await charged()).toBe(45);
+  });
+
+  it('charges nothing on the workspace’s own key', async () => {
+    await grant(100);
+    const runId = await createRun(await connection('fake_ok_byok'));
+    await expect(runner.run(ref(runId))).resolves.toBe('completed');
+    expect((await runRow(runId)).resultsNew).toBe(45);
+    expect(await prisma.usageLedger.count({ where: { workspaceId: W.workspaceId } })).toBe(0);
+  });
+
+  it('stops with NO_CREDITS when the credits run out, keeping what it found', async () => {
+    await grant(7);
+    const runId = await createPlatformRun();
+    await expect(runner.run(ref(runId))).resolves.toBe('completed');
+    const run = await runRow(runId);
+    expect(run).toMatchObject({ status: 'COMPLETED', errorCode: 'NO_CREDITS', resultsNew: 7 });
+    expect(run.errorMessage).toMatch(/credits ran out/);
+    expect(await charged()).toBe(7);
+    expect((await credits.balance(W.workspaceId)).availableMillicredits).toBe(0n);
+  });
+
+  it('stops before any paid search with no credits at all', async () => {
+    const runId = await createPlatformRun();
+    await expect(runner.run(ref(runId))).resolves.toBe('completed');
+    expect(await runRow(runId)).toMatchObject({ errorCode: 'NO_CREDITS', resultsNew: 0 });
+    expect(domainSearches()).toBe(0);
+  });
+
+  it('never charges twice when a crashed company is retried', async () => {
+    await grant(100);
+    const runId = await createPlatformRun();
+    const original = caller.call.bind(caller);
+    let searches = 0;
+    const spy = vi.spyOn(caller, 'call').mockImplementation(async (ctx, op) => {
+      if (op.name === 'people.domain_search' && ++searches === 4) throw new Error('worker crashed');
+      return original(ctx, op);
+    });
+    await expect(runner.run(ref(runId))).rejects.toThrow('worker crashed');
+    spy.mockRestore();
+    await expect(runner.run(ref(runId))).resolves.toBe('completed');
+    const run = await runRow(runId);
+    expect(run.resultsNew).toBe(45);
+    expect(await charged()).toBe(45);
+    expect(
+      await prisma.usageLedger.count({ where: { workspaceId: W.workspaceId, status: 'RESERVED' } }),
+    ).toBe(0);
+  });
+
+  it('reports our key failing as unavailable, never as the customer’s key', async () => {
+    await grant(100);
+    const service = asPrismaService(prisma);
+    const quotaCaller = new ProviderCaller(
+      service,
+      vault,
+      new SharedCircuitBreaker(redis, env, logger),
+      new RateLimiter(redis, env),
+      new ProviderCallRecorder(service),
+      { for: () => fake },
+      new DataSourceRecorder(service),
+      logger,
+      { keyFor: () => 'fake_quota_platform' },
+    );
+    quotaCaller.sleep = vi.fn(() => Promise.resolve());
+    const quotaRunner = new DiscoveryRunner(
+      service,
+      quotaCaller,
+      new SuppressionChecker(service, env),
+      new PlanLimitPolicy(service),
+      credits,
+      new EventEmitter2(),
+      logger,
+    );
+    const runId = await createPlatformRun();
+    await expect(quotaRunner.run(ref(runId))).resolves.toBe('failed');
+    const run = await runRow(runId);
+    expect(run).toMatchObject({ status: 'FAILED', errorCode: 'PROVIDER_UNAVAILABLE' });
+    expect(run.errorMessage).toMatch(/temporarily unavailable/);
+    expect(run.errorMessage).not.toMatch(/your/i);
+    // The company that hit the quota was not charged; the one before it was.
+    expect(await charged()).toBe(run.resultsNew);
+    expect(
+      await prisma.usageLedger.count({ where: { workspaceId: W.workspaceId, status: 'RESERVED' } }),
+    ).toBe(0);
   });
 });
 

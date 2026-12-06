@@ -3,6 +3,7 @@
 - **Status:** Accepted · **Date:** 2026-12-02 · **Implements:** PRD DISC-02, DISC-03,
   ADR-0011 (BYOK and provenance), ADR-0013 (suppression before paying), 05-ai-orchestration
   SEARCH_PLANNER (deterministic part), 06-background-jobs `discovery` queue
+- **Amended by [ADR-0055](ADR-0055-platform-data-key.md) (2026-12-06):** without a key of the workspace's own, these calls use our Hunter key and are charged in credits per result found.
 - **Owner decisions (2026-12-02):**
   1. the AI refinement step (`search.plan`) is deferred;
   2. Hunter goes live only after the owner runs a live check;

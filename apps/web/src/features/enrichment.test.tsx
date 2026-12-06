@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 // PRD ENR-01 to ENR-04 basic (P2.6, ADR-0050): request summaries, credit confirmation before
 // verification and homepage facts, actions per role, the "Connect Hunter" and out-of-credits
-// refusals, email status badges with plain hints, and the homepage facts card states.
-import type { CompanyFacts, MembershipSummary } from '@lga/contracts';
+// refusals, email status badges with plain hints, and the homepage facts card states. ADR-0055:
+// Find email and Enrich on our Hunter key ask first, with the most they can cost in credits.
+import type { CompanyFacts, DataSourceInfo, MembershipSummary } from '@lga/contracts';
 import { TooltipProvider } from '@lga/ui/components/misc';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -32,8 +33,27 @@ vi.mock('sonner', () => ({
 }));
 
 const fetchMock = vi.fn<typeof fetch>();
+// Which key Find email and Enrich use; answered outside `fetchMock` (ADR-0055).
+const BYOK_SOURCE: DataSourceInfo = {
+  source: 'BYOK',
+  provider: 'hunter',
+  providerName: 'Hunter',
+  status: 'ACTIVE',
+  creditsPerContact: 0,
+  creditsPerCompany: 0,
+};
+let dataSource: DataSourceInfo = BYOK_SOURCE;
 beforeEach(() => {
-  vi.stubGlobal('fetch', fetchMock);
+  dataSource = BYOK_SOURCE;
+  vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) =>
+    String(input).endsWith('/integrations/data-source')
+      ? Promise.resolve(
+          new Response(JSON.stringify(dataSource), {
+            headers: { 'content-type': 'application/json' },
+          }),
+        )
+      : fetchMock(input, init),
+  );
   fetchMock.mockReset();
   push.mockReset();
   refresh.mockReset();
@@ -148,7 +168,9 @@ describe('EnrichmentButton', () => {
       ),
     );
     wrap(<EnrichmentButton kind="find-email" ids={[ID]} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Find emails' }));
+    const find = screen.getByRole('button', { name: 'Find emails' }) as HTMLButtonElement;
+    await waitFor(() => expect(find.disabled).toBe(false));
+    fireEvent.click(find);
     await waitFor(() => expect(toastError).toHaveBeenCalled());
     const [message, options] = toastError.mock.calls[0]! as [
       string,
@@ -158,6 +180,42 @@ describe('EnrichmentButton', () => {
     expect(options.action.label).toBe('Open Channels');
     options.action.onClick();
     expect(push).toHaveBeenCalledWith('/acme/integrations');
+  });
+
+  it('asks before Find emails and Enrich on our Hunter key, naming the credits (ADR-0055)', async () => {
+    dataSource = {
+      ...BYOK_SOURCE,
+      source: 'PLATFORM',
+      status: null,
+      creditsPerContact: 1,
+      creditsPerCompany: 1,
+    };
+    fetchMock.mockImplementation(() => reply({ queued: 3, alreadyFresh: 0, skipped: [] }));
+    wrap(
+      <>
+        <EnrichmentButton kind="find-email" ids={[ID, ID, ID]} />
+        <EnrichmentButton kind="enrich" ids={[ID]} />
+      </>,
+    );
+    // Disabled until it is known whose key is used.
+    const find = screen.getByRole('button', { name: 'Find emails' }) as HTMLButtonElement;
+    expect(find.disabled).toBe(true);
+    await waitFor(() => expect(find.disabled).toBe(false));
+    fireEvent.click(find);
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Find emails for 3 contacts?')).toBeTruthy();
+    expect(
+      within(dialog).getByText(/Uses our Hunter account: up to 3 credits, 1 per email found/),
+    ).toBeTruthy();
+    expect(fetchMock).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Find emails' }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(String(fetchMock.mock.calls[0]![0])).toBe('/api/v1/workspaces/w1/contacts/enrich');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Enrich' }));
+    const enrich = await screen.findByRole('dialog');
+    expect(within(enrich).getByText(/1 per company whose details get filled in/)).toBeTruthy();
   });
 
   it('links to credits when the balance cannot pay', async () => {

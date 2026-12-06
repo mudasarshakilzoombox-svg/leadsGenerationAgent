@@ -48,6 +48,9 @@ const ACTION_LABEL: Record<string, string> = {
   WEBSITE_ANALYSIS: 'Website analysis',
   ICP_GENERATION: 'ICP generation',
   SCORE_ADJUST: 'Score adjustment',
+  DISCOVERY_CONTACT: 'Lead found by discovery',
+  EMAIL_FINDER: 'Email found',
+  COMPANY_ENRICHMENT: 'Company details filled',
 };
 
 const STATUS_LABEL: Record<CreditHistoryItem['status'], string> = {

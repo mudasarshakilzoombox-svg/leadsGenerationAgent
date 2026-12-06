@@ -1,4 +1,5 @@
 import {
+  DataSourceInfoSchema,
   IntegrationsSchema,
   MailboxListSchema,
   MailboxOAuthProvidersSchema,
@@ -18,11 +19,18 @@ export default async function IntegrationsPage({
 }) {
   const { membership } = await loadWorkspace(params);
   const id = membership.workspace.id;
-  const [data, mailboxes, domains, oauth] = await Promise.all([
+  const [data, mailboxes, domains, oauth, dataSource] = await Promise.all([
     serverApi(wsPath(id, 'integrations'), IntegrationsSchema),
     serverApi(wsPath(id, 'mailboxes'), MailboxListSchema),
     serverApi(wsPath(id, 'sending-domains'), SendingDomainListSchema),
     serverApi(wsPath(id, 'mailboxes/oauth/providers'), MailboxOAuthProvidersSchema),
+    serverApi(wsPath(id, 'integrations/data-source'), DataSourceInfoSchema),
   ]);
-  return <IntegrationsView data={data} mailboxData={{ mailboxes, domains, oauth }} />;
+  return (
+    <IntegrationsView
+      data={data}
+      mailboxData={{ mailboxes, domains, oauth }}
+      dataSource={dataSource}
+    />
+  );
 }

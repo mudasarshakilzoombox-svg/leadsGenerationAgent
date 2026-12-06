@@ -18,6 +18,8 @@
 > - Fakes replay `packages/core/fixtures/providers/<provider>/*.json` through the real wrapper.
 >
 > **Implemented 2026-12-02 (P2.3, [ADR-0047](architecture/adr/ADR-0047-discovery-implementation.md)):** Hunter is the first discovery provider (company and people data, not only email finding).
+>
+> **Amended 2026-12-06 ([ADR-0055](architecture/adr/ADR-0055-platform-data-key.md)):** without a key of its own, a workspace uses our Hunter key (`HUNTER_API_KEY`). `DataProviderAccess` (integrations) decides BYOK, PLATFORM or none. Platform calls pass `ctx.platform` (only for providers with `platformFallback`), share the `'platform'` rate-limit bucket, and meter and record provenance with a null connection. They are charged through the credit ledger: 1 credit per contact found or company filled in.
 > - Calls: `POST /v2/discover` (free company search: HQ country, industry mapped to Hunter's names, headcount, keywords, excluded domains; ≤ 100 per request, paging is paid-only), `GET /v2/domain-search` (1 Hunter search per domain: named people, `type=personal`, seniority and department), `GET /v2/account` (searches left). Revenue and technology filters are not used and are shown as notes.
 > - Capability ports `companySearch`, `peopleAtDomain`, `searchQuota` on `ProviderAdapter`, in our taxonomy; `classifyFailure` maps Hunter's statuses (403 = rate limit, `no_discover_access` = plan-limited, 429 without Retry-After = searches used up).
 > - Real mode stays off until the owner runs `HUNTER_CHECK_KEY=… pnpm provider:check hunter` (live shapes checked, redacted answers recorded with `--record`) and sets `realAdapter: true`.
@@ -107,8 +109,8 @@ flowchart LR
 | **LLM** | Extraction, ICP, copy, classification | Anthropic (Claude) **and** OpenAI behind `AiGateway` | Others via new adapter | 0–1 | Platform-managed |
 | **Website fetching** | Crawl customer site, company homepages | SafeFetch + `htmlparser2` with in-house boilerplate removal (ADR-0041; cheerio and readability not used) | Hosted renderer (Firecrawl, ScrapingBee) for JS-heavy sites | 1 | n/a / platform |
 | **Web search** | News, triggers, lookalike discovery | Brave Search API **or** Tavily | Exa, SerpAPI | 2 | Platform-managed |
-| **Company and people data** | Discovery and enrichment | **Hunter.io (Discover + Domain Search), implemented P2.3 (ADR-0047)**; Apollo.io API (people and organization search, enrichment) | People Data Labs, Lusha, Snov.io, Crunchbase (firmographics) | 2 | **BYOK first** (§8) |
-| **Email finding** | Find business email for a person at a domain | Hunter.io (domain search, email finder) | Provider-native (Apollo), Snov.io, Dropcontact | 2 | BYOK |
+| **Company and people data** | Discovery and enrichment | **Hunter.io (Discover + Domain Search), implemented P2.3 (ADR-0047)**; Apollo.io API (people and organization search, enrichment) | People Data Labs, Lusha, Snov.io, Crunchbase (firmographics) | 2 | **BYOK first**; our Hunter key as fallback (§8, ADR-0055) |
+| **Email finding** | Find business email for a person at a domain | Hunter.io (domain search, email finder) | Provider-native (Apollo), Snov.io, Dropcontact | 2 | BYOK; our Hunter key as fallback (ADR-0055) |
 | **Email verification** | Validate deliverability before sending | **Lowest-cost reliable verifier**: MillionVerifier **or** Bouncer (evaluate accuracy on a labeled sample) | ZeroBounce, NeverBounce, Kickbox | 2 | Platform-managed, 1 credit per email (target cost ≤ $0.004) |
 | **Local business discovery** | SMB targets (agencies, clinics, trades) | Google Places API (New): text search | Yelp Fusion | Later | Platform-managed. ToS limits storage |
 | **Technographics** | Tech-stack signals | (provider-native fields first) | BuiltWith, Wappalyzer API | Later | BYOK |
@@ -309,6 +311,7 @@ interface BookingProvider {
 
 **Decision (PRD D2/D3):**
 - **Data providers (discovery, enrichment, email finding): BYOK + CSV import at launch.** They cost **0 platform credits**, because the customer's provider bills them directly. Platform-managed data comes later, only with explicit reseller or partner agreements.
+- **Amended 2026-12-06 (owner decision, [ADR-0055](architecture/adr/ADR-0055-platform-data-key.md)):** BYOK is optional. Without a key of its own, a workspace uses our Hunter key, paid in credits: 1 per new contact found by discovery, 1 per email found, 1 per company whose details get filled in. A workspace key in error is reported, never replaced by ours. Real mode waits on the owner confirming Hunter's terms for this use (LONG_LEAD_TASKS item 13).
 - **Email verification, web search/research, LLMs: platform-managed**, paid with credits (PRD §8.4) and recorded in `usage_records`. Reply classification is free.
 
 ---

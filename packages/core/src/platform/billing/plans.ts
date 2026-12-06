@@ -152,6 +152,13 @@ export const CREDIT_COSTS_MILLI = {
   WEBSITE_ANALYSIS: 20_000,
   ICP_GENERATION: 5_000,
   SCORE_ADJUST: 200,
+  // On our own Hunter key only (ADR-0055); on the workspace's own key these cost nothing.
+  /** Per new contact with an email added by discovery. */
+  DISCOVERY_CONTACT: 1_000,
+  /** Per email found by Find email (nothing found = free). */
+  EMAIL_FINDER: 1_000,
+  /** Per company where Enrich company filled at least one empty field. */
+  COMPANY_ENRICHMENT: 1_000,
 } as const;
 export type CreditAction = keyof typeof CREDIT_COSTS_MILLI;
 

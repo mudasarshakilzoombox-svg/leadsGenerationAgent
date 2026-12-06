@@ -139,12 +139,32 @@ describe('estimate (DISC-02 AC2/AC3)', () => {
       companiesToSearch: 3,
       contacts: 7,
       verificationCredits: 7,
+      credentialSource: 'BYOK',
+      discoveryCredits: 0,
       providerSearches: 2,
       providerSearchesRemaining: 22,
       ignored: ['Revenue range'],
       requiresConfirmation: false,
       threshold: DISCOVERY_CONFIRM_THRESHOLD,
       estimatedAt: '2026-12-02T10:00:00.000Z',
+    });
+  });
+
+  it('on our key, shows the most credits the run can use and hides our quota (ADR-0055)', () => {
+    const estimate = buildEstimate({
+      plan,
+      total: 40,
+      companies: [{ personalEmails: 2 }, { personalEmails: 9 }],
+      providerSearchesRemaining: 9_999,
+      ignored: [],
+      now: new Date('2026-12-06T10:00:00Z'),
+      credentialSource: 'PLATFORM',
+    });
+    expect(estimate).toMatchObject({
+      credentialSource: 'PLATFORM',
+      contacts: 7,
+      discoveryCredits: 7,
+      providerSearchesRemaining: null,
     });
   });
 
