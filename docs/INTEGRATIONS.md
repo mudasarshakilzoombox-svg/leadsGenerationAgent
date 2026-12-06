@@ -26,6 +26,13 @@
 > - Hunter gains `emailFinder` (`GET /v2/email-finder`, 0–100 score kept as `email_confidence`) and `companyEnrichment` (`GET /v2/companies/find`; 404 = unknown company, not a failure). Both use the workspace's own key (0 credits).
 > - **MillionVerifier** is the platform verifier (owner decision 2026-12-04): `GET /api/v3/?email=` per address and `GET /api/v3/credits` to test the key. The key is a query parameter (`authQuery`), redacted from URLs, error causes and logs. Platform keys come from `PLATFORM_CREDENTIALS` (`VERIFIER_API_KEY` in real mode); no workspace connection is needed. Real mode stays off until the owner runs `MILLIONVERIFIER_CHECK_KEY=… pnpm provider:check millionverifier`.
 > - Single checks in rate-limited batch jobs for now; the bulk-file flow below (`verifyBatch`/`getBatch`) is deferred until volume needs it (ADR-0050 §3).
+>
+> **Implemented 2026-12-06 (P3.1b, [ADR-0054](architecture/adr/ADR-0054-oauth-mailboxes.md)):** OAuth mailboxes (§6.2, §6.3).
+> - Provider keys `microsoft_graph` (hosts `login.microsoftonline.com`, `graph.microsoft.com`) and `google_gmail` (hosts `oauth2.googleapis.com`, `gmail.googleapis.com`): category `MAILBOX`, credential source `oauth` (`ProviderCaller` requires the credential from the caller), not in the BYOK catalog.
+> - `ProviderHttp` gains form-encoded bodies and `auth: false` for the token endpoints; form values (client secret, codes, tokens) are scrubbed from error messages. Operations `oauth.code`, `oauth.refresh`, `mailbox.test` and `oauth.revoke` (Google) are metered in `provider_calls`.
+> - Error mapping (`oauthFailureKind`): `invalid_grant` and 401 → AUTH; `invalid_client`, `unauthorized_client` → BAD_REQUEST (a platform problem); `temporarily_unavailable` → UNAVAILABLE; 429 → RATE_LIMITED.
+> - Fakes work at the HTTP level: `FixtureTransport` routes with fixtures in `packages/core/fixtures/providers/{microsoft_graph,google_gmail}/`, so fake mode runs the real Graph and Gmail adapter code. Fake codes and tokens are self-describing, `fake_<scenario>[_nosend]_<kind>.<hex address>.<nonce>`, with scenarios `ok`, `invalid` (`invalid_grant`), `ratelimited` and `down`. A fake consent page (`/api/v1/mailboxes/oauth/fake/:provider`, fake mode only) stands in for the provider.
+> - Real mode stays off until the owner runs `GRAPH_CHECK_TOKEN=… pnpm provider:check microsoft_graph` or `GMAIL_CHECK_TOKEN=… pnpm provider:check google_gmail` (a short-lived access token for a test mailbox; read-only calls for the account and the inbox; pass/fail only, never the address) and sets `realAdapter: true`. The token exchange and refresh are checked by the first real connect on staging.
 
 1. **Ports and adapters.** Domain modules depend on capability interfaces (`PeopleSearchProvider`, `EmailVerifier`, `MailboxProvider`, ...), never on vendor SDKs. Adapters live in `platform/integrations/providers/<vendor>/` (or `modules/<x>/infrastructure/` for module-specific ones).
 2. **One wrapper for all outbound provider calls.** It applies:
@@ -239,7 +246,8 @@ MIME is composed in-house (`nodemailer` MailComposer) with a deterministic `Mess
 
 | Item | Detail |
 |------|--------|
-| Scopes | **Least privilege (owner decision 2026-12-05, ADR-0053):** `gmail.send` (classified *sensitive*) to send and `gmail.readonly` (classified *restricted*) to read replies, plus `openid email` to identify the account. No `gmail.modify` |
+| Scopes | **Least privilege (owner decision 2026-12-05, ADR-0053):** `gmail.send` (classified *sensitive*) to send and `gmail.readonly` (classified *restricted*) to read replies. No `gmail.modify`, and no `openid email`: the address comes from `users.getProfile` (ADR-0054 §2) |
+| As implemented (P3.1b, ADR-0054) | Provider key `google_gmail` (category `MAILBOX`, credential source `oauth`, not in the BYOK catalog). Hosts `oauth2.googleapis.com` and `gmail.googleapis.com`. A separate client from sign-in (`GMAIL_OAUTH_CLIENT_ID/SECRET`), offered to `GMAIL_OAUTH_TEST_USERS` only. Code exchange, refresh, the connection test (`users.getProfile`, `labels/INBOX`) and revoke on disconnect are `ProviderCaller` operations (metering, rate limit, circuit breaker); form values are scrubbed from errors |
 | **Verification** | Sensitive scopes need Google OAuth app verification. **Restricted scopes also need an annual third-party security assessment (CASA)**, which has a cost and takes several weeks. Until verified, the app is limited to a small number of test users and shows an "unverified app" warning |
 | Sync | Polling `users.history.list` from the stored `historyId` every 2–5 min. Full resync if the history ID expires. Push via `users.watch` + Cloud Pub/Sub later |
 | Limits | Per-user sending limits apply (Workspace daily limits). Our caps are far below them. Handle `429` and `403 rateLimitExceeded` by pausing the mailbox |
@@ -252,6 +260,7 @@ MIME is composed in-house (`nodemailer` MailComposer) with a deterministic `Mess
 | Item | Detail |
 |------|--------|
 | Scopes (delegated) | **Least privilege (owner decision 2026-12-05, ADR-0053):** `Mail.Send`, `Mail.Read`, `User.Read`, `offline_access`. No `Mail.ReadWrite` |
+| As implemented (P3.1b, ADR-0054) | Provider key `microsoft_graph` (category `MAILBOX`, credential source `oauth`, not in the BYOK catalog). Hosts `login.microsoftonline.com` and `graph.microsoft.com`. The sign-in Entra app with the mail permissions added (`MS_OAUTH_CLIENT_ID/SECRET`). Code exchange, refresh and the connection test (`/me`, `/me/mailFolders/inbox`) are `ProviderCaller` operations. No per-app revoke for delegated tokens |
 | App registration | Multi-tenant Entra ID app. **Publisher verification** recommended, because many tenants restrict user consent to verified publishers or require admin consent |
 | Sync | Delta query on Inbox and SentItems (`/messages/delta`) every 2–5 min. Change-notification subscriptions later (need renewal and a public endpoint) |
 | Note | Exchange Online is retiring Basic-auth SMTP AUTH. Use Graph with OAuth for M365, not SMTP passwords |

@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
-// PRD MBX-02, MBX-04, MBX-05, MBX-06 (P3.1a, ADR-0053): connect, settings and DNS on Channels.
+// PRD MBX-01 to MBX-06 (P3.1a, P3.1b; ADR-0053, ADR-0054): connect (SMTP/IMAP and OAuth),
+// settings and DNS on Channels.
 import type {
   Integrations,
   Mailbox,
   MailboxList,
+  MailboxOAuthProviders,
   MembershipSummary,
   SendingDomain,
 } from '@lga/contracts';
@@ -15,9 +17,11 @@ import { WorkspaceProvider } from '@/lib/workspace-context';
 import { IntegrationsView } from './integrations';
 
 vi.setConfig({ testTimeout: 30_000 });
+const nav = vi.hoisted(() => ({ search: '', replace: vi.fn() }));
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+  useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: nav.replace }),
   usePathname: () => '/acme/integrations',
+  useSearchParams: () => new URLSearchParams(nav.search),
 }));
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), message: vi.fn() }));
 vi.mock('sonner', () => ({ toast }));
@@ -28,6 +32,8 @@ beforeEach(() => {
   fetchMock.mockReset();
   toast.success.mockReset();
   toast.error.mockReset();
+  nav.search = '';
+  nav.replace.mockReset();
 });
 afterEach(() => {
   cleanup();
@@ -122,6 +128,23 @@ const ALL = [
   'integrations.manage',
 ];
 
+const OAUTH: MailboxOAuthProviders['items'] = [
+  {
+    provider: 'microsoft',
+    label: 'Microsoft 365 or Outlook.com',
+    enabled: true,
+    allowed: true,
+    notice: null,
+  },
+  {
+    provider: 'google',
+    label: 'Gmail or Google Workspace',
+    enabled: true,
+    allowed: true,
+    notice: 'While Google sign-in is in testing, it must be reconnected every 7 days.',
+  },
+];
+
 function wrap(
   opts: {
     items?: Mailbox[];
@@ -129,6 +152,7 @@ function wrap(
     domains?: SendingDomain[];
     permissions?: string[];
     role?: MembershipSummary['roleKey'];
+    oauth?: MailboxOAuthProviders['items'];
   } = {},
 ) {
   const permissions = opts.permissions ?? ALL;
@@ -170,6 +194,7 @@ function wrap(
                 usage: opts.usage ?? { used: opts.items?.length ?? 0, limit: 3 },
               },
               domains: { items: opts.domains ?? [] },
+              oauth: { items: opts.oauth ?? OAUTH },
             }}
           />
         </WorkspaceProvider>
@@ -309,7 +334,9 @@ describe('Mailboxes (MBX-02, MBX-05, MBX-06)', () => {
 
     wrap({ items: [mailbox({ status: 'DISCONNECTED', statusReason: 'AUTH_FAILED' })] });
     expect(screen.getByText('Reconnect needed')).toBeTruthy();
-    expect(screen.getByRole('alert').textContent).toMatch(/no longer accepts the saved password/);
+    expect(screen.getByRole('alert').textContent).toMatch(
+      /no longer accepts the saved sign-in or password/,
+    );
     fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Reconnect' }));
     const dialog = await screen.findByRole('dialog');
     expect((within(dialog).getByLabelText('Username') as HTMLInputElement).value).toBe(
@@ -327,6 +354,78 @@ describe('Mailboxes (MBX-02, MBX-05, MBX-06)', () => {
     expect(screen.queryByRole('button', { name: /Connect mailbox/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /Actions for/ })).toBeNull();
     expect(screen.getByText(/can view mailboxes but not connect/)).toBeTruthy();
+  });
+});
+
+describe('OAuth mailboxes (MBX-01, MBX-03)', () => {
+  it('links Microsoft and Google sign-in to the consent start route', () => {
+    wrap();
+    fireEvent.click(screen.getAllByRole('button', { name: /Connect mailbox/ })[0]!);
+    const list = screen.getByRole('list', { name: 'Sign-in providers' });
+    expect(
+      within(list)
+        .getByRole('link', { name: /Sign in with Microsoft/ })
+        .getAttribute('href'),
+    ).toBe('/api/v1/workspaces/w1/mailboxes/oauth/microsoft/start');
+    const google = within(list).getByRole('link', { name: /Sign in with Google/ });
+    expect(google.getAttribute('href')).toBe('/api/v1/workspaces/w1/mailboxes/oauth/google/start');
+    expect(google.textContent).toContain('every 7 days');
+  });
+
+  it('sends users outside the Gmail test list to the app-password path (MBX-03 AC1)', () => {
+    wrap({ oauth: [OAUTH[0]!, { ...OAUTH[1]!, allowed: false }] });
+    fireEvent.click(screen.getAllByRole('button', { name: /Connect mailbox/ })[0]!);
+    const list = screen.getByRole('list', { name: 'Sign-in providers' });
+    expect(within(list).queryByRole('link', { name: /Sign in with Google/ })).toBeNull();
+    fireEvent.click(within(list).getByRole('button', { name: /limited to test users/ }));
+    expect(screen.getByText('You need an app password')).toBeTruthy();
+    expect(screen.getByLabelText('App password')).toBeTruthy();
+  });
+
+  it('shows a provider that is not set up as unavailable, without a link', () => {
+    wrap({ oauth: [{ ...OAUTH[0]!, enabled: false }, OAUTH[1]!] });
+    fireEvent.click(screen.getAllByRole('button', { name: /Connect mailbox/ })[0]!);
+    const list = screen.getByRole('list', { name: 'Sign-in providers' });
+    expect(within(list).getByText(/not set up on this server/)).toBeTruthy();
+    expect(within(list).queryByRole('link', { name: /Sign in with Microsoft/ })).toBeNull();
+  });
+
+  it('labels OAuth mailboxes and reconnects them through the provider (MBX-01 AC2)', () => {
+    wrap({
+      items: [
+        mailbox({
+          provider: 'MICROSOFT',
+          preset: null,
+          smtp: null,
+          imap: null,
+          username: null,
+          status: 'DISCONNECTED',
+          statusReason: 'AUTH_FAILED',
+        }),
+      ],
+    });
+    const row = within(screen.getByRole('list', { name: 'Connected mailboxes' })).getByRole(
+      'listitem',
+    );
+    expect(row.textContent).toContain('Microsoft 365');
+    expect(row.textContent).toContain('Reconnect needed');
+    expect(
+      within(row).getByRole('link', { name: 'Reconnect with Microsoft' }).getAttribute('href'),
+    ).toBe(`/api/v1/workspaces/w1/mailboxes/oauth/microsoft/start?mailboxId=${MBX_ID}`);
+  });
+
+  it('shows the result of the provider redirect once, then clears it from the URL', async () => {
+    nav.search = 'mailbox=ADMIN_CONSENT_REQUIRED';
+    wrap();
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
+    expect(String(toast.error.mock.calls[0]![0])).toContain('administrator');
+    expect(nav.replace).toHaveBeenCalledWith('/acme/integrations', { scroll: false });
+  });
+
+  it('confirms a connected mailbox from the redirect', async () => {
+    nav.search = 'mailbox=connected';
+    wrap();
+    await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1));
   });
 });
 

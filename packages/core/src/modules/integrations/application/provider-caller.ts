@@ -127,6 +127,10 @@ export class ProviderCaller {
     if (!platform && !ctx.connectionId && ctx.credential === undefined) {
       throw new Error('A provider call needs a connection or a credential');
     }
+    // OAuth tokens are opened by the mailboxes module (MailboxCredentials), never loaded here.
+    if (def.credentialSource === 'oauth' && ctx.credential === undefined) {
+      throw new Error('An OAuth provider call needs the token');
+    }
 
     const started = Date.now();
     let attempts = 0;

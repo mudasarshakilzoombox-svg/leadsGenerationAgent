@@ -20,6 +20,7 @@ export interface ProviderHttpClientOptions {
  * - https only, and only to the provider's allow-listed hosts;
  * - no redirects (a provider API that redirects is treated as unavailable);
  * - a hard timeout and a 1 MB response cap.
+ * Bodies are JSON, or form-encoded for OAuth token endpoints (never in an error or a log).
  * It never logs; the caller records ids and outcomes only.
  */
 export class ProviderHttpClient implements ProviderTransport {
@@ -58,7 +59,10 @@ export class ProviderHttpClient implements ProviderTransport {
       ...request.headers,
     };
     let body: string | undefined;
-    if (request.body !== undefined) {
+    if (request.form !== undefined) {
+      headers['content-type'] = 'application/x-www-form-urlencoded';
+      body = new URLSearchParams(request.form).toString();
+    } else if (request.body !== undefined) {
       headers['content-type'] = 'application/json';
       body = JSON.stringify(request.body);
     }

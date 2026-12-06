@@ -6,8 +6,9 @@ import {
   systemResolver,
 } from '../../../security/address-policy.js';
 
-// The MailboxProvider port (INTEGRATIONS.md §6.1, ADR-0053). P3.1a implements the connection
-// test only; send, sync and sent-copy lookup arrive with P3.4 and P3.6.
+// The MailboxProvider port (INTEGRATIONS.md §6.1, ADR-0053) for SMTP/IMAP. P3.1a implements the
+// connection test only; send, sync and sent-copy lookup arrive with P3.4 and P3.6. Microsoft Graph
+// and Gmail mailboxes go through OAuthMailboxClient and MailboxTokens instead (ADR-0054).
 
 export interface SmtpImapSettings {
   smtp: MailServer;
@@ -33,6 +34,10 @@ export interface ImapProbe {
 
 export type ConnectionHealth =
   { ok: true; imap: ImapProbe } | { ok: false; server: 'smtp' | 'imap'; code: MailboxErrorCode };
+
+/** A connection check of any mailbox kind (SMTP/IMAP login, or OAuth token + mail API). */
+export type MailboxCheck =
+  { ok: true } | { ok: false; server: 'smtp' | 'imap' | 'oauth' | 'api'; code: MailboxErrorCode };
 
 export interface MailboxProvider {
   readonly kind: 'SMTP_IMAP' | 'MICROSOFT' | 'GOOGLE';

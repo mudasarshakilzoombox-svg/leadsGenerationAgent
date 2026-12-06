@@ -12,8 +12,8 @@ them as you go. "Start by" follows ROADMAP.md (Gantt "Long-lead") and INTEGRATIO
 |---|---|---|---|---|---|---|
 | 1 | Google sign-in OAuth client ([below](#google-sign-in-auth-03)) | AUTH-03 (Google sign-in) | You | 1 hour (no review for basic scopes) | Phase 1 | Not started |
 | 2 | Google brand verification of the consent screen ([below](#google-brand-verification-and-gmail-oauth-app-in-testing-mode)) | Google sign-in shows your name and logo | You | A few business days after you submit; needs items 7 and 8 first | Phase 1 | Not started |
-| 3 | Gmail OAuth app in **testing mode** for design partners ([below](#google-brand-verification-and-gmail-oauth-app-in-testing-mode)) | MBX-03 (Gmail API mailboxes for allow-listed users, AD-20) | You | 1 hour, no review in testing mode | Phase 1 | Not started |
-| 4 | Microsoft Entra app registration ([below](#microsoft-sign-in-auth-03)) | AUTH-03 (Microsoft sign-in), later MBX-01 (Graph mailboxes, P3.1b) | You | 1 hour | Phase 1 | Not started |
+| 3 | Gmail OAuth app in **testing mode** for design partners ([below](#google-brand-verification-and-gmail-oauth-app-in-testing-mode)) | MBX-03 (Gmail API mailboxes for allow-listed users, AD-20; built in P3.1b, ADR-0054) | You | 1 hour, no review in testing mode | Phase 1 | Not started |
+| 4 | Microsoft Entra app registration ([below](#microsoft-sign-in-auth-03)) | AUTH-03 (Microsoft sign-in), MBX-01 (Graph mailboxes, built in P3.1b, ADR-0054) | You | 1 hour | Phase 1 | Not started |
 | 5 | Microsoft publisher verification ([below](#microsoft-entra-publisher-verification)) | Users in other Microsoft 365 tenants can consent to the app | You | 1–3 weeks, including the Partner Program ID | Phase 1 | Not started |
 | 6 | First data-provider and verifier accounts ([below](#first-data-provider-and-email-verifier)) | DISC-01, VER-01 (Phase 2) | You (decision), then engineering for the adapter | Days; longer if the vendor needs a sales call | Phase 1 | Waiting on your decision (GATE-1 §5) |
 | 7 | Product domain, links domain and Cloudflare DNS ([below](#domains-and-cloudflare-dns)) | Production, brand verification, unsubscribe links | You | 1 day; DNS changes can take up to 48 hours | Phase 1 | Not started |
@@ -37,7 +37,7 @@ them as you go. "Start by" follows ROADMAP.md (Gantt "Long-lead") and INTEGRATIO
    ```
 5. Set `INTEGRATIONS_MODE=real` on that server. The "Continue with Google" button appears once both values are set.
 
-Sign-in never requests Gmail access. Mailbox access is a separate app and consent (MBX-03, later).
+Sign-in never requests Gmail access. Mailbox access is a separate client and consent (MBX-03, item 3).
 
 ## Microsoft sign-in (AUTH-03)
 
@@ -45,13 +45,18 @@ Sign-in never requests Gmail access. Mailbox access is a separate app and consen
 2. **Supported account types:** "Accounts in any organizational directory and personal Microsoft accounts" (multi-tenant + personal). The app uses the `common` endpoint.
 3. **Redirect URI (Web, exact):** `https://<your-app-domain>/api/v1/auth/oauth/microsoft/callback` (plus the `localhost:3300` variant for local testing).
 4. *Certificates & secrets → New client secret.* Copy the value now; it is shown only once. Note its expiry date and set a reminder to rotate it.
-5. *API permissions:* Microsoft Graph delegated `openid`, `email`, `profile` (the defaults). No mail permissions.
+5. *API permissions:* Microsoft Graph delegated `openid`, `email`, `profile` (the defaults). Sign-in asks only for these; the mail permissions for mailboxes are added in step 8.
 6. Put the values in the server `.env`:
    ```
    MS_OAUTH_CLIENT_ID=<Application (client) ID>
    MS_OAUTH_CLIENT_SECRET=<secret value>
    ```
 7. Recommended before launch: *Branding & properties → Publisher verification* (needs a Microsoft Partner Network ID). Until then, users see "unverified" on the consent screen.
+8. **Microsoft 365 mailboxes (MBX-01, P3.1b, ADR-0054).** The same app is used; the api and the worker both read `MS_OAUTH_CLIENT_ID` and `MS_OAUTH_CLIENT_SECRET` (the worker refreshes tokens).
+   - *API permissions:* add Microsoft Graph delegated `Mail.Send`, `Mail.Read`, `User.Read`, `offline_access` (least privilege; no `Mail.ReadWrite`).
+   - *Redirect URI (Web, exact):* add `{APP_ORIGIN}/api/v1/mailboxes/oauth/microsoft/callback`.
+   - Run `GRAPH_CHECK_TOKEN=<short-lived access token for a test mailbox> pnpm provider:check microsoft_graph`. It makes read-only calls and prints pass/fail only.
+   - When it passes, engineering sets `realAdapter: true` for `microsoft_graph`. A first real connect on staging then checks the token exchange and refresh.
 
 ## Microsoft Entra publisher verification
 
@@ -65,9 +70,10 @@ Graph mailboxes in Phase 3.
    your product domain; this needs DNS access (item 7).
 3. Enter the Partner ID under **Publisher verification** and save. The consent screen then shows
    a blue "verified" badge.
-4. When MBX-01 (Graph mailboxes, P3.1b) starts, add the delegated mail permissions:
-   `Mail.Send`, `Mail.Read`, `offline_access`, `User.Read` (least privilege, ADR-0053;
-   INTEGRATIONS.md, Microsoft Graph). Sign-in keeps asking only for `openid email profile`.
+4. For MBX-01 (Graph mailboxes, built in P3.1b), add the delegated mail permissions and the
+   mailbox callback URI as in [Microsoft sign-in](#microsoft-sign-in-auth-03) step 8
+   (least privilege, ADR-0053/0054; INTEGRATIONS.md, Microsoft Graph). Sign-in keeps asking
+   only for `openid email profile`.
 
 ## Google brand verification and Gmail OAuth app in testing mode
 
@@ -86,14 +92,30 @@ project as item 1.
 1. Use a **separate** OAuth client and consent screen for mailboxes. Then sign-in never depends
    on the mailbox app's verification state.
 2. Keep the publishing status at **Testing**. Add each design partner's Google account as a
-   **test user** (up to 100).
-3. Scopes: `gmail.send`, plus `gmail.readonly` or `gmail.modify` for replies (INTEGRATIONS.md,
-   Gmail API).
-4. Know the limits before inviting partners:
+   **test user** (up to 100) in the Google console, and the same addresses in
+   `GMAIL_OAUTH_TEST_USERS` (comma-separated). The app offers Gmail sign-in only to those users
+   and checks the connected address too; everyone else sees the app-password preset.
+3. Scopes: `https://www.googleapis.com/auth/gmail.send` and
+   `https://www.googleapis.com/auth/gmail.readonly` only. No `gmail.modify` and no `openid email`
+   (ADR-0054; INTEGRATIONS.md, Gmail API).
+4. **Credentials → OAuth client ID → Web application.** Authorized redirect URI (exact):
+   `{APP_ORIGIN}/api/v1/mailboxes/oauth/google/callback`. Put the values in the server `.env`
+   (read by the api and the worker, which refreshes tokens):
+   ```
+   GMAIL_OAUTH_CLIENT_ID=...
+   GMAIL_OAUTH_CLIENT_SECRET=...
+   GMAIL_OAUTH_TEST_USERS=partner1@example.com,partner2@example.com
+   ```
+5. Run `GMAIL_CHECK_TOKEN=<short-lived access token for a test mailbox> pnpm provider:check google_gmail`.
+   It makes read-only calls and prints pass/fail only. When it passes, engineering sets
+   `realAdapter: true` for `google_gmail`. A first real connect on staging then checks the token
+   exchange and refresh.
+6. Know the limits before inviting partners:
    - they see an "unverified app" warning;
-   - refresh tokens of apps in Testing expire after 7 days, so partners reconnect weekly;
+   - refresh tokens of apps in Testing expire after 7 days, so partners reconnect weekly (the
+     Gmail button says so);
    - everyone else uses SMTP/IMAP with an app password.
-5. Restricted-scope verification and the paid CASA assessment (item 12) wait for V1.
+7. Restricted-scope verification and the paid CASA assessment (item 12) wait for V1.
 
 ## First data provider and email verifier
 

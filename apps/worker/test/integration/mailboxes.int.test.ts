@@ -1,6 +1,7 @@
-// PRD MBX-04 and MBX-06 (P3.1a, ADR-0053) through the real `maintenance` queue: the DNS check job
-// stores its results, the health check turns an authentication failure into DISCONNECTED and
-// emails the mailbox owner and the workspace Owner, and an expired throttle pause resumes.
+// PRD MBX-01, MBX-04 and MBX-06 (P3.1a, P3.1b; ADR-0053, ADR-0054) through the real `maintenance`
+// queue: the DNS check job stores its results, the health check turns an authentication failure
+// into DISCONNECTED and emails the mailbox owner and the workspace Owner, an expired throttle pause
+// resumes, and OAuth tokens are refreshed ahead of expiry (a refused refresh token disconnects).
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { INestApplicationContext } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -8,6 +9,7 @@ import {
   CaptureSystemMailer,
   createTenantClient,
   FakeMailboxProvider,
+  fakeOAuthToken,
   loadWorkerEnv,
   MAILBOX_PROVIDER,
   MailboxCredentials,
@@ -120,6 +122,57 @@ describe('mailbox jobs against real infrastructure', () => {
 
   const ref = () => ({ workspaceId, actorUserId: null, requestId: `it-mbx-${randomUUID()}` });
 
+  /** An OAuth mailbox owned by the member, with the given tokens (ADR-0054). */
+  async function oauthMailbox(
+    provider: 'MICROSOFT' | 'GOOGLE',
+    opts: { scenario?: 'ok' | 'invalid'; expiresInMs: number },
+  ) {
+    const db = createTenantClient(prisma, workspaceId);
+    const connectionId = randomUUID();
+    const domain = `oauth-${suffix}.example`;
+    const address = `rep-${randomBytes(3).toString('hex')}@${domain}`;
+    await app.get(MailboxCredentials).createOAuth(db, {
+      id: connectionId,
+      workspaceId,
+      ownerUserId: memberId,
+      provider: provider === 'MICROSOFT' ? 'microsoft_graph' : 'google_gmail',
+      accessToken: fakeOAuthToken('at', address, { scenario: opts.scenario ?? 'ok' }),
+      refreshToken: fakeOAuthToken('rt', address, { scenario: opts.scenario ?? 'ok' }),
+      expiresAt: new Date(Date.now() + opts.expiresInMs),
+      scopes: [],
+      externalAccountId: address,
+      externalAccountEmail: address,
+    });
+    const sendingDomain = await prisma.sendingDomain.upsert({
+      where: { workspaceId_domain: { workspaceId, domain } },
+      create: { workspaceId, domain },
+      update: {},
+    });
+    const row = await prisma.inboxConnection.create({
+      data: {
+        workspaceId,
+        ownerUserId: memberId,
+        providerConnectionId: connectionId,
+        sendingDomainId: sendingDomain.id,
+        provider,
+        emailAddress: address,
+        emailNormalized: address,
+        status: 'CONNECTED',
+        health: {},
+      },
+    });
+    return { id: row.id, connectionId, address };
+  }
+
+  async function until<T>(read: () => Promise<T>, done: (v: T) => boolean): Promise<T> {
+    let value = await read();
+    for (let i = 0; i < 120 && !done(value); i++) {
+      await sleep(250);
+      value = await read();
+    }
+    return value;
+  }
+
   it('domain.dns-check stores SPF, DKIM, DMARC and MX results (MBX-04)', async () => {
     const { sendingDomainId } = await mailbox(`healthy-${suffix}.example`);
     await app.get(MailboxJobs).enqueueDnsCheck(ref(), sendingDomainId);
@@ -203,5 +256,82 @@ describe('mailbox jobs against real infrastructure', () => {
     expect(
       await prisma.inboxConnection.findFirst({ where: { id: pending.id, workspaceId } }),
     ).toMatchObject({ status: 'PAUSED', statusReason: 'THROTTLED' });
+  });
+  it('refreshes OAuth tokens ahead of expiry, and leaves fresh ones alone (MBX-01)', async () => {
+    const due = await oauthMailbox('MICROSOFT', { expiresInMs: 5 * 60_000 });
+    const fresh = await oauthMailbox('GOOGLE', { expiresInMs: 50 * 60_000 });
+    const freshBefore = await prisma.providerConnection.findUniqueOrThrow({
+      where: { id: fresh.connectionId },
+    });
+    await app.get(ReconcilerRunner).sweep(['mailbox-token-refresh-due']);
+    const refreshed = await until(
+      () => prisma.providerConnection.findUniqueOrThrow({ where: { id: due.connectionId } }),
+      (c) => c.tokenExpiresAt!.getTime() > Date.now() + 30 * 60_000,
+    );
+    expect(refreshed.status).toBe('ACTIVE');
+    expect(refreshed.tokenExpiresAt!.getTime()).toBeGreaterThan(Date.now() + 30 * 60_000);
+    expect(
+      await prisma.providerCall.count({
+        where: { workspaceId, providerConnectionId: due.connectionId, operation: 'oauth.refresh' },
+      }),
+    ).toBe(1);
+    const freshAfter = await prisma.providerConnection.findUniqueOrThrow({
+      where: { id: fresh.connectionId },
+    });
+    expect(freshAfter.tokenExpiresAt).toEqual(freshBefore.tokenExpiresAt);
+    expect(
+      await prisma.inboxConnection.findFirst({ where: { id: due.id, workspaceId } }),
+    ).toMatchObject({ status: 'CONNECTED' });
+  });
+
+  it('a refused refresh token (invalid_grant) disconnects and emails both owners (MBX-01 AC2)', async () => {
+    mailer.clear();
+    const before = mailer.to(ownerEmail).filter((m) => m.template === 'mailbox.attention').length;
+    const box = await oauthMailbox('GOOGLE', { scenario: 'invalid', expiresInMs: 60_000 });
+    await app.get(ReconcilerRunner).sweep(['mailbox-token-refresh-due']);
+    const row = await until(
+      () => prisma.inboxConnection.findFirst({ where: { id: box.id, workspaceId } }),
+      (r) => r?.status === 'DISCONNECTED',
+    );
+    expect(row).toMatchObject({ status: 'DISCONNECTED', statusReason: 'AUTH_FAILED' });
+    expect(
+      await prisma.providerConnection.findUniqueOrThrow({ where: { id: box.connectionId } }),
+    ).toMatchObject({ status: 'EXPIRED', lastErrorCode: 'PROVIDER_INVALID_GRANT' });
+    await until(
+      () =>
+        Promise.resolve(
+          mailer.to(ownerEmail).filter((m) => m.template === 'mailbox.attention').length,
+        ),
+      (n) => n > before,
+    );
+    const sent = mailer.to(ownerEmail).filter((m) => m.template === 'mailbox.attention');
+    expect(sent.length).toBe(before + 1);
+    expect(sent.at(-1)!.text).toContain('Reconnect needed');
+    expect(
+      mailer.to(memberEmail).filter((m) => m.template === 'mailbox.attention').length,
+    ).toBeGreaterThan(0);
+    // An EXPIRED connection is not refreshed again until the user consents.
+    await app.get(ReconcilerRunner).sweep(['mailbox-token-refresh-due']);
+    expect(
+      await prisma.providerCall.count({
+        where: { workspaceId, providerConnectionId: box.connectionId, operation: 'oauth.refresh' },
+      }),
+    ).toBe(1);
+  });
+
+  it('mailbox.health-check checks an OAuth mailbox through the mail API (MBX-06)', async () => {
+    const box = await oauthMailbox('MICROSOFT', { expiresInMs: 50 * 60_000 });
+    await app.get(MailboxJobs).enqueueHealthCheck(ref(), box.id, `it-${randomUUID()}`);
+    const row = await until(
+      () => prisma.inboxConnection.findFirst({ where: { id: box.id, workspaceId } }),
+      (r) => !!(r?.health as { checkedAt?: string } | null)?.checkedAt,
+    );
+    expect(row).toMatchObject({ status: 'CONNECTED' });
+    expect(row?.health).toMatchObject({ lastErrorCode: null });
+    expect(
+      await prisma.providerCall.count({
+        where: { workspaceId, providerConnectionId: box.connectionId, operation: 'mailbox.test' },
+      }),
+    ).toBe(1);
   });
 });

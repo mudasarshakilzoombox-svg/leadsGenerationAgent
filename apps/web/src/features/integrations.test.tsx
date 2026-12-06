@@ -11,8 +11,9 @@ import { IntegrationsView } from './integrations';
 
 vi.setConfig({ testTimeout: 30_000 });
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+  useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }),
   usePathname: () => '/acme/integrations',
+  useSearchParams: () => new URLSearchParams(),
 }));
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), message: vi.fn() }));
 vi.mock('sonner', () => ({ toast }));
@@ -70,7 +71,11 @@ const data = (over: Partial<Integrations> = {}): Integrations => ({
   ...over,
 });
 
-const MBX = { mailboxes: { items: [], usage: { used: 0, limit: 1 } }, domains: { items: [] } };
+const MBX = {
+  mailboxes: { items: [], usage: { used: 0, limit: 1 } },
+  domains: { items: [] },
+  oauth: { items: [] },
+};
 
 function wrap(ui: ReactNode, permissions = ['integrations.manage']) {
   const m: MembershipSummary = {

@@ -1,0 +1,12 @@
+{
+  "_fixture": "Gmail API 503. Google OAuth 2.0 and Gmail API v1; shape from Google's public docs (read 2026-12-05), not recorded from the live API yet. Tokens are fake: `{{acct}}` is the hex-encoded test address the fake consent page chose.",
+  "status": 503,
+  "headers": {},
+  "body": {
+    "error": {
+      "code": 503,
+      "message": "The service is currently unavailable.",
+      "status": "UNAVAILABLE"
+    }
+  }
+}

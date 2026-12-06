@@ -83,6 +83,12 @@ sequenceDiagram
 > - Settings → Profile can connect (`intent=link`, bound to the signed-in user) and disconnect methods, never the last way to sign in.
 > - In `INTEGRATIONS_MODE=fake`, a built-in fake identity provider page (`/api/v1/auth/oauth/fake/:provider`) replaces Google and Microsoft. A provider is enabled in real mode when its client ID and secret are set. Setup checklist: `docs/LONG_LEAD_TASKS.md`.
 
+> **Mailbox OAuth is separate from sign-in (P3.1b, [ADR-0054](adr/ADR-0054-oauth-mailboxes.md)).** Connecting a Microsoft 365 or Gmail mailbox (07-email-infrastructure §3.2, §3.3) uses its own flow in the `mailboxes` module, not `OAuthService`:
+> - Its own signed `__Host-lga_mbx_oauth` cookie (10 minutes, HttpOnly, Secure, SameSite=Lax), signed with `SignedTokens` under its own key label (HMAC(`SESSION_PEPPER`, `lga-mailbox-oauth-v1`)). It carries the state and the PKCE S256 verifier and is bound to the user and an HMAC of the session id.
+> - No ID token and no `openid-client`: the mailbox address comes from Graph `/me` or Gmail `users.getProfile`. The token calls go through the provider wrapper.
+> - Google uses a separate client (`GMAIL_OAUTH_CLIENT_ID/SECRET`), so sign-in never depends on the Gmail app's verification state. Microsoft reuses the sign-in Entra app (`MS_OAUTH_CLIENT_ID/SECRET`) with the delegated mail permissions added.
+> - The callback (`/api/v1/mailboxes/oauth/{provider}/callback`) needs a session; it is not `@Public`.
+
 ### 4.4 Password reset
 
 Same response regardless of account existence. Reset links are built from the configured `APP_ORIGIN`, **never** from the request `Host` header (reset-poisoning defense). A successful reset revokes all sessions and emails a confirmation.

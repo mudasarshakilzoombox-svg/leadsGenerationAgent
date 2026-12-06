@@ -1,0 +1,11 @@
+{
+  "_fixture": "POST /token, too many requests. Google OAuth 2.0 and Gmail API v1; shape from Google's public docs (read 2026-12-05), not recorded from the live API yet. Tokens are fake: `{{acct}}` is the hex-encoded test address the fake consent page chose.",
+  "status": 429,
+  "headers": {
+    "retry-after": "1"
+  },
+  "body": {
+    "error": "rate_limit_exceeded",
+    "error_description": "Rate limit exceeded."
+  }
+}

@@ -31,6 +31,10 @@ import {
   MailboxesController,
   SendingDomainsController,
 } from '../mailboxes/mailboxes.controller.js';
+import {
+  MailboxOAuthCallbackController,
+  MailboxOAuthStartController,
+} from '../mailboxes/mailbox-oauth.controller.js';
 
 /** HTTP surface for identity and workspaces. Business logic lives in @lga/core (ADR-0032). */
 @Module({
@@ -56,6 +60,8 @@ import {
     SuppressionsController,
     CountryPolicyController,
     ScoringController,
+    MailboxOAuthStartController,
+    MailboxOAuthCallbackController,
     MailboxesController,
     SendingDomainsController,
   ],

@@ -15,6 +15,11 @@ export interface ProviderRequest {
   headers?: Readonly<Record<string, string>>;
   /** JSON body for POST. */
   body?: unknown;
+  /**
+   * Form-encoded body for POST (OAuth token endpoints, RFC 6749). Values may be secrets (client
+   * secret, code, refresh token): never logged, scrubbed from provider messages.
+   */
+  form?: Readonly<Record<string, string>>;
   timeoutMs: number;
 }
 

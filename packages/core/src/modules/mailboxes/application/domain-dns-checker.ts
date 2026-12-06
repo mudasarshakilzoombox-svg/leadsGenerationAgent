@@ -78,10 +78,15 @@ export class DomainDnsChecker {
   ): Promise<MailboxPresetKey | null> {
     const mailboxes = await db.inboxConnection.findMany({
       where: { workspaceId, sendingDomainId, deletedAt: null, providerConnectionId: { not: null } },
-      select: { providerConnectionId: true },
+      select: { providerConnectionId: true, provider: true },
       orderBy: { createdAt: 'asc' },
       take: 20,
     });
+    // OAuth mailboxes (ADR-0054): Google Workspace and Microsoft 365 sign with their own keys.
+    for (const m of mailboxes) {
+      if (m.provider === 'GOOGLE') return 'gmail';
+      if (m.provider === 'MICROSOFT') return 'outlook_com';
+    }
     const configs = await this.credentials.describe(
       db,
       workspaceId,

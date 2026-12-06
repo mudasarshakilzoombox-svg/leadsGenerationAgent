@@ -154,12 +154,19 @@ import {
   FakeMailDnsResolver,
   MAIL_DNS_RESOLVER,
   MAILBOX_PROVIDER,
+  MAILBOX_OAUTH_SETTINGS,
   MailboxesService,
   MailboxHealthDueReconciler,
   MailboxHealthService,
   MailboxJobs,
+  mailboxOAuthSettingsFromEnv,
+  MailboxOAuthService,
+  MailboxOwnership,
   MailboxStatusWriter,
   MailboxThrottleResumeReconciler,
+  MailboxTokenRefreshDueReconciler,
+  MailboxTokens,
+  OAuthMailboxClient,
   NodeMailDnsResolver,
   publicMailHostPolicy,
   SendingDomainDnsDueReconciler,
@@ -273,6 +280,8 @@ export class IdentityModule {
       // Mailboxes and sending domains, API side (MBX-02, MBX-04 to MBX-06, ADR-0053).
       MailboxesService,
       SendingDomainsService,
+      // Microsoft 365 and Gmail mailboxes through OAuth, API side (MBX-01, MBX-03, ADR-0054).
+      MailboxOAuthService,
       {
         provide: BREACHED_PASSWORD_CHECKER,
         inject: [APP_CONFIG],
@@ -356,6 +365,7 @@ export class MaintenanceModule {
       MailboxHealthDueReconciler,
       SendingDomainDnsDueReconciler,
       MailboxThrottleResumeReconciler,
+      MailboxTokenRefreshDueReconciler,
     ];
     const providers = [
       WorkspacePurgeService,
@@ -555,9 +565,10 @@ export class ScoringWorkerModule {
 }
 
 /**
- * Mailboxes, shared by api and worker (MBX-02, MBX-04 to MBX-06, ADR-0053): the mailbox provider
+ * Mailboxes, shared by api and worker (MBX-01 to MBX-06, ADR-0053, ADR-0054): the mailbox provider
  * (SMTP/IMAP, or the fake in fake mode), the DNS resolver (Valkey-cached), the DNS checker, the
- * status writer and the job producer. Requires RedisModule, QueueModule, PlatformServicesModule
+ * status writer, the job producer, the OAuth client and token refresh, and member-removal
+ * ownership. Requires RedisModule, QueueModule, PlatformServicesModule
  * and IntegrationsModule (MailboxCredentials).
  */
 @Module({})
@@ -580,9 +591,17 @@ export class MailboxesModule {
             ? new FakeMailDnsResolver()
             : new NodeMailDnsResolver(redis, valkeyKey(env, 'dns')),
       },
+      {
+        provide: MAILBOX_OAUTH_SETTINGS,
+        inject: [APP_CONFIG],
+        useFactory: (env: BaseServerEnv) => mailboxOAuthSettingsFromEnv(env),
+      },
       MailboxJobs,
       MailboxStatusWriter,
       DomainDnsChecker,
+      OAuthMailboxClient,
+      MailboxTokens,
+      MailboxOwnership,
     ];
     return { module: MailboxesModule, global: true, providers, exports: providers };
   }

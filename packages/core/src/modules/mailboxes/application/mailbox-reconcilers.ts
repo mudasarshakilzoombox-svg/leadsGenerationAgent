@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../../database/prisma.service.js';
 import type { ReconcileResult, Reconciler } from '../../../platform/jobs/reconciler.js';
+import { MailboxCredentials } from '../../integrations/index.js';
+import { TOKEN_REFRESH_AHEAD_MS } from '../domain/index.js';
 import { MailboxJobs } from '../infrastructure/mailbox-jobs.js';
 import { MailboxHealthService } from './mailbox-health.service.js';
 
@@ -31,7 +33,6 @@ export class MailboxHealthDueReconciler implements Reconciler {
         FROM inbox_connections m
         JOIN workspaces w ON w.id = m.workspace_id AND w.deleted_at IS NULL
        WHERE m.deleted_at IS NULL
-         AND m.provider = 'SMTP_IMAP'
          AND m.status IN ('CONNECTED', 'ERROR')
          AND coalesce(m.health->>'checkedAt', '') < ${before}
        ORDER BY coalesce(m.health->>'checkedAt', '')
@@ -90,5 +91,46 @@ export class MailboxThrottleResumeReconciler implements Reconciler {
 
   run(): Promise<ReconcileResult> {
     return this.health.resumeExpiredThrottles(PER_SWEEP);
+  }
+}
+
+/**
+ * `mailbox-token-refresh-due`: a `mailbox.token-refresh` for OAuth mailboxes whose access token
+ * expires within 15 minutes (MBX-01, ADR-0054). Runs on the 5-minute sweep.
+ */
+@Injectable()
+export class MailboxTokenRefreshDueReconciler implements Reconciler {
+  readonly key = 'mailbox-token-refresh-due';
+  readonly description = 'Queue the token refresh of OAuth mailboxes before their tokens expire';
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly credentials: MailboxCredentials,
+    private readonly jobs: MailboxJobs,
+  ) {}
+
+  async run(): Promise<ReconcileResult> {
+    const due = await this.credentials.dueForRefresh(
+      new Date(Date.now() + TOKEN_REFRESH_AHEAD_MS),
+      PER_SWEEP,
+    );
+    if (due.length === 0) return { examined: 0, acted: 0 };
+    const mailboxes = await this.prisma.inboxConnection.findMany({
+      where: {
+        providerConnectionId: { in: due.map((d) => d.connectionId) },
+        deletedAt: null,
+        status: { not: 'DISCONNECTED' },
+      },
+      select: { id: true, workspaceId: true, providerConnectionId: true },
+    });
+    const expiry = new Map(due.map((d) => [d.connectionId, d.tokenExpiresAt]));
+    let acted = 0;
+    for (const m of mailboxes) {
+      const at = expiry.get(m.providerConnectionId!);
+      if (!at) continue;
+      const ref = { workspaceId: m.workspaceId, actorUserId: null, requestId: 'reconciler' };
+      if (await this.jobs.enqueueTokenRefresh(ref, m.id, at)) acted += 1;
+    }
+    return { examined: due.length, acted };
   }
 }

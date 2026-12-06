@@ -14,6 +14,13 @@ export interface ProviderHttpCall<T> {
   path: string;
   query?: Readonly<Record<string, string | number | undefined>>;
   body?: unknown;
+  /** Form-encoded body (OAuth token endpoints). Its values are scrubbed from provider messages. */
+  form?: Readonly<Record<string, string>>;
+  /**
+   * `false`: send without the credential's auth headers and query (OAuth token endpoints, where
+   * the client authenticates in the form instead).
+   */
+  auth?: false;
   /** Normalises the response (INTEGRATIONS.md §1.2): anything else is INVALID_RESPONSE. */
   schema: ZodType<T>;
 }
@@ -53,16 +60,24 @@ export class ProviderHttp {
     for (const [k, v] of Object.entries(call.query ?? {})) {
       if (v !== undefined) url.searchParams.set(k, String(v));
     }
-    const secretParams = Object.keys(this.options.authQuery ?? {});
-    for (const [k, v] of Object.entries(this.options.authQuery ?? {})) url.searchParams.set(k, v);
+    const authed = call.auth !== false;
+    const authQuery = authed ? (this.options.authQuery ?? {}) : {};
+    const secretParams = Object.keys(authQuery);
+    for (const [k, v] of Object.entries(authQuery)) url.searchParams.set(k, v);
     const res = await this.transport.send({
       method: call.method,
       url: url.href,
       ...(secretParams.length ? { secretParams } : {}),
-      headers: this.options.authHeaders,
+      headers: authed ? this.options.authHeaders : {},
       ...(call.body === undefined ? {} : { body: call.body }),
+      ...(call.form === undefined ? {} : { form: call.form }),
       timeoutMs: this.options.timeoutMs,
     });
+    // Form values (client secret, code, refresh token) never reach a stored message either.
+    const secrets = [
+      ...this.options.secrets,
+      ...Object.values(call.form ?? {}).filter((v) => v.length >= 8),
+    ];
     const generic = classifyHttpStatus(res.status);
     const kind = generic
       ? (safeClassify(
@@ -79,7 +94,7 @@ export class ProviderHttp {
         retryAfterSeconds: parseRetryAfter(res.header('retry-after')),
         providerMessage: sanitizeProviderMessage(
           safeMessage(this.options.errorMessage, res.body),
-          this.options.secrets,
+          secrets,
         ),
       });
     }

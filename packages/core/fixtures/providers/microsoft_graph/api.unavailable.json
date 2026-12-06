@@ -1,0 +1,11 @@
+{
+  "_fixture": "Graph 503. Microsoft identity platform and Graph v1.0; shape from Microsoft's public docs (read 2026-12-05), not recorded from the live API yet. Tokens are fake: `{{acct}}` is the hex-encoded test address the fake consent page chose.",
+  "status": 503,
+  "headers": {},
+  "body": {
+    "error": {
+      "code": "ServiceNotAvailable",
+      "message": "Service unavailable."
+    }
+  }
+}

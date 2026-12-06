@@ -4,7 +4,7 @@ import type {
   ProviderCategory,
   ProviderKey,
 } from '@lga/contracts';
-import { BYOK_PROVIDER_KEYS, PLATFORM_PROVIDER_KEYS } from '@lga/contracts';
+import { BYOK_PROVIDER_KEYS, MAILBOX_PROVIDER_KEYS, PLATFORM_PROVIDER_KEYS } from '@lga/contracts';
 
 /**
  * Static configuration per provider (INTEGRATIONS.md §1, ADR-0044). Limits are per key: the
@@ -15,8 +15,10 @@ export interface ProviderDefinition extends Omit<ProviderCatalogEntry, 'key'> {
   /**
    * `byok`: the customer's own key, stored encrypted per workspace (Channels page).
    * `platform`: our key from the server env, paid for in credits (ADR-0050); never connectable.
+   * `oauth`: a mailbox owner's OAuth tokens (ADR-0054). The mailboxes module opens them and
+   * passes the access token per call; never in the provider catalog.
    */
-  credentialSource: 'byok' | 'platform';
+  credentialSource: 'byok' | 'platform' | 'oauth';
   /** Exact host names the adapter may call (ProviderHttpClient allow-list). */
   hosts: readonly string[];
   baseUrl: string;
@@ -79,12 +81,60 @@ const MILLIONVERIFIER: ProviderDefinition = {
   realAdapter: false,
 };
 
+const MICROSOFT_GRAPH: ProviderDefinition = {
+  key: 'microsoft_graph',
+  name: 'Microsoft',
+  category: 'MAILBOX',
+  description: 'Microsoft 365 and Outlook.com mailboxes through Microsoft Graph.',
+  docsUrl: 'https://learn.microsoft.com/graph/api/resources/mail-api-overview',
+  keyLabel: 'Microsoft sign-in',
+  credentialSource: 'oauth',
+  // The token endpoint and Graph. The consent page (also login.microsoftonline.com) is opened by
+  // the browser, never called by us.
+  hosts: ['login.microsoftonline.com', 'graph.microsoft.com'],
+  baseUrl: 'https://graph.microsoft.com',
+  // Graph allows 10,000 requests per 10 minutes per mailbox; we stay far below.
+  rpm: 120,
+  timeoutMs: 15_000,
+  maxAttempts: 3,
+  // Mail is processed per workspace only (ADR-0054); nothing is cached or shared.
+  storeAllowed: true,
+  cacheTtlSeconds: null,
+  crossTenantShareAllowed: false,
+  realAdapter: false,
+};
+
+const GOOGLE_GMAIL: ProviderDefinition = {
+  key: 'google_gmail',
+  name: 'Google',
+  category: 'MAILBOX',
+  description: 'Gmail and Google Workspace mailboxes through the Gmail API (test users only).',
+  docsUrl: 'https://developers.google.com/gmail/api',
+  keyLabel: 'Google sign-in',
+  credentialSource: 'oauth',
+  hosts: ['oauth2.googleapis.com', 'gmail.googleapis.com'],
+  baseUrl: 'https://gmail.googleapis.com',
+  rpm: 120,
+  timeoutMs: 15_000,
+  maxAttempts: 3,
+  storeAllowed: true,
+  cacheTtlSeconds: null,
+  crossTenantShareAllowed: false,
+  realAdapter: false,
+};
+
 export const PROVIDER_DEFINITIONS: Readonly<Record<ProviderKey, ProviderDefinition>> = {
   hunter: HUNTER,
   millionverifier: MILLIONVERIFIER,
+  microsoft_graph: MICROSOFT_GRAPH,
+  google_gmail: GOOGLE_GMAIL,
 };
 
-const KNOWN: readonly string[] = [...BYOK_PROVIDER_KEYS, ...PLATFORM_PROVIDER_KEYS];
+const KNOWN: readonly string[] = [
+  ...BYOK_PROVIDER_KEYS,
+  ...PLATFORM_PROVIDER_KEYS,
+  ...MAILBOX_PROVIDER_KEYS,
+];
 
 export function providerDefinition(key: string): ProviderDefinition | null {
   return KNOWN.includes(key) ? PROVIDER_DEFINITIONS[key as ProviderKey] : null;

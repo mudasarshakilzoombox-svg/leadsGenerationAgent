@@ -56,9 +56,27 @@ sequenceDiagram
 
 Authorization code + PKCE with `state` bound to session + workspace + `mailbox.connect` intent. Scopes (least privilege, ADR-0053): `offline_access Mail.Send Mail.Read User.Read`. Tokens go to `provider_connections` (encrypted). `mailbox.token-refresh` refreshes 15 min before expiry. On `invalid_grant` the mailbox becomes `DISCONNECTED`, its campaigns stop scheduling from it, and the owner is notified (MBX-01 AC2).
 
+**As implemented (P3.1b, ADR-0054):**
+- **App and scopes.** The sign-in Entra app with the delegated mail permissions added (`MS_OAUTH_CLIENT_ID/SECRET`, read by api and worker). Scopes `Mail.Send Mail.Read User.Read offline_access`. The address comes from Graph `/me?$select=id,mail,userPrincipalName`; no ID token is used.
+- **State.** `GET /workspaces/:id/mailboxes/oauth/microsoft/start` sets a signed `__Host-lga_mbx_oauth` cookie (10 min) with the state, the PKCE S256 verifier, the workspace, the user, an HMAC of the session id and, on reconnect, the mailbox id. The callback `GET /api/v1/mailboxes/oauth/microsoft/callback` rejects a missing, forged or expired cookie, another provider, user or session (`STATE_INVALID`), checks membership and permission again, and always clears the cookie. The outcome redirects to `/{slug}/integrations?mailbox=<result>`.
+- **Connect order.** Exchange the code (PKCE verifier, exact redirect URI) → check the granted scopes (no `Mail.Send` → `SCOPE_MISSING`) → the connection test → duplicate address (`DUPLICATE`) and plan limit (`QUOTA_EXCEEDED`) → one transaction under the `mailboxes` limit advisory lock: tokens sealed in `provider_connections` through `MailboxCredentials.createOAuth`, the `inbox_connections` row (provider `MICROSOFT`, ramp-up started), the sending-domain upsert, the sync cursor seed `{since}` (so sync never imports old mail) and the audit `mailbox.connected` with the granted scopes (never tokens) → after commit, `domain.dns-check`. Consent errors map to `ADMIN_CONSENT_REQUIRED` (`AADSTS65001`, `AADSTS90094`, `AADSTS90095`, `AADSTS900941`, `consent_required`) and `CONSENT_DENIED` (`access_denied`).
+- **Connection test.** Graph `GET /me` and `GET /me/mailFolders/inbox`. No message is read or sent: the granted scope proves send permission. The daily health check (MBX-06) uses the same calls: 401/403 or `invalid_grant` → `AUTH_FAILED` → `DISCONNECTED`; 429 → `PROVIDER_BUSY` (no status change); 5xx or timeout → `CONNECTION_FAILED` → `ERROR`.
+- **Token refresh.** The `mailbox-token-refresh-due` reconciler enqueues `mailbox.token-refresh` for connections whose token expires within 15 min. The refresh runs under a Valkey lock per connection and writes with an optimistic guard on the old `token_expires_at`, so a parallel refresh never overwrites a newer token; a rotated refresh token is stored (Microsoft rotates it). A test or health check refreshes inline when the token expires within 2 min. A refused refresh (`invalid_grant`) marks the connection `EXPIRED` and the mailbox `AUTH_FAILED` → `DISCONNECTED` ("Reconnect needed"), and sends `mailbox.attention` emails to the mailbox owner and the workspace Owner (MBX-01 AC2). A transient error keeps the token and retries.
+- **Reconnect** consents again for the same mailbox. A different account answers `ACCOUNT_MISMATCH` and changes nothing; otherwise the tokens are replaced and the plan limit is checked again when the mailbox was `DISCONNECTED`.
+- **Disconnect** crypto-shreds the tokens. Microsoft has no per-app revoke for delegated tokens; the confirmation points to myapps.microsoft.com (work) or account.microsoft.com (personal).
+- **Later.** Sending through Graph and campaign pausing arrive in P3.4; inbox sync in P3.6.
+
 ### 3.3 Gmail (OAuth, testing mode)
 
 The same flow with Google scopes `gmail.send gmail.readonly` (least privilege, ADR-0053). The UI offers it only if the user's email is on the `GMAIL_OAUTH_TEST_USERS` allowlist (Google testing mode) and otherwise shows the app-password guide (ADR-0008).
+
+**As implemented (P3.1b, ADR-0054):**
+- **App and scopes.** A separate Google client from sign-in (`GMAIL_OAUTH_CLIENT_ID/SECRET`), so sign-in never depends on the mailbox app's verification state. Scopes `https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/gmail.readonly`, no `openid email`: the address comes from `users.getProfile`.
+- **Allowlist.** `GMAIL_OAUTH_TEST_USERS` (comma-separated, lowercased) is checked against the user's login email before starting and against the connected Gmail address at the callback (`GMAIL_NOT_ALLOWED`). Empty means everyone (fake mode, dev). A user outside the list sees the Gmail app-password preset.
+- **Connect, state, reconnect** as §3.2, with `google` in the routes. Google's granular consent lets users untick `gmail.send`, which answers `SCOPE_MISSING`. The connection test is `users.getProfile` and `labels/INBOX`; no message is read or sent. The sync cursor seed is `{historyId}`. `external_account_id` is the normalised address.
+- **Token refresh and health** as §3.2. Google usually does not rotate the refresh token. In testing mode Google's refresh tokens expire after 7 days, so partners reconnect weekly until the app is verified (V1); the Gmail button carries this notice.
+- **Disconnect** crypto-shreds the tokens and calls Google's revoke endpoint once after commit, best effort, through the provider wrapper.
+- **Later.** Sending through the Gmail API in P3.4; inbox sync in P3.6.
 
 ## 4. Outbound pipeline
 

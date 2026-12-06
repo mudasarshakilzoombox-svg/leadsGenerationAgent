@@ -1,0 +1,13 @@
+{
+  "_fixture": "POST /token, code grant. Google OAuth 2.0 and Gmail API v1; shape from Google's public docs (read 2026-12-05), not recorded from the live API yet. Tokens are fake: `{{acct}}` is the hex-encoded test address the fake consent page chose.",
+  "status": 200,
+  "headers": {},
+  "body": {
+    "token_type": "Bearer",
+    "scope": "https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/gmail.readonly",
+    "expires_in": 3599,
+    "ext_expires_in": 3599,
+    "access_token": "fake_ok_at.{{acct}}.{{nonce}}",
+    "refresh_token": "fake_ok_rt.{{acct}}.{{nonce}}"
+  }
+}

@@ -5,6 +5,8 @@
 import {
   ConnectSmtpImapRequestSchema,
   MailboxListSchema,
+  MailboxOAuthProvidersSchema,
+  MailboxOAuthStartQuerySchema,
   MailboxSchema,
   MailboxTestResultSchema,
   ReplaceMailboxCredentialsRequestSchema,
@@ -1046,6 +1048,33 @@ export const ROUTE_DOCS: Record<string, RouteDoc> = {
   'DELETE workspaces/:workspaceId/mailboxes/:mailboxId': {
     tag: 'Mailboxes',
     summary: 'Disconnect: delete the credentials and free the plan slot',
+  },
+  // ---- OAuth mailboxes (MBX-01 Microsoft 365, MBX-03 Gmail test users; ADR-0054)
+  'GET workspaces/:workspaceId/mailboxes/oauth/providers': {
+    tag: 'Mailboxes',
+    summary: 'Microsoft and Google sign-in buttons: set up here, and allowed for this user',
+    response: MailboxOAuthProvidersSchema,
+  },
+  'GET workspaces/:workspaceId/mailboxes/oauth/:provider/start': {
+    tag: 'Mailboxes',
+    summary: 'Start mailbox consent (redirects to Microsoft or Google; `mailboxId` reconnects)',
+    query: MailboxOAuthStartQuerySchema,
+    response: 'redirect',
+  },
+  'GET mailboxes/oauth/:provider/callback': {
+    tag: 'Mailboxes',
+    summary: 'Provider callback: connects or reconnects, then redirects to Channels with ?mailbox=',
+    response: 'redirect',
+  },
+  'GET mailboxes/oauth/fake/:provider': {
+    tag: 'Mailboxes',
+    summary: 'Fake mailbox consent page (fake mode only)',
+    response: 'html',
+  },
+  'GET mailboxes/oauth/fake/:provider/authorize': {
+    tag: 'Mailboxes',
+    summary: 'Fake mailbox consent step (fake mode only)',
+    response: 'redirect',
   },
   'GET workspaces/:workspaceId/sending-domains': {
     tag: 'Mailboxes',

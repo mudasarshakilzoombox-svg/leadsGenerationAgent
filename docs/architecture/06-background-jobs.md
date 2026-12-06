@@ -25,7 +25,7 @@
 | `meetings` | `meeting.suggest-slots`, `meeting.sync` | 2 | `provider` | 1 |
 | `analytics` | `analytics.rollup` | 1 | `standard` | — |
 | `billing` | `billing.period-rollover`, `billing.trial-expiry`, `billing.usage-alerts`, `billing.reconcile` | 1 | `standard` | — |
-| `maintenance` | reconcilers, `mailbox.token-refresh`, `domain.dns-check`, `mailbox.health-check` (as implemented in P3.1a: IDs only, one job per mailbox or domain per day, ADR-0053), retention purges, `workspace.purge`, `crypto.reencrypt` | 1 | `standard` | — |
+| `maintenance` | reconcilers, `mailbox.token-refresh` (as implemented in P3.1b: through the `mailbox-token-refresh-due` reconciler, job id per mailbox, expiry and hour, 4 attempts, exponential backoff from 15 s, ADR-0054), `domain.dns-check`, `mailbox.health-check` (as implemented in P3.1a: IDs only, one job per mailbox or domain per day, ADR-0053; OAuth mailboxes too since P3.1b), retention purges, `workspace.purge`, `crypto.reencrypt` | 1 | `standard` | — |
 | `webhooks` | `webhook.process` | 2 | `standard` | — |
 | `notifications` | `notify.email`, `notify.in-app`, `notify.digest` | 2 | `standard` | — |
 
@@ -186,7 +186,8 @@ BullMQ OSS has no per-group concurrency, so fairness uses two mechanisms:
 - **Live reconcilers:**
   - `workspace-purge-due`: enqueues `workspace.purge` with `jobId('workspace-purge', id)`.
   - `ai-run-payload-purge`: clears `ai_runs` payloads older than 30 days.
-  - `mailbox-health-due`: enqueues `mailbox.health-check` for `CONNECTED`/`ERROR` SMTP/IMAP mailboxes not checked for 24 h (ADR-0053).
+  - `mailbox-health-due`: enqueues `mailbox.health-check` for `CONNECTED`/`ERROR` mailboxes not checked for 24 h (ADR-0053; SMTP/IMAP and, since P3.1b, OAuth mailboxes, ADR-0054 §9).
+  - `mailbox-token-refresh-due`: enqueues `mailbox.token-refresh` for active MAILBOX connections whose `token_expires_at` is within 15 min (job id `mbx-token` + mailbox id + expiry + hour, IDs only). The job refreshes under `lock:mbx-token:<connectionId>` with an optimistic write guarded on the old expiry; `invalid_grant` marks the connection `EXPIRED` and the mailbox `DISCONNECTED`, a transient error retries and is caught by the next sweep (ADR-0054 §8).
   - `sending-domain-dns-due`: enqueues `domain.dns-check` for domains with an active mailbox not checked for 24 h.
   - `mailbox-throttle-resume`: resumes `THROTTLED` pauses whose `health.pausedUntil` has passed.
 
@@ -197,7 +198,7 @@ BullMQ OSS has no per-group concurrency, so fairness uses two mechanisms:
 | `campaign.schedule-tick` | every 60 s | §7 |
 | `inbox.sync-dispatch` | every 60 s | Selects mailboxes with `last_synced_at < now − 3 min` (≤ 50 per dispatch, oldest first) and enqueues `inbox.sync` |
 | Reconcilers | every 5 min | §9 |
-| `mailbox.token-refresh` | every 10 min | OAuth tokens expiring within 15 min |
+| `mailbox.token-refresh` | every 5 min (sweep) | As implemented: the `mailbox-token-refresh-due` reconciler enqueues OAuth tokens expiring within 15 min instead of a 10-minute schedule (ADR-0054 §8) |
 | `domain.dns-check` | daily + on demand | As implemented: the `sending-domain-dns-due` reconciler enqueues domains 24 h after their last check instead of a 04:00 scheduler; after connect and on Re-check (ADR-0053 §7) |
 | `mailbox.health-check` | daily | The `mailbox-health-due` reconciler; login recheck plus the 7-day bounce rate (MBX-06) |
 | `ai.batch-poll`, `verify.batch-poll` | every 5 min while batches are open | `verify.batch-poll` deferred until volume needs the bulk-file API (ADR-0050) |

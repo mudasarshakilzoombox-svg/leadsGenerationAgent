@@ -38,10 +38,19 @@ export interface FixtureRoute {
   /** Fixture file stem per scenario, e.g. `{ ok: 'account.ok', unauthorized: '...' }`. */
   fixtures: Readonly<Record<FakeScenario, string>>;
   /**
-   * Optional finer choice for the `ok` scenario from the request itself (query, JSON body,
+   * Optional finer choice for the `ok` scenario from the request itself (query, JSON body, form,
    * credential), e.g. a per-domain answer. Returns a fixture stem, or undefined for the default.
    */
-  pick?: (request: { url: URL; body: unknown; credential: string }) => string | undefined;
+  pick?: (request: FixtureRequest) => string | undefined;
+  /** Extra `{{name}}` values for the fixture body, computed from the request (fakes only). */
+  vars?: (request: FixtureRequest) => Readonly<Record<string, string>>;
+}
+
+export interface FixtureRequest {
+  url: URL;
+  body: unknown;
+  form: Readonly<Record<string, string>>;
+  credential: string;
 }
 
 /**
@@ -60,10 +69,11 @@ export class FixtureTransport implements ProviderTransport {
     private readonly provider: string,
     private readonly hosts: readonly string[],
     private readonly routes: readonly FixtureRoute[],
-    /** Reads the credential from the request's auth headers (or query, for query auth). */
+    /** Reads the credential from the request's auth headers (or query, or form for OAuth). */
     private readonly credentialOf: (
       headers: Readonly<Record<string, string>>,
       url: URL,
+      form: Readonly<Record<string, string>>,
     ) => string | undefined,
     private readonly dir: string = path.join(PROVIDER_FIXTURES_DIR, provider),
   ) {}
@@ -82,18 +92,24 @@ export class FixtureTransport implements ProviderTransport {
     if (!route) {
       return { status: 404, header: () => null, body: { errors: [{ details: 'Not found' }] } };
     }
-    const scenario = scenarioForCredential(this.credentialOf(request.headers ?? {}, url));
+    const form = request.form ?? {};
+    const raw = this.credentialOf(request.headers ?? {}, url, form);
+    const scenario = scenarioForCredential(raw);
     this.calls.push({ method: request.method, host: url.hostname, path: url.pathname, scenario });
-    const credential = (this.credentialOf(request.headers ?? {}, url) ?? '').toLowerCase();
+    const fixtureRequest: FixtureRequest = {
+      url,
+      body: request.body,
+      form,
+      credential: (raw ?? '').toLowerCase(),
+    };
     const stem =
-      (scenario === 'ok' ? route.pick?.({ url, body: request.body, credential }) : undefined) ??
-      route.fixtures[scenario];
+      (scenario === 'ok' ? route.pick?.(fixtureRequest) : undefined) ?? route.fixtures[scenario];
     const fixture = this.load(stem);
     const headers = new Map(Object.entries(fixture.headers).map(([k, v]) => [k.toLowerCase(), v]));
     return {
       status: fixture.status,
       header: (name) => headers.get(name.toLowerCase()) ?? null,
-      body: fillTemplate(fixture.body, url),
+      body: fillTemplate(fixture.body, url, route.vars?.(fixtureRequest) ?? {}),
     };
   }
 
@@ -114,13 +130,17 @@ const TEMPLATE_PARAMS = ['domain', 'email', 'first_name', 'last_name'] as const;
 /**
  * A copy of the fixture body with `{{domain}}`, `{{email}}`, `{{first_name}}` and
  * `{{last_name}}` replaced by the request's query parameters, so one recorded answer serves any
- * company or person with distinct, stable values.
+ * company or person with distinct, stable values. A route's `vars` add more names.
  */
-function fillTemplate(body: unknown, url: URL): unknown {
+function fillTemplate(body: unknown, url: URL, vars: Readonly<Record<string, string>>): unknown {
   let json = JSON.stringify(body);
+  const values: [string, string][] = [];
   for (const name of TEMPLATE_PARAMS) {
     const value = url.searchParams.get(name);
-    if (value === null) continue;
+    if (value !== null) values.push([name, value]);
+  }
+  values.push(...Object.entries(vars));
+  for (const [name, value] of values) {
     const safe = value.toLowerCase().replace(/[^a-z0-9.@+_-]/g, '');
     json = json.replaceAll(`{{${name}}}`, safe);
   }

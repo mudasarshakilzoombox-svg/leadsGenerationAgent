@@ -26,19 +26,24 @@ import {
   addressDomain,
   checkSettings,
   isAuthError,
+  isOAuthMailProvider,
   mailFailure,
   newRampUp,
   normalizeMailboxAddress,
   normalizeMailPassword,
+  oauthFailure,
 } from '../domain/index.js';
 import { MailboxJobs } from '../infrastructure/mailbox-jobs.js';
 import {
   type ConnectionHealth,
   MAILBOX_PROVIDER,
+  type MailboxCheck,
   type MailboxProvider,
 } from '../infrastructure/mailbox-provider.js';
+import { OAuthMailboxClient } from '../infrastructure/oauth-mailbox.client.js';
 import { type MailboxRow, mailboxSelect, toMailbox } from './mailbox-mapper.js';
 import { MailboxStatusWriter } from './mailbox-status.js';
+import { MailboxTokens } from './mailbox-tokens.js';
 
 /** Connection tests per mailbox (or per user while connecting) per minute. */
 const TEST_RULE = { scope: 'mailboxes:test', limit: 10, windowSeconds: 60 };
@@ -70,8 +75,9 @@ function duplicate(): DomainError {
 }
 
 /**
- * SMTP/IMAP mailboxes (PRD MBX-02, MBX-05, MBX-06; ADR-0053): connect (tested before anything is
- * stored), test, reconnect, settings, pause/resume and disconnect. Members act on their own
+ * Mailboxes (PRD MBX-01 to MBX-06; ADR-0053, ADR-0054): SMTP/IMAP connect (tested before anything
+ * is stored) and password reconnect; for every kind test, settings, pause/resume and disconnect.
+ * Microsoft and Gmail connect through MailboxOAuthService. Members act on their own
  * mailboxes, Owners and Admins on all (`mailboxes.manage_all`). Lookups are always tenant-scoped.
  */
 @Injectable()
@@ -84,6 +90,8 @@ export class MailboxesService {
     private readonly audit: AuditService,
     private readonly jobs: MailboxJobs,
     private readonly status: MailboxStatusWriter,
+    private readonly tokens: MailboxTokens,
+    private readonly oauth: OAuthMailboxClient,
   ) {}
 
   async list(access: WorkspaceAccess): Promise<MailboxList> {
@@ -239,26 +247,44 @@ export class MailboxesService {
       row.id,
       'This mailbox was tested several times in the last minute. Try again shortly.',
     );
-    const opened = row.providerConnectionId
-      ? await this.credentials.open(access.db, access.workspaceId, row.providerConnectionId)
-      : null;
-    if (!opened) {
-      throw new DomainError('ILLEGAL_STATE_TRANSITION', 'Reconnect this mailbox first.');
+    const oauth = isOAuthMailProvider(row.provider);
+    let health: MailboxCheck;
+    if (oauth) {
+      if (row.status === 'DISCONNECTED' || !row.providerConnectionId) {
+        throw new DomainError('ILLEGAL_STATE_TRANSITION', 'Reconnect this mailbox first.');
+      }
+      // MBX-01 AC1: a fresh token, then the account and the inbox (ADR-0054).
+      health = await this.tokens.check(access.db, row, {
+        interactive: true,
+        actorUserId: access.userId,
+      });
+    } else {
+      const opened = row.providerConnectionId
+        ? await this.credentials.open(access.db, access.workspaceId, row.providerConnectionId)
+        : null;
+      if (!opened) {
+        throw new DomainError('ILLEGAL_STATE_TRANSITION', 'Reconnect this mailbox first.');
+      }
+      health = await this.verify(access.workspaceId, row.id, opened.config, opened.password);
     }
-    const health = await this.verify(access.workspaceId, row.id, opened.config, opened.password);
     const now = new Date().toISOString();
+    // A provider asking us to slow down (429) changes nothing but the last error.
     const event = health.ok
       ? ({ type: 'CHECK_OK' } as const)
-      : isAuthError(health.code)
-        ? ({ type: 'AUTH_FAILED' } as const)
-        : ({ type: 'CONNECTION_FAILED' } as const);
+      : health.code === 'PROVIDER_BUSY'
+        ? null
+        : isAuthError(health.code)
+          ? ({ type: 'AUTH_FAILED' } as const)
+          : ({ type: 'CONNECTION_FAILED' } as const);
     await access.db.$transaction(async (tx) => {
-      await this.credentials.recordTest(
-        tx,
-        access.workspaceId,
-        row.providerConnectionId!,
-        health.ok ? null : health.code,
-      );
+      if (!oauth) {
+        await this.credentials.recordTest(
+          tx,
+          access.workspaceId,
+          row.providerConnectionId!,
+          health.ok ? null : health.code,
+        );
+      }
       // A person is watching: no email for a change they triggered themselves.
       await this.status.apply(tx, row, event, {
         actorUserId: access.userId,
@@ -268,7 +294,11 @@ export class MailboxesService {
     });
     return {
       ok: health.ok,
-      failure: health.ok ? null : mailFailure(health.server, health.code),
+      failure: health.ok
+        ? null
+        : health.server === 'oauth' || health.server === 'api'
+          ? oauthFailure(health.server, health.code)
+          : mailFailure(health.server, health.code),
       mailbox: await this.get(access, row.id),
     };
   }
@@ -414,9 +444,18 @@ export class MailboxesService {
     return this.command(access, mailboxId, 'RESUME', meta);
   }
 
-  /** Disconnect: the credentials are crypto-shredded and the mailbox removed (frees a slot). */
+  /**
+   * Disconnect: the credentials are crypto-shredded and the mailbox removed (frees a slot). For
+   * Gmail the refresh token is also revoked at Google, best effort, after commit (ADR-0054).
+   */
   async disconnect(access: WorkspaceAccess, mailboxId: string, meta: RequestMeta): Promise<void> {
     const row = await this.findManaged(access, mailboxId);
+    const toRevoke =
+      row.provider === 'GOOGLE' && row.providerConnectionId
+        ? await this.credentials
+            .openOAuth(access.db, access.workspaceId, row.providerConnectionId)
+            .catch(() => null)
+        : null;
     await access.db.$transaction(async (tx) => {
       if (row.providerConnectionId) {
         await this.credentials.revoke(tx, access.workspaceId, row.providerConnectionId);
@@ -438,6 +477,14 @@ export class MailboxesService {
         tx,
       );
     });
+    const token = toRevoke?.refreshToken ?? toRevoke?.accessToken;
+    if (token) {
+      await this.oauth.revoke(
+        { workspaceId: access.workspaceId, actorUserId: access.userId, entityId: row.id },
+        'GOOGLE',
+        token,
+      );
+    }
   }
 
   // ------------------------------------------------------------------------------------------

@@ -19,4 +19,6 @@ export * from './infrastructure/provider-call-recorder.js';
 export * from './infrastructure/shared-circuit-breaker.js';
 export * from './infrastructure/fixture-transport.js';
 export * from './infrastructure/transport.js';
+export * from './infrastructure/providers/oauth/authorize-url.js';
+export * from './infrastructure/providers/oauth/fake-oauth.js';
 export * from './domain/index.js';

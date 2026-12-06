@@ -164,8 +164,10 @@
   }
 }
 
-/* Sonner's rich success toast text (hsl 140 100% 27%) is 4.25:1 on its background; darken it to
-   pass WCAG AA 4.5:1. Unlayered and more specific than Sonner's injected styles. */
+/* Sonner's rich toast texts miss WCAG AA 4.5:1 on their backgrounds: success (hsl 140 100% 27%)
+   is 4.25:1 and error (hsl 360 100% 45%) is 4.34:1. Darken them. Unlayered and more specific
+   than Sonner's injected styles. */
 html [data-sonner-toaster][data-sonner-theme='light'] {
   --success-text: hsl(140, 100%, 22%);
+  --error-text: hsl(360, 100%, 38%);
 }

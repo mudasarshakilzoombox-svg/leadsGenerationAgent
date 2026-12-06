@@ -1,7 +1,8 @@
 import { z } from 'zod';
 
-// Mailboxes and sending domains (PRD MBX-02, MBX-04 to MBX-06, ADR-0053). Passwords are
-// write-only: requests carry them, responses never do, not even a hint (MBX-02 AC3).
+// Mailboxes and sending domains (PRD MBX-01 to MBX-06, ADR-0053, ADR-0054). Passwords and OAuth
+// tokens are write-only: requests carry passwords, responses never carry either, not even a hint
+// (MBX-02 AC3).
 
 const id = z.uuid();
 const iso = z.iso.datetime();
@@ -270,6 +271,8 @@ export const MAILBOX_ERROR_CODES = [
   'HOST_UNREACHABLE',
   'HOST_NOT_ALLOWED',
   'TIMEOUT',
+  /** Microsoft or Google answered 429 (OAuth mailboxes): no status change, try later. */
+  'PROVIDER_BUSY',
   'UNKNOWN',
 ] as const;
 export const MailboxErrorCodeSchema = z.enum(MAILBOX_ERROR_CODES);
@@ -283,16 +286,17 @@ export const MAILBOX_ERROR_MESSAGES: Record<MailboxErrorCode, string> = {
   HOST_UNREACHABLE: 'The server could not be reached. Check the server name and port.',
   HOST_NOT_ALLOWED: 'That server address is not allowed. Use your provider’s public server name.',
   TIMEOUT: 'The server took too long to answer. Try again, or check the server name and port.',
+  PROVIDER_BUSY: 'The provider is limiting requests right now. Try again in a few minutes.',
   UNKNOWN: 'The connection test failed. Check the settings and try again.',
 };
 
 export const MailboxTestFailureSchema = z.object({
   code: MailboxErrorCodeSchema,
-  /** Which server failed. */
-  server: z.enum(['smtp', 'imap']),
+  /** Which server failed: SMTP or IMAP, or for OAuth mailboxes the sign-in or the mail API. */
+  server: z.enum(['smtp', 'imap', 'oauth', 'api']),
   message: z.string(),
-  /** The form field to show the error on. */
-  field: z.enum(['password', 'smtp.host', 'smtp.port', 'imap.host', 'imap.port']),
+  /** The form field to show the error on (`account`: reconnect through the provider). */
+  field: z.enum(['password', 'smtp.host', 'smtp.port', 'imap.host', 'imap.port', 'account']),
 });
 export type MailboxTestFailure = z.infer<typeof MailboxTestFailureSchema>;
 
@@ -322,7 +326,8 @@ export const MAILBOX_STATUS_REASON_TEXT: Record<MailboxStatusReason, string> = {
   MANUAL: 'Paused by a teammate.',
   THROTTLED: 'The provider is limiting sends. Sending resumes automatically after 24 hours.',
   BOUNCE_RATE: 'More than 5% of emails bounced in the last 7 days. Check the list, then resume.',
-  AUTH_FAILED: 'The provider no longer accepts the saved password. Reconnect the mailbox.',
+  AUTH_FAILED:
+    'The provider no longer accepts the saved sign-in or password. Reconnect the mailbox.',
   CONNECTION_FAILED: 'The last check could not reach the server. It is checked again daily.',
   OWNER_REMOVED: 'Its owner left the workspace. An Admin can resume it.',
 };
@@ -374,6 +379,106 @@ export const MailboxListSchema = z.object({
   usage: z.object({ used: z.int(), limit: z.int() }),
 });
 export type MailboxList = z.infer<typeof MailboxListSchema>;
+
+// ---------------------------------------------------------------------------------------------
+// OAuth mailboxes (MBX-01 Microsoft 365 through Graph, MBX-03 Gmail for allow-listed users;
+// ADR-0054). The browser goes to the start route, consents at the provider and comes back to
+// `/{workspace}/integrations?mailbox=<result>`.
+
+/** Path names of the OAuth providers (`/mailboxes/oauth/:provider/...`). */
+export const MAILBOX_OAUTH_PROVIDERS = ['microsoft', 'google'] as const;
+export const MailboxOAuthProviderSchema = z.enum(MAILBOX_OAUTH_PROVIDERS);
+export type MailboxOAuthProvider = z.infer<typeof MailboxOAuthProviderSchema>;
+
+export const MAILBOX_OAUTH_PROVIDER_LABELS: Record<MailboxOAuthProvider, string> = {
+  microsoft: 'Microsoft 365 or Outlook.com',
+  google: 'Gmail or Google Workspace',
+};
+
+/**
+ * Least-privilege scopes (owner decision 2026-12-05, 07 §3.2/§3.3). No `openid email`: the
+ * address comes from Graph `/me` and Gmail `users.getProfile`.
+ */
+export const MAILBOX_OAUTH_SCOPES: Record<MailboxOAuthProvider, readonly string[]> = {
+  microsoft: [
+    'https://graph.microsoft.com/Mail.Send',
+    'https://graph.microsoft.com/Mail.Read',
+    'https://graph.microsoft.com/User.Read',
+    'offline_access',
+  ],
+  google: [
+    'https://www.googleapis.com/auth/gmail.send',
+    'https://www.googleapis.com/auth/gmail.readonly',
+  ],
+};
+
+/** `?mailbox=` after the provider redirects back: success, or why it failed. */
+export const MAILBOX_OAUTH_RESULTS = [
+  'connected',
+  'reconnected',
+  'STATE_INVALID',
+  'NOT_AVAILABLE',
+  'NOT_ALLOWED',
+  'MAILBOX_NOT_FOUND',
+  'CONSENT_DENIED',
+  'ADMIN_CONSENT_REQUIRED',
+  'SCOPE_MISSING',
+  'GMAIL_NOT_ALLOWED',
+  'ACCOUNT_MISMATCH',
+  'DUPLICATE',
+  'QUOTA_EXCEEDED',
+  'TEST_FAILED',
+  'RATE_LIMITED',
+  'OAUTH_FAILED',
+] as const;
+export const MailboxOAuthResultSchema = z.enum(MAILBOX_OAUTH_RESULTS);
+export type MailboxOAuthResult = z.infer<typeof MailboxOAuthResultSchema>;
+
+export const MAILBOX_OAUTH_RESULT_MESSAGES: Record<MailboxOAuthResult, string> = {
+  connected: 'Mailbox connected. Its domain is being checked.',
+  reconnected: 'Mailbox reconnected.',
+  STATE_INVALID: 'The sign-in took too long or was started in another window. Try again.',
+  NOT_AVAILABLE: 'This sign-in method is not available on this server.',
+  NOT_ALLOWED: 'Your role does not allow connecting mailboxes in this workspace.',
+  MAILBOX_NOT_FOUND: 'That mailbox is no longer connected in this workspace.',
+  CONSENT_DENIED: 'Access was not granted, so nothing was connected.',
+  ADMIN_CONSENT_REQUIRED:
+    'Your Microsoft 365 administrator must approve this app before you can connect. Ask them to grant consent, then try again.',
+  SCOPE_MISSING:
+    'Some permissions were not granted. Connect again and keep every box ticked, including sending email.',
+  GMAIL_NOT_ALLOWED:
+    'Gmail sign-in is limited to test users for now. Connect Gmail with an app password instead.',
+  ACCOUNT_MISMATCH:
+    'You signed in with a different account. Reconnect with the account of this mailbox.',
+  DUPLICATE: 'This mailbox is already connected in this workspace.',
+  QUOTA_EXCEEDED: 'Your plan’s mailbox limit is reached. Disconnect a mailbox or upgrade.',
+  TEST_FAILED: 'The connection test failed: the mailbox could not be read. Try again.',
+  RATE_LIMITED: 'Several connection attempts in the last minute. Wait a moment and try again.',
+  OAUTH_FAILED: 'The sign-in could not be completed. Try again.',
+};
+
+/** GET /mailboxes/oauth/providers: which buttons to show (MBX-03 AC1). */
+export const MailboxOAuthProvidersSchema = z.object({
+  items: z.array(
+    z.object({
+      provider: MailboxOAuthProviderSchema,
+      label: z.string(),
+      /** Set up on this server (client id and secret, or fake mode). */
+      enabled: z.boolean(),
+      /** The signed-in user may use it (Gmail: on the test-user allowlist). */
+      allowed: z.boolean(),
+      /** Shown under the button, e.g. Gmail's weekly reconnect while in testing mode. */
+      notice: z.string().nullable(),
+    }),
+  ),
+});
+export type MailboxOAuthProviders = z.infer<typeof MailboxOAuthProvidersSchema>;
+
+export const MailboxOAuthStartQuerySchema = z.strictObject({
+  /** Reconnect this mailbox (same account) instead of connecting a new one. */
+  mailboxId: z.uuid().optional(),
+});
+export type MailboxOAuthStartQuery = z.infer<typeof MailboxOAuthStartQuerySchema>;
 
 export const MailboxTestResultSchema = z.object({
   ok: z.boolean(),

@@ -54,6 +54,8 @@ export const JOB_NAMES = {
   domainDnsCheck: 'domain.dns-check',
   /** Daily mailbox login check and auto-pause upkeep (entity: workspace or platform; MBX-06). */
   mailboxHealthCheck: 'mailbox.health-check',
+  /** Refreshes the OAuth tokens of one mailbox before they expire (entity: inbox_connection; MBX-01). */
+  mailboxTokenRefresh: 'mailbox.token-refresh',
 } as const;
 export type JobName = (typeof JOB_NAMES)[keyof typeof JOB_NAMES];
 

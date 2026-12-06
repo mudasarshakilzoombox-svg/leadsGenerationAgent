@@ -34,6 +34,10 @@ import {
   MailboxesController,
   SendingDomainsController,
 } from '../mailboxes/mailboxes.controller.js';
+import {
+  MailboxOAuthCallbackController,
+  MailboxOAuthStartController,
+} from '../mailboxes/mailbox-oauth.controller.js';
 import { OnboardingController } from '../onboarding/onboarding.controller.js';
 import { HealthController } from '../health/health.controller.js';
 import { SystemController } from '../system/system.controller.js';
@@ -67,6 +71,8 @@ export const CONTROLLERS: Type[] = [
   SuppressionsController,
   CountryPolicyController,
   ScoringController,
+  MailboxOAuthStartController,
+  MailboxOAuthCallbackController,
   MailboxesController,
   SendingDomainsController,
   HealthController,

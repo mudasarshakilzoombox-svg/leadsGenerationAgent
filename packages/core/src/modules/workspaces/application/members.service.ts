@@ -4,6 +4,7 @@ import { PrismaService } from '../../../database/prisma.service.js';
 import { DomainError } from '../../../errors/domain-error.js';
 import type { WorkspaceAccess } from '../../../tenancy/workspace-access.service.js';
 import { AuditService, type RequestMeta } from '../../audit/index.js';
+import { MailboxOwnership } from '../../mailboxes/index.js';
 
 const memberSelect = {
   id: true,
@@ -44,6 +45,7 @@ export class MembersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly mailboxes: MailboxOwnership,
   ) {}
 
   async list(access: WorkspaceAccess): Promise<MemberSummary[]> {
@@ -135,14 +137,13 @@ export class MembersService {
         where: { roleKey: 'OWNER' },
         select: { userId: true },
       });
-      // ownership-exempt: WS-04 AC2 until the mailboxes module exists (Phase 3)
-      const reassigned = await tx.inboxConnection.updateMany({
-        where: { ownerUserId: member.userId, deletedAt: null },
-        data: {
-          ownerUserId: owner?.userId ?? null,
-          status: 'PAUSED',
-          statusReason: 'OWNER_REMOVED',
-        },
+      // WS-04 AC2: paused through the mailbox status machine and passed to the Owner.
+      const reassigned = await this.mailboxes.memberRemoved(tx, {
+        workspaceId: access.workspaceId,
+        removedUserId: member.userId,
+        newOwnerUserId: owner?.userId ?? null,
+        actorUserId: access.userId,
+        meta,
       });
       await tx.workspaceMember.delete({ where: { id: memberId } });
       await this.audit.record(
@@ -155,7 +156,7 @@ export class MembersService {
           metadata: {
             userId: member.userId,
             roleKey: member.roleKey,
-            mailboxesReassigned: reassigned.count,
+            mailboxesReassigned: reassigned,
           },
         },
         meta,

@@ -83,4 +83,41 @@ export class MailboxJobs {
       return false;
     }
   }
+  /**
+   * `mailbox.token-refresh` for one OAuth mailbox (MBX-01, ADR-0054). At most one per mailbox,
+   * token expiry and hour: a refresh that keeps failing is retried by the job, then again by the
+   * next hour's sweep.
+   */
+  async enqueueTokenRefresh(
+    ref: MailboxJobRef,
+    mailboxId: string,
+    tokenExpiresAt: Date,
+  ): Promise<boolean> {
+    const hour = new Date().toISOString().slice(0, 13).replace(/\D/g, '');
+    try {
+      await this.queues.get(QUEUE_NAMES.maintenance).add(
+        JOB_NAMES.mailboxTokenRefresh,
+        createJobEnvelope({
+          workspaceId: ref.workspaceId,
+          requestId: ref.requestId,
+          actorUserId: ref.actorUserId,
+          entity: { type: 'inbox_connection', id: mailboxId },
+        }),
+        {
+          jobId: jobId('mbx-token', mailboxId, String(tokenExpiresAt.getTime()), hour),
+          ...OPTIONS,
+          // Tokens last about an hour: retry within minutes, not the standard 30 s → 8 min curve.
+          attempts: 4,
+          backoff: { type: 'exponential', delay: 15_000 },
+        },
+      );
+      return true;
+    } catch (error) {
+      this.logger.error(
+        { err: error, workspaceId: ref.workspaceId, mailboxId },
+        'Token refresh enqueue failed; the next sweep will retry',
+      );
+      return false;
+    }
+  }
 }

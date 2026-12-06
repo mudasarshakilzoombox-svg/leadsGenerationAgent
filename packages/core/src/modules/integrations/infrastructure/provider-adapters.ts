@@ -6,15 +6,21 @@ import {
   PROVIDER_DEFINITIONS,
   providerDefinition,
 } from './provider-registry.js';
+import { googleGmailAdapter } from './providers/google-gmail/google-gmail.adapter.js';
+import { createGoogleGmailFake } from './providers/google-gmail/google-gmail.fake.js';
 import { hunterAdapter } from './providers/hunter/hunter.adapter.js';
 import { createHunterFake } from './providers/hunter/hunter.fake.js';
 import { millionVerifierAdapter } from './providers/millionverifier/millionverifier.adapter.js';
 import { createMillionVerifierFake } from './providers/millionverifier/millionverifier.fake.js';
+import { microsoftGraphAdapter } from './providers/microsoft-graph/microsoft-graph.adapter.js';
+import { createMicrosoftGraphFake } from './providers/microsoft-graph/microsoft-graph.fake.js';
 import type { ProviderTransport, ProviderTransports } from './transport.js';
 
 export const PROVIDER_ADAPTERS: Readonly<Record<ProviderKey, ProviderAdapter>> = {
   hunter: hunterAdapter,
   millionverifier: millionVerifierAdapter,
+  microsoft_graph: microsoftGraphAdapter,
+  google_gmail: googleGmailAdapter,
 };
 
 export function providerAdapter(key: string): ProviderAdapter | null {
@@ -24,6 +30,8 @@ export function providerAdapter(key: string): ProviderAdapter | null {
 const FAKES: Readonly<Record<ProviderKey, () => ProviderTransport>> = {
   hunter: () => createHunterFake(),
   millionverifier: () => createMillionVerifierFake(),
+  microsoft_graph: () => createMicrosoftGraphFake(),
+  google_gmail: () => createGoogleGmailFake(),
 };
 
 /**

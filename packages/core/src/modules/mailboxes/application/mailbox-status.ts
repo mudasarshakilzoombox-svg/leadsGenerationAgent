@@ -39,7 +39,8 @@ export class MailboxStatusWriter {
   async apply(
     db: Client,
     row: StatusRow,
-    event: MailboxEvent,
+    /** null: no status change, only the health fields (e.g. the provider asked us to slow down). */
+    event: MailboxEvent | null,
     opts: {
       actorUserId: string | null;
       meta?: RequestMeta;
@@ -47,7 +48,7 @@ export class MailboxStatusWriter {
       health?: Partial<StoredHealth>;
     },
   ): Promise<AppliedTransition> {
-    const transition = mailboxStatusAfter(stateOf(row), event);
+    const transition = event ? mailboxStatusAfter(stateOf(row), event) : null;
     const health: StoredHealth = { ...parseHealth(row.health), ...opts.health };
     if (transition) health.pausedUntil = transition.pausedUntil?.toISOString() ?? null;
     if (!transition && !opts.health) return { transition: null, health, notify: [] };

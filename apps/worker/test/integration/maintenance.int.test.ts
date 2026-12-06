@@ -94,6 +94,7 @@ describe('maintenance queue against real infrastructure', () => {
       'mailbox-health-due',
       'sending-domain-dns-due',
       'mailbox-throttle-resume',
+      'mailbox-token-refresh-due',
     ]);
   });
 

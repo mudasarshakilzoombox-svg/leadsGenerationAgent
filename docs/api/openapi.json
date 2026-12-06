@@ -2263,6 +2263,118 @@
         }
       }
     },
+    "/api/v1/mailboxes/oauth/{provider}/callback": {
+      "get": {
+        "tags": [
+          "Mailboxes"
+        ],
+        "summary": "Provider callback: connects or reconnects, then redirects to Channels with ?mailbox=",
+        "operationId": "get_mailboxes_oauth_provider_callback",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "Redirect"
+          },
+          "default": {
+            "description": "Problem details (RFC 9457) with a stable `code`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/mailboxes/oauth/fake/{provider}": {
+      "get": {
+        "tags": [
+          "Mailboxes"
+        ],
+        "summary": "Fake mailbox consent page (fake mode only)",
+        "operationId": "get_mailboxes_oauth_fake_provider",
+        "security": [],
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "HTML page",
+            "content": {
+              "text/html": {}
+            }
+          },
+          "default": {
+            "description": "Problem details (RFC 9457) with a stable `code`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/mailboxes/oauth/fake/{provider}/authorize": {
+      "get": {
+        "tags": [
+          "Mailboxes"
+        ],
+        "summary": "Fake mailbox consent step (fake mode only)",
+        "operationId": "get_mailboxes_oauth_fake_provider_authorize",
+        "security": [],
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "Redirect"
+          },
+          "default": {
+            "description": "Problem details (RFC 9457) with a stable `code`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/system/info": {
       "get": {
         "tags": [
@@ -43586,6 +43698,7 @@
                                       "HOST_UNREACHABLE",
                                       "HOST_NOT_ALLOWED",
                                       "TIMEOUT",
+                                      "PROVIDER_BUSY",
                                       "UNKNOWN"
                                     ]
                                   },
@@ -44116,6 +44229,7 @@
                                 "HOST_UNREACHABLE",
                                 "HOST_NOT_ALLOWED",
                                 "TIMEOUT",
+                                "PROVIDER_BUSY",
                                 "UNKNOWN"
                               ]
                             },
@@ -44510,6 +44624,7 @@
                                 "HOST_UNREACHABLE",
                                 "HOST_NOT_ALLOWED",
                                 "TIMEOUT",
+                                "PROVIDER_BUSY",
                                 "UNKNOWN"
                               ]
                             },
@@ -44961,6 +45076,7 @@
                                 "HOST_UNREACHABLE",
                                 "HOST_NOT_ALLOWED",
                                 "TIMEOUT",
+                                "PROVIDER_BUSY",
                                 "UNKNOWN"
                               ]
                             },
@@ -45450,6 +45566,7 @@
                                 "HOST_UNREACHABLE",
                                 "HOST_NOT_ALLOWED",
                                 "TIMEOUT",
+                                "PROVIDER_BUSY",
                                 "UNKNOWN"
                               ]
                             },
@@ -45855,6 +45972,7 @@
                                 "HOST_UNREACHABLE",
                                 "HOST_NOT_ALLOWED",
                                 "TIMEOUT",
+                                "PROVIDER_BUSY",
                                 "UNKNOWN"
                               ]
                             },
@@ -46260,6 +46378,7 @@
                                 "HOST_UNREACHABLE",
                                 "HOST_NOT_ALLOWED",
                                 "TIMEOUT",
+                                "PROVIDER_BUSY",
                                 "UNKNOWN"
                               ]
                             },
@@ -46560,6 +46679,7 @@
                                 "HOST_UNREACHABLE",
                                 "HOST_NOT_ALLOWED",
                                 "TIMEOUT",
+                                "PROVIDER_BUSY",
                                 "UNKNOWN"
                               ]
                             },
@@ -46567,7 +46687,9 @@
                               "type": "string",
                               "enum": [
                                 "smtp",
-                                "imap"
+                                "imap",
+                                "oauth",
+                                "api"
                               ]
                             },
                             "message": {
@@ -46580,7 +46702,8 @@
                                 "smtp.host",
                                 "smtp.port",
                                 "imap.host",
-                                "imap.port"
+                                "imap.port",
+                                "account"
                               ]
                             }
                           },
@@ -46722,6 +46845,7 @@
                                     "HOST_UNREACHABLE",
                                     "HOST_NOT_ALLOWED",
                                     "TIMEOUT",
+                                    "PROVIDER_BUSY",
                                     "UNKNOWN"
                                   ]
                                 },
@@ -46943,6 +47067,156 @@
                     "ok",
                     "failure",
                     "mailbox"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem details (RFC 9457) with a stable `code`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/mailboxes/oauth/{provider}/start": {
+      "get": {
+        "tags": [
+          "Mailboxes"
+        ],
+        "summary": "Start mailbox consent (redirects to Microsoft or Google; `mailboxId` reconnects)",
+        "operationId": "get_workspaces_workspaceId_mailboxes_oauth_provider_start",
+        "description": "Permission: `mailboxes.connect_own`. Needs a verified email address.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "mailboxId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "Redirect"
+          },
+          "default": {
+            "description": "Problem details (RFC 9457) with a stable `code`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/mailboxes/oauth/providers": {
+      "get": {
+        "tags": [
+          "Mailboxes"
+        ],
+        "summary": "Microsoft and Google sign-in buttons: set up here, and allowed for this user",
+        "operationId": "get_workspaces_workspaceId_mailboxes_oauth_providers",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "provider": {
+                            "type": "string",
+                            "enum": [
+                              "microsoft",
+                              "google"
+                            ]
+                          },
+                          "label": {
+                            "type": "string"
+                          },
+                          "enabled": {
+                            "type": "boolean"
+                          },
+                          "allowed": {
+                            "type": "boolean"
+                          },
+                          "notice": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "provider",
+                          "label",
+                          "enabled",
+                          "allowed",
+                          "notice"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
                   ],
                   "additionalProperties": false
                 }

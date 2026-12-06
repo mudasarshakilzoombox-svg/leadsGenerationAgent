@@ -21,6 +21,9 @@ const EXPECTED_PUBLIC = [
   'POST auth/oauth/link/confirm',
   'GET auth/oauth/fake/:provider',
   'GET auth/oauth/fake/:provider/authorize',
+  // Fake mailbox consent (ADR-0054): fake mode only, 404 otherwise.
+  'GET mailboxes/oauth/fake/:provider',
+  'GET mailboxes/oauth/fake/:provider/authorize',
   // Email change links are opened from an inbox, possibly signed out (AUTH-06).
   'POST auth/email/confirm',
   'POST auth/email/revert',

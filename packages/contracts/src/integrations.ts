@@ -18,7 +18,14 @@ export type ByokProviderKey = z.infer<typeof ByokProviderKeySchema>;
  */
 export const PLATFORM_PROVIDER_KEYS = ['millionverifier'] as const;
 export type PlatformProviderKey = (typeof PLATFORM_PROVIDER_KEYS)[number];
-export type ProviderKey = ByokProviderKey | PlatformProviderKey;
+
+/**
+ * Mailbox APIs reached with the mailbox owner's OAuth tokens (MBX-01, MBX-03, ADR-0054): Microsoft
+ * Graph and the Gmail API. Connected from the mailbox screens, never from the provider catalog.
+ */
+export const MAILBOX_PROVIDER_KEYS = ['microsoft_graph', 'google_gmail'] as const;
+export type MailboxProviderKey = (typeof MAILBOX_PROVIDER_KEYS)[number];
+export type ProviderKey = ByokProviderKey | PlatformProviderKey | MailboxProviderKey;
 
 export const ProviderCategorySchema = z.enum([
   'DATA',

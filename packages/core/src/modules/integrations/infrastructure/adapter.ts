@@ -136,6 +136,54 @@ export interface EmailVerifierProvider {
   verifyEmail(http: ProviderHttp, email: string): Promise<EmailCheck>;
 }
 
+// ---------------------------------------------------------------- mailbox ports (ADR-0054)
+
+/** Our OAuth app at the provider (from the server env), and where the provider sends users back. */
+export interface OAuthClient {
+  clientId: string;
+  clientSecret: string;
+  redirectUri: string;
+}
+
+/** A token answer. Secrets: kept in memory, sealed by the vault, never logged. */
+export interface OAuthTokenSet {
+  accessToken: string;
+  /** null when the provider kept the previous refresh token (Google refreshes). */
+  refreshToken: string | null;
+  expiresInSeconds: number;
+  /** Granted scopes as the provider reports them (space-separated in the answer). */
+  scopes: string[];
+}
+
+export interface MailboxOAuthPort {
+  /** The authorization code grant with PKCE (RFC 6749 §4.1, RFC 7636). */
+  exchangeCode(
+    http: ProviderHttp,
+    client: OAuthClient,
+    grant: { code: string; codeVerifier: string },
+  ): Promise<OAuthTokenSet>;
+  /** A new access token; `invalid_grant` (revoked, expired) is an AUTH failure. */
+  refresh(http: ProviderHttp, client: OAuthClient, refreshToken: string): Promise<OAuthTokenSet>;
+  /** Revokes a token at the provider, when it has a revocation endpoint (Google). */
+  revoke?(http: ProviderHttp, token: string): Promise<void>;
+}
+
+/** The mailbox behind an access token (no name or other profile data). */
+export interface MailboxAccount {
+  /** Stable account id at the provider (Graph user id; for Gmail the normalised address). */
+  id: string;
+  email: string;
+  /** Gmail `historyId`: the sync cursor starts here, so old mail is never imported. */
+  historyId: string | null;
+}
+
+export interface MailboxApiPort {
+  /** Who the token belongs to (Graph `/me`, Gmail `users.getProfile`). */
+  account(http: ProviderHttp): Promise<MailboxAccount>;
+  /** Reads the inbox folder or label: proves read access without reading any message. */
+  checkInbox(http: ProviderHttp): Promise<void>;
+}
+
 /**
  * A vendor adapter (INTEGRATIONS.md §1.1). Every adapter can test a credential; capability
  * ports are optional and declared per provider.
@@ -168,4 +216,6 @@ export interface ProviderAdapter {
   readonly emailFinder?: EmailFinderProvider;
   readonly companyEnrichment?: CompanyEnrichmentProvider;
   readonly emailVerifier?: EmailVerifierProvider;
+  readonly mailboxOAuth?: MailboxOAuthPort;
+  readonly mailboxApi?: MailboxApiPort;
 }

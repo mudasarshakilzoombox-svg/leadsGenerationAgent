@@ -10,12 +10,10 @@ import {
   ByokProviderKeySchema,
   ConnectionTestResultSchema,
   type Integrations,
-  type MailboxList,
   IntegrationsSchema,
   type ProviderCatalogEntry,
   type ProviderConnection,
   ProviderConnectionSchema,
-  type SendingDomainList,
 } from '@lga/contracts';
 import { Button } from '@lga/ui/components/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@lga/ui/components/card';
@@ -68,7 +66,7 @@ import { api, idempotencyKey } from '@/lib/api/client';
 import { ApiError, errorMessage } from '@/lib/api/errors';
 import { formatRelative, humanize } from '@/lib/format';
 import { PHASE } from '@/lib/navigation';
-import { MailboxSections } from './mailboxes';
+import { type MailboxInitialData, MailboxSections } from './mailboxes';
 import { useCan, useWorkspace } from '@/lib/workspace-context';
 
 // ------------------------------------------------------------------ layout
@@ -133,7 +131,7 @@ export function IntegrationsView({
   mailboxData,
 }: {
   data: Integrations;
-  mailboxData: { mailboxes: MailboxList; domains: SendingDomainList };
+  mailboxData: MailboxInitialData;
 }) {
   const { membership } = useWorkspace();
   const base = `/workspaces/${membership.workspace.id}`;

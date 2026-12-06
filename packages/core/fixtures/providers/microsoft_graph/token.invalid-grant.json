@@ -1,0 +1,10 @@
+{
+  "_fixture": "POST /common/oauth2/v2.0/token, revoked or expired refresh token (or a used code). Microsoft identity platform and Graph v1.0; shape from Microsoft's public docs (read 2026-12-05), not recorded from the live API yet. Tokens are fake: `{{acct}}` is the hex-encoded test address the fake consent page chose.",
+  "status": 400,
+  "headers": {},
+  "body": {
+    "error": "invalid_grant",
+    "error_description": "AADSTS70000: The provided authorization code or refresh token has expired due to inactivity.",
+    "error_codes": [70000]
+  }
+}

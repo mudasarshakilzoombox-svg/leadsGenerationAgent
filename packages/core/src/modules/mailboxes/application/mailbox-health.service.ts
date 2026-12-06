@@ -3,10 +3,20 @@ import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { PrismaService } from '../../../database/prisma.service.js';
 import { createTenantClient } from '../../../tenancy/tenant-client.js';
 import { MailboxCredentials } from '../../integrations/index.js';
-import { BOUNCE_PAUSE, isAuthError, type MailboxEvent } from '../domain/index.js';
-import { MAILBOX_PROVIDER, type MailboxProvider } from '../infrastructure/mailbox-provider.js';
+import {
+  BOUNCE_PAUSE,
+  isAuthError,
+  isOAuthMailProvider,
+  type MailboxEvent,
+} from '../domain/index.js';
+import {
+  type MailboxCheck,
+  MAILBOX_PROVIDER,
+  type MailboxProvider,
+} from '../infrastructure/mailbox-provider.js';
 import { MailboxStatusWriter, type StatusRow } from './mailbox-status.js';
 import { DomainDnsChecker } from './domain-dns-checker.js';
+import { MailboxTokens } from './mailbox-tokens.js';
 
 export type HealthCheckOutcome = 'checked' | 'skipped';
 
@@ -21,7 +31,7 @@ const statusRowSelect = {
 } as const;
 
 /**
- * Mailbox health in the worker (PRD MBX-06, ADR-0053), system context with explicit workspace
+ * Mailbox health in the worker (PRD MBX-06, ADR-0053, ADR-0054; SMTP/IMAP and OAuth mailboxes), system context with explicit workspace
  * scoping: the daily login check, the 7-day bounce rate and the end of throttle pauses. Changes
  * go through the status machine; automatic ones email the mailbox owner and the workspace Owner.
  */
@@ -33,6 +43,7 @@ export class MailboxHealthService {
     private readonly credentials: MailboxCredentials,
     private readonly status: MailboxStatusWriter,
     private readonly dns: DomainDnsChecker,
+    private readonly tokens: MailboxTokens,
     @InjectPinoLogger(MailboxHealthService.name) private readonly logger: PinoLogger,
   ) {}
 
@@ -42,37 +53,48 @@ export class MailboxHealthService {
       where: { id: mailboxId, workspaceId, deletedAt: null },
       select: { ...statusRowSelect, provider: true },
     });
-    if (!row || row.provider !== 'SMTP_IMAP' || !row.providerConnectionId) return 'skipped';
+    if (!row?.providerConnectionId) return 'skipped';
     if (row.status !== 'CONNECTED' && row.status !== 'ERROR') return 'skipped';
     const db = createTenantClient(this.prisma, workspaceId);
-    const opened = await this.credentials.open(db, workspaceId, row.providerConnectionId);
-    if (!opened) return 'skipped';
-
-    const health = await this.provider.verifyConnection({
-      workspaceId,
-      mailboxId,
-      settings: {
-        smtp: opened.config.smtp,
-        imap: opened.config.imap,
-        username: opened.config.username,
-        password: opened.password,
-      },
-    });
+    let health: MailboxCheck;
+    if (isOAuthMailProvider(row.provider)) {
+      // Microsoft Graph or Gmail: a fresh token, the account and the inbox (ADR-0054).
+      health = await this.tokens.check(db, row, { interactive: false, actorUserId: null });
+    } else {
+      const opened = await this.credentials.open(db, workspaceId, row.providerConnectionId);
+      if (!opened) return 'skipped';
+      health = await this.provider.verifyConnection({
+        workspaceId,
+        mailboxId,
+        settings: {
+          smtp: opened.config.smtp,
+          imap: opened.config.imap,
+          username: opened.config.username,
+          password: opened.password,
+        },
+      });
+    }
     const bounces = await this.bounces7d(workspaceId, mailboxId);
     const now = new Date().toISOString();
-    const loginEvent: MailboxEvent = health.ok
+    // A provider asking us to slow down (429) is not a failed check: no status change.
+    const loginEvent: MailboxEvent | null = health.ok
       ? { type: 'CHECK_OK' }
-      : isAuthError(health.code)
-        ? { type: 'AUTH_FAILED' }
-        : { type: 'CONNECTION_FAILED' };
+      : health.code === 'PROVIDER_BUSY'
+        ? null
+        : isAuthError(health.code)
+          ? { type: 'AUTH_FAILED' }
+          : { type: 'CONNECTION_FAILED' };
 
     const notify = await db.$transaction(async (tx) => {
-      await this.credentials.recordTest(
-        tx,
-        workspaceId,
-        row.providerConnectionId!,
-        health.ok ? null : health.code,
-      );
+      if (!isOAuthMailProvider(row.provider)) {
+        // OAuth connections record their own health through the provider wrapper.
+        await this.credentials.recordTest(
+          tx,
+          workspaceId,
+          row.providerConnectionId!,
+          health.ok ? null : health.code,
+        );
+      }
       const login = await this.status.apply(tx, row, loginEvent, {
         actorUserId: null,
         health: {

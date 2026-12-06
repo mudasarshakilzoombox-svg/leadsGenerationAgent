@@ -464,14 +464,14 @@ IDX(`workspace_id`,`icp_id`,`tier`,`score DESC`).
 | `owner_user_id` | uuid FK | The person whose mailbox it is |
 | `provider_connection_id` | uuid FK → `provider_connections` | Encrypted OAuth tokens or SMTP/IMAP credentials (`category = MAILBOX`; SMTP/IMAP settings in its `config`, password sealed as JSON, no hint) |
 | `sending_domain_id` | uuid FK | |
-| `provider` | enum `GOOGLE`,`MICROSOFT`,`SMTP_IMAP` | |
+| `provider` | enum `GOOGLE`,`MICROSOFT`,`SMTP_IMAP` | `MICROSOFT` (Graph) and `GOOGLE` (Gmail API) are OAuth mailboxes since P3.1b (ADR-0054) |
 | `email_address`, `email_normalized`, `display_name` | text | Partial UQ(`workspace_id`,`email_normalized`) WHERE `deleted_at IS NULL`; disconnecting soft-deletes the row |
 | `signature_text`, `signature_html` | text | |
 | `status` | enum `CONNECTED`,`PAUSED`,`ERROR`,`DISCONNECTED` | |
 | `status_reason` | text | `MANUAL`, `THROTTLED`, `BOUNCE_RATE`, `AUTH_FAILED`, `CONNECTION_FAILED`, `OWNER_REMOVED` (ADR-0053 §4) |
 | `daily_limit`, `min_interval_seconds` | int | Defaults 30 and 120 |
 | `ramp_up` | jsonb | `{startedAt, startLimit, dailyIncrement}` |
-| `sync_cursor` | jsonb | Gmail `historyId`, Graph `deltaLink` or IMAP `{inbox: {uidValidity, uidNext}, sentFolder}` (set by the connect test) |
+| `sync_cursor` | jsonb | Gmail `historyId`, Graph `deltaLink` or IMAP `{inbox: {uidValidity, uidNext}, sentFolder}` (set by the connect test). OAuth connects seed `{historyId}` (Gmail) or `{since}` (Microsoft), so sync (P3.6) never imports old mail (ADR-0054 §6) |
 | `next_free_slot_at` | timestamptz | Next send slot after spacing (scheduler, [architecture/06](architecture/06-background-jobs.md) §7) |
 | `smtp_saves_sent` | bool NULL | SMTP/IMAP only. If false, outreach is APPENDed to the IMAP Sent folder (ADR-0023) |
 | `last_synced_at`, `last_sent_at` | timestamptz | |
@@ -573,7 +573,7 @@ Partial UQ(`enrollment_id`,`step_id`) WHERE `direction = 'OUTBOUND' AND status <
 
 | Column | Type | Notes |
 |--------|------|-------|
-| `provider` | text | `apollo`, `hunter`, `zerobounce`, `google_mail`, `microsoft_mail`, `smtp_imap`, `google_calendar`, `cal_com`, ... |
+| `provider` | text | `apollo`, `hunter`, `zerobounce`, `google_gmail`, `microsoft_graph`, `smtp_imap`, `google_calendar`, `cal_com`, ... |
 | `category` | enum `DATA`,`VERIFICATION`,`SEARCH`,`MAILBOX`,`CALENDAR`,`CRM` | |
 | `owner_user_id` | uuid NULL | Personal connections (mailbox, calendar) |
 | `status` | enum `ACTIVE`,`ERROR`,`EXPIRED`,`REVOKED` | |
@@ -589,6 +589,12 @@ Partial UQ(`enrollment_id`,`step_id`) WHERE `direction = 'OUTBOUND' AND status <
 > - `provider_connections` gains `secret_hint` (last 4 characters, the only part ever shown, kept after revoke), `last_error_message` (sanitised provider text, PRD DISC-01 AC2) and `last_tested_at`.
 > - Partial unique index `provider_connections_active_data_key` on (`workspace_id`, `provider`) WHERE `revoked_at IS NULL AND category = 'DATA'`.
 > - A CHECK makes a revoked row hold no ciphertext (crypto-shred).
+>
+> **OAuth mailboxes (P3.1b, ADR-0054, no migration):** `MailboxCredentials.createOAuth` writes a `category = MAILBOX` row with provider `microsoft_graph` or `google_gmail`:
+> - `credentials_encrypted`: `{v: 1, accessToken, refreshToken}` sealed through `CredentialVault`; no `secret_hint`.
+> - `scopes`: the granted scopes; `external_account_id`: the Graph user id, or for Gmail the normalised address; `external_account_email`: the mailbox address; `token_expires_at`: drives the `mailbox-token-refresh-due` reconciler.
+> - `status = EXPIRED` with `last_error_code = PROVIDER_INVALID_GRANT` when a refresh is refused; such a row is not refreshed again until the user reconnects.
+> - Reconnect replaces the tokens on the same row; member removal hands the row to the Owner (`MailboxCredentials.reassign`); disconnect crypto-shreds it.
 
 **`provider_calls`** (implemented 2026-12-01, ADR-0044; owner `integrations`, scope `tenant-optional`): one row per provider call through `ProviderCaller`.
 - Columns: `workspace_id` NULL for platform keys, `provider_connection_id` (composite FK, cascade), `provider`, `operation`, `status` enum(`SUCCESS`,`AUTH_FAILED`,`RATE_LIMITED`,`PROVIDER_ERROR`,`TIMEOUT`,`CIRCUIT_OPEN`,`INVALID_RESPONSE`,`REJECTED`), `http_status`, `attempts`, `latency_ms`, `units`, `cost_micros` (the provider's own cost when known), `actor_user_id`, `entity_type`, `entity_id`, `background_job_id`, `data_source_id`, `error_code`, `created_at`.

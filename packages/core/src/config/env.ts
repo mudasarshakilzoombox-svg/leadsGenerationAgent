@@ -54,6 +54,34 @@ const baseShape = {
    * is unavailable in real mode; fake mode never needs it.
    */
   VERIFIER_API_KEY: z.string().min(1).optional(),
+  /**
+   * Microsoft Entra app (api and worker): sign-in with Microsoft (AUTH-03) and Microsoft 365
+   * mailboxes through Graph (MBX-01, ADR-0054). The worker refreshes mailbox tokens with it.
+   * Enabled in real mode when both values are set.
+   */
+  MS_OAUTH_CLIENT_ID: z.string().min(1).optional(),
+  MS_OAUTH_CLIENT_SECRET: z.string().min(1).optional(),
+  /**
+   * Gmail mailboxes (MBX-03, ADR-0054): a Google client separate from sign-in, in testing mode
+   * until Google verification (V1). Enabled in real mode when both values are set.
+   */
+  GMAIL_OAUTH_CLIENT_ID: z.string().min(1).optional(),
+  GMAIL_OAUTH_CLIENT_SECRET: z.string().min(1).optional(),
+  /**
+   * The Google testing-mode test users, comma-separated emails. Only these may connect Gmail
+   * through OAuth; everyone else gets the app-password path (MBX-03 AC1). Empty in fake mode =
+   * everyone.
+   */
+  GMAIL_OAUTH_TEST_USERS: z
+    .string()
+    .max(4000)
+    .default('')
+    .transform((v) =>
+      v
+        .split(',')
+        .map((e) => e.trim().toLowerCase())
+        .filter(Boolean),
+    ),
   /** Error tracking (12-observability §4). Unset = Sentry off. */
   SENTRY_DSN: z.url().optional(),
   SENTRY_TRACES_SAMPLE_RATE: z.coerce.number().min(0).max(1).default(0.1),
@@ -132,13 +160,12 @@ export const apiEnvSchema = z
     /** Cloudflare Turnstile server secret. Required with INTEGRATIONS_MODE=real. */
     TURNSTILE_SECRET_KEY: z.string().min(1).optional(),
     /**
-     * Sign-in with Google / Microsoft (AUTH-03): OIDC client credentials. A provider is enabled in
-     * real mode when both values are set; fake mode always enables a built-in fake provider.
+     * Sign-in with Google (AUTH-03): OIDC client credentials. Enabled in real mode when both values
+     * are set; fake mode always enables a built-in fake provider. Microsoft's app is shared with
+     * mailboxes, so `MS_OAUTH_*` is in the shared shape.
      */
     GOOGLE_OAUTH_CLIENT_ID: z.string().min(1).optional(),
     GOOGLE_OAUTH_CLIENT_SECRET: z.string().min(1).optional(),
-    MS_OAUTH_CLIENT_ID: z.string().min(1).optional(),
-    MS_OAUTH_CLIENT_SECRET: z.string().min(1).optional(),
     /**
      * Client IPs allowed to open /admin/queues (Bull Board), comma-separated (08-authentication
      * §10). Empty means nobody: the dashboard is denied by default.

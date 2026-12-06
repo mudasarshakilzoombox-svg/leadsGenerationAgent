@@ -1,8 +1,9 @@
 'use client';
 
-// Mailboxes and sending domains on the Channels page (PRD MBX-02, MBX-04 to MBX-06, ADR-0053).
-// Passwords are write-only: sent once, never shown again. Members manage their own mailboxes,
-// Owners and Admins all of them; Read-only members see everything and change nothing.
+// Mailboxes and sending domains on the Channels page (PRD MBX-01 to MBX-06, ADR-0053, ADR-0054).
+// Passwords are write-only: sent once, never shown again. Microsoft 365 and Gmail connect through
+// the provider's consent page (a full-page redirect to the API). Members manage their own
+// mailboxes, Owners and Admins all of them; Read-only members see everything and change nothing.
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
@@ -17,12 +18,16 @@ import {
   dnsFix,
   INBOX_STATUS_LABELS,
   MAILBOX_LIMITS,
+  MAILBOX_OAUTH_RESULT_MESSAGES,
   MAILBOX_PRESET_KEYS,
   MAILBOX_PRESETS,
   MAILBOX_STATUS_REASON_TEXT,
   type Mailbox,
   type MailboxList,
   MailboxListSchema,
+  type MailboxOAuthProvider,
+  type MailboxOAuthProviders,
+  MailboxOAuthResultSchema,
   type MailboxPresetKey,
   MailboxSchema,
   MailboxTestResultSchema,
@@ -76,7 +81,8 @@ import {
   Settings2,
   Trash2,
 } from 'lucide-react';
-import { useId, useState } from 'react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { useEffect, useId, useRef, useState } from 'react';
 import {
   type FieldValues,
   type Path,
@@ -88,18 +94,63 @@ import { toast } from 'sonner';
 import { z } from 'zod';
 import { StatusBadge } from '@/components/data';
 import { Field, FormMessage, SubmitButton } from '@/components/forms';
-import { ComingSoon, ConfirmDialog, ErrorPanel, LimitReachedPanel } from '@/components/states';
+import { ConfirmDialog, ErrorPanel, LimitReachedPanel } from '@/components/states';
 import { api } from '@/lib/api/client';
 import { ApiError, errorMessage } from '@/lib/api/errors';
 import { formatRelative } from '@/lib/format';
-import { PHASE } from '@/lib/navigation';
 import { useCan, useWorkspace } from '@/lib/workspace-context';
 
 const TOUCH = 'min-h-11 sm:min-h-9';
 
+export interface MailboxInitialData {
+  mailboxes: MailboxList;
+  domains: SendingDomainList;
+  oauth: MailboxOAuthProviders;
+}
+
+const OAUTH_PATH: Record<'MICROSOFT' | 'GOOGLE', MailboxOAuthProvider> = {
+  MICROSOFT: 'microsoft',
+  GOOGLE: 'google',
+};
+
+/** Provider consent through the API (full-page navigation; ADR-0054). */
+function oauthStartHref(base: string, provider: MailboxOAuthProvider, mailboxId?: string): string {
+  const qs = mailboxId ? `?${new URLSearchParams({ mailboxId }).toString()}` : '';
+  return `/api/v1${base}/mailboxes/oauth/${provider}/start${qs}`;
+}
+
+function providerLabel(m: Mailbox): string {
+  if (m.provider === 'MICROSOFT') return 'Microsoft 365';
+  if (m.provider === 'GOOGLE') return 'Gmail (Google sign-in)';
+  return m.preset ? MAILBOX_PRESETS[m.preset].label : 'SMTP/IMAP';
+}
+
+/** The `?mailbox=` result the provider callback redirected with: one toast, then cleared. */
+function useOAuthResultToast() {
+  const params = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
+  const shown = useRef(false);
+  const raw = params.get('mailbox');
+  useEffect(() => {
+    if (!raw || shown.current) return;
+    shown.current = true;
+    const parsed = MailboxOAuthResultSchema.safeParse(raw);
+    if (parsed.success) {
+      const message = MAILBOX_OAUTH_RESULT_MESSAGES[parsed.data];
+      if (parsed.data === 'connected' || parsed.data === 'reconnected') toast.success(message);
+      else toast.error(message);
+    }
+    const next = new URLSearchParams(params.toString());
+    next.delete('mailbox');
+    const qs = next.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  }, [raw, params, pathname, router]);
+}
+
 // ------------------------------------------------------------------ data
 
-function useMailboxData(initial: { mailboxes: MailboxList; domains: SendingDomainList }) {
+function useMailboxData(initial: MailboxInitialData) {
   const { membership } = useWorkspace();
   const base = `/workspaces/${membership.workspace.id}`;
   const mailboxKey = ['ws', membership.workspace.id, 'mailboxes'];
@@ -119,6 +170,7 @@ function useMailboxData(initial: { mailboxes: MailboxList; domains: SendingDomai
     base,
     mailboxes,
     domains,
+    oauth: initial.oauth,
     upsertMailbox(mailbox: Mailbox) {
       queryClient.setQueryData<MailboxList>(mailboxKey, (old) =>
         old
@@ -171,10 +223,11 @@ export function MailboxSections({
   initial,
   Section,
 }: {
-  initial: { mailboxes: MailboxList; domains: SendingDomainList };
+  initial: MailboxInitialData;
   Section: SectionComponent;
 }) {
   const data = useMailboxData(initial);
+  useOAuthResultToast();
   return (
     <>
       <MailboxesSection data={data} Section={Section} />
@@ -289,7 +342,9 @@ function MailboxRow({
 }) {
   const [busy, setBusy] = useState<null | 'test' | 'pause' | 'resume'>(null);
   const bounce = m.health.bounceRate7d;
+  const oauth = m.provider === 'MICROSOFT' || m.provider === 'GOOGLE';
   const details = [
+    providerLabel(m),
     m.displayName,
     `${m.sentToday}/${m.effectiveDailyLimit} today${m.rampingUp ? ` (warming up to ${m.dailyLimit})` : ''}`,
     bounce === null ? null : `${(bounce * 100).toFixed(1)}% bounces (7 days)`,
@@ -306,8 +361,13 @@ function MailboxRow({
           method: 'POST',
         });
         data.upsertMailbox(result.mailbox);
-        if (result.ok) toast.success(`${m.emailAddress}: SMTP and IMAP login work.`);
-        else toast.error(result.failure?.message ?? 'The connection test failed.');
+        if (result.ok) {
+          toast.success(
+            oauth
+              ? `${m.emailAddress}: sign-in and inbox access work.`
+              : `${m.emailAddress}: SMTP and IMAP login work.`,
+          );
+        } else toast.error(result.failure?.message ?? 'The connection test failed.');
       } else {
         const updated = await api(`${data.base}/mailboxes/${m.id}/${kind}`, MailboxSchema, {
           method: 'POST',
@@ -360,9 +420,15 @@ function MailboxRow({
                 <DropdownMenuItem className="min-h-11 sm:min-h-8" onSelect={onSettings}>
                   <Settings2 className="size-4" aria-hidden /> Sending settings
                 </DropdownMenuItem>
-                {m.provider === 'SMTP_IMAP' && (
+                {m.provider === 'SMTP_IMAP' ? (
                   <DropdownMenuItem className="min-h-11 sm:min-h-8" onSelect={onReconnect}>
                     <KeyRound className="size-4" aria-hidden /> Reconnect
+                  </DropdownMenuItem>
+                ) : (
+                  <DropdownMenuItem className="min-h-11 sm:min-h-8" asChild>
+                    <a href={oauthStartHref(data.base, OAUTH_PATH[m.provider], m.id)}>
+                      <KeyRound className="size-4" aria-hidden /> Reconnect
+                    </a>
                   </DropdownMenuItem>
                 )}
                 {m.status === 'PAUSED' ? (
@@ -401,16 +467,24 @@ function MailboxRow({
             <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
             <span>{MAILBOX_STATUS_REASON_TEXT[m.statusReason]}</span>
           </p>
-          {m.canManage && m.status === 'DISCONNECTED' && m.provider === 'SMTP_IMAP' && (
-            <Button
-              size="sm"
-              variant="outline"
-              className="min-h-11 shrink-0 sm:min-h-8"
-              onClick={onReconnect}
-            >
-              Reconnect
-            </Button>
-          )}
+          {m.canManage &&
+            m.status === 'DISCONNECTED' &&
+            (m.provider === 'SMTP_IMAP' ? (
+              <Button
+                size="sm"
+                variant="outline"
+                className="min-h-11 shrink-0 sm:min-h-8"
+                onClick={onReconnect}
+              >
+                Reconnect
+              </Button>
+            ) : (
+              <Button size="sm" variant="outline" className="min-h-11 shrink-0 sm:min-h-8" asChild>
+                <a href={oauthStartHref(data.base, OAUTH_PATH[m.provider], m.id)}>
+                  Reconnect with {m.provider === 'MICROSOFT' ? 'Microsoft' : 'Google'}
+                </a>
+              </Button>
+            ))}
         </div>
       )}
     </li>
@@ -512,8 +586,8 @@ function ConnectMailboxDialog({
         <DialogHeader>
           <DialogTitle>Connect a mailbox</DialogTitle>
           <DialogDescription>
-            We log in to your mail server to test it, then store the password encrypted. It is never
-            shown again.
+            We test the connection before saving it. Sign-ins and passwords are stored encrypted and
+            never shown again.
           </DialogDescription>
         </DialogHeader>
         {limit ? (
@@ -525,20 +599,18 @@ function ConnectMailboxDialog({
           />
         ) : !p ? (
           <div className="space-y-4">
-            <div className="grid gap-2 sm:grid-cols-2">
-              <ComingSoon
-                phase={PHASE.mailboxes}
-                label="Microsoft 365"
-                reason="Microsoft sign-in is the next step of mailboxes."
-                className="min-h-11 justify-start"
-              />
-              <ComingSoon
-                phase={PHASE.mailboxes}
-                label="Google sign-in"
-                reason="Google sign-in is the next step of mailboxes. Use Gmail with an app password meanwhile."
-                className="min-h-11 justify-start"
-              />
-            </div>
+            <p className="text-sm font-medium">Sign in with your provider</p>
+            <ul className="grid gap-2 sm:grid-cols-2" aria-label="Sign-in providers">
+              {data.oauth.items.map((o) => (
+                <li key={o.provider}>
+                  <OAuthProviderButton
+                    option={o}
+                    base={data.base}
+                    onUseAppPassword={() => choose('gmail')}
+                  />
+                </li>
+              ))}
+            </ul>
             <p className="text-sm font-medium">Email and password (SMTP/IMAP)</p>
             <ul className="grid gap-2 sm:grid-cols-2" aria-label="Mail providers">
               {MAILBOX_PRESET_KEYS.map((key) => (
@@ -1018,6 +1090,50 @@ function ReconnectDialog({
   );
 }
 
+function OAuthProviderButton({
+  option: o,
+  base,
+  onUseAppPassword,
+}: {
+  option: MailboxOAuthProviders['items'][number];
+  base: string;
+  onUseAppPassword: () => void;
+}) {
+  const name = o.provider === 'microsoft' ? 'Microsoft' : 'Google';
+  const box =
+    'flex min-h-11 w-full flex-col items-start rounded-md border p-3 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none';
+  if (!o.enabled) {
+    return (
+      <div className={`${box} opacity-60`} aria-disabled="true">
+        <span className="text-sm font-medium">{o.label}</span>
+        <span className="text-xs text-muted-foreground">
+          {name} sign-in is not set up on this server yet.
+        </span>
+      </div>
+    );
+  }
+  if (!o.allowed) {
+    // MBX-03 AC1: users outside Google's test-user list get the app-password path.
+    return (
+      <button type="button" onClick={onUseAppPassword} className={`${box} hover:bg-muted`}>
+        <span className="text-sm font-medium">{o.label}</span>
+        <span className="text-xs text-muted-foreground">
+          Google sign-in is limited to test users for now. Continue with an app password.
+        </span>
+      </button>
+    );
+  }
+  return (
+    <a href={oauthStartHref(base, o.provider)} className={`${box} hover:bg-muted`}>
+      <span className="text-sm font-medium">Sign in with {name}</span>
+      <span className="text-xs text-muted-foreground">
+        {o.label}. You approve sending and reading mail on {name}’s page.
+        {o.notice ? ` ${o.notice}` : ''}
+      </span>
+    </a>
+  );
+}
+
 function DisconnectDialog({
   mailbox,
   data,
@@ -1034,7 +1150,11 @@ function DisconnectDialog({
     try {
       await api(`${data.base}/mailboxes/${mailbox.id}`, null, { method: 'DELETE' });
       data.refresh();
-      toast.success(`${mailbox.emailAddress} disconnected. Its password was deleted.`);
+      toast.success(
+        mailbox.provider === 'SMTP_IMAP'
+          ? `${mailbox.emailAddress} disconnected. Its password was deleted.`
+          : `${mailbox.emailAddress} disconnected. Its sign-in was deleted.`,
+      );
       onClose();
     } catch (error) {
       toast.error(errorMessage(error));
@@ -1047,7 +1167,13 @@ function DisconnectDialog({
       open={mailbox !== null}
       onOpenChange={(open) => !open && onClose()}
       title={`Disconnect ${mailbox?.emailAddress ?? 'mailbox'}?`}
-      consequence="The saved password is deleted and nothing more is sent from this mailbox. Your mailbox itself is not changed. You can connect it again later."
+      consequence={
+        mailbox?.provider === 'MICROSOFT'
+          ? 'The saved Microsoft sign-in is deleted and nothing more is sent from this mailbox. Your mailbox is not changed. To remove this app from your Microsoft account too, open My Apps at myapps.microsoft.com (work) or account.microsoft.com (personal).'
+          : mailbox?.provider === 'GOOGLE'
+            ? 'The saved Google sign-in is deleted and access is revoked at Google. Nothing more is sent from this mailbox, and your mailbox is not changed.'
+            : 'The saved password is deleted and nothing more is sent from this mailbox. Your mailbox itself is not changed. You can connect it again later.'
+      }
       confirmLabel="Disconnect"
       onConfirm={() => void disconnect()}
       pending={pending}
