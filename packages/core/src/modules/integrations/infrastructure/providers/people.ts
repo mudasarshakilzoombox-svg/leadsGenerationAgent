@@ -3,14 +3,26 @@ import { EMPLOYEE_RANGES, type EmployeeRange, type Seniority } from '@lga/contra
 // Shared by the data-provider adapters (ADR-0047, ADR-0056): seniority from a job title, head
 // counts as our ranges, and profile URLs.
 
+// First match wins, so leadership words come before the staff words that can share a title
+// ("Chief Operating Officer", "Executive Director", "Executive Assistant"), and VP before C-level
+// so that "Vice President" is not read as "President".
 const TITLE_RULES: ReadonlyArray<[RegExp, Seniority]> = [
   [/\b(co-?founder|founder|owner|proprietor)\b/i, 'OWNER'],
-  [/\b(chief|ceo|cto|cfo|coo|cmo|cio|cro|ciso|cpo|cco|president)\b/i, 'C_LEVEL'],
   [/\b(evp|svp|vp|vice[\s-]president)\b/i, 'VP'],
+  [
+    /\b(chief|ceo|cto|cfo|coo|cmo|cio|cro|ciso|cpo|cco|president|managing director|chair(man|woman|person)?)\b/i,
+    'C_LEVEL',
+  ],
   [/\bpartner\b/i, 'PARTNER'],
   [/\b(director|head of)\b/i, 'DIRECTOR'],
   [/\b(manager|team lead|lead)\b/i, 'MANAGER'],
   [/\b(intern|junior|assistant|associate|trainee|coordinator)\b/i, 'ENTRY'],
+  // Staff roles. "Officer" and "Executive" without a leadership word are not executives: in much
+  // of Africa, South Asia and the UK they are staff grades ("Logistics Officer", "Sales Executive").
+  [
+    /\b(officer|executive|specialist|analyst|consultant|accountant|administrator|engineer|developer|designer|representative)\b/i,
+    'SENIOR',
+  ],
 ];
 
 /** Our seniority when the job title makes it clear, else null (the provider's level decides). */

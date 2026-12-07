@@ -129,6 +129,36 @@ describe('Hunter mapping (ADR-0047)', () => {
     expect(seniorityFrom('Marketing Coordinator', 'junior')).toBe('ENTRY');
     expect(seniorityFrom('Account Executive', 'senior')).toBe('SENIOR');
     expect(seniorityFrom(null, null)).toBeNull();
+    // Hunter's "executive" alone still means Director when there is no title.
+    expect(seniorityFrom(null, 'executive')).toBe('DIRECTOR');
+  });
+
+  it('does not promote staff titles that Hunter files under "executive"', () => {
+    // Titles seen in a real Hunter run for Nigerian firms (2026-12-07).
+    for (const title of [
+      'Facility Officer',
+      'Logistics Officer',
+      'Document Production Officer',
+      'Program Officer',
+      'Quality Control Executive',
+    ]) {
+      expect(seniorityFrom(title, 'executive'), title).toBe('SENIOR');
+    }
+    // A title we cannot place is left unknown rather than taken as Director.
+    expect(seniorityFrom('Facilities', 'executive')).toBeNull();
+    // Leadership words still win over the staff words that share the title.
+    expect(seniorityFrom('Chief Operating Officer', 'executive')).toBe('C_LEVEL');
+    expect(seniorityFrom('Executive Director', 'executive')).toBe('DIRECTOR');
+    expect(seniorityFrom('Executive Vice President', 'executive')).toBe('VP');
+    expect(seniorityFrom('Vice President, Operations', 'executive')).toBe('VP');
+    expect(seniorityFrom('President', 'executive')).toBe('C_LEVEL');
+    expect(seniorityFrom('Executive Assistant', 'executive')).toBe('ENTRY');
+    expect(seniorityFrom('Head of Network Operations', 'executive')).toBe('DIRECTOR');
+    expect(seniorityFrom('Managing Director', 'executive')).toBe('C_LEVEL');
+    expect(seniorityFrom('Chairman', 'executive')).toBe('C_LEVEL');
+  });
+
+  it('maps departments', () => {
     expect(departmentFrom('it')).toBe('Information technology');
     expect(departmentFrom('consulting')).toBeNull();
   });

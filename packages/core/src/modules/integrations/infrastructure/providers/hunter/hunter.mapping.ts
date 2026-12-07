@@ -261,7 +261,8 @@ export function toHunterPeople(people: PeopleQuery): { seniority?: string; depar
 
 /**
  * Our seniority for a Hunter contact: the title decides when it is clear, otherwise Hunter's
- * coarse level (junior → Entry, senior → Senior, executive → Director).
+ * coarse level (junior → Entry, senior → Senior, executive → Director). Hunter files many staff
+ * titles under "executive", so that level counts only when there is no title to contradict it.
  */
 export function seniorityFrom(title: string | null, hunter: string | null): Seniority | null {
   const fromTitle = seniorityFromTitle(title);
@@ -272,7 +273,7 @@ export function seniorityFrom(title: string | null, hunter: string | null): Seni
     case 'senior':
       return 'SENIOR';
     case 'executive':
-      return 'DIRECTOR';
+      return title?.trim() ? null : 'DIRECTOR';
     default:
       return null;
   }
