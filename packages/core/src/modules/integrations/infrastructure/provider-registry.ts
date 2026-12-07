@@ -46,6 +46,12 @@ export interface ProviderDefinition extends Omit<ProviderCatalogEntry, 'key'> {
    * provider is offered only in fake mode (INTEGRATIONS_MODE=fake).
    */
   realAdapter: boolean;
+  /**
+   * Whether our own key may serve customers in real mode (ADR-0055): only after the owner has the
+   * provider's written OK for that use (LONG_LEAD_TASKS item 13). A real adapter alone enables
+   * customers' own keys, not ours.
+   */
+  platformFallbackApproved?: boolean;
 }
 
 const HUNTER: ProviderDefinition = {
@@ -69,7 +75,10 @@ const HUNTER: ProviderDefinition = {
   storeAllowed: true,
   cacheTtlSeconds: null,
   crossTenantShareAllowed: false,
-  realAdapter: false,
+  // Checked against the live API with `pnpm provider:check hunter` (owner, 2026-12-07).
+  realAdapter: true,
+  // Our own Hunter key stays fake-only until Hunter confirms the terms (LONG_LEAD_TASKS item 13).
+  platformFallbackApproved: false,
 };
 
 const APOLLO: ProviderDefinition = {
@@ -193,14 +202,18 @@ export function isProviderAvailable(def: ProviderDefinition, mode: IntegrationsM
 
 /**
  * Whether our own key can stand in for a missing workspace key (ADR-0055): fake mode always;
- * real mode once the adapter is real and the server has the key.
+ * real mode once the adapter is real, the owner approved our key for customers' use, and the
+ * server has the key.
  */
 export function isPlatformFallbackAvailable(
   def: ProviderDefinition,
   mode: IntegrationsMode,
   hasPlatformKey: boolean,
 ): boolean {
-  return def.platformFallback === true && isProviderAvailable(def, mode) && hasPlatformKey;
+  if (def.platformFallback !== true || !isProviderAvailable(def, mode) || !hasPlatformKey) {
+    return false;
+  }
+  return mode === 'fake' || def.platformFallbackApproved === true;
 }
 
 /** The catalog shown on the Channels page. */

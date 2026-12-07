@@ -31,6 +31,11 @@ One public service decides, so prospecting and enrichment never read `provider_c
    (`fake_platform_key`). Real mode needs `HUNTER_API_KEY` and the adapter's `realAdapter` flag.
 3. Otherwise `NO_DATA_PROVIDER` (422), as before.
 
+**Update 2026-12-07:** Hunter's real adapter is on (the owner's `provider:check hunter` passed),
+which enables customers' own Hunter keys in real mode. Our key needs one more flag,
+`platformFallbackApproved` in the registry, set only after Hunter's written OK (decision 4); until
+then `PLATFORM` is fake-mode only even when `HUNTER_API_KEY` is set.
+
 `resolve()` serves requests (and throws the 422 reasons); `forJob()` serves runners (null when no key can
 be used); `info()` answers the new `GET /api/v1/workspaces/:workspaceId/integrations/data-source`
 (every role; `{source: BYOK|PLATFORM|NONE, provider, providerName, status, creditsPerContact,

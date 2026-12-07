@@ -138,6 +138,10 @@ GATE-1 §5 recommends **Hunter.io** (its terms allow API use through a third-par
 5. In the OpenAI account, turn off training on API data, since provider fields will reach
    prompts.
 
+**Status 2026-12-07:** Hunter is chosen and `pnpm provider:check hunter` passed with the owner's
+key, so Hunter's real adapter is on: in real mode customers can connect their own Hunter key
+(BYOK, 0 credits). MillionVerifier's live check is still to do.
+
 ## Our own Hunter key (ADR-0055)
 
 Without a key of their own, workspaces use ours and pay in credits (1 per contact found). Until
@@ -149,7 +153,9 @@ this is done, the fallback works only in fake mode.
    §8.6 guardrails.
 3. Put the key in the server `.env` only: `HUNTER_API_KEY=...`.
 4. Check it without storing it anywhere else: `HUNTER_CHECK_KEY=... pnpm provider:check hunter`.
-5. Tell the engineer, who switches on Hunter's real adapter (`realAdapter`) and runs the release.
+5. Tell the engineer, who approves our key for customers (`platformFallbackApproved` on Hunter)
+   and runs the release. Hunter's real adapter is already on (2026-12-07), for customers' own keys
+   only; without this approval our key is never used in real mode.
 
 ## Apollo as a second data provider (ADR-0056)
 

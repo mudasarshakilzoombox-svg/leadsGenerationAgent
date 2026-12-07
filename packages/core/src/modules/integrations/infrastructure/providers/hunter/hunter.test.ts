@@ -76,9 +76,10 @@ describe('fake scenarios and catalog', () => {
     expect(scenarioForCredential(undefined)).toBe('ok');
   });
 
-  it('offers the data providers in fake mode only until their real adapters exist', () => {
+  it('offers every data provider in fake mode, and only checked adapters in real mode', () => {
     expect(providerCatalog('fake').map((p) => p.key)).toEqual(['hunter', 'apollo']);
-    expect(providerCatalog('real')).toEqual([]);
+    // Hunter passed `provider:check hunter`; Apollo waits on Apollo's written OK (ADR-0056).
+    expect(providerCatalog('real').map((p) => p.key)).toEqual(['hunter']);
     expect(providerCatalog('fake')[0]).not.toHaveProperty('hosts');
   });
 });

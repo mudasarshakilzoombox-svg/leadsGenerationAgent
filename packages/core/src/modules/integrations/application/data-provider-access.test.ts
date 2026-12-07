@@ -66,8 +66,9 @@ describe('DataProviderAccess (ADR-0055)', () => {
     });
   });
 
-  it('asks for a key when the server has no platform key or no real adapter', async () => {
-    // Real mode: Hunter's adapter is not marked real yet, so no fallback even with a key.
+  it('asks for a key when the server has no platform key or our key is not approved', async () => {
+    // Real mode: Hunter's adapter is real, but our own key waits on Hunter's OK (item 13), so no
+    // fallback even with a key on the server.
     for (const a of [access('real', null), access('real', 'hunter-key')]) {
       expect(a.platformAvailable()).toBe(false);
       await expect(a.resolve(db(null), 'ws', 'discovery')).rejects.toMatchObject({
@@ -145,5 +146,17 @@ describe('default data provider (ADR-0056)', () => {
         row('c3', { provider: 'zoominfo' }),
       ]),
     ).toBeNull();
+  });
+});
+
+describe('Hunter in real mode', () => {
+  it('uses the workspace’s own Hunter key (BYOK) without our fallback', async () => {
+    const a = access('real', 'hunter-key');
+    await expect(
+      a.resolve(db({ id: 'conn-1', provider: 'hunter', status: 'ACTIVE' }), 'ws', 'discovery'),
+    ).resolves.toEqual({ source: 'BYOK', provider: 'hunter', connectionId: 'conn-1' });
+    await expect(
+      a.info(db({ id: 'conn-1', provider: 'hunter', status: 'ACTIVE' }), 'ws'),
+    ).resolves.toMatchObject({ source: 'BYOK', creditsPerContact: 0 });
   });
 });
