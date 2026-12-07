@@ -72,6 +72,7 @@ const connection = (over: Partial<ProviderConnection> = {}): ProviderConnection 
   lastErrorAt: null,
   lastErrorCode: null,
   lastErrorMessage: null,
+  isDefault: true,
   createdAt: '2026-12-01T10:00:00.000Z',
   ...over,
 });
@@ -178,7 +179,7 @@ describe('Data providers (DISC-01)', () => {
   it('is optional: without a key it says our Hunter account is used, paid in credits (ADR-0055)', async () => {
     dataSource = { ...NO_SOURCE, source: 'PLATFORM', creditsPerContact: 1, creditsPerCompany: 1 };
     wrap(<IntegrationsView data={data()} mailboxData={MBX} />);
-    expect(screen.getByText(/Optional\. Connect your own key/)).toBeTruthy();
+    expect(screen.getByText(/Optional\. Connect your own Hunter or Apollo key/)).toBeTruthy();
     expect(await screen.findByText('Using our Hunter account')).toBeTruthy();
     expect(screen.getByText(/1 credit per contact found/)).toBeTruthy();
     expect(screen.queryByText(/No provider connected/)).toBeNull();
@@ -282,7 +283,61 @@ describe('Data providers (DISC-01)', () => {
     fetchMock.mockImplementationOnce(() => Promise.resolve(new Response(null, { status: 204 })));
     fireEvent.click(within(confirm).getByRole('button', { name: 'Revoke key' }));
     await waitFor(() => expect(screen.getByText(/^No provider connected\./)).toBeTruthy());
-    expect(lastCall().url).toBe(`/api/v1/workspaces/w1/integrations/${ID}/revoke`);
+    expect(String(fetchMock.mock.calls[0]![0])).toBe(
+      `/api/v1/workspaces/w1/integrations/${ID}/revoke`,
+    );
+  });
+
+  it('marks the default data provider when there are several (ADR-0056)', async () => {
+    const APOLLO_ID = '00000000-0000-7000-8000-0000000000c2';
+    const apollo = connection({ id: APOLLO_ID, provider: 'apollo', isDefault: false });
+    const APOLLO = {
+      ...HUNTER,
+      key: 'apollo' as const,
+      name: 'Apollo',
+      keyLabel: 'Apollo API key',
+    };
+    wrap(
+      <IntegrationsView
+        data={data({ providers: [connection(), apollo], catalog: [HUNTER, APOLLO] })}
+        mailboxData={MBX}
+      />,
+    );
+    const list = screen.getByRole('list', { name: 'Connected data providers' });
+    expect(within(list).getAllByText('Default')).toHaveLength(1);
+    // The default has nothing to make default.
+    openActions();
+    await screen.findByRole('menuitem', { name: /Test connection/ });
+    expect(screen.queryByRole('menuitem', { name: /Make default/ })).toBeNull();
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+
+    fetchMock.mockImplementation((url) =>
+      String(url).endsWith('/default')
+        ? json(200, { ...apollo, isDefault: true })
+        : json(
+            200,
+            data({
+              providers: [connection({ isDefault: false }), { ...apollo, isDefault: true }],
+              catalog: [HUNTER, APOLLO],
+            }),
+          ),
+    );
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Actions for Apollo' }), {
+      key: 'Enter',
+    });
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Make default/ }));
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith('Apollo is now the default data provider.'),
+    );
+    expect(String(fetchMock.mock.calls[0]![0])).toBe(
+      `/api/v1/workspaces/w1/integrations/${APOLLO_ID}/default`,
+    );
+    expect(fetchMock.mock.calls[0]![1]?.method).toBe('POST');
+  });
+
+  it('shows no Default badge with a single key', () => {
+    wrap(<IntegrationsView data={data({ providers: [connection()] })} mailboxData={MBX} />);
+    expect(screen.queryByText('Default')).toBeNull();
   });
 
   it('is read-only for Members and Read-only users', () => {

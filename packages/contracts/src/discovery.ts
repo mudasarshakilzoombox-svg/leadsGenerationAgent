@@ -80,8 +80,12 @@ export const DiscoveryEstimateSchema = z.object({
    * `contacts`); 0 on the workspace's own key.
    */
   discoveryCredits: z.number().nonnegative().default(0),
-  /** Searches this run may use from the provider plan (at most one per company). */
+  /**
+   * What the run may use from the provider plan, in `providerUnit`: Hunter counts one search per
+   * company, Apollo one credit per email revealed (ADR-0056).
+   */
   providerSearches: z.int().nonnegative(),
+  providerUnit: z.enum(['SEARCH', 'CREDIT']).default('SEARCH'),
   /** What the provider says the customer's plan has left this period; null on our key. */
   providerSearchesRemaining: z.int().nonnegative().nullable(),
   /** Plan fields this provider cannot filter on (shown as notes). */

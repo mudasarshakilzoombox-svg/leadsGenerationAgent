@@ -590,6 +590,8 @@ Partial UQ(`enrollment_id`,`step_id`) WHERE `direction = 'OUTBOUND' AND status <
 > - Partial unique index `provider_connections_active_data_key` on (`workspace_id`, `provider`) WHERE `revoked_at IS NULL AND category = 'DATA'`.
 > - A CHECK makes a revoked row hold no ciphertext (crypto-shred).
 >
+> **Default data provider (2026-12-07, ADR-0056, migration `20261210100000_default_data_provider`, expand only):** `is_default boolean NOT NULL DEFAULT false`, set by `POST .../integrations/:connectionId/default`, with the partial unique index `provider_connections_one_default_data` on (`workspace_id`) WHERE `is_default AND revoked_at IS NULL AND category = 'DATA'`. Until a key is marked, the oldest live data key is the default (computed, never written).
+>
 > **OAuth mailboxes (P3.1b, ADR-0054, no migration):** `MailboxCredentials.createOAuth` writes a `category = MAILBOX` row with provider `microsoft_graph` or `google_gmail`:
 > - `credentials_encrypted`: `{v: 1, accessToken, refreshToken}` sealed through `CredentialVault`; no `secret_hint`.
 > - `scopes`: the granted scopes; `external_account_id`: the Graph user id, or for Gmail the normalised address; `external_account_email`: the mailbox address; `token_expires_at`: drives the `mailbox-token-refresh-due` reconciler.

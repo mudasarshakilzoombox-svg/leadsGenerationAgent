@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call -- supertest bodies are untyped JSON; each assertion checks their shape. */
 // PRD DISC-01 (BYOK keys, P2.1, ADR-0044): add, test, rotate and revoke a provider key against
-// the fake Hunter. Keys are write-only (never in any response, log-shaped audit row or job),
+// the fake Hunter, and choose the default among Hunter and Apollo keys (ADR-0056). Keys are write-only (never in any response, log-shaped audit row or job),
 // stored encrypted with AAD, audited, role-gated and invisible across tenants.
 import { randomBytes } from 'node:crypto';
 import { CredentialVault, SharedCircuitBreaker } from '@lga/core';
@@ -44,6 +44,7 @@ beforeAll(async () => {
   h = await Harness.create({ INTEGRATIONS_MODE: 'fake' });
   vault = h.app.get(CredentialVault);
   await h.app.get(SharedCircuitBreaker).reset('hunter');
+  await h.app.get(SharedCircuitBreaker).reset('apollo');
   owner = await h.verifiedUser('int-owner');
   workspaceId = await h.createWorkspace(owner.client, 'Integrations Co');
   await h.allowSeats(workspaceId, 10);
@@ -63,11 +64,12 @@ describe('connect a provider key (DISC-01 AC1)', () => {
   let connectionId: string;
   let key: string;
 
-  it('lists Hunter in the catalog for this environment', async () => {
+  it('lists Hunter and Apollo in the catalog for this environment', async () => {
     const res = seen(await reader.client.get(ws('/integrations')));
     expect(res.status).toBe(200);
     expect(res.body.catalog).toEqual([
       expect.objectContaining({ key: 'hunter', name: 'Hunter', category: 'DATA' }),
+      expect.objectContaining({ key: 'apollo', name: 'Apollo', category: 'DATA' }),
     ]);
     expect(res.body.providers).toEqual([]);
   });
@@ -122,7 +124,7 @@ describe('connect a provider key (DISC-01 AC1)', () => {
     expect(spaced.status).toBe(400);
     const unknown = await owner.client.post(
       ws('/integrations'),
-      { provider: 'apollo', apiKey: 'abcdefghijkl' },
+      { provider: 'zoominfo', apiKey: 'abcdefghijkl' },
       idem(),
     );
     expect(unknown.status).toBe(400);
@@ -387,6 +389,95 @@ describe('connect a provider key (DISC-01 AC1)', () => {
       ),
     );
     expect(again.status).toBe(201);
+  });
+
+  it('makes a data provider key the default (ADR-0056)', async () => {
+    const hunterId = (await owner.client.get(ws('/integrations'))).body.providers[0].id as string;
+    const added = seen(
+      await admin.client.post(
+        ws('/integrations'),
+        { provider: 'apollo', apiKey: apiKey() },
+        idem(),
+      ),
+    );
+    expect(added.status).toBe(201);
+    const apolloId = added.body.id as string;
+    // Until one is marked, the oldest key is the default.
+    expect(added.body.isDefault).toBe(false);
+    let list = seen(await reader.client.get(ws('/integrations')));
+    expect(
+      list.body.providers.map((p: { id: string; isDefault: boolean }) => [p.id, p.isDefault]),
+    ).toEqual([
+      [hunterId, true],
+      [apolloId, false],
+    ]);
+    let source = seen(await member.client.get(ws('/integrations/data-source')));
+    expect(source.body).toMatchObject({ source: 'BYOK', provider: 'hunter' });
+
+    // Members and Read-only users cannot choose; other workspaces see nothing.
+    for (const user of [member, reader]) {
+      expect((await user.client.post(ws(`/integrations/${apolloId}/default`))).status).toBe(403);
+    }
+    expect((await outsider.client.post(ws(`/integrations/${apolloId}/default`))).status).toBe(404);
+    expect(
+      (
+        await outsider.client.post(
+          `/workspaces/${outsiderWorkspaceId}/integrations/${apolloId}/default`,
+        )
+      ).status,
+    ).toBe(404);
+
+    const made = seen(await owner.client.post(ws(`/integrations/${apolloId}/default`)));
+    expect(made.status).toBe(200);
+    expect(made.body).toMatchObject({ id: apolloId, provider: 'apollo', isDefault: true });
+    list = seen(await reader.client.get(ws('/integrations')));
+    expect(
+      list.body.providers.map((p: { id: string; isDefault: boolean }) => [p.id, p.isDefault]),
+    ).toEqual([
+      [hunterId, false],
+      [apolloId, true],
+    ]);
+    source = seen(await member.client.get(ws('/integrations/data-source')));
+    expect(source.body).toMatchObject({
+      source: 'BYOK',
+      provider: 'apollo',
+      providerName: 'Apollo',
+    });
+    // Marking it again changes nothing and is not audited twice.
+    expect((await admin.client.post(ws(`/integrations/${apolloId}/default`))).status).toBe(200);
+    const audits = await h.prisma.auditLog.findMany({
+      where: { workspaceId, action: 'integration.default_set' },
+    });
+    expect(audits).toHaveLength(1);
+    expect(audits[0]).toMatchObject({ actorUserId: owner.id, targetId: apolloId });
+
+    // Switching back clears the previous mark (at most one marked default).
+    expect((await admin.client.post(ws(`/integrations/${hunterId}/default`))).status).toBe(200);
+    expect(
+      await h.prisma.providerConnection.count({ where: { workspaceId, isDefault: true } }),
+    ).toBe(1);
+    expect((await owner.client.post(ws(`/integrations/${apolloId}/default`))).status).toBe(200);
+
+    // Revoking the default makes the remaining key the default.
+    expect((await owner.client.post(ws(`/integrations/${apolloId}/revoke`))).status).toBe(204);
+    source = seen(await member.client.get(ws('/integrations/data-source')));
+    expect(source.body).toMatchObject({ source: 'BYOK', provider: 'hunter' });
+    list = seen(await reader.client.get(ws('/integrations')));
+    expect(list.body.providers).toEqual([
+      expect.objectContaining({ id: hunterId, isDefault: true }),
+    ]);
+    // A revoked key cannot become the default.
+    expect((await owner.client.post(ws(`/integrations/${apolloId}/default`))).status).toBe(404);
+  });
+
+  it('refuses to make a non-data connection the default', async () => {
+    const mailbox = await h.prisma.providerConnection.create({
+      data: { workspaceId, provider: 'smtp', category: 'MAILBOX', ownerUserId: owner.id },
+    });
+    const res = seen(await owner.client.post(ws(`/integrations/${mailbox.id}/default`)));
+    expect(res.status).toBe(422);
+    expect(res.body.reason).toBe('NOT_A_DATA_PROVIDER');
+    await h.prisma.providerConnection.delete({ where: { id: mailbox.id } });
   });
 
   it('never returned a key in any response', () => {

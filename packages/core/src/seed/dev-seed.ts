@@ -590,6 +590,9 @@ export async function seedDevData(prisma: PrismaClient, now = new Date()): Promi
           provider: 'apollo',
           category: 'DATA',
           config: { mode: 'fake' },
+          // A past, revoked Apollo key: its data sources stay for provenance (ADR-0056).
+          status: 'REVOKED',
+          revokedAt: new Date('2026-11-01T00:00:00Z'),
         },
         {
           id: seedId(21, 2),

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TenantClient } from '../../../tenancy/tenant-client.js';
+import { effectiveDefaultId } from './connection-mapper.js';
 import { DataProviderAccess } from './data-provider-access.js';
 
 // ADR-0055: the workspace's own key first; ours when none is connected; never ours behind a
@@ -75,5 +76,74 @@ describe('DataProviderAccess (ADR-0055)', () => {
       await expect(a.forJob(db(null), 'ws')).resolves.toBeNull();
       await expect(a.info(db(null), 'ws')).resolves.toMatchObject({ source: 'NONE' });
     }
+  });
+});
+
+describe('default data provider (ADR-0056)', () => {
+  it('asks for the marked default first, then the oldest live key with a stored secret', async () => {
+    const calls: unknown[] = [];
+    const recording = {
+      providerConnection: {
+        findFirst: (args: unknown) => {
+          calls.push(args);
+          return Promise.resolve({ id: 'conn-2', provider: 'apollo', status: 'ACTIVE' });
+        },
+      },
+    } as unknown as TenantClient;
+    const a = access('fake', 'fake_platform_key');
+    await expect(a.resolve(recording, 'ws', 'discovery')).resolves.toEqual({
+      source: 'BYOK',
+      provider: 'apollo',
+      connectionId: 'conn-2',
+    });
+    await expect(a.defaultConnectionId(recording, 'ws')).resolves.toBe('conn-2');
+    expect(calls[0]).toMatchObject({
+      where: {
+        workspaceId: 'ws',
+        category: 'DATA',
+        revokedAt: null,
+        credentialsEncrypted: { not: null },
+      },
+      orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
+    });
+  });
+
+  it('refuses Apollo in real mode until its adapter is approved', async () => {
+    const a = access('real', 'hunter-key');
+    await expect(
+      a.resolve(db({ id: 'conn-2', provider: 'apollo', status: 'ACTIVE' }), 'ws', 'discovery'),
+    ).rejects.toMatchObject({ extensions: { reason: 'PROVIDER_UNAVAILABLE' } });
+  });
+
+  it('flags the same effective default in connection lists', () => {
+    const row = (id: string, patch: Record<string, unknown> = {}) => ({
+      id,
+      provider: 'hunter',
+      category: 'DATA' as const,
+      isDefault: false,
+      revokedAt: null,
+      secretHint: 'abcd',
+      createdAt: new Date(`2026-12-0${id.slice(-1)}T00:00:00Z`),
+      ...patch,
+    });
+    // Oldest live key with a secret wins until one is marked.
+    expect(
+      effectiveDefaultId([
+        row('c3', { provider: 'apollo' }),
+        row('c1', { secretHint: null }),
+        row('c2'),
+      ]),
+    ).toBe('c2');
+    expect(
+      effectiveDefaultId([row('c2'), row('c3', { provider: 'apollo', isDefault: true })]),
+    ).toBe('c3');
+    // Other categories, revoked keys and unknown providers never count.
+    expect(
+      effectiveDefaultId([
+        row('c1', { category: 'VERIFICATION' }),
+        row('c2', { revokedAt: new Date() }),
+        row('c3', { provider: 'zoominfo' }),
+      ]),
+    ).toBeNull();
   });
 });

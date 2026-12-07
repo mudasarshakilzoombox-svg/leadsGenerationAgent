@@ -26,6 +26,7 @@ import {
 } from '../infrastructure/provider-registry.js';
 import { type ConnectionRow, connectionSelect, toProviderConnection } from './connection-mapper.js';
 import { CredentialVault } from './credential-vault.js';
+import { DataProviderAccess } from './data-provider-access.js';
 import { ProviderCaller, type ProviderOperation } from './provider-caller.js';
 
 const notFound = () => new DomainError('NOT_FOUND', 'Connection not found.');
@@ -51,6 +52,7 @@ export class ConnectionsService {
     private readonly vault: CredentialVault,
     private readonly audit: AuditService,
     private readonly limiter: RateLimiter,
+    private readonly dataAccess: DataProviderAccess,
     @Inject(APP_CONFIG) private readonly env: BaseServerEnv,
   ) {}
 
@@ -100,7 +102,10 @@ export class ConnectionsService {
           meta,
           tx,
         );
-        return toProviderConnection(row);
+        return toProviderConnection(
+          row,
+          await this.dataAccess.defaultConnectionId(tx, access.workspaceId),
+        );
       });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002')
@@ -180,7 +185,10 @@ export class ConnectionsService {
       ok: outcome === 'OK',
       outcome,
       message: testMessage(def, outcome, check, failure),
-      connection: toProviderConnection(row),
+      connection: toProviderConnection(
+        row,
+        await this.dataAccess.defaultConnectionId(access.db, access.workspaceId),
+      ),
     };
   }
 
@@ -227,7 +235,63 @@ export class ConnectionsService {
         where: { id: connectionId, workspaceId: access.workspaceId },
         select: connectionSelect,
       });
-      return toProviderConnection(row);
+      return toProviderConnection(
+        row,
+        await this.dataAccess.defaultConnectionId(tx, access.workspaceId),
+      );
+    });
+  }
+
+  /**
+   * Makes a data-provider key the workspace's default (ADR-0056): discovery, Find email and
+   * Enrich company use it from now on. One transaction clears the previous mark, so at most one
+   * live data key is marked (partial unique index `provider_connections_one_default_data`).
+   * Marking the current default again is a no-op.
+   */
+  async setDefault(
+    access: WorkspaceAccess,
+    connectionId: string,
+    meta: RequestMeta,
+  ): Promise<ProviderConnection> {
+    const current = await this.active(access, connectionId);
+    if (current.category !== 'DATA') {
+      throw new DomainError('UNPROCESSABLE', 'Only a data provider key can be the default.', {
+        extensions: { reason: 'NOT_A_DATA_PROVIDER' },
+      });
+    }
+    const def = this.definitionOf(current.provider);
+    return access.db.$transaction(async (tx) => {
+      if (!current.isDefault) {
+        await tx.providerConnection.updateMany({
+          where: { workspaceId: access.workspaceId, category: 'DATA', isDefault: true },
+          data: { isDefault: false },
+        });
+        const updated = await tx.providerConnection.updateMany({
+          where: { id: connectionId, workspaceId: access.workspaceId, revokedAt: null },
+          data: { isDefault: true },
+        });
+        if (updated.count === 0) throw notFound();
+        await this.audit.record(
+          {
+            action: 'integration.default_set',
+            workspaceId: access.workspaceId,
+            actorUserId: access.userId,
+            targetType: 'provider_connection',
+            targetId: connectionId,
+            metadata: { provider: def.key },
+          },
+          meta,
+          tx,
+        );
+      }
+      const row = await tx.providerConnection.findFirstOrThrow({
+        where: { id: connectionId, workspaceId: access.workspaceId },
+        select: connectionSelect,
+      });
+      return toProviderConnection(
+        row,
+        await this.dataAccess.defaultConnectionId(tx, access.workspaceId),
+      );
     });
   }
 

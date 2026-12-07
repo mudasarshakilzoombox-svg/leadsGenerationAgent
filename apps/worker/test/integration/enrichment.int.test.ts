@@ -282,6 +282,78 @@ describe('Enrichment worker', () => {
     });
     expect(rows.map((r) => r.status)).toEqual(['RELEASED']);
   });
+  it('uses the default data provider: Apollo finds emails and enriches companies (ADR-0056)', async () => {
+    const apolloId = uuidv7();
+    const sealed = app.get(CredentialVault).seal(workspaceId, apolloId, 'fake_ok_apollo_worker');
+    await prisma.providerConnection.create({
+      data: {
+        id: apolloId,
+        workspaceId,
+        provider: 'apollo',
+        category: 'DATA',
+        credentialsEncrypted: sealed.bytes,
+        keyVersion: sealed.keyVersion,
+        secretHint: sealed.hint,
+        isDefault: true,
+      },
+    });
+    const acme = await company('acme-apollo.test');
+    const maya = await prisma.contact.create({
+      data: {
+        workspaceId,
+        companyId: acme.id,
+        firstName: 'Maya',
+        lastName: 'Chen',
+        fullName: 'Maya Chen',
+        lawfulBasis: 'LEGITIMATE_INTEREST',
+        source: 'MANUAL',
+        emailSearchRequestedAt: new Date(),
+      },
+    });
+    const firmo = await company('acme-apollo-firmo.test', { enrichmentRequestedAt: new Date() });
+
+    expect(await runner.findEmails(ref())).toMatchObject({ done: 1, stopped: null });
+    expect(await runner.enrichCompanies(ref())).toMatchObject({ done: 1, stopped: null });
+
+    // The found address is verified automatically; wait so its credit is settled here.
+    let found = await prisma.contact.findUniqueOrThrow({ where: { id: maya.id } });
+    for (let i = 0; i < 100 && found.emailStatus === 'UNVERIFIED'; i++) {
+      await sleep(200);
+      found = await prisma.contact.findUniqueOrThrow({ where: { id: maya.id } });
+    }
+    expect(found).toMatchObject({ email: 'maya.chen@acme-apollo.test', emailConfidence: 95 });
+    expect(found.emailStatus).not.toBe('UNVERIFIED');
+    expect(await prisma.company.findUniqueOrThrow({ where: { id: firmo.id } })).toMatchObject({
+      industry: 'Software',
+      employeeRange: '51-200',
+      hqCountry: 'US',
+    });
+    const provenance = await prisma.fieldProvenance.findFirstOrThrow({
+      where: { contactId: maya.id, field: 'email' },
+      include: { dataSource: true },
+    });
+    expect(provenance.dataSource).toMatchObject({
+      type: 'ENRICHMENT',
+      provider: 'apollo',
+      providerConnectionId: apolloId,
+    });
+    // The workspace's own key: finding and enriching charge nothing (verification is separate).
+    expect(
+      await prisma.usageLedger.count({
+        where: {
+          workspaceId,
+          action: { in: ['EMAIL_FINDER', 'COMPANY_ENRICHMENT'] },
+          referenceId: { in: [maya.id, firmo.id] },
+        },
+      }),
+    ).toBe(0);
+    expect(await prisma.providerCall.count({ where: { workspaceId, provider: 'apollo' } })).toBe(2);
+    await prisma.providerConnection.update({
+      where: { id: apolloId },
+      data: { revokedAt: new Date(), credentialsEncrypted: null, isDefault: false },
+    });
+  });
+
   it('without a workspace key, uses ours: 1 credit per email found or company filled (ADR-0055)', async () => {
     await prisma.providerConnection.updateMany({
       where: { workspaceId, provider: 'hunter' },

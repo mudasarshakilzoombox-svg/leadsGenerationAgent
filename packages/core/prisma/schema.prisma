@@ -1910,6 +1910,9 @@ model ProviderConnection {
   lastTestedAt         DateTime?        @map("last_tested_at") @db.Timestamptz(3)
   /// Last 4 characters of an API key, the only part ever shown (SECURITY §6). Kept after revoke.
   secretHint           String?          @map("secret_hint")
+  /// The data-provider key an Owner or Admin marked as the workspace's default (ADR-0056). Until one
+  /// is marked, the oldest live data key is the default (computed, not stored).
+  isDefault            Boolean          @default(false) @map("is_default")
   revokedAt            DateTime?        @map("revoked_at") @db.Timestamptz(3)
   createdAt            DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt            DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -1924,6 +1927,9 @@ model ProviderConnection {
   /// Partial unique index in migration 20261201100000_provider_framework (ADR-0044):
   /// provider_connections_active_data_key ON (workspace_id, provider)
   /// WHERE revoked_at IS NULL AND category = 'DATA' (one active BYOK key per data provider).
+  /// Partial unique index in migration 20261210100000_default_data_provider (ADR-0056):
+  /// provider_connections_one_default_data ON (workspace_id)
+  /// WHERE is_default AND revoked_at IS NULL AND category = 'DATA' (at most one marked default).
   @@unique([workspaceId, id])
   @@index([workspaceId, category, status])
   @@index([tokenExpiresAt])

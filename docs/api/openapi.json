@@ -14890,7 +14890,7 @@
         "tags": [
           "Enrichment"
         ],
-        "summary": "Fill missing company details (own Hunter key: 0 credits; ours: 1 credit when fields are filled)",
+        "summary": "Fill missing company details (own data-provider key: 0 credits; ours: 1 credit when fields are filled)",
         "operationId": "post_workspaces_workspaceId_companies_enrich",
         "description": "Permission: `contacts.enrich`. Needs a verified email address. 403 WORKSPACE_RESTRICTED while the workspace is read-only or pending deletion.",
         "security": [
@@ -21985,7 +21985,7 @@
         "tags": [
           "Enrichment"
         ],
-        "summary": "Find missing emails (own Hunter key: 0 credits; ours: 1 credit per email found, ADR-0055)",
+        "summary": "Find missing emails (own data-provider key: 0 credits; our Hunter key: 1 credit per email found, ADR-0055)",
         "operationId": "post_workspaces_workspaceId_contacts_enrich",
         "description": "Permission: `contacts.enrich`. Needs a verified email address. 403 WORKSPACE_RESTRICTED while the workspace is read-only or pending deletion.",
         "security": [
@@ -24101,6 +24101,14 @@
                               "minimum": 0,
                               "maximum": 9007199254740991
                             },
+                            "providerUnit": {
+                              "default": "SEARCH",
+                              "type": "string",
+                              "enum": [
+                                "SEARCH",
+                                "CREDIT"
+                              ]
+                            },
                             "providerSearchesRemaining": {
                               "anyOf": [
                                 {
@@ -24141,6 +24149,7 @@
                             "credentialSource",
                             "discoveryCredits",
                             "providerSearches",
+                            "providerUnit",
                             "providerSearchesRemaining",
                             "ignored",
                             "requiresConfirmation",
@@ -25286,6 +25295,14 @@
                                     "minimum": 0,
                                     "maximum": 9007199254740991
                                   },
+                                  "providerUnit": {
+                                    "default": "SEARCH",
+                                    "type": "string",
+                                    "enum": [
+                                      "SEARCH",
+                                      "CREDIT"
+                                    ]
+                                  },
                                   "providerSearchesRemaining": {
                                     "anyOf": [
                                       {
@@ -25326,6 +25343,7 @@
                                   "credentialSource",
                                   "discoveryCredits",
                                   "providerSearches",
+                                  "providerUnit",
                                   "providerSearchesRemaining",
                                   "ignored",
                                   "requiresConfirmation",
@@ -26470,6 +26488,14 @@
                               "minimum": 0,
                               "maximum": 9007199254740991
                             },
+                            "providerUnit": {
+                              "default": "SEARCH",
+                              "type": "string",
+                              "enum": [
+                                "SEARCH",
+                                "CREDIT"
+                              ]
+                            },
                             "providerSearchesRemaining": {
                               "anyOf": [
                                 {
@@ -26510,6 +26536,7 @@
                             "credentialSource",
                             "discoveryCredits",
                             "providerSearches",
+                            "providerUnit",
                             "providerSearchesRemaining",
                             "ignored",
                             "requiresConfirmation",
@@ -28481,6 +28508,14 @@
                               "minimum": 0,
                               "maximum": 9007199254740991
                             },
+                            "providerUnit": {
+                              "default": "SEARCH",
+                              "type": "string",
+                              "enum": [
+                                "SEARCH",
+                                "CREDIT"
+                              ]
+                            },
                             "providerSearchesRemaining": {
                               "anyOf": [
                                 {
@@ -28521,6 +28556,7 @@
                             "credentialSource",
                             "discoveryCredits",
                             "providerSearches",
+                            "providerUnit",
                             "providerSearchesRemaining",
                             "ignored",
                             "requiresConfirmation",
@@ -29662,6 +29698,14 @@
                               "minimum": 0,
                               "maximum": 9007199254740991
                             },
+                            "providerUnit": {
+                              "default": "SEARCH",
+                              "type": "string",
+                              "enum": [
+                                "SEARCH",
+                                "CREDIT"
+                              ]
+                            },
                             "providerSearchesRemaining": {
                               "anyOf": [
                                 {
@@ -29702,6 +29746,7 @@
                             "credentialSource",
                             "discoveryCredits",
                             "providerSearches",
+                            "providerUnit",
                             "providerSearchesRemaining",
                             "ignored",
                             "requiresConfirmation",
@@ -30870,6 +30915,14 @@
                               "minimum": 0,
                               "maximum": 9007199254740991
                             },
+                            "providerUnit": {
+                              "default": "SEARCH",
+                              "type": "string",
+                              "enum": [
+                                "SEARCH",
+                                "CREDIT"
+                              ]
+                            },
                             "providerSearchesRemaining": {
                               "anyOf": [
                                 {
@@ -30910,6 +30963,7 @@
                             "credentialSource",
                             "discoveryCredits",
                             "providerSearches",
+                            "providerUnit",
                             "providerSearchesRemaining",
                             "ignored",
                             "requiresConfirmation",
@@ -39130,6 +39184,10 @@
                               "null"
                             ]
                           },
+                          "isDefault": {
+                            "default": false,
+                            "type": "boolean"
+                          },
                           "createdAt": {
                             "type": "string",
                             "format": "date-time",
@@ -39147,6 +39205,7 @@
                           "lastErrorAt",
                           "lastErrorCode",
                           "lastErrorMessage",
+                          "isDefault",
                           "createdAt"
                         ],
                         "additionalProperties": false
@@ -39160,7 +39219,8 @@
                           "key": {
                             "type": "string",
                             "enum": [
-                              "hunter"
+                              "hunter",
+                              "apollo"
                             ]
                           },
                           "name": {
@@ -39413,7 +39473,8 @@
                   "provider": {
                     "type": "string",
                     "enum": [
-                      "hunter"
+                      "hunter",
+                      "apollo"
                     ]
                   },
                   "apiKey": {
@@ -39508,6 +39569,10 @@
                         "null"
                       ]
                     },
+                    "isDefault": {
+                      "default": false,
+                      "type": "boolean"
+                    },
                     "createdAt": {
                       "type": "string",
                       "format": "date-time",
@@ -39525,6 +39590,7 @@
                     "lastErrorAt",
                     "lastErrorCode",
                     "lastErrorMessage",
+                    "isDefault",
                     "createdAt"
                   ],
                   "additionalProperties": false
@@ -39696,6 +39762,10 @@
                         "null"
                       ]
                     },
+                    "isDefault": {
+                      "default": false,
+                      "type": "boolean"
+                    },
                     "createdAt": {
                       "type": "string",
                       "format": "date-time",
@@ -39713,6 +39783,168 @@
                     "lastErrorAt",
                     "lastErrorCode",
                     "lastErrorMessage",
+                    "isDefault",
+                    "createdAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem details (RFC 9457) with a stable `code`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/integrations/{connectionId}/default": {
+      "post": {
+        "tags": [
+          "Integrations"
+        ],
+        "summary": "Make this data-provider key the default for discovery and enrichment (ADR-0056)",
+        "operationId": "post_workspaces_workspaceId_integrations_connectionId_default",
+        "description": "Permission: `integrations.manage`. 403 WORKSPACE_RESTRICTED while the workspace is read-only or pending deletion.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "connectionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Requested-With",
+            "in": "header",
+            "required": true,
+            "description": "CSRF defence: must be `lga-web` on every state-changing request (08 §8).",
+            "schema": {
+              "type": "string",
+              "const": "lga-web"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "provider": {
+                      "type": "string"
+                    },
+                    "category": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "secretHint": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "lastUsedAt": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "lastTestedAt": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "lastErrorAt": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "lastErrorCode": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "lastErrorMessage": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "isDefault": {
+                      "default": false,
+                      "type": "boolean"
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "provider",
+                    "category",
+                    "status",
+                    "secretHint",
+                    "lastUsedAt",
+                    "lastTestedAt",
+                    "lastErrorAt",
+                    "lastErrorCode",
+                    "lastErrorMessage",
+                    "isDefault",
                     "createdAt"
                   ],
                   "additionalProperties": false
@@ -39931,6 +40163,10 @@
                             "null"
                           ]
                         },
+                        "isDefault": {
+                          "default": false,
+                          "type": "boolean"
+                        },
                         "createdAt": {
                           "type": "string",
                           "format": "date-time",
@@ -39948,6 +40184,7 @@
                         "lastErrorAt",
                         "lastErrorCode",
                         "lastErrorMessage",
+                        "isDefault",
                         "createdAt"
                       ],
                       "additionalProperties": false
@@ -40019,7 +40256,8 @@
                     "provider": {
                       "type": "string",
                       "enum": [
-                        "hunter"
+                        "hunter",
+                        "apollo"
                       ]
                     },
                     "providerName": {

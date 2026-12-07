@@ -22,6 +22,7 @@ import {
   type DataProviderKey,
   ProviderCaller,
   ProviderError,
+  providerDefinition,
 } from '../../integrations/index.js';
 import {
   buildEstimate,
@@ -402,6 +403,7 @@ export class DiscoveryService {
         ignored: search.value.ignored,
         now: new Date(),
         credentialSource: connection.source,
+        providerUnit: providerDefinition(connection.provider)?.discoveryUnit ?? 'SEARCH',
       });
       await access.db.discoveryRun.updateMany({
         where: {

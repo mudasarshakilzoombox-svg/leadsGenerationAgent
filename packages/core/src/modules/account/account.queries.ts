@@ -7,7 +7,12 @@ import { PrismaService } from '../../database/prisma.service.js';
 import { isPlanKey, PLAN_KEYS, PLANS } from '../../platform/billing/plans.js';
 import type { WorkspaceAccess } from '../../tenancy/workspace-access.service.js';
 import { CreditsService } from '../billing/index.js';
-import { connectionSelect, providerCatalog, toProviderConnection } from '../integrations/index.js';
+import {
+  connectionSelect,
+  effectiveDefaultId,
+  providerCatalog,
+  toProviderConnection,
+} from '../integrations/index.js';
 import { SeatPolicy } from '../workspaces/index.js';
 
 @Injectable()
@@ -59,8 +64,9 @@ export class AccountQueries {
       }),
     ]);
     const iso = (d: Date | null) => d?.toISOString() ?? null;
+    const defaultId = effectiveDefaultId(providers);
     return {
-      providers: providers.map(toProviderConnection),
+      providers: providers.map((p) => toProviderConnection(p, defaultId)),
       catalog: providerCatalog(this.env.INTEGRATIONS_MODE),
       mailboxes: mailboxes.map((m) => ({ ...m, lastSyncedAt: iso(m.lastSyncedAt) })),
       calendars,

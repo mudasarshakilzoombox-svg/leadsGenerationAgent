@@ -700,6 +700,11 @@ export const ROUTE_DOCS: Record<string, RouteDoc> = {
     body: RotateCredentialsRequestSchema,
     response: ProviderConnectionSchema,
   },
+  'POST workspaces/:workspaceId/integrations/:connectionId/default': {
+    tag: 'Integrations',
+    summary: 'Make this data-provider key the default for discovery and enrichment (ADR-0056)',
+    response: ProviderConnectionSchema,
+  },
   'POST workspaces/:workspaceId/integrations/:connectionId/revoke': {
     tag: 'Integrations',
     summary: 'Revoke the connection and destroy the stored key',
@@ -877,7 +882,7 @@ export const ROUTE_DOCS: Record<string, RouteDoc> = {
   'POST workspaces/:workspaceId/contacts/enrich': {
     tag: 'Enrichment',
     summary:
-      'Find missing emails (own Hunter key: 0 credits; ours: 1 credit per email found, ADR-0055)',
+      'Find missing emails (own data-provider key: 0 credits; our Hunter key: 1 credit per email found, ADR-0055)',
     body: ContactIdsRequestSchema,
     response: EnrichmentRequestResultSchema,
   },
@@ -889,7 +894,7 @@ export const ROUTE_DOCS: Record<string, RouteDoc> = {
   'POST workspaces/:workspaceId/companies/enrich': {
     tag: 'Enrichment',
     summary:
-      'Fill missing company details (own Hunter key: 0 credits; ours: 1 credit when fields are filled)',
+      'Fill missing company details (own data-provider key: 0 credits; ours: 1 credit when fields are filled)',
     body: CompanyIdsRequestSchema,
     response: EnrichmentRequestResultSchema,
   },

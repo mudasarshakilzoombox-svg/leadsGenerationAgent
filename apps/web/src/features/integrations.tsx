@@ -4,6 +4,7 @@
 // calendars. Provider keys are write-only: the page sends them once and only ever shows the last
 // 4 characters. Owners and Admins add, test, replace and revoke keys; everyone else reads. A data
 // provider key is optional: without one, our own key is used and paid in credits (ADR-0055).
+// With several data keys, Owners and Admins mark the one every data action uses (ADR-0056).
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
@@ -17,6 +18,7 @@ import {
   type ProviderConnection,
   ProviderConnectionSchema,
 } from '@lga/contracts';
+import { Badge } from '@lga/ui/components/badge';
 import { Button } from '@lga/ui/components/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@lga/ui/components/card';
 import {
@@ -53,6 +55,7 @@ import {
   Plug,
   Plus,
   RefreshCw,
+  Star,
   Trash2,
 } from 'lucide-react';
 import Link from 'next/link';
@@ -204,11 +207,16 @@ function useProviderCache() {
           : old,
       );
     },
+    async reload() {
+      await Promise.all([invalidateSource(), queryClient.invalidateQueries({ queryKey: key })]);
+    },
     remove(id: string) {
       void invalidateSource();
       queryClient.setQueryData<Integrations>(key, (old) =>
         old ? { ...old, providers: old.providers.filter((p) => p.id !== id) } : old,
       );
+      // Revoking the default makes the next-oldest key the default.
+      void queryClient.invalidateQueries({ queryKey: key });
     },
   };
 }
@@ -233,6 +241,8 @@ export function DataProviders({
   const [revoking, setRevoking] = useState<ProviderConnection | null>(null);
   const connected = new Set(providers.map((p) => p.provider));
   const addable = catalog.filter((c) => !connected.has(c.key));
+  // The default only matters once there is a choice.
+  const choosing = providers.filter((p) => p.category === 'DATA').length > 1;
 
   const action = !canManage ? null : catalog.length === 0 ? (
     <ComingSoon
@@ -251,7 +261,7 @@ export function DataProviders({
     <Section
       icon={Database}
       title="Data providers"
-      description="Optional. Connect your own key for discovery and email finding and your provider bills you directly, with no credits used here."
+      description="Optional. Connect your own Hunter or Apollo key for discovery and email finding and your provider bills you directly, with no credits used here."
       action={action}
     >
       {/* The source, not the list: a connection outside the catalog is not a usable key. */}
@@ -277,11 +287,17 @@ export function DataProviders({
               connection={p}
               name={nameOf(p.provider, catalog)}
               canManage={canManage && catalog.some((c) => c.key === p.provider)}
+              showDefault={choosing}
               onReplace={() => setReplacing(p)}
               onRevoke={() => setRevoking(p)}
             />
           ))}
         </ul>
+      )}
+      {choosing && (
+        <p className="text-xs text-muted-foreground">
+          Discovery, Find email and Enrich company use the default key.
+        </p>
       )}
       {!canManage && (
         <p className="text-xs text-muted-foreground">
@@ -291,6 +307,8 @@ export function DataProviders({
       {canManage && (
         <>
           <AddProviderDialog
+            // A fresh form when the providers left to add change (the first one is preselected).
+            key={addable.map((c) => c.key).join()}
             open={adding}
             onOpenChange={setAdding}
             catalog={addable.length > 0 ? addable : catalog}
@@ -315,17 +333,20 @@ function ProviderRow({
   connection: p,
   name,
   canManage,
+  showDefault,
   onReplace,
   onRevoke,
 }: {
   connection: ProviderConnection;
   name: string;
   canManage: boolean;
+  showDefault: boolean;
   onReplace: () => void;
   onRevoke: () => void;
 }) {
   const cache = useProviderCache();
   const [testing, setTesting] = useState(false);
+  const [defaulting, setDefaulting] = useState(false);
   const details = [
     humanize(p.category),
     p.secretHint ? `key •••• ${p.secretHint}` : null,
@@ -349,11 +370,32 @@ function ProviderRow({
     }
   }
 
+  async function makeDefault() {
+    setDefaulting(true);
+    try {
+      await api(`${cache.base}/${p.id}/default`, ProviderConnectionSchema, { method: 'POST' });
+      // Every row's flag changes, so reload the list rather than patching one row.
+      await cache.reload();
+      toast.success(`${name} is now the default data provider.`);
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setDefaulting(false);
+    }
+  }
+
   return (
     <li className="py-3">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="truncate text-sm font-medium">{name}</p>
+          <p className="flex min-w-0 items-center gap-2 text-sm font-medium">
+            <span className="truncate">{name}</span>
+            {showDefault && p.isDefault && (
+              <Badge variant="secondary" className="shrink-0">
+                Default
+              </Badge>
+            )}
+          </p>
           {/* Relative times can cross a minute between server and browser render. */}
           <p className="text-xs break-words text-muted-foreground" suppressHydrationWarning>
             {details.join(' · ')}
@@ -372,12 +414,20 @@ function ProviderRow({
                   size="icon"
                   className="size-11 sm:size-9"
                   aria-label={`Actions for ${name}`}
-                  disabled={testing}
+                  disabled={testing || defaulting}
                 >
                   <MoreHorizontal className="size-4" aria-hidden />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
+                {showDefault && !p.isDefault && (
+                  <DropdownMenuItem
+                    className="min-h-11 sm:min-h-8"
+                    onSelect={() => void makeDefault()}
+                  >
+                    <Star className="size-4" aria-hidden /> Make default
+                  </DropdownMenuItem>
+                )}
                 <DropdownMenuItem className="min-h-11 sm:min-h-8" onSelect={() => void test()}>
                   <RefreshCw className="size-4" aria-hidden /> Test connection
                 </DropdownMenuItem>

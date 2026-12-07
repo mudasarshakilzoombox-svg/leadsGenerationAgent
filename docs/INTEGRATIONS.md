@@ -109,8 +109,8 @@ flowchart LR
 | **LLM** | Extraction, ICP, copy, classification | Anthropic (Claude) **and** OpenAI behind `AiGateway` | Others via new adapter | 0–1 | Platform-managed |
 | **Website fetching** | Crawl customer site, company homepages | SafeFetch + `htmlparser2` with in-house boilerplate removal (ADR-0041; cheerio and readability not used) | Hosted renderer (Firecrawl, ScrapingBee) for JS-heavy sites | 1 | n/a / platform |
 | **Web search** | News, triggers, lookalike discovery | Brave Search API **or** Tavily | Exa, SerpAPI | 2 | Platform-managed |
-| **Company and people data** | Discovery and enrichment | **Hunter.io (Discover + Domain Search), implemented P2.3 (ADR-0047)**; Apollo.io API (people and organization search, enrichment) | People Data Labs, Lusha, Snov.io, Crunchbase (firmographics) | 2 | **BYOK first**; our Hunter key as fallback (§8, ADR-0055) |
-| **Email finding** | Find business email for a person at a domain | Hunter.io (domain search, email finder) | Provider-native (Apollo), Snov.io, Dropcontact | 2 | BYOK; our Hunter key as fallback (ADR-0055) |
+| **Company and people data** | Discovery and enrichment | **Hunter.io (Discover + Domain Search), implemented P2.3 (ADR-0047)**; **Apollo.io (company search, people search + bulk match, organization enrich), adapter and fake built, real mode after Apollo's written OK (ADR-0056)** | People Data Labs, Lusha, Snov.io, Crunchbase (firmographics) | 2 | **BYOK first**; our Hunter key as fallback (§8, ADR-0055) |
+| **Email finding** | Find business email for a person at a domain | Hunter.io (domain search, email finder); Apollo.io (people match, ADR-0056) | Snov.io, Dropcontact | 2 | BYOK (the workspace's default data key, ADR-0056); our Hunter key as fallback (ADR-0055) |
 | **Email verification** | Validate deliverability before sending | **Lowest-cost reliable verifier**: MillionVerifier **or** Bouncer (evaluate accuracy on a labeled sample) | ZeroBounce, NeverBounce, Kickbox | 2 | Platform-managed, 1 credit per email (target cost ≤ $0.004) |
 | **Local business discovery** | SMB targets (agencies, clinics, trades) | Google Places API (New): text search | Yelp Fusion | Later | Platform-managed. ToS limits storage |
 | **Technographics** | Tech-stack signals | (provider-native fields first) | BuiltWith, Wappalyzer API | Later | BYOK |
@@ -193,6 +193,7 @@ flowchart LR
 ```
 
 - The waterfall order is per-workspace configuration. It stops at the first verified result to save credits.
+- **Not built yet (V1, DISC-07).** Today a workspace with several data keys uses its **default** key for discovery, Find email and Enrich company: the one an Owner or Admin marked on Channels, else the first connected (ADR-0056). Keys are never chained.
 - Before any paid call: dedupe against existing `contacts` and `companies`, check `suppressions` (email hash and domain), check ICP exclusions and the country policy.
 - Credit estimate shown to the user before large runs. A `CONFIRM_SPEND` task is created above the workspace's threshold.
 
@@ -358,6 +359,7 @@ Complete one entry per provider before building its adapter:
 | Provider | Category | Status | Date | Notes |
 |----------|----------|--------|------|-------|
 | Hunter.io | Email finding / company data (BYOK) | **Adopt** (catalog and fake in P2.1; real adapter in P2.3) | 2026-12-01 | Gate 1 choice: ToS §4 allows API use through a third-party product. Storage/cache limits and the live request shape (`GET /v2/account`, `X-API-KEY`) are confirmed with the P2.3 adapter (ADR-0044) |
+| Apollo.io | Company and people data, email finding (BYOK only, never our fallback) | **Build; real mode after Apollo's written OK** (owner, 2026-12-07) | 2026-12-07 | Adapter, fake and `provider:check apollo` built (ADR-0056). ToS §3(g)(i)(1) ("may not provide access to any API to a third party") needs Apollo's written answer for use inside our product, and which plans include the API (LONG_LEAD_TASKS item 14). Each revealed email costs the customer an Apollo credit; the estimate shows Apollo credits |
 | MillionVerifier (Bouncer fallback) | Email verification (platform-managed) | **Adopt** (owner, 2026-12-04; adapter and fake in P2.6, live check pending) | 2026-12-04 | Single checks per address (ADR-0050). Mapping: ok → VALID, catch_all → CATCH_ALL, invalid → INVALID, disposable → DISPOSABLE, unknown → UNKNOWN, role flag on ok/catch_all → ROLE; `error` is a provider failure |
 
 ---

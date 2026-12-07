@@ -14,6 +14,7 @@ import type { PrismaClient } from '../../src/generated/prisma/client.js';
 import { AuditService } from '../../src/modules/audit/index.js';
 import { CreditsService, PlanLimitPolicy } from '../../src/modules/billing/index.js';
 import { SuppressionChecker, suppressionEmailHash } from '../../src/modules/compliance/index.js';
+import { createApolloFake } from '../../src/modules/integrations/infrastructure/providers/apollo/apollo.fake.js';
 import { createHunterFake } from '../../src/modules/integrations/infrastructure/providers/hunter/hunter.fake.js';
 import {
   CredentialVault,
@@ -53,6 +54,7 @@ let prisma: PrismaClient;
 let redis: Redis;
 let W: TenantFixture;
 let fake: ReturnType<typeof createHunterFake>;
+let apolloFake: ReturnType<typeof createApolloFake>;
 let caller: ProviderCaller;
 let runner: DiscoveryRunner;
 let credits: CreditsService;
@@ -182,6 +184,7 @@ beforeEach(async () => {
   await redis.flushdb();
   W = await createTenantFixture(prisma, 'discovery');
   fake = createHunterFake();
+  apolloFake = createApolloFake();
   const service = asPrismaService(prisma);
   caller = new ProviderCaller(
     service,
@@ -189,7 +192,7 @@ beforeEach(async () => {
     new SharedCircuitBreaker(redis, env, logger),
     new RateLimiter(redis, env),
     new ProviderCallRecorder(service),
-    { for: () => fake },
+    { for: (provider) => (provider === 'apollo' ? apolloFake : fake) },
     new DataSourceRecorder(service),
     logger,
   );
@@ -607,6 +610,85 @@ describe('DiscoveryRunner on our own Hunter key (ADR-0055)', () => {
     expect(
       await prisma.usageLedger.count({ where: { workspaceId: W.workspaceId, status: 'RESERVED' } }),
     ).toBe(0);
+  });
+});
+
+describe('DiscoveryRunner on an Apollo key (ADR-0056)', () => {
+  it('admits Apollo people with provenance, skipping suppressed and excluded companies before paying', async () => {
+    await prisma.suppression.create({
+      data: { workspaceId: W.workspaceId, domain: 'competitor.example', reason: 'COMPETITOR' },
+    });
+    const id = uuidv7();
+    const sealed = vault.seal(W.workspaceId, id, 'fake_ok_apollo');
+    await prisma.providerConnection.create({
+      data: {
+        id,
+        workspaceId: W.workspaceId,
+        provider: 'apollo',
+        category: 'DATA',
+        credentialsEncrypted: sealed.bytes,
+        keyVersion: sealed.keyVersion,
+        secretHint: sealed.hint,
+        isDefault: true,
+      },
+    });
+    const run = await prisma.discoveryRun.create({
+      data: {
+        workspaceId: W.workspaceId,
+        businessProfileId: W.ids.businessProfile,
+        icpId: W.ids.icp,
+        personaIds: [],
+        provider: 'apollo',
+        providerConnectionId: id,
+        status: 'QUEUED',
+        queryPlan: plan(),
+        createdByUserId: W.ownerId,
+      },
+    });
+
+    await expect(runner.run(ref(run.id))).resolves.toBe('completed');
+
+    const done = await runRow(run.id);
+    // 11 companies, juniper-legal.test (excluded) removed by the adapter; competitor.example
+    // suppressed before any paid call; empty-harbor.test has nobody; 8 companies × 3 people.
+    expect(done).toMatchObject({
+      status: 'COMPLETED',
+      companiesTotal: 10,
+      companiesProcessed: 10,
+      resultsNew: 24,
+      resultsSuppressed: 1,
+      errorCode: null,
+    });
+    const searched = apolloFake.calls.filter((c) => c.path === '/api/v1/mixed_people/api_search');
+    expect(searched).toHaveLength(9);
+    // Bulk match (the paid reveal) only where the free search found someone.
+    expect(apolloFake.calls.filter((c) => c.path === '/api/v1/people/bulk_match')).toHaveLength(8);
+    expect(fake.calls).toEqual([]);
+
+    const discovered = await prisma.contact.findMany({
+      where: { workspaceId: W.workspaceId, source: 'DISCOVERY' },
+      select: { id: true, email: true, seniority: true },
+    });
+    expect(discovered).toHaveLength(24);
+    // Unavailable addresses and addresses at other companies are never imported.
+    expect(discovered.some((c) => c.email?.startsWith('lena.varga@'))).toBe(false);
+    expect(discovered.some((c) => c.email?.endsWith('@previous-employer.test'))).toBe(false);
+    const provenance = await prisma.fieldProvenance.findMany({
+      where: { workspaceId: W.workspaceId, contactId: { in: discovered.map((c) => c.id) } },
+      select: { contactId: true, field: true, dataSourceId: true },
+    });
+    for (const c of discovered) {
+      expect(provenance.filter((p) => p.contactId === c.id).map((p) => p.field)).toContain('email');
+    }
+    const sources = await prisma.dataSource.findMany({
+      where: { id: { in: [...new Set(provenance.map((p) => p.dataSourceId))] } },
+      select: { provider: true, providerConnectionId: true },
+    });
+    expect(sources.every((s) => s.provider === 'apollo' && s.providerConnectionId === id)).toBe(
+      true,
+    );
+    // The workspace's own key: no credits.
+    expect(await prisma.usageLedger.count({ where: { workspaceId: W.workspaceId } })).toBe(0);
   });
 });
 

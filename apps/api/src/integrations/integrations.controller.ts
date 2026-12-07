@@ -96,6 +96,21 @@ export class IntegrationsController {
     return this.connections.rotate(access, connectionId, body, meta);
   }
 
+  /**
+   * Make this data-provider key the workspace's default (ADR-0056): discovery, Find email and
+   * Enrich company use it. Marking the current default again is a no-op.
+   */
+  @Post(':connectionId/default')
+  @RequirePermission('integrations.manage')
+  @HttpCode(200)
+  async setDefault(
+    @Param('connectionId', UuidParamPipe) connectionId: string,
+    @CurrentAccess() access: WorkspaceAccess,
+    @Meta() meta: RequestMeta,
+  ): Promise<ProviderConnection> {
+    return this.connections.setDefault(access, connectionId, meta);
+  }
+
   /** Revoke and destroy the stored key. Idempotent. */
   @Post(':connectionId/revoke')
   @RequirePermission('integrations.manage')

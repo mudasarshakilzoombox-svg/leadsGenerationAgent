@@ -6,10 +6,12 @@
 import { randomBytes } from 'node:crypto';
 import { QUEUE_NAMES } from '@lga/contracts';
 import {
+  CredentialVault,
   PLATFORM_CREDENTIALS,
   type PlatformCredentials,
   QueueRegistry,
   SharedCircuitBreaker,
+  uuidv7,
 } from '@lga/core';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Harness, type TestUser } from '../auth/harness.js';
@@ -185,8 +187,19 @@ describe('without a workspace key: our own Hunter key and credits (ADR-0055)', (
 
   it('refuses to start when a key was connected after the estimate', async () => {
     const run = await planned();
+    // A usable key (keyless rows never count, ADR-0056).
+    const id = uuidv7();
+    const sealed = h.app.get(CredentialVault).seal(workspaceId, id, 'fake_ok_late_key');
     const conn = await h.prisma.providerConnection.create({
-      data: { workspaceId, provider: 'hunter', category: 'DATA' },
+      data: {
+        id,
+        workspaceId,
+        provider: 'hunter',
+        category: 'DATA',
+        credentialsEncrypted: sealed.bytes,
+        keyVersion: sealed.keyVersion,
+        secretHint: sealed.hint,
+      },
     });
     try {
       const res = await owner.client.post(

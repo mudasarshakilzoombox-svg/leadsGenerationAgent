@@ -343,6 +343,7 @@ Acceptance criteria (AC) are written to be testable. "User" means any role allow
 - AC1: Owners and Admins can add an API key for a supported data provider. The key is tested on save and stored encrypted, and only the last 4 characters are ever shown.
 - AC2: An invalid or expired key shows status "Error" with the provider's message and a link to fix it.
 - AC3 (ADR-0055): Connecting a key is optional. Without one, the Channels page says our Hunter account is used and what it costs in credits. A key in "Error" is never silently replaced by ours.
+- AC4 (ADR-0056): Supported providers are Hunter and Apollo (Apollo in real mode after Apollo's written approval). With several data keys, Owners and Admins mark one as the default, which discovery, Find email and Enrich company use. Until one is marked, the first key connected is the default.
 
 **DISC-02 Search plan and estimate** (MVP)
 - AC1: From an Active ICP, the system builds provider search filters that the user can review and edit before running.
@@ -370,7 +371,7 @@ Acceptance criteria (AC) are written to be testable. "User" means any role allow
 **DISC-06 Manual contact add and edit** (MVP)
 - AC1: The user can add a single contact (lawful basis required) and edit contact fields. Edits are audited.
 
-**DISC-07 Additional providers and waterfall** (V1) · **DISC-08 Lookalike discovery from web search** (Future) · **DISC-09 Local business discovery** (Future)
+**DISC-07 Additional providers and waterfall** (V1; the second provider, Apollo, and the default provider were pulled forward on 2026-12-07, ADR-0056; the waterfall stays V1) · **DISC-08 Lookalike discovery from web search** (Future) · **DISC-09 Local business discovery** (Future)
 
 ### 6.6 Lead enrichment and verification (`ENR`)
 

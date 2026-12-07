@@ -6,6 +6,8 @@ import {
   PROVIDER_DEFINITIONS,
   providerDefinition,
 } from './provider-registry.js';
+import { apolloAdapter } from './providers/apollo/apollo.adapter.js';
+import { createApolloFake } from './providers/apollo/apollo.fake.js';
 import { googleGmailAdapter } from './providers/google-gmail/google-gmail.adapter.js';
 import { createGoogleGmailFake } from './providers/google-gmail/google-gmail.fake.js';
 import { hunterAdapter } from './providers/hunter/hunter.adapter.js';
@@ -18,6 +20,7 @@ import type { ProviderTransport, ProviderTransports } from './transport.js';
 
 export const PROVIDER_ADAPTERS: Readonly<Record<ProviderKey, ProviderAdapter>> = {
   hunter: hunterAdapter,
+  apollo: apolloAdapter,
   millionverifier: millionVerifierAdapter,
   microsoft_graph: microsoftGraphAdapter,
   google_gmail: googleGmailAdapter,
@@ -29,6 +32,7 @@ export function providerAdapter(key: string): ProviderAdapter | null {
 
 const FAKES: Readonly<Record<ProviderKey, () => ProviderTransport>> = {
   hunter: () => createHunterFake(),
+  apollo: () => createApolloFake(),
   millionverifier: () => createMillionVerifierFake(),
   microsoft_graph: () => createMicrosoftGraphFake(),
   google_gmail: () => createGoogleGmailFake(),

@@ -1,0 +1,616 @@
+{
+  "_fixture": "Apollo POST /api/v1/mixed_companies/search, 200: 100 companies (drives the >500-contacts confirmation). Picked when the plan's keywords include 'bulk'. Shape from Apollo's public API docs (read 2026-12-07); not recorded from the live API yet. Re-record with `pnpm --filter @lga/core provider:check apollo --record` once real mode is approved (ADR-0056).",
+  "status": 200,
+  "headers": {},
+  "body": {
+    "pagination": {
+      "page": 1,
+      "per_page": 100,
+      "total_entries": 4210,
+      "total_pages": 43
+    },
+    "accounts": [],
+    "organizations": [
+      {
+        "id": "org-bulk-001.test",
+        "name": "Bulk Company 001",
+        "website_url": "http://www.bulk-001.test",
+        "primary_domain": "bulk-001.test"
+      },
+      {
+        "id": "org-bulk-002.test",
+        "name": "Bulk Company 002",
+        "website_url": "http://www.bulk-002.test",
+        "primary_domain": "bulk-002.test"
+      },
+      {
+        "id": "org-bulk-003.test",
+        "name": "Bulk Company 003",
+        "website_url": "http://www.bulk-003.test",
+        "primary_domain": "bulk-003.test"
+      },
+      {
+        "id": "org-bulk-004.test",
+        "name": "Bulk Company 004",
+        "website_url": "http://www.bulk-004.test",
+        "primary_domain": "bulk-004.test"
+      },
+      {
+        "id": "org-bulk-005.test",
+        "name": "Bulk Company 005",
+        "website_url": "http://www.bulk-005.test",
+        "primary_domain": "bulk-005.test"
+      },
+      {
+        "id": "org-bulk-006.test",
+        "name": "Bulk Company 006",
+        "website_url": "http://www.bulk-006.test",
+        "primary_domain": "bulk-006.test"
+      },
+      {
+        "id": "org-bulk-007.test",
+        "name": "Bulk Company 007",
+        "website_url": "http://www.bulk-007.test",
+        "primary_domain": "bulk-007.test"
+      },
+      {
+        "id": "org-bulk-008.test",
+        "name": "Bulk Company 008",
+        "website_url": "http://www.bulk-008.test",
+        "primary_domain": "bulk-008.test"
+      },
+      {
+        "id": "org-bulk-009.test",
+        "name": "Bulk Company 009",
+        "website_url": "http://www.bulk-009.test",
+        "primary_domain": "bulk-009.test"
+      },
+      {
+        "id": "org-bulk-010.test",
+        "name": "Bulk Company 010",
+        "website_url": "http://www.bulk-010.test",
+        "primary_domain": "bulk-010.test"
+      },
+      {
+        "id": "org-bulk-011.test",
+        "name": "Bulk Company 011",
+        "website_url": "http://www.bulk-011.test",
+        "primary_domain": "bulk-011.test"
+      },
+      {
+        "id": "org-bulk-012.test",
+        "name": "Bulk Company 012",
+        "website_url": "http://www.bulk-012.test",
+        "primary_domain": "bulk-012.test"
+      },
+      {
+        "id": "org-bulk-013.test",
+        "name": "Bulk Company 013",
+        "website_url": "http://www.bulk-013.test",
+        "primary_domain": "bulk-013.test"
+      },
+      {
+        "id": "org-bulk-014.test",
+        "name": "Bulk Company 014",
+        "website_url": "http://www.bulk-014.test",
+        "primary_domain": "bulk-014.test"
+      },
+      {
+        "id": "org-bulk-015.test",
+        "name": "Bulk Company 015",
+        "website_url": "http://www.bulk-015.test",
+        "primary_domain": "bulk-015.test"
+      },
+      {
+        "id": "org-bulk-016.test",
+        "name": "Bulk Company 016",
+        "website_url": "http://www.bulk-016.test",
+        "primary_domain": "bulk-016.test"
+      },
+      {
+        "id": "org-bulk-017.test",
+        "name": "Bulk Company 017",
+        "website_url": "http://www.bulk-017.test",
+        "primary_domain": "bulk-017.test"
+      },
+      {
+        "id": "org-bulk-018.test",
+        "name": "Bulk Company 018",
+        "website_url": "http://www.bulk-018.test",
+        "primary_domain": "bulk-018.test"
+      },
+      {
+        "id": "org-bulk-019.test",
+        "name": "Bulk Company 019",
+        "website_url": "http://www.bulk-019.test",
+        "primary_domain": "bulk-019.test"
+      },
+      {
+        "id": "org-bulk-020.test",
+        "name": "Bulk Company 020",
+        "website_url": "http://www.bulk-020.test",
+        "primary_domain": "bulk-020.test"
+      },
+      {
+        "id": "org-bulk-021.test",
+        "name": "Bulk Company 021",
+        "website_url": "http://www.bulk-021.test",
+        "primary_domain": "bulk-021.test"
+      },
+      {
+        "id": "org-bulk-022.test",
+        "name": "Bulk Company 022",
+        "website_url": "http://www.bulk-022.test",
+        "primary_domain": "bulk-022.test"
+      },
+      {
+        "id": "org-bulk-023.test",
+        "name": "Bulk Company 023",
+        "website_url": "http://www.bulk-023.test",
+        "primary_domain": "bulk-023.test"
+      },
+      {
+        "id": "org-bulk-024.test",
+        "name": "Bulk Company 024",
+        "website_url": "http://www.bulk-024.test",
+        "primary_domain": "bulk-024.test"
+      },
+      {
+        "id": "org-bulk-025.test",
+        "name": "Bulk Company 025",
+        "website_url": "http://www.bulk-025.test",
+        "primary_domain": "bulk-025.test"
+      },
+      {
+        "id": "org-bulk-026.test",
+        "name": "Bulk Company 026",
+        "website_url": "http://www.bulk-026.test",
+        "primary_domain": "bulk-026.test"
+      },
+      {
+        "id": "org-bulk-027.test",
+        "name": "Bulk Company 027",
+        "website_url": "http://www.bulk-027.test",
+        "primary_domain": "bulk-027.test"
+      },
+      {
+        "id": "org-bulk-028.test",
+        "name": "Bulk Company 028",
+        "website_url": "http://www.bulk-028.test",
+        "primary_domain": "bulk-028.test"
+      },
+      {
+        "id": "org-bulk-029.test",
+        "name": "Bulk Company 029",
+        "website_url": "http://www.bulk-029.test",
+        "primary_domain": "bulk-029.test"
+      },
+      {
+        "id": "org-bulk-030.test",
+        "name": "Bulk Company 030",
+        "website_url": "http://www.bulk-030.test",
+        "primary_domain": "bulk-030.test"
+      },
+      {
+        "id": "org-bulk-031.test",
+        "name": "Bulk Company 031",
+        "website_url": "http://www.bulk-031.test",
+        "primary_domain": "bulk-031.test"
+      },
+      {
+        "id": "org-bulk-032.test",
+        "name": "Bulk Company 032",
+        "website_url": "http://www.bulk-032.test",
+        "primary_domain": "bulk-032.test"
+      },
+      {
+        "id": "org-bulk-033.test",
+        "name": "Bulk Company 033",
+        "website_url": "http://www.bulk-033.test",
+        "primary_domain": "bulk-033.test"
+      },
+      {
+        "id": "org-bulk-034.test",
+        "name": "Bulk Company 034",
+        "website_url": "http://www.bulk-034.test",
+        "primary_domain": "bulk-034.test"
+      },
+      {
+        "id": "org-bulk-035.test",
+        "name": "Bulk Company 035",
+        "website_url": "http://www.bulk-035.test",
+        "primary_domain": "bulk-035.test"
+      },
+      {
+        "id": "org-bulk-036.test",
+        "name": "Bulk Company 036",
+        "website_url": "http://www.bulk-036.test",
+        "primary_domain": "bulk-036.test"
+      },
+      {
+        "id": "org-bulk-037.test",
+        "name": "Bulk Company 037",
+        "website_url": "http://www.bulk-037.test",
+        "primary_domain": "bulk-037.test"
+      },
+      {
+        "id": "org-bulk-038.test",
+        "name": "Bulk Company 038",
+        "website_url": "http://www.bulk-038.test",
+        "primary_domain": "bulk-038.test"
+      },
+      {
+        "id": "org-bulk-039.test",
+        "name": "Bulk Company 039",
+        "website_url": "http://www.bulk-039.test",
+        "primary_domain": "bulk-039.test"
+      },
+      {
+        "id": "org-bulk-040.test",
+        "name": "Bulk Company 040",
+        "website_url": "http://www.bulk-040.test",
+        "primary_domain": "bulk-040.test"
+      },
+      {
+        "id": "org-bulk-041.test",
+        "name": "Bulk Company 041",
+        "website_url": "http://www.bulk-041.test",
+        "primary_domain": "bulk-041.test"
+      },
+      {
+        "id": "org-bulk-042.test",
+        "name": "Bulk Company 042",
+        "website_url": "http://www.bulk-042.test",
+        "primary_domain": "bulk-042.test"
+      },
+      {
+        "id": "org-bulk-043.test",
+        "name": "Bulk Company 043",
+        "website_url": "http://www.bulk-043.test",
+        "primary_domain": "bulk-043.test"
+      },
+      {
+        "id": "org-bulk-044.test",
+        "name": "Bulk Company 044",
+        "website_url": "http://www.bulk-044.test",
+        "primary_domain": "bulk-044.test"
+      },
+      {
+        "id": "org-bulk-045.test",
+        "name": "Bulk Company 045",
+        "website_url": "http://www.bulk-045.test",
+        "primary_domain": "bulk-045.test"
+      },
+      {
+        "id": "org-bulk-046.test",
+        "name": "Bulk Company 046",
+        "website_url": "http://www.bulk-046.test",
+        "primary_domain": "bulk-046.test"
+      },
+      {
+        "id": "org-bulk-047.test",
+        "name": "Bulk Company 047",
+        "website_url": "http://www.bulk-047.test",
+        "primary_domain": "bulk-047.test"
+      },
+      {
+        "id": "org-bulk-048.test",
+        "name": "Bulk Company 048",
+        "website_url": "http://www.bulk-048.test",
+        "primary_domain": "bulk-048.test"
+      },
+      {
+        "id": "org-bulk-049.test",
+        "name": "Bulk Company 049",
+        "website_url": "http://www.bulk-049.test",
+        "primary_domain": "bulk-049.test"
+      },
+      {
+        "id": "org-bulk-050.test",
+        "name": "Bulk Company 050",
+        "website_url": "http://www.bulk-050.test",
+        "primary_domain": "bulk-050.test"
+      },
+      {
+        "id": "org-bulk-051.test",
+        "name": "Bulk Company 051",
+        "website_url": "http://www.bulk-051.test",
+        "primary_domain": "bulk-051.test"
+      },
+      {
+        "id": "org-bulk-052.test",
+        "name": "Bulk Company 052",
+        "website_url": "http://www.bulk-052.test",
+        "primary_domain": "bulk-052.test"
+      },
+      {
+        "id": "org-bulk-053.test",
+        "name": "Bulk Company 053",
+        "website_url": "http://www.bulk-053.test",
+        "primary_domain": "bulk-053.test"
+      },
+      {
+        "id": "org-bulk-054.test",
+        "name": "Bulk Company 054",
+        "website_url": "http://www.bulk-054.test",
+        "primary_domain": "bulk-054.test"
+      },
+      {
+        "id": "org-bulk-055.test",
+        "name": "Bulk Company 055",
+        "website_url": "http://www.bulk-055.test",
+        "primary_domain": "bulk-055.test"
+      },
+      {
+        "id": "org-bulk-056.test",
+        "name": "Bulk Company 056",
+        "website_url": "http://www.bulk-056.test",
+        "primary_domain": "bulk-056.test"
+      },
+      {
+        "id": "org-bulk-057.test",
+        "name": "Bulk Company 057",
+        "website_url": "http://www.bulk-057.test",
+        "primary_domain": "bulk-057.test"
+      },
+      {
+        "id": "org-bulk-058.test",
+        "name": "Bulk Company 058",
+        "website_url": "http://www.bulk-058.test",
+        "primary_domain": "bulk-058.test"
+      },
+      {
+        "id": "org-bulk-059.test",
+        "name": "Bulk Company 059",
+        "website_url": "http://www.bulk-059.test",
+        "primary_domain": "bulk-059.test"
+      },
+      {
+        "id": "org-bulk-060.test",
+        "name": "Bulk Company 060",
+        "website_url": "http://www.bulk-060.test",
+        "primary_domain": "bulk-060.test"
+      },
+      {
+        "id": "org-bulk-061.test",
+        "name": "Bulk Company 061",
+        "website_url": "http://www.bulk-061.test",
+        "primary_domain": "bulk-061.test"
+      },
+      {
+        "id": "org-bulk-062.test",
+        "name": "Bulk Company 062",
+        "website_url": "http://www.bulk-062.test",
+        "primary_domain": "bulk-062.test"
+      },
+      {
+        "id": "org-bulk-063.test",
+        "name": "Bulk Company 063",
+        "website_url": "http://www.bulk-063.test",
+        "primary_domain": "bulk-063.test"
+      },
+      {
+        "id": "org-bulk-064.test",
+        "name": "Bulk Company 064",
+        "website_url": "http://www.bulk-064.test",
+        "primary_domain": "bulk-064.test"
+      },
+      {
+        "id": "org-bulk-065.test",
+        "name": "Bulk Company 065",
+        "website_url": "http://www.bulk-065.test",
+        "primary_domain": "bulk-065.test"
+      },
+      {
+        "id": "org-bulk-066.test",
+        "name": "Bulk Company 066",
+        "website_url": "http://www.bulk-066.test",
+        "primary_domain": "bulk-066.test"
+      },
+      {
+        "id": "org-bulk-067.test",
+        "name": "Bulk Company 067",
+        "website_url": "http://www.bulk-067.test",
+        "primary_domain": "bulk-067.test"
+      },
+      {
+        "id": "org-bulk-068.test",
+        "name": "Bulk Company 068",
+        "website_url": "http://www.bulk-068.test",
+        "primary_domain": "bulk-068.test"
+      },
+      {
+        "id": "org-bulk-069.test",
+        "name": "Bulk Company 069",
+        "website_url": "http://www.bulk-069.test",
+        "primary_domain": "bulk-069.test"
+      },
+      {
+        "id": "org-bulk-070.test",
+        "name": "Bulk Company 070",
+        "website_url": "http://www.bulk-070.test",
+        "primary_domain": "bulk-070.test"
+      },
+      {
+        "id": "org-bulk-071.test",
+        "name": "Bulk Company 071",
+        "website_url": "http://www.bulk-071.test",
+        "primary_domain": "bulk-071.test"
+      },
+      {
+        "id": "org-bulk-072.test",
+        "name": "Bulk Company 072",
+        "website_url": "http://www.bulk-072.test",
+        "primary_domain": "bulk-072.test"
+      },
+      {
+        "id": "org-bulk-073.test",
+        "name": "Bulk Company 073",
+        "website_url": "http://www.bulk-073.test",
+        "primary_domain": "bulk-073.test"
+      },
+      {
+        "id": "org-bulk-074.test",
+        "name": "Bulk Company 074",
+        "website_url": "http://www.bulk-074.test",
+        "primary_domain": "bulk-074.test"
+      },
+      {
+        "id": "org-bulk-075.test",
+        "name": "Bulk Company 075",
+        "website_url": "http://www.bulk-075.test",
+        "primary_domain": "bulk-075.test"
+      },
+      {
+        "id": "org-bulk-076.test",
+        "name": "Bulk Company 076",
+        "website_url": "http://www.bulk-076.test",
+        "primary_domain": "bulk-076.test"
+      },
+      {
+        "id": "org-bulk-077.test",
+        "name": "Bulk Company 077",
+        "website_url": "http://www.bulk-077.test",
+        "primary_domain": "bulk-077.test"
+      },
+      {
+        "id": "org-bulk-078.test",
+        "name": "Bulk Company 078",
+        "website_url": "http://www.bulk-078.test",
+        "primary_domain": "bulk-078.test"
+      },
+      {
+        "id": "org-bulk-079.test",
+        "name": "Bulk Company 079",
+        "website_url": "http://www.bulk-079.test",
+        "primary_domain": "bulk-079.test"
+      },
+      {
+        "id": "org-bulk-080.test",
+        "name": "Bulk Company 080",
+        "website_url": "http://www.bulk-080.test",
+        "primary_domain": "bulk-080.test"
+      },
+      {
+        "id": "org-bulk-081.test",
+        "name": "Bulk Company 081",
+        "website_url": "http://www.bulk-081.test",
+        "primary_domain": "bulk-081.test"
+      },
+      {
+        "id": "org-bulk-082.test",
+        "name": "Bulk Company 082",
+        "website_url": "http://www.bulk-082.test",
+        "primary_domain": "bulk-082.test"
+      },
+      {
+        "id": "org-bulk-083.test",
+        "name": "Bulk Company 083",
+        "website_url": "http://www.bulk-083.test",
+        "primary_domain": "bulk-083.test"
+      },
+      {
+        "id": "org-bulk-084.test",
+        "name": "Bulk Company 084",
+        "website_url": "http://www.bulk-084.test",
+        "primary_domain": "bulk-084.test"
+      },
+      {
+        "id": "org-bulk-085.test",
+        "name": "Bulk Company 085",
+        "website_url": "http://www.bulk-085.test",
+        "primary_domain": "bulk-085.test"
+      },
+      {
+        "id": "org-bulk-086.test",
+        "name": "Bulk Company 086",
+        "website_url": "http://www.bulk-086.test",
+        "primary_domain": "bulk-086.test"
+      },
+      {
+        "id": "org-bulk-087.test",
+        "name": "Bulk Company 087",
+        "website_url": "http://www.bulk-087.test",
+        "primary_domain": "bulk-087.test"
+      },
+      {
+        "id": "org-bulk-088.test",
+        "name": "Bulk Company 088",
+        "website_url": "http://www.bulk-088.test",
+        "primary_domain": "bulk-088.test"
+      },
+      {
+        "id": "org-bulk-089.test",
+        "name": "Bulk Company 089",
+        "website_url": "http://www.bulk-089.test",
+        "primary_domain": "bulk-089.test"
+      },
+      {
+        "id": "org-bulk-090.test",
+        "name": "Bulk Company 090",
+        "website_url": "http://www.bulk-090.test",
+        "primary_domain": "bulk-090.test"
+      },
+      {
+        "id": "org-bulk-091.test",
+        "name": "Bulk Company 091",
+        "website_url": "http://www.bulk-091.test",
+        "primary_domain": "bulk-091.test"
+      },
+      {
+        "id": "org-bulk-092.test",
+        "name": "Bulk Company 092",
+        "website_url": "http://www.bulk-092.test",
+        "primary_domain": "bulk-092.test"
+      },
+      {
+        "id": "org-bulk-093.test",
+        "name": "Bulk Company 093",
+        "website_url": "http://www.bulk-093.test",
+        "primary_domain": "bulk-093.test"
+      },
+      {
+        "id": "org-bulk-094.test",
+        "name": "Bulk Company 094",
+        "website_url": "http://www.bulk-094.test",
+        "primary_domain": "bulk-094.test"
+      },
+      {
+        "id": "org-bulk-095.test",
+        "name": "Bulk Company 095",
+        "website_url": "http://www.bulk-095.test",
+        "primary_domain": "bulk-095.test"
+      },
+      {
+        "id": "org-bulk-096.test",
+        "name": "Bulk Company 096",
+        "website_url": "http://www.bulk-096.test",
+        "primary_domain": "bulk-096.test"
+      },
+      {
+        "id": "org-bulk-097.test",
+        "name": "Bulk Company 097",
+        "website_url": "http://www.bulk-097.test",
+        "primary_domain": "bulk-097.test"
+      },
+      {
+        "id": "org-bulk-098.test",
+        "name": "Bulk Company 098",
+        "website_url": "http://www.bulk-098.test",
+        "primary_domain": "bulk-098.test"
+      },
+      {
+        "id": "org-bulk-099.test",
+        "name": "Bulk Company 099",
+        "website_url": "http://www.bulk-099.test",
+        "primary_domain": "bulk-099.test"
+      },
+      {
+        "id": "org-bulk-100.test",
+        "name": "Bulk Company 100",
+        "website_url": "http://www.bulk-100.test",
+        "primary_domain": "bulk-100.test"
+      }
+    ]
+  }
+}

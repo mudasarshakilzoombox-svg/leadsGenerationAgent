@@ -37,8 +37,14 @@ export function buildEstimate(input: {
   threshold?: number;
   /** Whose key the run uses (ADR-0055); BYOK when omitted. */
   credentialSource?: DataCredentialSource;
+  /**
+   * What the provider charges for discovery (ADR-0056): one search per company (Hunter), or one
+   * of its credits per contact revealed (Apollo). SEARCH when omitted.
+   */
+  providerUnit?: 'SEARCH' | 'CREDIT';
 }): DiscoveryEstimate {
   const credentialSource = input.credentialSource ?? 'BYOK';
+  const providerUnit = input.providerUnit ?? 'SEARCH';
   const threshold = input.threshold ?? DISCOVERY_CONFIRM_THRESHOLD;
   const toSearch = input.companies.slice(0, input.plan.maxCompanies);
   const contacts = estimateContacts(toSearch, input.plan.contactsPerCompany);
@@ -53,8 +59,11 @@ export function buildEstimate(input: {
       credentialSource === 'PLATFORM'
         ? (contacts * CREDIT_COSTS_MILLI.DISCOVERY_CONTACT) / MILLICREDITS_PER_CREDIT
         : 0,
-    // One domain search per company that has anyone to find.
-    providerSearches: toSearch.filter((c) => c.personalEmails !== 0).length,
+    // SEARCH: one domain search per company that has anyone to find. CREDIT: one provider credit
+    // per contact revealed, so at most `contacts`.
+    providerSearches:
+      providerUnit === 'CREDIT' ? contacts : toSearch.filter((c) => c.personalEmails !== 0).length,
+    providerUnit,
     // Our own account's quota is never shown to customers.
     providerSearchesRemaining:
       credentialSource === 'PLATFORM' ? null : input.providerSearchesRemaining,

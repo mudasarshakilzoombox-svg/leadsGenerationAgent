@@ -86,10 +86,6 @@ const departmentOptions: Option[] = DEPARTMENTS.map((d) => ({ value: d, label: d
 
 const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 1 });
 
-function providerName(integrations: Pick<Integrations, 'catalog'> | null, key: string): string {
-  return integrations?.catalog.find((c) => c.key === key)?.name ?? humanize(key);
-}
-
 // ------------------------------------------------------------------ shared pieces
 
 /** "Run discovery" for members who may discover (Owner, Admin, Member). */
@@ -214,10 +210,12 @@ export function DiscoverView({
   const { href } = useWorkspace();
   const canDiscover = useCan('prospects.discover');
   const { data: dataSource = initialSource } = useDataSource(initialSource);
-  // Only providers discovery can use (the catalog), not legacy or unknown connections.
-  const connection = integrations.providers.find(
+  // The default data key (ADR-0056); only providers discovery can use (the catalog), not legacy or
+  // unknown connections.
+  const usable = integrations.providers.filter(
     (p) => p.category === 'DATA' && integrations.catalog.some((c) => c.key === p.provider),
   );
+  const connection = usable.find((p) => p.isDefault) ?? usable[0];
   // Without a key of its own the workspace uses ours (ADR-0055); a broken key of its own is
   // reported, never replaced by ours.
   const broken = dataSource.source === 'BYOK' && dataSource.status === 'ERROR';
@@ -258,7 +256,7 @@ export function DiscoverView({
             broken
               ? (connection?.lastErrorMessage ??
                 'The provider rejected the key. Fix or remove it on the Channels page.')
-              : 'Discovery needs a data provider key (for example Hunter). Connect yours on the Channels page, or import a CSV instead.'
+              : 'Discovery needs a data provider key (for example Hunter or Apollo). Connect yours on the Channels page, or import a CSV instead.'
           }
           action={
             <Can
@@ -300,9 +298,7 @@ export function DiscoverView({
       {header}
       <DiscoverFlow
         icps={icps}
-        provider={
-          connection ? providerName(integrations, connection.provider) : dataSource.providerName
-        }
+        provider={dataSource.providerName}
         source={dataSource.source === 'PLATFORM' ? 'PLATFORM' : 'BYOK'}
       />
     </div>
@@ -532,7 +528,9 @@ function DiscoverFlow({
               <CardDescription>
                 {credits
                   ? `From ${provider}'s free company search, using our ${provider} account. Each new contact found uses 1 credit; duplicates and nothing found cost nothing.`
-                  : `From ${provider}'s free company search. Searches are billed by ${provider} on your own key, not in credits.`}
+                  : estimate?.providerUnit === 'CREDIT'
+                    ? `From ${provider}'s company search. ${provider} charges your own plan for each email it reveals, not our credits.`
+                    : `From ${provider}'s free company search. Searches are billed by ${provider} on your own key, not in credits.`}
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -554,7 +552,7 @@ function DiscoverFlow({
                             value: `${fmt(estimate.discoveryCredits)} credits`,
                           }
                         : {
-                            label: `${provider} searches (up to)`,
+                            label: `${provider} ${estimate.providerUnit === 'CREDIT' ? 'credits' : 'searches'} (up to)`,
                             value:
                               estimate.providerSearchesRemaining === null
                                 ? fmt(estimate.providerSearches)
@@ -584,7 +582,7 @@ function DiscoverFlow({
                     <span>
                       {credits
                         ? `I understand this search may add up to ${fmt(estimate.contacts)} contacts and use up to ${fmt(estimate.discoveryCredits)} credits, 1 per new contact found.`
-                        : `I understand this search may add up to ${fmt(estimate.contacts)} contacts and use up to ${fmt(estimate.providerSearches)} searches from my ${provider} plan.`}
+                        : `I understand this search may add up to ${fmt(estimate.contacts)} contacts and use up to ${fmt(estimate.providerSearches)} ${estimate.providerUnit === 'CREDIT' ? 'credits' : 'searches'} from my ${provider} plan.`}
                     </span>
                   </label>
                 )}

@@ -155,6 +155,7 @@ const run = (over: Partial<DiscoveryRun> = {}): DiscoveryRun => ({
     credentialSource: 'BYOK',
     discoveryCredits: 0,
     providerSearches: 10,
+    providerUnit: 'SEARCH',
     providerSearchesRemaining: 22,
     ignored: ['Revenue range (Hunter has no revenue filter).'],
     requiresConfirmation: false,
@@ -351,6 +352,31 @@ describe('DiscoverView (DISC-02)', () => {
     expect(screen.getByText(/stops when they run out/)).toBeTruthy();
     expect(
       screen.getByRole('checkbox', { name: /use up to 40 credits, 1 per new contact found/ }),
+    ).toBeTruthy();
+  });
+
+  it('labels a per-contact provider such as Apollo in its credits (ADR-0056)', async () => {
+    const apollo = run();
+    apollo.estimate = {
+      ...apollo.estimate!,
+      providerSearches: 50,
+      providerUnit: 'CREDIT',
+      providerSearchesRemaining: null,
+      requiresConfirmation: true,
+    };
+    fetchMock.mockImplementationOnce(() => reply(apollo, 201));
+    wrap(
+      <DiscoverView
+        overview={overview()}
+        integrations={integrations()}
+        dataSource={{ ...dataSource(), provider: 'apollo', providerName: 'Apollo' }}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Build search plan' }));
+    expect(await screen.findByText('Apollo credits (up to)')).toBeTruthy();
+    expect(screen.getByText(/Apollo charges your own plan for each email it reveals/)).toBeTruthy();
+    expect(
+      screen.getByRole('checkbox', { name: /use up to 50 credits from my Apollo plan/ }),
     ).toBeTruthy();
   });
 

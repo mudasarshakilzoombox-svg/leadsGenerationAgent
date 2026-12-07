@@ -32,6 +32,9 @@ const ACTION: Record<DataProviderPurpose, string> = {
   enrichment: 'finding emails and enriching companies',
 };
 
+/** A tenant client or a transaction on one. */
+type ConnectionReader = Pick<TenantClient, 'providerConnection'>;
+
 interface ConnectionRow {
   id: string;
   provider: string;
@@ -40,8 +43,8 @@ interface ConnectionRow {
 
 /**
  * Decides whose data-provider key is used (owner decision 2026-12-06, ADR-0055):
- * 1. the workspace's own connected key, if any; a key in ERROR is reported, never replaced by ours
- *    behind the customer's back;
+ * 1. the workspace's own connected key, if any (with several, the default one, ADR-0056); a key
+ *    in ERROR is reported, never replaced by another key or ours behind the customer's back;
  * 2. otherwise our key, when this server has one (fake mode always);
  * 3. otherwise none: the customer connects a key or imports a CSV.
  * Connections are owned by this module; other modules ask here instead of reading them.
@@ -137,17 +140,26 @@ export class DataProviderAccess {
       : null;
   }
 
-  /** The workspace's oldest live data-provider connection. */
-  private connection(db: TenantClient, workspaceId: string): Promise<ConnectionRow | null> {
+  /** The id of the workspace's default data-provider key, or null (`ProviderConnection.isDefault`). */
+  async defaultConnectionId(db: ConnectionReader, workspaceId: string): Promise<string | null> {
+    return (await this.connection(db, workspaceId))?.id ?? null;
+  }
+
+  /**
+   * The workspace's default data-provider key (ADR-0056): the live key an Owner or Admin marked
+   * as default, else the oldest live one. Rows without a stored key never count.
+   */
+  private connection(db: ConnectionReader, workspaceId: string): Promise<ConnectionRow | null> {
     return db.providerConnection.findFirst({
       where: {
         workspaceId,
         category: 'DATA',
         provider: { in: [...BYOK_PROVIDER_KEYS] },
         revokedAt: null,
+        credentialsEncrypted: { not: null },
       },
       select: { id: true, provider: true, status: true },
-      orderBy: { createdAt: 'asc' },
+      orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
     });
   }
 

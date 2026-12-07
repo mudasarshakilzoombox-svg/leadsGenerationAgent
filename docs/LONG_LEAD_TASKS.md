@@ -23,6 +23,7 @@ them as you go. "Start by" follows ROADMAP.md (Gantt "Long-lead") and INTEGRATIO
 | 11 | Stripe account and Stripe Tax, or a merchant-of-record application | BIL-01 to BIL-03 (Phase 5) | You | 1–2 weeks for merchant-of-record approval | Phase 2 | Not started |
 | 12 | Gmail restricted-scope verification and the CASA assessment | Gmail API for everyone (V1, deferred by AD-20) | You | 4–8 weeks, paid assessment | V1 | Later |
 | 13 | Our own Hunter key for workspaces without one ([below](#our-own-hunter-key-adr-0055)) | Discovery, Find email and Enrich company without a customer key (ADR-0055) | You, then engineering to switch on the real adapter | Days; longer if Hunter needs a sales call | Phase 3 | Not started |
+| 14 | Apollo's written OK and an Apollo key for the live check ([below](#apollo-as-a-second-data-provider-adr-0056)) | Customers' own Apollo keys in real mode (ADR-0056) | You, then engineering to switch on the real adapter | Days to weeks (Apollo may need a sales or legal contact) | Phase 3 | Not started |
 
 ## Google sign-in (AUTH-03)
 
@@ -149,6 +150,21 @@ this is done, the fallback works only in fake mode.
 3. Put the key in the server `.env` only: `HUNTER_API_KEY=...`.
 4. Check it without storing it anywhere else: `HUNTER_CHECK_KEY=... pnpm provider:check hunter`.
 5. Tell the engineer, who switches on Hunter's real adapter (`realAdapter`) and runs the release.
+
+## Apollo as a second data provider (ADR-0056)
+
+The Apollo adapter works in fake mode only until this is done. Customers will bring their own
+Apollo key; we never use an Apollo key of ours for them.
+1. Ask Apollo in writing whether its API terms (§3(g)(i)(1), "may not provide access to any API to
+   a third party") allow customers to use their own Apollo API key inside our product, and store
+   the results in their workspaces. Keep the answer with the contract. Do not continue without a yes.
+2. Confirm which Apollo plans include API access (the docs and the pricing page disagree), so the
+   Channels page can say what customers need.
+3. Create an Apollo account with a work email (free plans with a personal address get 403s) and
+   create an API key.
+4. Check it without storing it anywhere else: `APOLLO_CHECK_KEY=... pnpm provider:check apollo`
+   (uses a few Apollo credits; about a minute because the industry check is paced).
+5. Tell the engineer, who switches on Apollo's real adapter (`realAdapter`) and runs the release.
 
 ## Domains and Cloudflare DNS
 

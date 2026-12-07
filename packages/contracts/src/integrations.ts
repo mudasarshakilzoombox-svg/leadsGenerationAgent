@@ -6,8 +6,11 @@ import { z } from 'zod';
 const id = z.uuid();
 const iso = z.iso.datetime();
 
-/** Providers a customer can connect with their own key. Real adapters arrive in P2.3+. */
-export const BYOK_PROVIDER_KEYS = ['hunter'] as const;
+/**
+ * Providers a customer can connect with their own key: Hunter (ADR-0047) and Apollo
+ * (owner decision 2026-12-07, ADR-0056; offered in real mode only after Apollo's written OK).
+ */
+export const BYOK_PROVIDER_KEYS = ['hunter', 'apollo'] as const;
 export const ByokProviderKeySchema = z.enum(BYOK_PROVIDER_KEYS);
 export type ByokProviderKey = z.infer<typeof ByokProviderKeySchema>;
 
@@ -73,6 +76,11 @@ export const ProviderConnectionSchema = z.object({
   lastErrorCode: z.string().nullable(),
   /** Sanitised provider message for the last failure (PRD DISC-01 AC2). */
   lastErrorMessage: z.string().nullable(),
+  /**
+   * The data provider discovery, Find email and Enrich company use (ADR-0056): the one marked
+   * default, else the oldest live data key. Exactly one live data connection is flagged.
+   */
+  isDefault: z.boolean().default(false),
   createdAt: iso,
 });
 export type ProviderConnection = z.infer<typeof ProviderConnectionSchema>;

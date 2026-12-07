@@ -6,6 +6,7 @@ import type {
   PeopleQuery,
   Seniority,
 } from '@lga/contracts';
+import { seniorityFromTitle } from '../people.js';
 
 // Our ICP vocabulary <-> Hunter's (ADR-0047). Pure; unit-tested. Hunter values come from the
 // public API v2 docs (https://hunter.io/api-documentation/v2, industries from
@@ -258,26 +259,13 @@ export function toHunterPeople(people: PeopleQuery): { seniority?: string; depar
   };
 }
 
-const TITLE_RULES: ReadonlyArray<[RegExp, Seniority]> = [
-  [/\b(co-?founder|founder|owner|proprietor)\b/i, 'OWNER'],
-  [/\b(chief|ceo|cto|cfo|coo|cmo|cio|cro|ciso|cpo|cco|president)\b/i, 'C_LEVEL'],
-  [/\b(evp|svp|vp|vice[\s-]president)\b/i, 'VP'],
-  [/\bpartner\b/i, 'PARTNER'],
-  [/\b(director|head of)\b/i, 'DIRECTOR'],
-  [/\b(manager|team lead|lead)\b/i, 'MANAGER'],
-  [/\b(intern|junior|assistant|associate|trainee|coordinator)\b/i, 'ENTRY'],
-];
-
 /**
  * Our seniority for a Hunter contact: the title decides when it is clear, otherwise Hunter's
  * coarse level (junior → Entry, senior → Senior, executive → Director).
  */
 export function seniorityFrom(title: string | null, hunter: string | null): Seniority | null {
-  if (title) {
-    for (const [pattern, seniority] of TITLE_RULES) {
-      if (pattern.test(title)) return seniority;
-    }
-  }
+  const fromTitle = seniorityFromTitle(title);
+  if (fromTitle) return fromTitle;
   switch (hunter) {
     case 'junior':
       return 'ENTRY';

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { ProviderFailureKind } from '../../../domain/index.js';
-import { EMPLOYEE_RANGES, type EmployeeRange, type Industry } from '@lga/contracts';
+import type { Industry } from '@lga/contracts';
 import type {
   CompanyProfile,
   CompanySearchResult,
@@ -11,6 +11,7 @@ import type {
   ProviderAdapter,
 } from '../../adapter.js';
 import { ProviderError } from '../../provider-error.js';
+import { employeeRangeOf, linkedinUrl } from '../people.js';
 import type { ProviderHttp } from '../../provider-http.js';
 import {
   departmentFrom,
@@ -20,6 +21,8 @@ import {
   toHunterDiscover,
   toHunterPeople,
 } from './hunter.mapping.js';
+
+export { employeeRangeOf } from '../people.js';
 
 // Hunter.io, the first BYOK data provider (Gate 1, ADR-0044, ADR-0047). Calls (public API v2):
 // - GET  /v2/account        free   credential test and searches left this period
@@ -146,45 +149,7 @@ const INDUSTRY_FROM_HUNTER: ReadonlyMap<string, Industry> = new Map(
   ),
 );
 
-const RANGE_FLOORS: ReadonlyArray<readonly [number, EmployeeRange]> = EMPLOYEE_RANGES.map(
-  (r) => [Number.parseInt(r, 10), r] as const,
-);
-
-/** A head count (number, or a bucket such as `51-200`) → our employee range. */
-export function employeeRangeOf(value: number | string | null | undefined): {
-  range: EmployeeRange | null;
-  count: number | null;
-} {
-  if (value === null || value === undefined) return { range: null, count: null };
-  if (typeof value === 'string') {
-    const exact = (EMPLOYEE_RANGES as readonly string[]).find((r) => r === value.trim());
-    if (exact) return { range: exact as EmployeeRange, count: null };
-    // A bare number as text; other bucket styles (e.g. "1K-5K") are not guessed.
-    return /^\d+$/.test(value.trim())
-      ? employeeRangeOf(Number(value.trim()))
-      : { range: null, count: null };
-  }
-  if (!Number.isFinite(value) || value < 1) return { range: null, count: null };
-  let range: EmployeeRange | null = null;
-  for (const [floor, r] of RANGE_FLOORS) if (value >= floor) range = r;
-  return { range, count: Math.round(value) };
-}
-
 const COUNTRY = /^[A-Z]{2}$/;
-
-/** Hunter returns LinkedIn handles or full URLs; we keep only full https URLs on linkedin.com. */
-function linkedinUrl(value: string | null): string | null {
-  if (!value) return null;
-  const url = /^https?:\/\//i.test(value) ? value : `https://www.linkedin.com/in/${value}`;
-  try {
-    const parsed = new URL(url);
-    return parsed.hostname.endsWith('linkedin.com')
-      ? `https://${parsed.hostname}${parsed.pathname}`
-      : null;
-  } catch {
-    return null;
-  }
-}
 
 export const hunterAdapter: ProviderAdapter = {
   key: 'hunter',

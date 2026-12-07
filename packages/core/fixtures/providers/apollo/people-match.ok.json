@@ -1,0 +1,23 @@
+{
+  "_fixture": "Apollo POST /api/v1/people/match, 200 (1 credit per email revealed). {{first_name}}, {{last_name}} and {{domain}} come from the request body. Shape from Apollo's public API docs (read 2026-12-07); not recorded from the live API yet. Re-record with `pnpm --filter @lga/core provider:check apollo --record` once real mode is approved (ADR-0056).",
+  "status": 200,
+  "headers": {},
+  "body": {
+    "person": {
+      "id": "{{domain}}#1",
+      "first_name": "{{first_name}}",
+      "last_name": "{{last_name}}",
+      "name": "{{first_name}} {{last_name}}",
+      "title": "Head of Operations",
+      "seniority": "head",
+      "departments": ["master_operations"],
+      "email": "{{first_name}}.{{last_name}}@{{domain}}",
+      "email_status": "verified",
+      "linkedin_url": null,
+      "organization": {
+        "name": "Fixture Org",
+        "primary_domain": "{{domain}}"
+      }
+    }
+  }
+}

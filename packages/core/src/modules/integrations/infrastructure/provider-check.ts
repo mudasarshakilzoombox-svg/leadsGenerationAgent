@@ -3,12 +3,19 @@
 // request and response shapes against the LIVE API with the owner's own key or token, before the
 // adapter is marked real (`realAdapter: true` in provider-registry.ts). Run it only on purpose:
 //   HUNTER_CHECK_KEY=<your key> pnpm provider:check hunter
+//   APOLLO_CHECK_KEY=<your key> pnpm provider:check apollo
 //   MILLIONVERIFIER_CHECK_KEY=<your key> pnpm provider:check millionverifier
 //   GRAPH_CHECK_TOKEN=<access token> pnpm provider:check microsoft_graph
 //   GMAIL_CHECK_TOKEN=<access token> pnpm provider:check google_gmail
 // Hunter calls: GET /v2/account (free), POST /v2/discover with every mapped industry (free,
 // limit 1), GET /v2/domain-search for stripe.com (limit 1: 1 search), GET /v2/companies/find for
 // stripe.com and GET /v2/email-finder for a role address pattern at stripe.com (1 request each).
+// Apollo calls (ADR-0056; only after Apollo's written OK, LONG_LEAD_TASKS item 14): GET
+// /api/v1/auth/health (free), POST /api/v1/mixed_companies/search once per mapped industry (60
+// searches of 1 result, paced under the 50/min limit, so a tag that matches nothing shows up),
+// POST /api/v1/mixed_people/api_search + people/bulk_match for stripe.com (limit 1: 1 Apollo
+// credit), POST /api/v1/people/match (1 credit) and GET /api/v1/organizations/enrich for
+// stripe.com.
 // MillionVerifier calls: GET /api/v3/credits (free) and one verification of a role address
 // (1 MillionVerifier credit).
 // Mailbox targets take a short-lived access token for a test mailbox, with the mailbox scopes
@@ -22,7 +29,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { INDUSTRIES } from '@lga/contracts';
+import { type CompanyQuery, INDUSTRIES } from '@lga/contracts';
 import { PROVIDER_FIXTURES_DIR } from './fixture-transport.js';
 import { ProviderError } from './provider-error.js';
 import { ProviderHttp } from './provider-http.js';
@@ -30,6 +37,8 @@ import { ProviderHttpClient } from './provider-http-client.js';
 import { PROVIDER_DEFINITIONS } from './provider-registry.js';
 import type { ProviderAdapter } from './adapter.js';
 import { googleGmailAdapter } from './providers/google-gmail/google-gmail.adapter.js';
+import { apolloAdapter } from './providers/apollo/apollo.adapter.js';
+import { APOLLO_INDUSTRIES } from './providers/apollo/apollo.mapping.js';
 import { hunterAdapter } from './providers/hunter/hunter.adapter.js';
 import { microsoftGraphAdapter } from './providers/microsoft-graph/microsoft-graph.adapter.js';
 import { millionVerifierAdapter } from './providers/millionverifier/millionverifier.adapter.js';
@@ -47,6 +56,7 @@ function fail(message: string): never {
 
 const TARGETS = {
   hunter: { keyVar: 'HUNTER_CHECK_KEY', what: 'API key', adapter: hunterAdapter },
+  apollo: { keyVar: 'APOLLO_CHECK_KEY', what: 'API key', adapter: apolloAdapter },
   millionverifier: {
     keyVar: 'MILLIONVERIFIER_CHECK_KEY',
     what: 'API key',
@@ -115,6 +125,7 @@ async function check(call: string, run: () => Promise<string>): Promise<void> {
 }
 
 if (target === 'hunter') await checkHunter();
+else if (target === 'apollo') await checkApollo();
 else if (target === 'millionverifier') await checkMillionVerifier();
 else await checkMailbox();
 
@@ -145,6 +156,78 @@ async function checkMillionVerifier(): Promise<void> {
   await check('GET /api/v3/ (info@stripe.com, 1 credit)', async () => {
     const result = await millionVerifierAdapter.emailVerifier!.verifyEmail(http, 'info@stripe.com');
     return `${result.result}${result.subStatus ? ` (${result.subStatus})` : ''}`;
+  });
+}
+
+async function checkApollo(): Promise<void> {
+  const company = (patch: Partial<CompanyQuery>): CompanyQuery => ({
+    industries: [],
+    countries: [],
+    employeeRanges: [],
+    revenueRanges: [],
+    technologies: [],
+    keywords: [],
+    excludeIndustries: [],
+    excludeCountries: [],
+    excludeDomains: [],
+    ...patch,
+  });
+  await check('GET /api/v1/auth/health', async () => {
+    await apolloAdapter.testCredentials(http);
+    return 'key accepted';
+  });
+
+  await check('POST /api/v1/mixed_companies/search (every mapped industry)', async () => {
+    const unmatched: string[] = [];
+    for (const industry of INDUSTRIES) {
+      const result = await apolloAdapter.companySearch!.searchCompanies(
+        http,
+        company({ industries: [industry] }),
+        1,
+      );
+      if (result.total === 0)
+        unmatched.push(`${industry} (${APOLLO_INDUSTRIES[industry].join(', ')})`);
+      // Apollo allows 50 searches a minute on most plans.
+      await new Promise((resolve) => setTimeout(resolve, 1_300));
+    }
+    if (unmatched.length) {
+      throw new ProviderError('BAD_REQUEST', {
+        provider: 'apollo',
+        providerMessage: `no companies for: ${unmatched.join('; ')}`,
+      });
+    }
+    return `${INDUSTRIES.length} industries matched companies`;
+  });
+
+  await check(
+    'POST /api/v1/mixed_people/api_search + people/bulk_match (stripe.com, 1 credit)',
+    async () => {
+      const result = await apolloAdapter.peopleAtDomain!.searchDomain(
+        http,
+        'stripe.com',
+        { seniorities: ['DIRECTOR'], departments: [], titleKeywords: [] },
+        1,
+      );
+      return `${result.people.length} person returned`;
+    },
+  );
+
+  await check('POST /api/v1/people/match (stripe.com, 1 credit)', async () => {
+    const found = await apolloAdapter.emailFinder!.findEmail(http, {
+      firstName: 'Patrick',
+      lastName: 'Collison',
+      domain: 'stripe.com',
+    });
+    return found ? `found, confidence ${found.confidence}` : 'not found';
+  });
+
+  await check('GET /api/v1/organizations/enrich (stripe.com)', async () => {
+    const profile = await apolloAdapter.companyEnrichment!.enrichCompany(http, 'stripe.com');
+    if (!profile) return 'not found';
+    const filled = Object.values(profile).filter(
+      (v) => v !== null && !(Array.isArray(v) && !v.length),
+    );
+    return `${filled.length} fields, industry ${profile.industry ?? 'unmapped'}`;
   });
 }
 
@@ -225,8 +308,9 @@ if (values.record) {
   mkdirSync(dir, { recursive: true });
   for (const [pathname, res] of transport.answers) {
     const name =
-      pathname.replace(/^\/(v2|api\/v3|v1\.0|gmail\/v1\/users)\/?/, '').replaceAll('/', '-') ||
-      'verify';
+      pathname
+        .replace(/^\/(v2|api\/v1|api\/v3|v1\.0|gmail\/v1\/users)\/?/, '')
+        .replaceAll('/', '-') || 'verify';
     const fixture = {
       _fixture: `Recorded from the live ${def.name} API by provider:check on ${new Date().toISOString().slice(0, 10)}; people's data redacted.`,
       status: res.status,
@@ -253,6 +337,16 @@ function redact(value: unknown): unknown {
     'twitter',
     'phone_number',
     'uri',
+    // Apollo people.
+    'name',
+    'title',
+    'headline',
+    'linkedin_url',
+    'twitter_url',
+    'github_url',
+    'facebook_url',
+    'photo_url',
+    'last_name_obfuscated',
     // Mailbox accounts (Graph /me, Gmail profile).
     'id',
     'mail',

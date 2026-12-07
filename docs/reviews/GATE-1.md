@@ -134,6 +134,8 @@ Real containers, `deploy.sh --local`, images built from this code on 2026-11-28:
        (Discover) filters are paid-only.
      - **Apollo** has richer data but needs a written answer from Apollo on §3(g)(i)(1) and on
        which plans include the API before we build an adapter for it.
+     - **Update 2026-12-07 (owner):** the Apollo adapter is built against fixtures with real mode
+       off (ADR-0056). Asking Apollo for the written answer is `docs/LONG_LEAD_TASKS.md` item 14.
    - **Decided 2026-12-04 (owner): MillionVerifier as the verifier**, with Bouncer as the fallback
      (ADR-0050). The original recommendation: it is
      the only one at or under the $4 per 1,000 target at 10k, and its credits never expire.

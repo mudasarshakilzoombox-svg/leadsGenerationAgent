@@ -142,6 +142,7 @@ describe('estimate (DISC-02 AC2/AC3)', () => {
       credentialSource: 'BYOK',
       discoveryCredits: 0,
       providerSearches: 2,
+      providerUnit: 'SEARCH',
       providerSearchesRemaining: 22,
       ignored: ['Revenue range'],
       requiresConfirmation: false,
@@ -165,6 +166,24 @@ describe('estimate (DISC-02 AC2/AC3)', () => {
       contacts: 7,
       discoveryCredits: 7,
       providerSearchesRemaining: null,
+    });
+  });
+
+  it('counts provider credits per contact for per-contact providers such as Apollo (ADR-0056)', () => {
+    const estimate = buildEstimate({
+      plan,
+      total: 40,
+      companies: [{ personalEmails: null }, { personalEmails: null }],
+      providerSearchesRemaining: null,
+      ignored: [],
+      now: new Date('2026-12-07T10:00:00Z'),
+      providerUnit: 'CREDIT',
+    });
+    expect(estimate).toMatchObject({
+      contacts: 2 * plan.contactsPerCompany,
+      providerSearches: 2 * plan.contactsPerCompany,
+      providerUnit: 'CREDIT',
+      discoveryCredits: 0,
     });
   });
 

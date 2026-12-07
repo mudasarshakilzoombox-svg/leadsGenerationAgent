@@ -24,6 +24,11 @@ export interface ProviderDefinition extends Omit<ProviderCatalogEntry, 'key'> {
    * (owner decision 2026-12-06, ADR-0055). Such calls pass `platform: true` and cost credits.
    */
   platformFallback?: true;
+  /**
+   * Data providers: what a discovery run spends from the customer's plan (ADR-0056). Hunter
+   * charges one search per company searched, Apollo one credit per email revealed.
+   */
+  discoveryUnit?: 'SEARCH' | 'CREDIT';
   /** Exact host names the adapter may call (ProviderHttpClient allow-list). */
   hosts: readonly string[];
   baseUrl: string;
@@ -53,6 +58,7 @@ const HUNTER: ProviderDefinition = {
   credentialSource: 'byok',
   // Without a workspace key, discovery and enrichment use our key (HUNTER_API_KEY, ADR-0055).
   platformFallback: true,
+  discoveryUnit: 'SEARCH',
   hosts: ['api.hunter.io'],
   baseUrl: 'https://api.hunter.io',
   rpm: 300,
@@ -60,6 +66,30 @@ const HUNTER: ProviderDefinition = {
   maxAttempts: 3,
   // Terms checked at Gate 1 (docs/reviews/GATE-1.md §5): API use through a third-party product
   // is allowed. Storage and cache limits are confirmed with the P2.3 adapter.
+  storeAllowed: true,
+  cacheTtlSeconds: null,
+  crossTenantShareAllowed: false,
+  realAdapter: false,
+};
+
+const APOLLO: ProviderDefinition = {
+  key: 'apollo',
+  name: 'Apollo',
+  category: 'DATA',
+  description: 'Search companies and people, and find business emails and company details.',
+  docsUrl: 'https://docs.apollo.io/docs/create-api-key',
+  keyLabel: 'Apollo API key',
+  credentialSource: 'byok',
+  // Never our own key: Apollo's terms forbid resale (owner decision 2026-12-07, ADR-0056).
+  discoveryUnit: 'CREDIT',
+  hosts: ['api.apollo.io'],
+  baseUrl: 'https://api.apollo.io',
+  // Apollo's free plans allow 50 requests a minute; paid plans more.
+  rpm: 50,
+  timeoutMs: 20_000,
+  maxAttempts: 3,
+  // Apollo's API terms (§3(g)(i)(1)) need Apollo's written OK for use inside our product before
+  // real mode (GATE-1 §5, docs/LONG_LEAD_TASKS.md item 14). Results stay in one workspace.
   storeAllowed: true,
   cacheTtlSeconds: null,
   crossTenantShareAllowed: false,
@@ -132,6 +162,7 @@ const GOOGLE_GMAIL: ProviderDefinition = {
 
 export const PROVIDER_DEFINITIONS: Readonly<Record<ProviderKey, ProviderDefinition>> = {
   hunter: HUNTER,
+  apollo: APOLLO,
   millionverifier: MILLIONVERIFIER,
   microsoft_graph: MICROSOFT_GRAPH,
   google_gmail: GOOGLE_GMAIL,

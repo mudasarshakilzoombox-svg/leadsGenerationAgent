@@ -49,7 +49,7 @@ import { useDataSource } from './data-source';
  * work; the grids and detail pages show "Verifying…" / "Finding facts…" until the worker is done.
  * Verification costs 1 credit per address (free when checked in the last 60 days); homepage facts
  * cost 2 credits per company (free within 90 days). Finding emails and company details are free
- * on the workspace's own Hunter key; on ours (ADR-0055) they cost 1 credit per email found or
+ * on the workspace's own data-provider key; on ours (ADR-0055) they cost 1 credit per email found or
  * company filled in.
  */
 
@@ -241,7 +241,7 @@ export function EnrichmentButton({
           onOpenChange={setConfirm}
           destructive={false}
           title={`${CONFIRM[kind].title} ${count(ids.length, NOUN[kind])}?`}
-          consequence={costLine(kind, ids.length, source?.providerName ?? 'Hunter')}
+          consequence={costLine(kind, ids.length, source?.providerName ?? 'data provider')}
           confirmLabel={CONFIRM[kind].label}
           pending={request.isPending}
           onConfirm={() => request.mutate(ids)}

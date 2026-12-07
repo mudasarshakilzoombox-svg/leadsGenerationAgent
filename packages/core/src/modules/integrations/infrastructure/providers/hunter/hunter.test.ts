@@ -76,8 +76,8 @@ describe('fake scenarios and catalog', () => {
     expect(scenarioForCredential(undefined)).toBe('ok');
   });
 
-  it('offers Hunter only in fake mode until its real adapter exists', () => {
-    expect(providerCatalog('fake').map((p) => p.key)).toEqual(['hunter']);
+  it('offers the data providers in fake mode only until their real adapters exist', () => {
+    expect(providerCatalog('fake').map((p) => p.key)).toEqual(['hunter', 'apollo']);
     expect(providerCatalog('real')).toEqual([]);
     expect(providerCatalog('fake')[0]).not.toHaveProperty('hosts');
   });

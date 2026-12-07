@@ -1,0 +1,8 @@
+{
+  "_fixture": "Apollo POST /api/v1/people/match, 200 with no match (no credit used). Shape from Apollo's public API docs (read 2026-12-07); not recorded from the live API yet. Re-record with `pnpm --filter @lga/core provider:check apollo --record` once real mode is approved (ADR-0056).",
+  "status": 200,
+  "headers": {},
+  "body": {
+    "person": null
+  }
+}
