@@ -81,18 +81,12 @@ import {
 } from '@/components/data';
 import { applyApiError, Field, SubmitButton } from '@/components/forms';
 import type { Option } from '@/components/multi-select';
-import {
-  ComingSoon,
-  ConfirmDialog,
-  EmptyState,
-  ErrorPanel,
-  TableSkeleton,
-} from '@/components/states';
+import { ConfirmDialog, EmptyState, ErrorPanel, TableSkeleton } from '@/components/states';
 import { api } from '@/lib/api/client';
 import { errorMessage } from '@/lib/api/errors';
 import { formatDate, formatDateTime, formatRelative, humanize } from '@/lib/format';
-import { PHASE } from '@/lib/navigation';
 import { DiscoveryRunsSection, RunDiscoveryLink } from './discovery';
+import { EnrollButton } from './add-to-campaign';
 import { ImportCsvLink, ImportsSection } from './imports';
 import { CountryPolicyBadge, SuppressedBadge } from './compliance';
 import { countryName, ProfileIcpsSection } from './icps';
@@ -243,7 +237,12 @@ const leadColumns: Column<LeadItem>[] = [
     header: 'Added',
     priority: 3,
     align: 'right',
-    cell: (l) => <span className="text-muted-foreground">{formatRelative(l.createdAt)}</span>,
+    // Relative times can tick over between server render and hydration.
+    cell: (l) => (
+      <span className="text-muted-foreground" suppressHydrationWarning>
+        {formatRelative(l.createdAt)}
+      </span>
+    ),
   },
 ];
 
@@ -567,11 +566,14 @@ function GridBulkActions({
               className={btn}
               onDone={onDone}
             />
-            <ComingSoon
-              phase={PHASE.campaigns}
+            <EnrollButton
+              source={{ kind: 'contacts', contactIds: ids }}
+              what={count}
               label="Enroll"
               size="sm"
-              className={cn(btn, 'hidden sm:inline-flex')}
+              variant="outline"
+              className={btn}
+              onDone={onDone}
             />
           </>
         ) : (
@@ -630,7 +632,7 @@ const deletedColumn = <T extends { deletedAt: string | null }>(): Column<T> => (
   align: 'right',
   mobile: 'meta',
   cell: (r) => (
-    <span className="text-muted-foreground">
+    <span className="text-muted-foreground" suppressHydrationWarning>
       {r.deletedAt ? `Deleted ${formatRelative(r.deletedAt)}` : '—'}
     </span>
   ),
@@ -1224,7 +1226,7 @@ export function ContactDetailView({ contact }: { contact: ContactDetail }) {
               excluded={excluded}
               onEdit={() => setEditing(true)}
             />
-            <ComingSoon phase={PHASE.campaigns} label="Enroll in campaign" variant="default" />
+            <EnrollButton source={{ kind: 'contacts', contactIds: [contact.id] }} what={name} />
           </>
         }
       />
@@ -1584,7 +1586,13 @@ export function LeadListDetailView({ list }: { list: LeadListDetail }) {
                 {list.leads.length > 0 && <SelectToggle selection={selection} />}
               </>
             )}
-            <ComingSoon phase={PHASE.campaigns} label="Enroll list in campaign" variant="default" />
+            {list.leads.length > 0 && (
+              <EnrollButton
+                source={{ kind: 'list', leadListId: list.id }}
+                what="this list"
+                label="Enroll list in campaign"
+              />
+            )}
           </>
         }
       />

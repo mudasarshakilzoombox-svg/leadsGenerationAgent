@@ -18,7 +18,8 @@ import type { TenantClient } from '../../../tenancy/tenant-client.js';
 import type { WorkspaceAccess } from '../../../tenancy/workspace-access.service.js';
 import { AuditService, type RequestMeta } from '../../audit/index.js';
 import { normalizeDomain, SuppressionChecker } from '../../compliance/index.js';
-import { matchPersona, type PersonaRef } from '../domain/index.js';
+import type { PersonaRef } from '../domain/index.js';
+import { createLeadsForIcp } from './icp-leads.js';
 
 const notFound = (what: string) => new DomainError('NOT_FOUND', `${what} not found.`);
 
@@ -222,26 +223,7 @@ export class LeadListsService {
         const ok = await this.listable(workspaceId, found);
         const contacts = found.filter((c) => ok.has(c.id));
         const missing = contacts.filter((c) => c.leads.length === 0);
-        if (missing.length > 0) {
-          const created = await tx.lead.createManyAndReturn({
-            data: missing.map((c) => ({
-              workspaceId,
-              contactId: c.id,
-              icpId: body.icpId,
-              segmentId: matchPersona(
-                {
-                  title: c.title,
-                  seniority: c.seniority === 'UNKNOWN' ? null : c.seniority,
-                  department: c.department as Parameters<typeof matchPersona>[0]['department'],
-                },
-                personas,
-              ),
-            })),
-            skipDuplicates: true,
-            select: { id: true },
-          });
-          leadsCreated = created.length;
-        }
+        leadsCreated = await createLeadsForIcp(tx, workspaceId, body.icpId, personas, missing);
         leadIds = (
           await tx.lead.findMany({
             where: { workspaceId, icpId: body.icpId, contactId: { in: contacts.map((c) => c.id) } },

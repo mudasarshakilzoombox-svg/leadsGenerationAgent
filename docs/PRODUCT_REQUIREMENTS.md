@@ -452,6 +452,7 @@ Acceptance criteria (AC) are written to be testable. "User" means any role allow
 **CAM-01 Campaign wizard** (MVP)
 - AC1: Steps: (1) Name + business profile + ICP + offering, (2) Leads (list, tier filter or saved filter), (3) Mailboxes, (4) Schedule, (5) Sequence and drafts, (6) Review.
 - AC2: Progress is saved automatically. The user can leave and resume a Draft campaign.
+- Note (P3.2, ADR-0057): the "saved filter" lead source is deferred until saved filters exist. Leads come from a lead list, the campaign ICP's tiers, or contacts picked in records.
 
 **CAM-02 Lead enrollment rules** (MVP)
 - AC1: Only contacts with a Valid email (Catch-all if the campaign opts in) can be enrolled.

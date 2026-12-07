@@ -23,11 +23,10 @@ import {
   SearchInput,
   StatusBadge,
 } from '@/components/data';
-import { ComingSoon, EmptyState, ErrorPanel, TableSkeleton } from '@/components/states';
+import { EmptyState, ErrorPanel, TableSkeleton } from '@/components/states';
 import { formatRelative, humanize } from '@/lib/format';
-import { PHASE } from '@/lib/navigation';
 import { useWorkspaceList } from '@/lib/use-list';
-import { useWorkspace } from '@/lib/workspace-context';
+import { useCan, useWorkspace } from '@/lib/workspace-context';
 
 type Initial<T> = { data: T[]; nextCursor: string | null };
 
@@ -163,17 +162,20 @@ function stepTiming(index: number, delayDays: number): string {
   return `${delayDays} day${delayDays === 1 ? '' : 's'} later`;
 }
 
+/** Statuses whose sequence may still change (ADR-0057 `editableIn`). */
+const SEQUENCE_EDITABLE = new Set<string>(['DRAFT', 'PENDING_APPROVAL', 'SCHEDULED']);
+
 export function SequencesView({ data }: { data: Sequences }) {
   const { href } = useWorkspace();
-  const newSequence = (
-    <ComingSoon
-      phase={PHASE.campaigns}
-      label="New sequence"
-      icon={Plus}
-      variant="default"
-      reason="Sequence builder with AI-written steps."
-    />
-  );
+  const canEdit = useCan('campaigns.edit');
+  // A sequence belongs to a campaign: "New sequence" starts the campaign wizard (CAM-03).
+  const newSequence = canEdit ? (
+    <Button asChild className="h-11 sm:h-9">
+      <Link href={href('campaigns/new')}>
+        <Plus aria-hidden /> New sequence
+      </Link>
+    </Button>
+  ) : null;
   return (
     <div className="space-y-6">
       <PageHeader
@@ -252,9 +254,15 @@ export function SequencesView({ data }: { data: Sequences }) {
                     ))}
                   </ol>
                 )}
-                <div className="mt-4 flex justify-end">
-                  <ComingSoon phase={PHASE.campaigns} label="Edit steps" icon={Pencil} size="sm" />
-                </div>
+                {canEdit && SEQUENCE_EDITABLE.has(campaign.status) && (
+                  <div className="mt-4 flex justify-end">
+                    <Button asChild variant="outline" size="sm" className="min-h-11 sm:min-h-8">
+                      <Link href={href(`campaigns/${campaign.id}/edit?step=sequence`)}>
+                        <Pencil aria-hidden /> Edit steps
+                      </Link>
+                    </Button>
+                  </div>
+                )}
               </CardContent>
             </Card>
           ))}

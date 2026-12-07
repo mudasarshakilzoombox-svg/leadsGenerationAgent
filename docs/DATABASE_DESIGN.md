@@ -490,7 +490,7 @@ IDX(`workspace_id`,`icp_id`,`tier`,`score DESC`).
 | `allow_catch_all` | bool | Default false. When true, catch-all emails are capped at 10% of daily volume |
 | `language` | text (BCP-47) | |
 | `timezone_mode`, `timezone` | enum `RECIPIENT`,`FIXED`, text | |
-| `send_window` | jsonb | `{days:[1..5], start:"09:00", end:"17:00"}` |
+| `send_window` | jsonb | `{days:[1..5], start:"09:00", end:"17:00"}`. As implemented (ADR-0057 §6), validated by `SendWindowSchema` and copied from the workspace's `defaultSendWindow` at creation |
 | `daily_cap` | int | Campaign-level cap on top of mailbox caps |
 | `stop_on_reply` | bool | Default true, cannot be disabled in MVP |
 | `track_opens`, `track_clicks` | bool | Default false |
@@ -503,7 +503,9 @@ IDX(`workspace_id`,`icp_id`,`tier`,`score DESC`).
 
 **`campaign_steps`**: `campaign_id` FK, `step_order`, `type` enum(`EMAIL`,`MANUAL_TASK`), `delay_days`, `business_days_only bool`, `thread_mode` enum(`NEW_THREAD`,`REPLY_IN_THREAD`), `intent` enum(`INTRO`,`FOLLOW_UP`,`VALUE_ADD`,`SOCIAL_PROOF`,`BREAKUP`), `subject_template`, `body_template`, `ai_instructions`. UQ(`campaign_id`,`step_order`). (A/B variants come later via `campaign_step_variants`.)
 
-**`campaign_mailboxes`**: PK(`campaign_id`,`mailbox_id`), `workspace_id`, `weight`.
+**`campaign_mailboxes`**: PK(`campaign_id`,`mailbox_id`), `workspace_id`, `weight`. As implemented (ADR-0057 §7), `weight` is 1 to 10 and leads are shared by weight × capacity left today at activation (P3.4); the set is replaced as a whole by `PATCH /campaigns/:id`.
+
+As implemented in P3.2 (ADR-0057 §5), new campaigns get the default sequence: Intro (day 0, `NEW_THREAD`), Follow-up (+3), Value add (+4), Break-up (+5), `REPLY_IN_THREAD`, `business_days_only`. A sequence has 1 to 6 `EMAIL` steps; `MANUAL_TASK` arrives with CAM-09. Kept steps keep their ids when the sequence is replaced; `step_order` is renumbered in one transaction.
 
 **`campaign_enrollments`**
 
@@ -519,7 +521,7 @@ IDX(`workspace_id`,`icp_id`,`tier`,`score DESC`).
 | `paused_until`, `stop_reason` | timestamptz, text | |
 | `enrolled_at`, `last_sent_at`, `completed_at` | timestamptz | |
 
-Partial UQ(`workspace_id`,`contact_id`) WHERE `status IN ('PENDING','ACTIVE','PAUSED')`. A contact can be in only one live sequence per workspace.
+Partial UQ(`workspace_id`,`contact_id`) WHERE `status IN ('PENDING','ACTIVE','PAUSED')`. A contact can be in only one live sequence per workspace. A Draft's PENDING rows count, so a draft reserves its leads (owner decision 2026-12-07, ADR-0057); removing a never-contacted lead deletes its PENDING row, and archiving a Draft stops them (`stop_reason = 'campaign_archived'`).
 
 **`message_drafts`**: `enrollment_id` FK, `step_id` FK, `version`, `subject`, `body_text`, `body_html` NULL, `status` enum(`PENDING_GENERATION`,`NEEDS_REVIEW`,`APPROVED`,`REJECTED`,`SUPERSEDED`,`SENT`), `lint_warnings jsonb`, `fact_ids uuid[]`, `ai_run_id`, `edited_by_user_id`, `approved_by_user_id`, `approved_at`. Partial UQ(`enrollment_id`,`step_id`) WHERE `status IN ('PENDING_GENERATION','NEEDS_REVIEW','APPROVED')`. IDX(`workspace_id`,`status`) for the review queue.
 

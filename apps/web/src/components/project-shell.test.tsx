@@ -49,6 +49,7 @@ function withWorkspace(
   ui: ReactNode,
   current: Project | null,
   all: Project[] = current ? [current] : [],
+  permissions: string[] = [],
 ) {
   return render(
     <TooltipProvider>
@@ -63,7 +64,7 @@ function withWorkspace(
           timezone: null,
           hasPassword: true,
         }}
-        membership={membership}
+        membership={{ ...membership, permissions }}
         memberships={[membership]}
         projects={all}
         project={current}
@@ -101,9 +102,14 @@ describe('sidebar campaigns', () => {
     expect(screen.queryByRole('button', { name: /Show \d more/ })).toBeNull();
     // Status is announced for screen readers.
     expect(screen.getByRole('link', { name: 'Campaign 1 (Active)' })).toBeTruthy();
-    // Creating campaigns arrives later: inert, not a dead button.
-    expect(screen.getByRole('button', { name: /New campaign/ }).getAttribute('aria-disabled')).toBe(
-      'true',
+    // Without `campaigns.edit` there is no "New campaign" entry.
+    expect(screen.queryByRole('link', { name: 'New campaign' })).toBeNull();
+  });
+
+  it('links "New campaign" to the wizard for people who may edit campaigns (CAM-01)', () => {
+    withWorkspace(<SidebarCampaigns />, project(1), undefined, ['campaigns.edit']);
+    expect(screen.getByRole('link', { name: 'New campaign' }).getAttribute('href')).toBe(
+      '/acme/campaigns/new',
     );
   });
 });

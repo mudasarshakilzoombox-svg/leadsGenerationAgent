@@ -154,6 +154,18 @@ import {
   CreateFactRequestSchema,
   EnrichmentRequestResultSchema,
 } from '@lga/contracts';
+import {
+  CampaignEnrollmentPageSchema,
+  CampaignEnrollmentQuerySchema,
+  CampaignSetupSchema,
+  CreateCampaignRequestSchema,
+  EnrollmentPreviewSchema,
+  EnrollmentRequestSchema,
+  EnrollmentResultSchema,
+  RemoveEnrollmentsRequestSchema,
+  ReplaceSequenceRequestSchema,
+  UpdateCampaignRequestSchema,
+} from '@lga/contracts';
 import { z } from 'zod';
 
 export type Tag =
@@ -176,6 +188,7 @@ export type Tag =
   | 'Compliance'
   | 'Scoring'
   | 'Mailboxes'
+  | 'Campaigns'
   | 'System';
 
 export interface RouteDoc {
@@ -1110,6 +1123,63 @@ export const ROUTE_DOCS: Record<string, RouteDoc> = {
     tag: 'Discovery',
     summary: 'Cancel the run; results found so far are kept',
     response: DiscoveryRunSchema,
+  },
+
+  // ---- Campaigns (P3.2: CAM-01/02/03/06/07, ADR-0057)
+  'POST workspaces/:workspaceId/campaigns': {
+    tag: 'Campaigns',
+    summary: 'Create a draft campaign with the default sequence',
+    body: CreateCampaignRequestSchema,
+    response: CampaignSetupSchema,
+  },
+  'GET workspaces/:workspaceId/campaigns/:campaignId/setup': {
+    tag: 'Campaigns',
+    summary: 'Everything the campaign wizard edits (with an ETag)',
+    response: CampaignSetupSchema,
+  },
+  'PATCH workspaces/:workspaceId/campaigns/:campaignId': {
+    tag: 'Campaigns',
+    summary: 'Update settings, schedule and sender mailboxes',
+    body: UpdateCampaignRequestSchema,
+    response: CampaignSetupSchema,
+    ifMatch: true,
+  },
+  'POST workspaces/:workspaceId/campaigns/:campaignId/archive': {
+    tag: 'Campaigns',
+    summary: 'Archive a draft or completed campaign',
+    response: CampaignSetupSchema,
+    ifMatch: true,
+  },
+  'PUT workspaces/:workspaceId/campaigns/:campaignId/steps': {
+    tag: 'Campaigns',
+    summary: 'Replace the email sequence (1 to 6 steps)',
+    body: ReplaceSequenceRequestSchema,
+    response: CampaignSetupSchema,
+    ifMatch: true,
+  },
+  'GET workspaces/:workspaceId/campaigns/:campaignId/enrollments': {
+    tag: 'Campaigns',
+    summary: 'Enrolled leads, newest first',
+    query: CampaignEnrollmentQuerySchema,
+    response: CampaignEnrollmentPageSchema,
+  },
+  'POST workspaces/:workspaceId/campaigns/:campaignId/enrollments/preview': {
+    tag: 'Campaigns',
+    summary: 'How many leads a source would enroll, and why others are skipped',
+    body: EnrollmentRequestSchema,
+    response: EnrollmentPreviewSchema,
+  },
+  'POST workspaces/:workspaceId/campaigns/:campaignId/enrollments': {
+    tag: 'Campaigns',
+    summary: 'Enroll leads from a list, ICP tiers or picked contacts',
+    body: EnrollmentRequestSchema,
+    response: EnrollmentResultSchema,
+  },
+  'POST workspaces/:workspaceId/campaigns/:campaignId/enrollments/remove': {
+    tag: 'Campaigns',
+    summary: 'Remove leads that were never contacted',
+    body: RemoveEnrollmentsRequestSchema,
+    response: RemovedCountSchema,
   },
 
   // ---- System

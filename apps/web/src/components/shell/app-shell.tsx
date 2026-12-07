@@ -60,12 +60,11 @@ import {
   NAV_GROUPS,
   NAV_ITEMS,
   type NavItem,
-  PHASE,
   SIDEBAR_CAMPAIGNS,
 } from '@/lib/navigation';
 import { hardNavigate } from '@/lib/navigate';
 import { rememberProject } from '@/lib/project-cookie';
-import { useWorkspace } from '@/lib/workspace-context';
+import { useCan, useWorkspace } from '@/lib/workspace-context';
 import { CreditsBanner } from './credits-banner';
 import { PendingDeletionBanner } from './pending-deletion-banner';
 
@@ -268,6 +267,7 @@ function NavLink({ item, rail, badge }: { item: NavItem; rail: boolean; badge?: 
 export function SidebarCampaigns() {
   const { project, href } = useWorkspace();
   const isActive = useActive();
+  const canCreate = useCan('campaigns.edit');
   const [expanded, setExpanded] = useState(false);
   const campaigns = project?.campaigns ?? [];
   const shown = expanded ? campaigns : campaigns.slice(0, SIDEBAR_CAMPAIGNS);
@@ -314,7 +314,9 @@ export function SidebarCampaigns() {
         <Link
           href={href('campaigns')}
           aria-current={
-            isActive('campaigns') && !campaigns.some((c) => isActive(`campaigns/${c.id}`))
+            isActive('campaigns') &&
+            !isActive('campaigns/new') &&
+            !campaigns.some((c) => isActive(`campaigns/${c.id}`))
               ? 'page'
               : undefined
           }
@@ -324,21 +326,18 @@ export function SidebarCampaigns() {
           {campaigns.length === 0 ? 'Campaigns' : 'All campaigns'}
         </Link>
       </li>
-      <li>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <button
-              type="button"
-              aria-disabled="true"
-              className="flex h-9 w-full cursor-not-allowed items-center gap-2.5 rounded-md px-2.5 text-sm text-muted-foreground opacity-70"
-            >
-              <Plus className="size-4" aria-hidden />
-              New campaign <span className="sr-only">(Coming in Phase {PHASE.campaigns})</span>
-            </button>
-          </TooltipTrigger>
-          <TooltipContent side="right">Coming in Phase {PHASE.campaigns}</TooltipContent>
-        </Tooltip>
-      </li>
+      {canCreate && (
+        <li>
+          <Link
+            href={href('campaigns/new')}
+            aria-current={isActive('campaigns/new') ? 'page' : undefined}
+            className="flex h-9 items-center gap-2.5 rounded-md px-2.5 text-sm text-muted-foreground hover:bg-sidebar-accent/70 hover:text-foreground aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-foreground"
+          >
+            <Plus className="size-4" aria-hidden />
+            New campaign
+          </Link>
+        </li>
+      )}
     </ul>
   );
 }

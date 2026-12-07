@@ -81,6 +81,12 @@ import { FixtureSiteFetcher } from './business-profile/infrastructure/fixture-si
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { IcpGenerationStuckReconciler } from './icp/application/icp-generation.reconciler.js';
 import { IcpGenerationRunner } from './icp/application/icp-generation.runner.js';
+import {
+  CampaignQueries,
+  CampaignsService,
+  CampaignStepsService,
+  EnrollmentsService,
+} from './campaigns/index.js';
 import { IcpGenerationService } from './icp/application/icp-generation.service.js';
 import { IcpQueries } from './icp/application/icp.queries.js';
 import { IcpsService } from './icp/application/icps.service.js';
@@ -270,6 +276,11 @@ export class IdentityModule {
       RecordsService,
       LeadListsService,
       ContactExportService,
+      // Campaign model: setup, sequence and enrollment (CAM-01/02/03/06/07, ADR-0057).
+      CampaignsService,
+      CampaignStepsService,
+      EnrollmentsService,
+      CampaignQueries,
       // Enrichment requests and homepage facts, API side (ENR-01/03/04, ADR-0050).
       EnrichmentService,
       // Suppression list and country policy, API side (CMP-01/02, ADR-0051).

@@ -136,7 +136,8 @@ export class OutreachQueries {
         domain: true,
         status: true,
         campaigns: {
-          where: { deletedAt: null },
+          // Archived campaigns stay in "All campaigns" but leave the sidebar (ADR-0057 §9).
+          where: { deletedAt: null, status: { not: 'ARCHIVED' } },
           orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
           take: 50,
           select: { id: true, name: true, status: true },

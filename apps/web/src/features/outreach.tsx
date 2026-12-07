@@ -11,6 +11,7 @@ import {
   type MeetingItem,
   MeetingItemSchema,
 } from '@lga/contracts';
+import { Button } from '@lga/ui/components/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@lga/ui/components/card';
 import { Textarea } from '@lga/ui/components/input';
 import { Tabs, TabsList, TabsTrigger } from '@lga/ui/components/misc';
@@ -51,6 +52,7 @@ import {
 import { PHASE } from '@/lib/navigation';
 import { useWorkspaceList } from '@/lib/use-list';
 import { useCan, useWorkspace } from '@/lib/workspace-context';
+import { EditCampaignLink } from './campaign-wizard';
 
 type Initial<T> = { data: T[]; nextCursor: string | null };
 
@@ -65,6 +67,20 @@ function LaunchAction() {
       label={canLaunch ? 'Launch' : 'Submit for approval'}
       variant="default"
     />
+  );
+}
+
+/** Opens the campaign wizard (CAM-01); hidden without `campaigns.edit`. */
+function NewCampaignButton() {
+  const { href } = useWorkspace();
+  const canEdit = useCan('campaigns.edit');
+  if (!canEdit) return null;
+  return (
+    <Button asChild className="h-11 sm:h-9">
+      <Link href={href('campaigns/new')}>
+        <Plus aria-hidden /> New campaign
+      </Link>
+    </Button>
   );
 }
 
@@ -126,15 +142,7 @@ export function CampaignsView({ initial }: { initial: Initial<CampaignItem> }) {
             ? `Personalized email sequences for ${project.domain}, sent from your own mailboxes.`
             : 'Personalized email sequences sent from your own mailboxes.'
         }
-        actions={
-          <ComingSoon
-            phase={PHASE.campaigns}
-            label="New campaign"
-            icon={Plus}
-            variant="default"
-            reason="Campaign wizard with AI drafts and launch checks."
-          />
-        }
+        actions={<NewCampaignButton />}
       />
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <SearchInput value={q} onChange={setQ} placeholder="Search campaigns" />
@@ -168,7 +176,7 @@ export function CampaignsView({ initial }: { initial: Initial<CampaignItem> }) {
             icon={Send}
             title="Your campaigns will appear here"
             description="Turn a lead list into a personalized sequence. Every email is reviewed before it sends."
-            action={<ComingSoon phase={PHASE.campaigns} label="New campaign" variant="default" />}
+            action={<NewCampaignButton />}
           />
         )
       ) : (
@@ -203,10 +211,13 @@ export function CampaignDetailView({ campaign }: { campaign: CampaignDetail }) {
         actions={
           <>
             <StatusBadge status={campaign.status} />
-            <ComingSoon
-              phase={PHASE.campaigns}
-              label={campaign.status === 'ACTIVE' ? 'Pause' : 'Edit'}
-            />
+            <EditCampaignLink campaignId={campaign.id} status={campaign.status} />
+            {(campaign.status === 'ACTIVE' || campaign.status === 'PAUSED') && (
+              <ComingSoon
+                phase={PHASE.campaigns}
+                label={campaign.status === 'ACTIVE' ? 'Pause' : 'Resume'}
+              />
+            )}
             {campaign.status === 'DRAFT' && <LaunchAction />}
           </>
         }

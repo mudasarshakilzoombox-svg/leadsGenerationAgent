@@ -1175,6 +1175,8 @@ export async function seedDevData(prisma: PrismaClient, now = new Date()): Promi
           icpId: I.northwind,
           offeringId: seedId(9, 3),
           name: 'Northwind pilot',
+          // A complete draft for the campaign wizard (P3.2, ADR-0057).
+          sendWindow: { days: [1, 2, 3, 4, 5], start: '09:00', end: '17:00' },
           createdByUserId: U.noah,
         },
       ],
@@ -1209,13 +1211,36 @@ export async function seedDevData(prisma: PrismaClient, now = new Date()): Promi
           threadMode: 'NEW_THREAD',
           intent: 'INTRO',
         },
+        // The rest of the default sequence (ADR-0057 DEFAULT_SEQUENCE).
+        ...(
+          [
+            ['FOLLOW_UP', 3],
+            ['VALUE_ADD', 4],
+            ['BREAKUP', 5],
+          ] as const
+        ).map(([intent, delayDays], i) => ({
+          id: seedId(26, 4 + i),
+          workspaceId: W.northwind,
+          campaignId: CMP.northwindPilot,
+          stepOrder: 2 + i,
+          threadMode: 'REPLY_IN_THREAD' as const,
+          intent,
+          delayDays,
+        })),
       ],
     }),
   );
   add(
     await prisma.campaignMailbox.createMany({
       skipDuplicates,
-      data: [{ workspaceId: W.acme, campaignId: CMP.brightdesk, inboxConnectionId: seedId(24, 1) }],
+      data: [
+        { workspaceId: W.acme, campaignId: CMP.brightdesk, inboxConnectionId: seedId(24, 1) },
+        {
+          workspaceId: W.northwind,
+          campaignId: CMP.northwindPilot,
+          inboxConnectionId: seedId(24, 2),
+        },
+      ],
     }),
   );
   add(

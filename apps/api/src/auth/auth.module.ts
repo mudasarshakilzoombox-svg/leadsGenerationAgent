@@ -18,6 +18,7 @@ import { TenantGuard } from './tenant.guard.js';
 import { CreditsController } from '../billing/credits.controller.js';
 import { DiscoveryController } from '../discovery/discovery.controller.js';
 import { ImportsController } from '../imports/imports.controller.js';
+import { CampaignsController } from '../campaigns/campaigns.controller.js';
 import { LeadListsController } from '../records/lead-lists.controller.js';
 import { RecordsController } from '../records/records.controller.js';
 import { IntegrationsController } from '../integrations/integrations.controller.js';
@@ -56,6 +57,7 @@ import {
     ImportsController,
     RecordsController,
     LeadListsController,
+    CampaignsController,
     EnrichmentController,
     SuppressionsController,
     CountryPolicyController,

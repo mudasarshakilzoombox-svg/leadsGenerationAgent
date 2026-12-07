@@ -100,7 +100,7 @@ Permissions are checked in code with `@RequirePermission(...)`. Roles map to per
 | `contacts.edit` (add and edit companies and contacts, exclude/include, lead lists, ADR-0049; tier override, disqualify/requalify and rescore, ADR-0052) | — | ✅ | ✅ | ✅ | — |
 | `business.edit`, `icp.edit` | — | ✅ | ✅ | ✅ | — |
 | `prospects.discover`, `prospects.import`, `contacts.enrich`, `contacts.verify` (spend credits) | — | ✅ | ✅ | ✅ | — |
-| `campaigns.edit`, `drafts.generate` | — | ✅ | ✅ | ✅ | — |
+| `campaigns.edit`, `drafts.generate` | — | ✅ | ✅ | ✅⁵ | — |
 | `drafts.approve` | — | ✅ | ✅ | ✅² | — |
 | `campaigns.launch` | — | ✅ | ✅ | ✅³ | — |
 | `campaigns.submit_for_approval` | — | ✅ | ✅ | ✅ | — |
@@ -113,6 +113,7 @@ Permissions are checked in code with `@RequirePermission(...)`. Roles map to per
 ² Members approve drafts only in campaigns they created or are assigned to.
 ³ Only when the workspace setting `launchRequiresApproval` is OFF. It defaults to ON (PRD WS-06), in which case Members use `campaigns.submit_for_approval`.
 ⁴ `READ_ONLY` (ADR-0034): membership already allows reading workspace data. Its only permission is `analytics.view`, so it can never change data, spend credits, export or read the audit log, and new write permissions are denied to it by default.
+⁵ A Member adds only their own mailboxes as campaign senders (`inbox_connections.owner_user_id`; owner decision 2026-12-07, ADR-0057 §7). Senders already on the campaign may stay. `mailboxes.manage_all` (Owner, Admin) may add any mailbox of the workspace.
 
 Rules:
 - **Exactly one Owner per workspace**, enforced by a partial unique index. Ownership transfer requires re-authentication and swaps roles atomically, so the old Owner becomes Admin.
