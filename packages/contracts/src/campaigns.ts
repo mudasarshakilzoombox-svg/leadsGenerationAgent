@@ -1,5 +1,5 @@
 // Campaign model (P3.2: CAM-01 wizard, CAM-02 enrollment, CAM-03 sequence, CAM-06 schedule,
-// CAM-07 rotation; ADR-0057). Drafts (P3.3) and launch/sending (P3.4) come later.
+// CAM-07 rotation; ADR-0057). Drafts, lint and launch approval are in drafts.ts (P3.3, ADR-0058).
 import { z } from 'zod';
 import { TimezoneSchema } from './auth.js';
 import { CAMPAIGN_STATUSES, Page } from './dashboard.js';
@@ -55,6 +55,18 @@ export const AUTONOMY_LABELS: Record<CampaignAutonomyLevel, string> = {
 export const MAX_SEQUENCE_STEPS = 6;
 export const MAX_STEP_DELAY_DAYS = 30;
 export const MAX_STEP_INSTRUCTIONS = 1000;
+/** L0 step templates (APR-02 AC1, ADR-0058): merge fields are filled per lead. */
+export const MAX_TEMPLATE_SUBJECT = 150;
+export const MAX_TEMPLATE_BODY = 5000;
+/** Merge fields an L0 template may use; anything else stays visible and blocks approval. */
+export const MERGE_FIELDS = [
+  'firstName',
+  'companyName',
+  'title',
+  'industry',
+  'senderName',
+] as const;
+export type MergeField = (typeof MERGE_FIELDS)[number];
 export const MAX_MAILBOX_WEIGHT = 10;
 export const MAX_CAMPAIGN_DAILY_CAP = 10_000;
 /** Contacts considered by one enrollment request (ADR-0057). */
@@ -123,6 +135,8 @@ export const CampaignStepInputSchema = z.strictObject({
   businessDaysOnly: z.boolean().default(true),
   threadMode: z.enum(THREAD_MODES),
   aiInstructions: z.string().trim().max(MAX_STEP_INSTRUCTIONS).nullable().optional(),
+  subjectTemplate: z.string().trim().max(MAX_TEMPLATE_SUBJECT).nullable().optional(),
+  bodyTemplate: z.string().trim().max(MAX_TEMPLATE_BODY).nullable().optional(),
 });
 export type CampaignStepInput = z.infer<typeof CampaignStepInputSchema>;
 
@@ -262,6 +276,8 @@ export const CampaignStepSchema = z.object({
   businessDaysOnly: z.boolean(),
   threadMode: z.enum(THREAD_MODES),
   aiInstructions: z.string().nullable(),
+  subjectTemplate: z.string().nullable(),
+  bodyTemplate: z.string().nullable(),
 });
 export type CampaignStep = z.infer<typeof CampaignStepSchema>;
 
@@ -310,7 +326,22 @@ export const CampaignSetupSchema = z.object({
     byStatus: z.partialRecord(z.enum(RECIPIENT_STATUSES), z.number().int()),
   }),
   editable: CampaignEditableSchema,
-  approval: z.object({ status: z.string(), comment: z.string().nullable() }).nullable(),
+  /** The latest launch request (APR-04): a rejection comment is shown in the wizard. */
+  approval: z
+    .object({
+      id,
+      status: z.enum(['PENDING', 'APPROVED', 'REJECTED', 'CANCELED']),
+      comment: z.string().nullable(),
+      requestedBy: z.object({ id, name: z.string().nullable() }).nullable(),
+      decidedBy: z.object({ id, name: z.string().nullable() }).nullable(),
+      createdAt: iso,
+      decidedAt: iso.nullable(),
+    })
+    .nullable(),
+  /** Draft generation stopped for lack of credits (CAM-04 AC4), even while the campaign is a Draft. */
+  generationPaused: z.object({ reason: z.literal('OUT_OF_CREDITS'), since: iso }).nullable(),
+  launchedAt: iso.nullable(),
+  approvedAt: iso.nullable(),
   createdByUserId: id.nullable(),
   rowVersion: z.number().int().min(1),
   createdAt: iso,

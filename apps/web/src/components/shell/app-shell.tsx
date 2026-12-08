@@ -1,6 +1,6 @@
 'use client';
 
-import type { Project } from '@lga/contracts';
+import { ApprovalPageSchema, type Project } from '@lga/contracts';
 import {
   Avatar,
   AvatarFallback,
@@ -26,7 +26,7 @@ import {
 } from '@lga/ui/components/sheet';
 import { cn } from '@lga/ui/lib/utils';
 import { APP_NAME } from '@lga/shared';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Briefcase,
   Check,
@@ -42,6 +42,7 @@ import {
   Plus,
   Settings,
   Shield,
+  ShieldCheck,
   Sun,
 } from 'lucide-react';
 import Link from 'next/link';
@@ -316,6 +317,7 @@ export function SidebarCampaigns() {
           aria-current={
             isActive('campaigns') &&
             !isActive('campaigns/new') &&
+            !isActive('campaigns/approvals') &&
             !campaigns.some((c) => isActive(`campaigns/${c.id}`))
               ? 'page'
               : undefined
@@ -326,6 +328,7 @@ export function SidebarCampaigns() {
           {campaigns.length === 0 ? 'Campaigns' : 'All campaigns'}
         </Link>
       </li>
+      <LaunchRequestsLink />
       {canCreate && (
         <li>
           <Link
@@ -339,6 +342,41 @@ export function SidebarCampaigns() {
         </li>
       )}
     </ul>
+  );
+}
+
+/** Launch requests waiting for an Owner or Admin (APR-04 AC1); only they see the link. */
+function LaunchRequestsLink() {
+  const canDecide = useCan('campaigns.approve_launch');
+  return canDecide ? <LaunchRequestsCount /> : null;
+}
+
+function LaunchRequestsCount() {
+  const { base, href } = useWorkspace();
+  const isActive = useActive();
+  const pending = useQuery({
+    queryKey: ['campaign-approvals', 'PENDING', 'count'],
+    queryFn: () => api(`${base}/campaign-approvals?status=PENDING&limit=100`, ApprovalPageSchema),
+    staleTime: 60_000,
+  });
+  const count = pending.data?.data.length ?? 0;
+  return (
+    <li>
+      <Link
+        href={href('campaigns/approvals')}
+        aria-current={isActive('campaigns/approvals') ? 'page' : undefined}
+        className="flex h-9 items-center gap-2.5 rounded-md px-2.5 text-sm text-muted-foreground hover:bg-sidebar-accent/70 hover:text-foreground aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-foreground"
+      >
+        <ShieldCheck className="size-4" aria-hidden />
+        <span className="min-w-0 flex-1 truncate">Launch requests</span>
+        {count > 0 && (
+          <span className="tabular rounded-full bg-destructive px-1.5 text-[11px] leading-5 font-semibold text-white">
+            {count >= 100 ? '99+' : count}
+            <span className="sr-only"> waiting</span>
+          </span>
+        )}
+      </Link>
+    </li>
   );
 }
 

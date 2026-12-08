@@ -9,6 +9,7 @@ import { effectiveDailyLimit, parseRampUp } from '../../mailboxes/index.js';
 import { combinedDailyCapacity, editableIn, sendWindowOf } from '../domain/index.js';
 import { campaignNotFound } from './campaign-guards.js';
 import { allowedAutonomy } from './campaigns.service.js';
+import { personOf, userNames } from './people.js';
 
 /** Read models for the campaign wizard (CAM-01, ADR-0057). List and detail stay in outreach. */
 @Injectable()
@@ -34,6 +35,10 @@ export class CampaignQueries {
         dailyCap: true,
         allowCatchAll: true,
         createdByUserId: true,
+        launchedAt: true,
+        approvedAt: true,
+        generationPausedReason: true,
+        generationPausedAt: true,
         rowVersion: true,
         createdAt: true,
         updatedAt: true,
@@ -51,6 +56,8 @@ export class CampaignQueries {
             businessDaysOnly: true,
             threadMode: true,
             aiInstructions: true,
+            subjectTemplate: true,
+            bodyTemplate: true,
           },
         },
         mailboxes: {
@@ -74,7 +81,15 @@ export class CampaignQueries {
         approvals: {
           orderBy: { createdAt: 'desc' },
           take: 1,
-          select: { status: true, comment: true },
+          select: {
+            id: true,
+            status: true,
+            comment: true,
+            requestedByUserId: true,
+            decidedByUserId: true,
+            createdAt: true,
+            decidedAt: true,
+          },
         },
       },
     });
@@ -90,6 +105,11 @@ export class CampaignQueries {
         where: { id: workspaceId },
         select: { defaultTimezone: true },
       }),
+    ]);
+    const approval = row.approvals[0];
+    const names = await userNames(this.prisma, [
+      approval?.requestedByUserId,
+      approval?.decidedByUserId,
     ]);
     const now = new Date();
     const mailboxes = row.mailboxes.map((m) => {
@@ -144,7 +164,23 @@ export class CampaignQueries {
         byStatus,
       },
       editable: editableIn(row.status),
-      approval: row.approvals[0] ?? null,
+      approval: approval
+        ? {
+            id: approval.id,
+            status: approval.status,
+            comment: approval.comment,
+            requestedBy: personOf(names, approval.requestedByUserId),
+            decidedBy: personOf(names, approval.decidedByUserId),
+            createdAt: approval.createdAt.toISOString(),
+            decidedAt: approval.decidedAt?.toISOString() ?? null,
+          }
+        : null,
+      generationPaused:
+        row.generationPausedReason === 'OUT_OF_CREDITS' && row.generationPausedAt
+          ? { reason: 'OUT_OF_CREDITS', since: row.generationPausedAt.toISOString() }
+          : null,
+      launchedAt: row.launchedAt?.toISOString() ?? null,
+      approvedAt: row.approvedAt?.toISOString() ?? null,
       createdByUserId: row.createdByUserId,
       rowVersion: row.rowVersion,
       createdAt: row.createdAt.toISOString(),

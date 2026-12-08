@@ -22,6 +22,8 @@ import { CreditsController } from '../billing/credits.controller.js';
 import { DiscoveryController } from '../discovery/discovery.controller.js';
 import { ImportsController } from '../imports/imports.controller.js';
 import { CampaignsController } from '../campaigns/campaigns.controller.js';
+import { DraftsController } from '../campaigns/drafts.controller.js';
+import { LaunchController } from '../campaigns/launch.controller.js';
 import { LeadListsController } from '../records/lead-lists.controller.js';
 import { RecordsController } from '../records/records.controller.js';
 import { IntegrationsController } from '../integrations/integrations.controller.js';
@@ -69,6 +71,8 @@ export const CONTROLLERS: Type[] = [
   RecordsController,
   LeadListsController,
   CampaignsController,
+  DraftsController,
+  LaunchController,
   EnrichmentController,
   SuppressionsController,
   CountryPolicyController,

@@ -395,6 +395,11 @@ const STATUS_TONE: Record<string, 'success' | 'warning' | 'muted' | 'danger' | '
   DISCONNECTED: 'danger',
   CANCELED: 'danger',
   FAILED: 'danger',
+  NEEDS_REVIEW: 'warning',
+  PENDING_GENERATION: 'brand',
+  GENERATION_FAILED: 'danger',
+  SUPERSEDED: 'muted',
+  WARN: 'warning',
   REJECTED: 'danger',
 };
 

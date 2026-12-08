@@ -76,6 +76,19 @@ export const AI_TASKS = {
     billedByCaller: true,
     untrustedInput: true,
   },
+  // Copywriter (CAM-04, ADR-0058): 1 credit per draft, reserved and settled by the draft job.
+  'draft.generate': {
+    key: 'draft.generate',
+    tier: 'standard',
+    maxInputTokens: 6_000,
+    maxOutputTokens: 700,
+    effort: 'low',
+    temperature: 0.7,
+    timeoutMs: 45_000,
+    creditsMilli: null,
+    billedByCaller: true,
+    untrustedInput: true,
+  },
 } as const satisfies Record<string, AiTaskSpec>;
 
 export type AiTaskKey = keyof typeof AI_TASKS;

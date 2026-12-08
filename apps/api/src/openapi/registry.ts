@@ -3,6 +3,21 @@
 // table, not from here. test/openapi.test.ts fails when a route is missing from this map or
 // an entry no longer matches a route.
 import {
+  ApprovalPageSchema,
+  ApprovalQuerySchema,
+  BulkApproveRequestSchema,
+  BulkApproveResultSchema,
+  DraftDetailSchema,
+  DraftPageSchema,
+  DraftQuerySchema,
+  DraftSummarySchema,
+  EditDraftRequestSchema,
+  GenerateDraftsRequestSchema,
+  GenerateDraftsResultSchema,
+  LaunchChecksSchema,
+  LaunchResultSchema,
+  RegenerateDraftRequestSchema,
+  RejectLaunchRequestSchema,
   ConnectSmtpImapRequestSchema,
   MailboxListSchema,
   MailboxOAuthProvidersSchema,
@@ -189,6 +204,7 @@ export type Tag =
   | 'Scoring'
   | 'Mailboxes'
   | 'Campaigns'
+  | 'Drafts'
   | 'System';
 
 export interface RouteDoc {
@@ -1180,6 +1196,94 @@ export const ROUTE_DOCS: Record<string, RouteDoc> = {
     summary: 'Remove leads that were never contacted',
     body: RemoveEnrollmentsRequestSchema,
     response: RemovedCountSchema,
+  },
+
+  // ---- Drafts and launch approval (P3.3: CAM-04/05, APR-01 to APR-04, ADR-0058)
+  'GET workspaces/:workspaceId/campaigns/:campaignId/drafts/summary': {
+    tag: 'Drafts',
+    summary: 'Draft counts by step and status, credits and the first-day volume',
+    response: DraftSummarySchema,
+  },
+  'POST workspaces/:workspaceId/campaigns/:campaignId/drafts/generate': {
+    tag: 'Drafts',
+    summary: 'Write a draft for every enrolled lead of a step (1 credit each; L0 free)',
+    body: GenerateDraftsRequestSchema,
+    response: GenerateDraftsResultSchema,
+  },
+  'GET workspaces/:workspaceId/campaigns/:campaignId/drafts': {
+    tag: 'Drafts',
+    summary: 'The review queue',
+    query: DraftQuerySchema,
+    response: DraftPageSchema,
+  },
+  'POST workspaces/:workspaceId/drafts/bulk-approve': {
+    tag: 'Drafts',
+    summary: 'Approve drafts without blocking issues (up to 500)',
+    body: BulkApproveRequestSchema,
+    response: BulkApproveResultSchema,
+  },
+  'GET workspaces/:workspaceId/drafts/:draftId': {
+    tag: 'Drafts',
+    summary: 'A draft with its lint issues and the facts it used (with an ETag)',
+    response: DraftDetailSchema,
+  },
+  'PATCH workspaces/:workspaceId/drafts/:draftId': {
+    tag: 'Drafts',
+    summary: 'Edit a draft (re-linted), optionally approving it',
+    body: EditDraftRequestSchema,
+    response: DraftDetailSchema,
+    ifMatch: true,
+  },
+  'POST workspaces/:workspaceId/drafts/:draftId/approve': {
+    tag: 'Drafts',
+    summary: 'Approve a draft without blocking issues',
+    response: DraftDetailSchema,
+    ifMatch: true,
+  },
+  'POST workspaces/:workspaceId/drafts/:draftId/regenerate': {
+    tag: 'Drafts',
+    summary: 'Write a new version (1 credit), optionally with an instruction',
+    body: RegenerateDraftRequestSchema,
+    response: DraftDetailSchema,
+  },
+  'POST workspaces/:workspaceId/drafts/:draftId/reject': {
+    tag: 'Drafts',
+    summary: "Reject a draft: this lead won't be emailed",
+    response: DraftDetailSchema,
+  },
+  'GET workspaces/:workspaceId/campaigns/:campaignId/launch-checks': {
+    tag: 'Campaigns',
+    summary: 'Run the launch checks',
+    response: LaunchChecksSchema,
+  },
+  'POST workspaces/:workspaceId/campaigns/:campaignId/launch': {
+    tag: 'Campaigns',
+    summary: 'Launch now or schedule (needs every blocking check green)',
+    response: LaunchResultSchema,
+    ifMatch: true,
+  },
+  'POST workspaces/:workspaceId/campaigns/:campaignId/submit-for-approval': {
+    tag: 'Campaigns',
+    summary: 'Ask an Owner or Admin to approve the launch',
+    response: LaunchResultSchema,
+    ifMatch: true,
+  },
+  'GET workspaces/:workspaceId/campaign-approvals': {
+    tag: 'Campaigns',
+    summary: 'Launch requests',
+    query: ApprovalQuerySchema,
+    response: ApprovalPageSchema,
+  },
+  'POST workspaces/:workspaceId/campaign-approvals/:approvalId/approve': {
+    tag: 'Campaigns',
+    summary: 'Approve a launch request (not your own)',
+    response: LaunchResultSchema,
+  },
+  'POST workspaces/:workspaceId/campaign-approvals/:approvalId/reject': {
+    tag: 'Campaigns',
+    summary: 'Send a launch request back to Draft with a comment',
+    body: RejectLaunchRequestSchema,
+    response: LaunchResultSchema,
   },
 
   // ---- System

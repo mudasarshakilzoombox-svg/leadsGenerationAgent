@@ -29,7 +29,10 @@ import type { AiCallScope, AiRunStatus, CheckResult } from './types.js';
 export interface ActionGate<Out, Effect extends { type: string }> {
   /** Every effect type this task may ever produce. Anything else is dropped and recorded. */
   allowed: readonly Effect['type'][];
-  decide(output: Out, ctx: { injectionSuspected: boolean; warnings: string[] }): Effect[];
+  decide(
+    output: Out,
+    ctx: { injectionSuspected: boolean; warnings: string[]; keptBlocks: string[] },
+  ): Effect[];
 }
 
 /** Credit reservation hook (AIC-PRE-04). The real ledger arrives in Phase 2 (CreditService). */
@@ -70,6 +73,8 @@ export interface PipelineResult<Out, Effect> {
   effects: Effect[];
   checks: CheckResult[];
   injectionSuspected: boolean;
+  /** Keepable BLOCKs still present after the repair (ADR-0058): the output needs a human fix. */
+  keptBlocks: CheckResult[];
   errorCode?: string;
 }
 
@@ -152,6 +157,7 @@ export class AiActionPipeline {
         effects: extra.effects ?? [],
         checks,
         injectionSuspected,
+        keptBlocks: status === 'SUCCESS' ? checks.filter((c) => c.outcome === 'BLOCK') : [],
         ...(extra.errorCode ? { errorCode: extra.errorCode } : {}),
       };
     };
@@ -327,12 +333,19 @@ export class AiActionPipeline {
         out = outChecks(repaired.text, repaired.output);
       }
       checks.push(...out);
-      if (blocked())
+      // A keepable BLOCK (ADR-0058) is a problem a human can fix: the output goes on to the gate,
+      // which may only store it for review. Any other BLOCK rejects the output.
+      if (checks.some((c) => c.outcome === 'BLOCK' && !c.keepable))
         return record('CHECK_BLOCKED', { gateway: final, errorCode: 'OUTPUT_REJECTED' });
+      const keptBlocks = checks.filter((c) => c.outcome === 'BLOCK').map((c) => c.id);
 
       // -------------------------------------------------------------- Stage 4: ACTION GATE
       const warnings = checks.filter((c) => c.outcome === 'WARN').map((c) => c.id);
-      const proposed = request.gate.decide(final.output as Out, { injectionSuspected, warnings });
+      const proposed = request.gate.decide(final.output as Out, {
+        injectionSuspected,
+        warnings,
+        keptBlocks,
+      });
       const effects = proposed.filter((e) => request.gate.allowed.includes(e.type));
       const dropped = proposed.length - effects.length;
       checks.push(

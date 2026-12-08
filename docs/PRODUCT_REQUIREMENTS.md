@@ -469,10 +469,12 @@ Acceptance criteria (AC) are written to be testable. "User" means any role allow
 - AC2: Each draft shows the facts used, with source links, in a side panel.
 - AC3: Drafts are generated ahead of each step's send time (step 1 at launch preparation, later steps at least 24 hours before they are due). Each draft costs 1 credit, and regeneration also costs 1 credit.
 - AC4: If credits run out, draft generation pauses, the campaign shows "Paused: out of credits", and the Owner is notified. No email is sent without an approved draft.
+- Note (ADR-0058): drafts run as ordinary background jobs; the provider Batch API is deferred. A draft that can't be written, or still has a blocking issue after one automatic repair, costs nothing.
 
 **CAM-05 Draft quality checks (lint)** (MVP)
 - AC1: Every draft is checked for: length (subject ≤ 60 characters, body ≤ 150 words for cold steps by default), spam-trigger phrases, unresolved placeholders, links not on the allowed list, claims not supported by the business profile, and missing signature.
 - AC2: Drafts with **blocking** issues (placeholders, disallowed links, missing footer data) cannot be approved until fixed. Warnings can be acknowledged.
+- Note (ADR-0058 §2): unsupported claims, contact data that isn't the sender's, brand-voice banned phrases and the length limits also block; spam phrases, a missing signature and missing personalisation are warnings. Missing footer data is checked once per workspace (approval and launch checks).
 
 **CAM-06 Schedule settings** (MVP)
 - AC1: Sending days and hours (default Mon–Fri 09:00–17:00) in the **recipient's** timezone (default) or a fixed timezone.
@@ -491,9 +493,11 @@ Acceptance criteria (AC) are written to be testable. "User" means any role allow
 - AC2: Bulk approve is available for selected drafts that have no blocking issues.
 - AC3: Edits are saved as the approved version and recorded as "edited by [user]".
 - AC4: Keyboard shortcuts on desktop: A approve, E edit, R regenerate, J/K next/previous.
+- Note (ADR-0058 §3, owner decision 2026-12-07): rejecting a draft means "don't email this lead": the lead leaves the campaign. Members approve drafts only in campaigns they created.
 
 **APR-02 Autonomy levels** (MVP: L0, L1 · V1: L2)
 - AC1: L0 "Manual": the user writes each step template, and AI only suggests improvements.
+- Note (ADR-0058, owner decision 2026-12-07): L0 step templates with merge fields are filled in per lead at 0 credits and reviewed like drafts; AI suggestions for templates come later.
 - AC2: L1 "Approve every email" is the **default**.
 - AC3 (V1): L2 "Approve samples": the user approves the first 10 drafts per step and a random 10% after that. The rest are auto-approved if they pass lint with no warnings.
 
@@ -506,6 +510,7 @@ Acceptance criteria (AC) are written to be testable. "User" means any role allow
 - AC2: An approver can approve (the campaign becomes Scheduled or Active) or reject with a comment (the campaign returns to Draft with the comment shown).
 - AC3: Changing leads, sequence or mailboxes of an approved but not-yet-started campaign requires re-approval.
 - AC4: Every approval and rejection is recorded in the audit log.
+- Note (ADR-0058 §5): in-app, requests show on a Launch requests page with a count in the sidebar and on the Overview; the notification bell arrives with NOT-01. Nobody approves their own request.
 
 ### 6.11 Email sending (`SND`)
 

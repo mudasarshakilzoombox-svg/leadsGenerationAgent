@@ -23,7 +23,29 @@ type StoredStep = {
   businessDaysOnly: boolean;
   threadMode: string;
   aiInstructions: string | null;
+  subjectTemplate: string | null;
+  bodyTemplate: string | null;
 };
+
+/** A request value for an optional text: absent keeps what is stored, null or "" clears it. */
+const textOr = (value: string | null | undefined, stored: string | null): string | null =>
+  value === undefined ? stored : value ? value : null;
+
+/** The step fields that change what its emails say: a change supersedes its drafts (ADR-0058). */
+function contentOf(
+  s: Pick<
+    StoredStep,
+    'intent' | 'threadMode' | 'aiInstructions' | 'subjectTemplate' | 'bodyTemplate'
+  >,
+): string {
+  return JSON.stringify([
+    s.intent,
+    s.threadMode,
+    s.aiInstructions,
+    s.subjectTemplate,
+    s.bodyTemplate,
+  ]);
+}
 
 /**
  * Sequence builder writes (CAM-03, ADR-0057). The whole sequence is saved at once under the
@@ -57,6 +79,8 @@ export class CampaignStepsService {
         businessDaysOnly: true,
         threadMode: true,
         aiInstructions: true,
+        subjectTemplate: true,
+        bodyTemplate: true,
       },
     });
     const known = new Set(existing.map((s) => s.id));
@@ -82,7 +106,22 @@ export class CampaignStepsService {
         );
       }
     }
-    const changed = !sameSequence(existing, body);
+    const byId = new Map(existing.map((s) => [s.id, s]));
+    const resolved = body.steps.map((s) => {
+      const stored = s.id ? byId.get(s.id) : undefined;
+      return {
+        ...s,
+        aiInstructions: textOr(s.aiInstructions, stored?.aiInstructions ?? null),
+        subjectTemplate: textOr(s.subjectTemplate, stored?.subjectTemplate ?? null),
+        bodyTemplate: textOr(s.bodyTemplate, stored?.bodyTemplate ?? null),
+      };
+    });
+    const changed = !sameSequence(existing, resolved);
+    // Kept steps whose wording inputs changed: their unsent drafts no longer match (ADR-0058).
+    const rewritten = resolved.flatMap((s) => {
+      const stored = s.id ? byId.get(s.id) : undefined;
+      return stored && contentOf(stored) !== contentOf(s) ? [stored.id] : [];
+    });
 
     await access.db.$transaction(async (raw) => {
       const tx = raw as unknown as TenantClient;
@@ -101,7 +140,17 @@ export class CampaignStepsService {
           data: { stepOrder: s.stepOrder + REORDER_OFFSET },
         });
       }
-      for (const [i, s] of body.steps.entries()) {
+      if (rewritten.length > 0) {
+        await tx.messageDraft.updateMany({
+          where: {
+            workspaceId,
+            stepId: { in: rewritten },
+            status: { in: ['PENDING_GENERATION', 'NEEDS_REVIEW', 'APPROVED'] },
+          },
+          data: { status: 'SUPERSEDED' },
+        });
+      }
+      for (const [i, s] of resolved.entries()) {
         const fields = {
           stepOrder: i + 1,
           type: 'EMAIL' as const,
@@ -109,7 +158,9 @@ export class CampaignStepsService {
           delayDays: s.delayDays,
           businessDaysOnly: s.businessDaysOnly,
           threadMode: s.threadMode,
-          aiInstructions: s.aiInstructions ? s.aiInstructions : null,
+          aiInstructions: s.aiInstructions,
+          subjectTemplate: s.subjectTemplate,
+          bodyTemplate: s.bodyTemplate,
         };
         if (s.id) {
           await tx.campaignStep.updateMany({
@@ -127,7 +178,11 @@ export class CampaignStepsService {
           actorUserId: access.userId,
           targetType: 'campaign',
           targetId: campaignId,
-          metadata: { steps: body.steps.length, removed: removed.length },
+          metadata: {
+            steps: body.steps.length,
+            removed: removed.length,
+            draftsSuperseded: rewritten.length,
+          },
         },
         meta,
         tx,
@@ -136,9 +191,13 @@ export class CampaignStepsService {
   }
 }
 
-function sameSequence(existing: readonly StoredStep[], body: ReplaceSequenceRequest): boolean {
-  if (existing.length !== body.steps.length) return false;
-  return body.steps.every((s, i) => {
+function sameSequence(
+  existing: readonly StoredStep[],
+  steps: readonly (ReplaceSequenceRequest['steps'][number] &
+    Pick<StoredStep, 'aiInstructions' | 'subjectTemplate' | 'bodyTemplate'>)[],
+): boolean {
+  if (existing.length !== steps.length) return false;
+  return steps.every((s, i) => {
     const e = existing[i]!;
     return (
       s.id === e.id &&
@@ -146,7 +205,9 @@ function sameSequence(existing: readonly StoredStep[], body: ReplaceSequenceRequ
       s.delayDays === e.delayDays &&
       s.businessDaysOnly === e.businessDaysOnly &&
       s.threadMode === e.threadMode &&
-      (s.aiInstructions || null) === e.aiInstructions
+      s.aiInstructions === e.aiInstructions &&
+      s.subjectTemplate === e.subjectTemplate &&
+      s.bodyTemplate === e.bodyTemplate
     );
   });
 }

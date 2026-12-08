@@ -2,6 +2,7 @@ export * from './auth.js';
 export * from './billing.js';
 export * from './business-profiles.js';
 export * from './campaigns.js';
+export * from './drafts.js';
 export * from './compliance.js';
 export * from './dashboard.js';
 export * from './discovery.js';

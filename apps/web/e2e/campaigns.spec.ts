@@ -1,6 +1,6 @@
 // Campaign wizard (PRD CAM-01, CAM-02, CAM-03, CAM-06, CAM-07; P3.2, ADR-0057): an Owner creates
 // a Draft, checks and enrolls leads with counts by reason, picks a sender, changes the schedule,
-// edits the sequence and reviews it (Launch stays "coming soon"), then archives it so the leads
+// edits the sequence and reviews it with its launch checks, then archives it so the leads
 // are free again. Every viewport checks the wizard for overflow and accessibility.
 import {
   expect,
@@ -76,15 +76,12 @@ test('an Owner builds a draft campaign through the wizard and archives it', asyn
   await expectNoHorizontalOverflow(page);
   await expectAccessible(page);
 
-  // Review: the summary, and Launch is visibly not available yet.
+  // Review: the summary and the launch checks (launching is launch-approval.spec.ts).
   await page.getByRole('button', { name: 'Next: Review' }).click();
   await expect(
     page.getByText('Intro → Follow-up → Value add → Break-up → Follow-up'),
   ).toBeVisible();
-  await expect(page.getByRole('button', { name: /Launch/ })).toHaveAttribute(
-    'aria-disabled',
-    'true',
-  );
+  await expect(page.getByRole('list', { name: 'Launch checks' })).toBeVisible();
 
   // The Draft is listed, then archived so its leads are free for other campaigns.
   await page.goto(`/${SEED.workspace}/campaigns`);

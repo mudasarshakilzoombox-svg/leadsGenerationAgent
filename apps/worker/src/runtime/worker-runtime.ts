@@ -24,6 +24,7 @@ import { AiSelftestProcessor } from '../processors/ai-selftest.processor.js';
 import { HeartbeatProcessor } from '../processors/heartbeat.processor.js';
 import { DiscoveryProcessor } from '../processors/discovery.processor.js';
 import { EnrichmentProcessor } from '../processors/enrichment.processor.js';
+import { DraftProcessor } from '../processors/draft.processor.js';
 import { IcpProcessor } from '../processors/icp.processor.js';
 import { ScoringProcessor } from '../processors/scoring.processor.js';
 import { VerificationProcessor } from '../processors/verification.processor.js';
@@ -64,6 +65,7 @@ export class WorkerRuntime implements OnApplicationBootstrap, OnApplicationShutd
     private readonly maintenance: MaintenanceProcessor,
     private readonly website: WebsiteProcessor,
     private readonly icp: IcpProcessor,
+    private readonly drafts: DraftProcessor,
     private readonly discovery: DiscoveryProcessor,
     private readonly verification: VerificationProcessor,
     private readonly enrichment: EnrichmentProcessor,
@@ -170,6 +172,9 @@ export class WorkerRuntime implements OnApplicationBootstrap, OnApplicationShutd
         return;
       case JOB_NAMES.icpGenerate:
         await this.icp.handle(job, envelope);
+        return;
+      case JOB_NAMES.draftGenerate:
+        await this.drafts.handle(job, envelope);
         return;
       default:
         throw new UnrecoverableError(`Unknown job "${job.name}" on queue ${QUEUE_NAMES.ai}`);

@@ -578,8 +578,17 @@ enum DraftStatus {
   REJECTED
   SUPERSEDED
   SENT
+  GENERATION_FAILED
 
   @@map("draft_status")
+}
+
+/// Where a draft's text came from (ADR-0058): the Copywriter (L1) or the step's own template (L0).
+enum DraftOrigin {
+  AI
+  TEMPLATE
+
+  @@map("draft_origin")
 }
 
 enum ConversationStatus {
@@ -1718,47 +1727,47 @@ enum DataCredentialSource {
 /// estimate, the candidate companies fixed at start (so a retried job resumes on the same list)
 /// and live counters. Counters live on the row because skipped candidates never become rows.
 model DiscoveryRun {
-  id                   String             @id @default(uuid(7)) @db.Uuid
-  workspaceId          String             @map("workspace_id") @db.Uuid
-  businessProfileId    String             @map("business_profile_id") @db.Uuid
-  icpId                String             @map("icp_id") @db.Uuid
-  personaIds           String[]           @map("persona_ids") @db.Uuid
+  id                   String               @id @default(uuid(7)) @db.Uuid
+  workspaceId          String               @map("workspace_id") @db.Uuid
+  businessProfileId    String               @map("business_profile_id") @db.Uuid
+  icpId                String               @map("icp_id") @db.Uuid
+  personaIds           String[]             @map("persona_ids") @db.Uuid
   provider             String
   /// The connection used (no FK: a revoked connection keeps its row; ADR-0044). Null on our key.
-  providerConnectionId String?            @map("provider_connection_id") @db.Uuid
+  providerConnectionId String?              @map("provider_connection_id") @db.Uuid
   /// Whose key the run uses (ADR-0055): the workspace's own (0 credits) or ours (credits per new
   /// contact). Fixed when the run starts, so a key added mid-run does not change its billing.
   credentialSource     DataCredentialSource @default(BYOK) @map("credential_source")
-  status               DiscoveryRunStatus @default(PLANNED)
+  status               DiscoveryRunStatus   @default(PLANNED)
   /// SearchPlan (contracts/discovery.ts): company + people queries, maxCompanies, contactsPerCompany.
-  queryPlan            Json               @map("query_plan")
+  queryPlan            Json                 @map("query_plan")
   /// DiscoveryEstimate, or null before a successful estimate.
   estimate             Json?
   /// { code, message } of the last failed estimate.
-  estimateError        Json?              @map("estimate_error")
-  requiresConfirmation Boolean            @default(false) @map("requires_confirmation")
-  confirmedAt          DateTime?          @map("confirmed_at") @db.Timestamptz(3)
+  estimateError        Json?                @map("estimate_error")
+  requiresConfirmation Boolean              @default(false) @map("requires_confirmation")
+  confirmedAt          DateTime?            @map("confirmed_at") @db.Timestamptz(3)
   /// [{ domain, name, personalEmails }] fixed when the run starts (business data, no people).
   candidates           Json?
-  dataSourceId         String?            @map("data_source_id") @db.Uuid
-  companiesTotal       Int                @default(0) @map("companies_total")
-  companiesProcessed   Int                @default(0) @map("companies_processed")
-  resultsFound         Int                @default(0) @map("results_found")
-  resultsNew           Int                @default(0) @map("results_new")
-  resultsDuplicate     Int                @default(0) @map("results_duplicate")
-  resultsSuppressed    Int                @default(0) @map("results_suppressed")
-  resultsExcluded      Int                @default(0) @map("results_excluded")
-  cancelRequestedAt    DateTime?          @map("cancel_requested_at") @db.Timestamptz(3)
+  dataSourceId         String?              @map("data_source_id") @db.Uuid
+  companiesTotal       Int                  @default(0) @map("companies_total")
+  companiesProcessed   Int                  @default(0) @map("companies_processed")
+  resultsFound         Int                  @default(0) @map("results_found")
+  resultsNew           Int                  @default(0) @map("results_new")
+  resultsDuplicate     Int                  @default(0) @map("results_duplicate")
+  resultsSuppressed    Int                  @default(0) @map("results_suppressed")
+  resultsExcluded      Int                  @default(0) @map("results_excluded")
+  cancelRequestedAt    DateTime?            @map("cancel_requested_at") @db.Timestamptz(3)
   /// Times the stuck-run reconciler re-enqueued this run.
-  recoveries           Int                @default(0)
-  createdByUserId      String?            @map("created_by_user_id") @db.Uuid
-  startedAt            DateTime?          @map("started_at") @db.Timestamptz(3)
-  finishedAt           DateTime?          @map("finished_at") @db.Timestamptz(3)
-  errorCode            String?            @map("error_code")
-  errorMessage         String?            @map("error_message")
-  rowVersion           Int                @default(1) @map("row_version")
-  createdAt            DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt            DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+  recoveries           Int                  @default(0)
+  createdByUserId      String?              @map("created_by_user_id") @db.Uuid
+  startedAt            DateTime?            @map("started_at") @db.Timestamptz(3)
+  finishedAt           DateTime?            @map("finished_at") @db.Timestamptz(3)
+  errorCode            String?              @map("error_code")
+  errorMessage         String?              @map("error_message")
+  rowVersion           Int                  @default(1) @map("row_version")
+  createdAt            DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   workspace       Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   businessProfile BusinessProfile @relation(fields: [workspaceId, businessProfileId], references: [workspaceId, id], onDelete: Cascade)
@@ -2104,36 +2113,39 @@ model InboxConnection {
 }
 
 model Campaign {
-  id                String               @id @default(uuid(7)) @db.Uuid
-  workspaceId       String               @map("workspace_id") @db.Uuid
-  businessProfileId String               @map("business_profile_id") @db.Uuid
-  icpId             String               @map("icp_id") @db.Uuid
-  offeringId        String?              @map("offering_id") @db.Uuid
-  name              String
-  status            CampaignStatus       @default(DRAFT)
-  autonomyLevel     AutonomyLevel        @default(L1) @map("autonomy_level")
-  language          String               @default("en")
-  timezoneMode      TimezoneMode         @default(RECIPIENT) @map("timezone_mode")
-  timezone          String?
+  id                     String               @id @default(uuid(7)) @db.Uuid
+  workspaceId            String               @map("workspace_id") @db.Uuid
+  businessProfileId      String               @map("business_profile_id") @db.Uuid
+  icpId                  String               @map("icp_id") @db.Uuid
+  offeringId             String?              @map("offering_id") @db.Uuid
+  name                   String
+  status                 CampaignStatus       @default(DRAFT)
+  autonomyLevel          AutonomyLevel        @default(L1) @map("autonomy_level")
+  language               String               @default("en")
+  timezoneMode           TimezoneMode         @default(RECIPIENT) @map("timezone_mode")
+  timezone               String?
   /// { days: [1..5], start: "09:00", end: "17:00" }
-  sendWindow        Json                 @default("{}") @map("send_window")
-  dailyCap          Int?                 @map("daily_cap")
-  stopOnReply       Boolean              @default(true) @map("stop_on_reply")
-  trackOpens        Boolean              @default(false) @map("track_opens")
-  trackClicks       Boolean              @default(false) @map("track_clicks")
-  allowCatchAll     Boolean              @default(false) @map("allow_catch_all")
-  bookingUrl        String?              @map("booking_url")
-  settings          Json                 @default("{}")
-  startAt           DateTime?            @map("start_at") @db.Timestamptz(3)
-  launchedAt        DateTime?            @map("launched_at") @db.Timestamptz(3)
-  approvedByUserId  String?              @map("approved_by_user_id") @db.Uuid
-  approvedAt        DateTime?            @map("approved_at") @db.Timestamptz(3)
-  pausedReason      CampaignPauseReason? @map("paused_reason")
-  createdByUserId   String?              @map("created_by_user_id") @db.Uuid
-  rowVersion        Int                  @default(1) @map("row_version")
-  createdAt         DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt         DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
-  deletedAt         DateTime?            @map("deleted_at") @db.Timestamptz(3)
+  sendWindow             Json                 @default("{}") @map("send_window")
+  dailyCap               Int?                 @map("daily_cap")
+  stopOnReply            Boolean              @default(true) @map("stop_on_reply")
+  trackOpens             Boolean              @default(false) @map("track_opens")
+  trackClicks            Boolean              @default(false) @map("track_clicks")
+  allowCatchAll          Boolean              @default(false) @map("allow_catch_all")
+  bookingUrl             String?              @map("booking_url")
+  settings               Json                 @default("{}")
+  startAt                DateTime?            @map("start_at") @db.Timestamptz(3)
+  launchedAt             DateTime?            @map("launched_at") @db.Timestamptz(3)
+  approvedByUserId       String?              @map("approved_by_user_id") @db.Uuid
+  approvedAt             DateTime?            @map("approved_at") @db.Timestamptz(3)
+  pausedReason           CampaignPauseReason? @map("paused_reason")
+  /// Draft generation stopped (OUT_OF_CREDITS) while the campaign itself may still be a Draft (ADR-0058).
+  generationPausedReason CampaignPauseReason? @map("generation_paused_reason")
+  generationPausedAt     DateTime?            @map("generation_paused_at") @db.Timestamptz(3)
+  createdByUserId        String?              @map("created_by_user_id") @db.Uuid
+  rowVersion             Int                  @default(1) @map("row_version")
+  createdAt              DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt              DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt              DateTime?            @map("deleted_at") @db.Timestamptz(3)
 
   workspace       Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   businessProfile BusinessProfile @relation(fields: [workspaceId, businessProfileId], references: [workspaceId, id], onDelete: NoAction)
@@ -2267,25 +2279,33 @@ model CampaignRecipient {
 }
 
 model MessageDraft {
-  id               String      @id @default(uuid(7)) @db.Uuid
-  workspaceId      String      @map("workspace_id") @db.Uuid
-  recipientId      String      @map("recipient_id") @db.Uuid
-  stepId           String      @map("step_id") @db.Uuid
-  version          Int         @default(1)
-  subject          String
-  bodyText         String      @map("body_text")
-  bodyHtml         String?     @map("body_html")
-  status           DraftStatus @default(PENDING_GENERATION)
-  lintWarnings     Json        @default("[]") @map("lint_warnings")
-  factIds          String[]    @map("fact_ids") @db.Uuid
-  aiRunId          String?     @map("ai_run_id") @db.Uuid
-  contentHash      String?     @map("content_hash")
-  editedByUserId   String?     @map("edited_by_user_id") @db.Uuid
-  approvedByUserId String?     @map("approved_by_user_id") @db.Uuid
-  approvedAt       DateTime?   @map("approved_at") @db.Timestamptz(3)
-  rowVersion       Int         @default(1) @map("row_version")
-  createdAt        DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt        DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id                  String      @id @default(uuid(7)) @db.Uuid
+  workspaceId         String      @map("workspace_id") @db.Uuid
+  recipientId         String      @map("recipient_id") @db.Uuid
+  stepId              String      @map("step_id") @db.Uuid
+  version             Int         @default(1)
+  subject             String
+  bodyText            String      @map("body_text")
+  bodyHtml            String?     @map("body_html")
+  status              DraftStatus @default(PENDING_GENERATION)
+  origin              DraftOrigin @default(AI)
+  /// Every lint issue, blocking or not: [{code, severity: BLOCK|WARN, message, excerpt?}] (ADR-0058).
+  lintWarnings        Json        @default("[]") @map("lint_warnings")
+  hasBlockingIssues   Boolean     @default(false) @map("has_blocking_issues")
+  /// The user's regenerate instruction (AIC-PRE-12, at most 500 characters).
+  instructions        String?
+  creditReservationId String?     @map("credit_reservation_id") @db.Uuid
+  failureCode         String?     @map("failure_code")
+  editedAt            DateTime?   @map("edited_at") @db.Timestamptz(3)
+  factIds             String[]    @map("fact_ids") @db.Uuid
+  aiRunId             String?     @map("ai_run_id") @db.Uuid
+  contentHash         String?     @map("content_hash")
+  editedByUserId      String?     @map("edited_by_user_id") @db.Uuid
+  approvedByUserId    String?     @map("approved_by_user_id") @db.Uuid
+  approvedAt          DateTime?   @map("approved_at") @db.Timestamptz(3)
+  rowVersion          Int         @default(1) @map("row_version")
+  createdAt           DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   workspace Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   recipient CampaignRecipient @relation(fields: [workspaceId, recipientId], references: [workspaceId, id], onDelete: Cascade)

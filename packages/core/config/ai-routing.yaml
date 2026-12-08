@@ -41,3 +41,7 @@ tasks:
   research.extract:
     promptVersion: 1
     disabled: false
+  # Copywriter (CAM-04, P3.3). Standard tier, 1 credit per draft. Bump the version for any prompt change.
+  draft.generate:
+    promptVersion: 1
+    disabled: false

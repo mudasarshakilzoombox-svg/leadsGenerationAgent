@@ -299,7 +299,7 @@ function Attention({ data }: { data: Overview['attention'] }) {
       label: 'Launch requests',
       count: data.pendingApprovals,
       icon: ShieldCheck,
-      to: href('campaigns'),
+      to: href('campaigns/approvals'),
     },
     {
       label: 'Mailbox issues',

@@ -17,6 +17,12 @@ export interface CheckResult {
   id: string;
   outcome: CheckOutcome;
   detail?: string;
+  /**
+   * A BLOCK a human can fix (ADR-0058): after the one repair, the pipeline still returns the
+   * output with this block listed, and the action gate stores it for review, never as approved.
+   * Only output checks may set it; invalid output (schema, invented ids, injection echo) never is.
+   */
+  keepable?: boolean;
 }
 
 /** `ai_runs.status` values (DATABASE_DESIGN.md §5.8). */

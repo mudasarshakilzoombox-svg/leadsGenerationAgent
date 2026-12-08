@@ -66,7 +66,7 @@ interface AgentDefinition { type: AgentType; steps: StepDefinition[]; }
 | `SEARCH_PLANNER` | `plan` (LLM `search.plan`, optional, used when the ICP has free-text keywords) → `estimate` (FETCH provider count) → `await-confirmation` (DETERMINISTIC: threshold) |
 | `RESEARCHER` | `fetch-homepage` (FETCH) → `search-news` (FETCH, V1) → `extract-facts` (LLM `research.extract`) → `persist` (DETERMINISTIC: source URL verification) |
 | `LEAD_SCORER` | `score` (DETERMINISTIC) → `adjust` (LLM `score.adjust`, V1) → `persist` |
-| `COPYWRITER` | `assemble` → `generate` (LLM `draft.generate`) → `lint` (DETERMINISTIC) → `persist` (`NEEDS_REVIEW`) |
+| `COPYWRITER` | `assemble` → `generate` (LLM `draft.generate`) → `lint` (DETERMINISTIC) → `persist` (`NEEDS_REVIEW`). As built in P3.3 (ADR-0058): step 1 on "Generate drafts", later steps 48 h ahead (`draft-generation-due`); lint-class blocks are *keepable* (after one repair the draft is stored with its issues, free); invalid output or invented ids fail the run (`GENERATION_FAILED`, credit released); L0 renders the step template without an AI call |
 | `REPLY_CLASSIFIER` | `preprocess` (DETERMINISTIC: strip quotes and signatures, header-based auto-reply detection) → `classify` (LLM `reply.classify`) → `apply` (DETERMINISTIC via ActionGate) |
 | `REPLY_ASSISTANT` | `assemble` → `suggest` (LLM `reply.suggest`) → `lint` → `persist` (suggestion only) |
 
@@ -142,7 +142,7 @@ Circuit breaker per `(provider, model)`: opens after 5 consecutive failures or a
 
 ## 9. Batch processing
 
-- **When:** `draft.generate` for ≥ 50 enrollments whose step is due more than 6 h later. `research.extract` and `score.adjust` for bulk rescoring.
+- **When:** `draft.generate` for ≥ 50 enrollments whose step is due more than 6 h later. (Deferred: P3.3 runs drafts as ordinary jobs on the `ai` queue, ADR-0058 §1.) `research.extract` and `score.adjust` for bulk rescoring.
 - **How:** `BatchCoordinator` groups items per `(task, promptVersion, workspaceId, campaignId)`, submits to the provider batch API, stores `batch_id` on each `ai_runs` row (status `BATCHED`), and polls every 5 minutes from the `ai` queue.
 - **Results** are processed per item through the same output checks and action gate as synchronous calls. Expired or failed batch items fall back to synchronous calls if the send time is near.
 - Credits are reserved per item at submission and settled per item on result.

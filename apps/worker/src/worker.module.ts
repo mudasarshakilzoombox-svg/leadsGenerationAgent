@@ -4,6 +4,8 @@ import {
   AppConfigModule,
   BusinessProfileModule,
   DomainEventsModule,
+  CampaignsModule,
+  CampaignsWorkerModule,
   IcpModule,
   IcpWorkerModule,
   DatabaseModule,
@@ -30,6 +32,7 @@ import { HeartbeatProcessor } from './processors/heartbeat.processor.js';
 import { MaintenanceProcessor } from './processors/maintenance.processor.js';
 import { DiscoveryProcessor } from './processors/discovery.processor.js';
 import { EnrichmentProcessor } from './processors/enrichment.processor.js';
+import { DraftProcessor } from './processors/draft.processor.js';
 import { IcpProcessor } from './processors/icp.processor.js';
 import { ScoringProcessor } from './processors/scoring.processor.js';
 import { VerificationProcessor } from './processors/verification.processor.js';
@@ -62,6 +65,8 @@ export class WorkerModule {
         ScoringModule.forRoot(),
         ScoringWorkerModule.forRoot(),
         MailboxesModule.forRoot(),
+        CampaignsModule.forRoot(),
+        CampaignsWorkerModule.forRoot(),
         MaintenanceModule.forRoot(),
       ],
       providers: [
@@ -70,6 +75,7 @@ export class WorkerModule {
         MaintenanceProcessor,
         WebsiteProcessor,
         IcpProcessor,
+        DraftProcessor,
         DiscoveryProcessor,
         VerificationProcessor,
         EnrichmentProcessor,

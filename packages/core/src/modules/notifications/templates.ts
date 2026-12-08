@@ -15,6 +15,11 @@ export interface TemplateData {
   mailboxAddress?: string;
   statusLabel?: string;
   reasonText?: string | null;
+  /** `campaign.*`: the campaign name, the requester or decider, the decision and its comment. */
+  campaignName?: string;
+  personName?: string | null;
+  approved?: boolean;
+  comment?: string | null;
 }
 
 export interface RenderedEmail {
@@ -143,6 +148,40 @@ function content(template: EmailTemplate, d: TemplateData): Content {
           'No emails are sent from it until it is fixed. Other mailboxes keep sending.',
         ],
         action: { label: 'Open mailboxes', link: d.link! },
+      };
+    case 'campaign.launch_requested':
+      return {
+        subject: `Launch request: ${d.campaignName ?? 'a campaign'}`,
+        paragraphs: [
+          hello,
+          `${d.personName ?? 'A teammate'} asked to launch the campaign "${d.campaignName ?? ''}" in ${d.workspaceName ?? 'your workspace'}.`,
+          'Review the leads, sequence and launch checks, then approve or reject it.',
+        ],
+        action: { label: 'Review launch request', link: d.link! },
+      };
+    case 'campaign.launch_decided':
+      return {
+        subject: d.approved
+          ? `Approved: ${d.campaignName ?? 'your campaign'}`
+          : `Changes requested: ${d.campaignName ?? 'your campaign'}`,
+        paragraphs: [
+          hello,
+          d.approved
+            ? `${d.personName ?? 'An admin'} approved the campaign "${d.campaignName ?? ''}". It is scheduled or running now.`
+            : `${d.personName ?? 'An admin'} sent the campaign "${d.campaignName ?? ''}" back to Draft.`,
+          ...(d.comment ? [`Comment: ${d.comment}`] : []),
+        ],
+        action: { label: 'Open campaign', link: d.link! },
+      };
+    case 'campaign.drafts_out_of_credits':
+      return {
+        subject: `Drafts paused: out of credits`,
+        paragraphs: [
+          hello,
+          `Writing drafts for the campaign "${d.campaignName ?? ''}" in ${d.workspaceName ?? 'your workspace'} stopped because the workspace is out of credits.`,
+          'Drafts resume automatically when credits are added.',
+        ],
+        action: { label: 'Buy credits', link: d.link! },
       };
     case 'workspace.invitation':
       return {

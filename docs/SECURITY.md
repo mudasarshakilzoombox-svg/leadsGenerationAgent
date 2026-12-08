@@ -110,7 +110,7 @@ Permissions are checked in code with `@RequirePermission(...)`. Roles map to per
 | `analytics.view` | — | ✅ | ✅ | ✅ | ✅ |
 
 ¹ Super Admin is a platform role, not a workspace role. It reaches customer data **only** through audited impersonation, never through ordinary membership.
-² Members approve drafts only in campaigns they created or are assigned to.
+² Members approve drafts only in campaigns they created or are assigned to. There is no assignment yet (P3.3, ADR-0058 §3): a Member approves drafts only in campaigns they created (`campaigns.created_by_user_id`), otherwise 403 `NOT_CAMPAIGN_OWNER`.
 ³ Only when the workspace setting `launchRequiresApproval` is OFF. It defaults to ON (PRD WS-06), in which case Members use `campaigns.submit_for_approval`.
 ⁴ `READ_ONLY` (ADR-0034): membership already allows reading workspace data. Its only permission is `analytics.view`, so it can never change data, spend credits, export or read the audit log, and new write permissions are denied to it by default.
 ⁵ A Member adds only their own mailboxes as campaign senders (`inbox_connections.owner_user_id`; owner decision 2026-12-07, ADR-0057 §7). Senders already on the campaign may stay. `mailboxes.manage_all` (Owner, Admin) may add any mailbox of the workspace.

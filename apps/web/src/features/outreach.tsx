@@ -52,21 +52,54 @@ import {
 import { PHASE } from '@/lib/navigation';
 import { useWorkspaceList } from '@/lib/use-list';
 import { useCan, useWorkspace } from '@/lib/workspace-context';
+import { OutOfCreditsBanner, useDraftSummary } from './campaign-launch';
 import { EditCampaignLink } from './campaign-wizard';
 
 type Initial<T> = { data: T[]; nextCursor: string | null };
 
-/** Launch vs submit-for-approval depends on the caller's permissions (01-frontend §6). */
-function LaunchAction() {
+/**
+ * Launch vs submit-for-approval depends on the caller's permissions (01-frontend §6). Both happen
+ * on the wizard's Review step, next to the drafts and the launch checks (ADR-0058).
+ */
+function LaunchAction({ campaignId }: { campaignId: string }) {
+  const { href } = useWorkspace();
   const canLaunch = useCan('campaigns.launch');
   const canSubmit = useCan('campaigns.submit_for_approval');
   if (!canLaunch && !canSubmit) return null;
   return (
-    <ComingSoon
-      phase={PHASE.campaigns}
-      label={canLaunch ? 'Launch' : 'Submit for approval'}
-      variant="default"
-    />
+    <Button asChild className="h-11 sm:h-9">
+      <Link href={href(`campaigns/${campaignId}/edit?step=review`)}>
+        {canLaunch ? 'Review and launch' : 'Review and submit'}
+      </Link>
+    </Button>
+  );
+}
+
+/** Drafts on the campaign page: the review link and the out-of-credits pause (CAM-04 AC4). */
+function CampaignDraftsStrip({ campaignId }: { campaignId: string }) {
+  const { href } = useWorkspace();
+  const summary = useDraftSummary(campaignId);
+  if (!summary.data || summary.data.total === 0) return null;
+  const s = summary.data;
+  const review = s.byStatus.NEEDS_REVIEW ?? 0;
+  const writing = s.byStatus.PENDING_GENERATION ?? 0;
+  return (
+    <div className="space-y-3">
+      {s.generationPaused && <OutOfCreditsBanner since={s.generationPaused.since} />}
+      <div className="flex flex-col gap-3 rounded-lg border bg-card p-4 sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-sm">
+          <span className="font-medium">Drafts:</span> {s.byStatus.APPROVED ?? 0} approved
+          {review > 0 && ` · ${review} to review`}
+          {writing > 0 && ` · ${writing} being written`}
+          {s.blocking > 0 && ` · ${s.blocking} need fixing`}
+        </p>
+        <Button asChild variant="outline" className="h-11 sm:h-9">
+          <Link href={href(`campaigns/${campaignId}/review`)}>
+            Review drafts{review > 0 ? ` (${review})` : ''}
+          </Link>
+        </Button>
+      </div>
+    </div>
   );
 }
 
@@ -200,6 +233,7 @@ export function CampaignsView({ initial }: { initial: Initial<CampaignItem> }) {
 
 export function CampaignDetailView({ campaign }: { campaign: CampaignDetail }) {
   const { href } = useWorkspace();
+  const canDecide = useCan('campaigns.approve_launch');
   const replyRate = campaign.sent ? campaign.replies / Math.max(1, campaign.recipients) : null;
   const statusEntries = Object.entries(campaign.recipientStatus);
   return (
@@ -218,10 +252,16 @@ export function CampaignDetailView({ campaign }: { campaign: CampaignDetail }) {
                 label={campaign.status === 'ACTIVE' ? 'Pause' : 'Resume'}
               />
             )}
-            {campaign.status === 'DRAFT' && <LaunchAction />}
+            {campaign.status === 'DRAFT' && <LaunchAction campaignId={campaign.id} />}
+            {campaign.status === 'PENDING_APPROVAL' && canDecide && (
+              <Button asChild className="h-11 sm:h-9">
+                <Link href={href('campaigns/approvals')}>Review launch request</Link>
+              </Button>
+            )}
           </>
         }
       />
+      <CampaignDraftsStrip campaignId={campaign.id} />
       <section aria-label="Campaign totals" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {[
           ['Recipients', String(campaign.recipients)],

@@ -56,6 +56,8 @@ export const JOB_NAMES = {
   mailboxHealthCheck: 'mailbox.health-check',
   /** Refreshes the OAuth tokens of one mailbox before they expire (entity: inbox_connection; MBX-01). */
   mailboxTokenRefresh: 'mailbox.token-refresh',
+  /** Writes one message draft: Copywriter run or L0 template render (entity: message_draft; CAM-04). */
+  draftGenerate: 'draft.generate',
 } as const;
 export type JobName = (typeof JOB_NAMES)[keyof typeof JOB_NAMES];
 
@@ -98,6 +100,10 @@ export const EMAIL_TEMPLATES = [
   'auth.identity_link',
   // Sent to a `user` with `args.mailboxId`: a mailbox was paused, disconnected or failed (MBX-06).
   'mailbox.attention',
+  // Sent to a `user` with `args.campaignId` (APR-04, CAM-04 AC4; ADR-0058).
+  'campaign.launch_requested',
+  'campaign.launch_decided',
+  'campaign.drafts_out_of_credits',
 ] as const;
 export const EmailTemplateSchema = z.enum(EMAIL_TEMPLATES);
 export type EmailTemplate = z.infer<typeof EmailTemplateSchema>;
@@ -107,4 +113,6 @@ export const NotifyEmailArgsSchema = z.strictObject({
   template: EmailTemplateSchema,
   /** `mailbox.attention` only: the mailbox the email is about. */
   mailboxId: z.uuid().optional(),
+  /** `campaign.*` only: the campaign the email is about. */
+  campaignId: z.uuid().optional(),
 });

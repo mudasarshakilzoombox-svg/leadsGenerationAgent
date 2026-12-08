@@ -85,7 +85,15 @@ import {
   CampaignQueries,
   CampaignsService,
   CampaignStepsService,
+  DraftGenerationDueReconciler,
+  DraftGenerationResumeReconciler,
+  DraftGenerationRunner,
+  DraftGenerationService,
+  DraftGenerationStuckReconciler,
+  DraftJobs,
+  DraftsService,
   EnrollmentsService,
+  LaunchService,
 } from './campaigns/index.js';
 import { IcpGenerationService } from './icp/application/icp-generation.service.js';
 import { IcpQueries } from './icp/application/icp.queries.js';
@@ -281,6 +289,11 @@ export class IdentityModule {
       CampaignStepsService,
       EnrollmentsService,
       CampaignQueries,
+      // Copywriter drafts, review queue and launch approval, API side (CAM-04/05, APR-01 to
+      // APR-04, ADR-0058).
+      DraftGenerationService,
+      DraftsService,
+      LaunchService,
       // Enrichment requests and homepage facts, API side (ENR-01/03/04, ADR-0050).
       EnrichmentService,
       // Suppression list and country policy, API side (CMP-01/02, ADR-0051).
@@ -378,6 +391,9 @@ export class MaintenanceModule {
       SendingDomainDnsDueReconciler,
       MailboxThrottleResumeReconciler,
       MailboxTokenRefreshDueReconciler,
+      DraftGenerationStuckReconciler,
+      DraftGenerationDueReconciler,
+      DraftGenerationResumeReconciler,
     ];
     const providers = [
       WorkspacePurgeService,
@@ -456,6 +472,26 @@ export class IcpModule {
   static forRoot(): DynamicModule {
     const providers = [IcpJobs, IcpQueries, IcpsService, IcpGenerationService];
     return { module: IcpModule, global: true, providers, exports: providers };
+  }
+}
+
+/**
+ * Campaign drafts (CAM-04, ADR-0058): the `draft.generate` enqueuer, shared by api and worker.
+ */
+@Module({})
+export class CampaignsModule {
+  static forRoot(): DynamicModule {
+    const providers = [DraftJobs];
+    return { module: CampaignsModule, global: true, providers, exports: providers };
+  }
+}
+
+/** Worker side of the Copywriter. Requires AiModule and CampaignsModule. */
+@Module({})
+export class CampaignsWorkerModule {
+  static forRoot(): DynamicModule {
+    const providers = [DraftGenerationRunner];
+    return { module: CampaignsWorkerModule, global: true, providers, exports: providers };
   }
 }
 

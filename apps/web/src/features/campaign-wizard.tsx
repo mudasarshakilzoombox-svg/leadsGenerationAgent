@@ -2,8 +2,8 @@
 
 // Campaign wizard (PRD CAM-01, CAM-02, CAM-03, CAM-06, CAM-07; ADR-0057). New campaigns start
 // on Basics; once created, every step autosaves (800 ms debounce, If-Match on the campaign's row
-// version). A concurrent change shows a reload prompt instead of overwriting. Launch and AI
-// drafts arrive with P3.3/P3.4, so they stay ComingSoon here.
+// version). A concurrent change shows a reload prompt instead of overwriting. Review hosts the
+// launch panel (drafts, launch checks, Launch or Submit for approval: P3.3, ADR-0058).
 import {
   AUTONOMY_LABELS,
   type CampaignAutonomyLevel,
@@ -27,6 +27,10 @@ import {
   MAX_SEQUENCE_STEPS,
   MAX_STEP_DELAY_DAYS,
   MAX_STEP_INSTRUCTIONS,
+  MAX_TEMPLATE_BODY,
+  MAX_TEMPLATE_SUBJECT,
+  MERGE_FIELDS,
+  type MergeField,
   MailboxListSchema,
   Page,
   ReplaceSequenceRequestSchema,
@@ -95,6 +99,7 @@ import { PHASE } from '@/lib/navigation';
 import { timeZones } from '@/lib/timezones';
 import { useUnsavedGuard } from '@/lib/use-unsaved-guard';
 import { useCan, useWorkspace } from '@/lib/workspace-context';
+import { LaunchPanel } from './campaign-launch';
 
 // ------------------------------------------------------------------ shared
 
@@ -1468,6 +1473,8 @@ function toDraft(setup: CampaignSetup): DraftStep[] {
     businessDaysOnly: s.businessDaysOnly,
     threadMode: s.threadMode as ThreadMode,
     aiInstructions: s.aiInstructions,
+    subjectTemplate: s.subjectTemplate,
+    bodyTemplate: s.bodyTemplate,
   }));
 }
 
@@ -1493,10 +1500,14 @@ function newStep(): DraftStep {
     businessDaysOnly: true,
     threadMode: 'REPLY_IN_THREAD',
     aiInstructions: null,
+    subjectTemplate: null,
+    bodyTemplate: null,
   };
 }
 
-/** The request shape of a draft step (blank instructions are cleared). */
+const blankToNull = (v: string | null | undefined) => (v?.trim() ? v.trim() : null);
+
+/** The request shape of a draft step (blank instructions and templates are cleared). */
 export function stepInput(s: DraftStep): CampaignStepInput {
   return {
     ...(s.id ? { id: s.id } : {}),
@@ -1505,7 +1516,9 @@ export function stepInput(s: DraftStep): CampaignStepInput {
     delayDays: s.delayDays,
     businessDaysOnly: s.businessDaysOnly,
     threadMode: s.threadMode,
-    aiInstructions: s.aiInstructions?.trim() ? s.aiInstructions.trim() : null,
+    aiInstructions: blankToNull(s.aiInstructions),
+    subjectTemplate: blankToNull(s.subjectTemplate),
+    bodyTemplate: blankToNull(s.bodyTemplate),
   };
 }
 
@@ -1525,6 +1538,7 @@ export function SequenceStep({
   const saved = useMemo(() => toDraft(setup), [setup]);
   const dirty = !sameSteps(steps, saved);
   const editable = setup.editable.config;
+  const manual = setup.autonomyLevel === 'L0';
   useEffect(() => onDirty(dirty), [dirty, onDirty]);
   useEffect(() => () => onDirty(false), [onDirty]);
 
@@ -1564,11 +1578,24 @@ export function SequenceStep({
   return (
     <StepCard
       title="Sequence"
-      description="The emails in order and the wait before each. The agent writes every email from your project docs."
+      description={
+        manual
+          ? 'The emails in order and the wait before each. You write a template per step; merge fields are filled in for each lead.'
+          : 'The emails in order and the wait before each. The agent writes every email from your project docs.'
+      }
       actions={
-        <ComingSoon phase={PHASE.campaigns} label="Generate drafts" icon={Sparkles} size="sm" />
+        manual ? (
+          <ComingSoon
+            phase={PHASE.campaigns}
+            label="Suggest improvements"
+            icon={Sparkles}
+            size="sm"
+            reason="Suggestions for manual templates come in a later release."
+          />
+        ) : undefined
       }
     >
+      {manual && <MergeFieldHelp />}
       <p className="text-sm text-muted-foreground" aria-label="Timeline">
         {days.map((d, i) => `Step ${i + 1}: day ${d}`).join(' · ')}
         {steps.some((s) => s.businessDaysOnly) && ' (business days count Monday to Friday)'}
@@ -1682,19 +1709,63 @@ export function SequenceStep({
                 Count business days only
               </label>
             )}
-            <Field label="Instructions for the agent (optional)">
-              {(p) => (
-                <Textarea
-                  {...p}
-                  maxLength={MAX_STEP_INSTRUCTIONS}
-                  value={s.aiInstructions ?? ''}
-                  disabled={!editable}
-                  placeholder="For example: mention a relevant case study."
-                  onChange={(e) => change(i, { aiInstructions: e.target.value })}
-                  className="min-h-16"
-                />
-              )}
-            </Field>
+            {manual ? (
+              <>
+                <Field
+                  label="Subject template"
+                  hint={
+                    i > 0 && s.threadMode === 'REPLY_IN_THREAD'
+                      ? 'Replies keep the first subject with "Re:".'
+                      : undefined
+                  }
+                >
+                  {(p) => (
+                    <Input
+                      {...p}
+                      maxLength={MAX_TEMPLATE_SUBJECT}
+                      value={s.subjectTemplate ?? ''}
+                      disabled={!editable}
+                      placeholder="Quick question, {{firstName}}"
+                      onChange={(e) => change(i, { subjectTemplate: e.target.value })}
+                      className="h-11 sm:h-9"
+                    />
+                  )}
+                </Field>
+                <Field label="Email template">
+                  {(p) => (
+                    <Textarea
+                      {...p}
+                      maxLength={MAX_TEMPLATE_BODY}
+                      value={s.bodyTemplate ?? ''}
+                      disabled={!editable}
+                      placeholder={'Hi {{firstName}},\n\n…\n\n{{senderName}}'}
+                      onChange={(e) => change(i, { bodyTemplate: e.target.value })}
+                      className="min-h-32"
+                    />
+                  )}
+                </Field>
+                {(!s.subjectTemplate?.trim() || !s.bodyTemplate?.trim()) && (
+                  <p className="flex items-center gap-2 text-xs text-warning-text">
+                    <AlertTriangle className="size-3.5 shrink-0" aria-hidden />
+                    Add a subject and email text before launch.
+                  </p>
+                )}
+              </>
+            ) : (
+              <Field label="Instructions for the agent (optional)">
+                {(p) => (
+                  <Textarea
+                    {...p}
+                    maxLength={MAX_STEP_INSTRUCTIONS}
+                    value={s.aiInstructions ?? ''}
+                    disabled={!editable}
+                    placeholder="For example: mention a relevant case study."
+                    onChange={(e) => change(i, { aiInstructions: e.target.value })}
+                    className="min-h-16"
+                  />
+                )}
+              </Field>
+            )}
           </li>
         ))}
       </ol>
@@ -1736,9 +1807,40 @@ export function SequenceStep({
   );
 }
 
+const MERGE_FIELD_LABELS: Record<MergeField, string> = {
+  firstName: "the lead's first name",
+  companyName: "the lead's company",
+  title: "the lead's job title",
+  industry: "the company's industry",
+  senderName: "the sender's name",
+};
+
+/** Merge-field help for L0 templates (APR-02 AC1). */
+function MergeFieldHelp() {
+  return (
+    <details className="rounded-md bg-muted/50 px-3 py-2 text-sm">
+      <summary className="min-h-11 cursor-pointer content-center font-medium sm:min-h-0">
+        Merge fields
+      </summary>
+      <ul className="mt-2 space-y-1 text-muted-foreground">
+        {MERGE_FIELDS.map((f) => (
+          <li key={f}>
+            <code className="rounded bg-background px-1 text-foreground">{`{{${f}}}`}</code>{' '}
+            {MERGE_FIELD_LABELS[f]}
+          </li>
+        ))}
+      </ul>
+      <p className="mt-2 text-xs text-muted-foreground">
+        Any other {'{{…}}'} stays in the email and blocks approval until it is fixed. Templates use
+        no credits.
+      </p>
+    </details>
+  );
+}
+
 // ------------------------------------------------------------------ 6 review
 
-/** What still stops a launch (shown on Review; the launch checks themselves are P3.4). */
+/** Setup gaps the wizard can point at (the server's launch checks are authoritative, APR-03). */
 export function campaignBlockers(setup: CampaignSetup): Array<{ text: string; step: WizardStep }> {
   const out: Array<{ text: string; step: WizardStep }> = [];
   if (setup.icp.status !== 'ACTIVE')
@@ -1756,7 +1858,8 @@ function ReviewStep({ auto, onSelect }: { auto: Autosave; onSelect: (s: WizardSt
   const router = useRouter();
   const { setup, flush, version } = auto;
   const [archiving, setArchiving] = useState(false);
-  const blockers = campaignBlockers(setup);
+  // The launch checklist covers leads, senders and the sequence; only the ICP is checked here.
+  const blockers = campaignBlockers(setup).filter((b) => b.step === 'basics');
   const days = DAYS.filter((d) => setup.sendWindow.days.includes(d.value))
     .map((d) => d.label)
     .join(', ');
@@ -1780,7 +1883,7 @@ function ReviewStep({ auto, onSelect }: { auto: Autosave; onSelect: (s: WizardSt
   return (
     <StepCard
       title="Review"
-      description="Check the setup. Drafting the emails and launching arrive in the next releases."
+      description="Check the setup, write and approve the first emails, then launch."
     >
       <DetailList
         items={[
@@ -1812,7 +1915,7 @@ function ReviewStep({ auto, onSelect }: { auto: Autosave; onSelect: (s: WizardSt
           },
         ]}
       />
-      {blockers.length > 0 ? (
+      {blockers.length > 0 && (
         <div className="space-y-2 rounded-lg border border-warning/40 bg-warning/5 p-3">
           <p className="text-sm font-medium">Before launch</p>
           <ul className="space-y-1">
@@ -1830,11 +1933,8 @@ function ReviewStep({ auto, onSelect }: { auto: Autosave; onSelect: (s: WizardSt
             ))}
           </ul>
         </div>
-      ) : (
-        <p className="flex items-center gap-2 text-sm">
-          <CheckCircle2 className="size-4 text-success" aria-hidden /> The setup is complete.
-        </p>
       )}
+      <LaunchPanel host={auto} onSelect={onSelect} />
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-between">
         {(setup.status === 'DRAFT' || setup.status === 'COMPLETED') && (
           <Button
@@ -1845,10 +1945,6 @@ function ReviewStep({ auto, onSelect }: { auto: Autosave; onSelect: (s: WizardSt
             Archive
           </Button>
         )}
-        <div className="flex flex-wrap justify-end gap-2">
-          <ComingSoon phase={PHASE.campaigns} label="Generate drafts" icon={Sparkles} />
-          <LaunchButton />
-        </div>
       </div>
       <ConfirmDialog
         open={archiving}
@@ -1860,20 +1956,6 @@ function ReviewStep({ auto, onSelect }: { auto: Autosave; onSelect: (s: WizardSt
         onConfirm={() => archive.mutate()}
       />
     </StepCard>
-  );
-}
-
-/** Launch vs submit-for-approval (01-frontend §6); both arrive with P3.4. */
-function LaunchButton() {
-  const canLaunch = useCan('campaigns.launch');
-  const canSubmit = useCan('campaigns.submit_for_approval');
-  if (!canLaunch && !canSubmit) return null;
-  return (
-    <ComingSoon
-      phase={PHASE.campaigns}
-      label={canLaunch ? 'Launch' : 'Submit for approval'}
-      variant="default"
-    />
   );
 }
 

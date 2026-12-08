@@ -44,7 +44,7 @@ export class NotificationDeliveryService {
   }
 
   async deliver(envelope: JobEnvelope): Promise<DeliveryOutcome> {
-    const { template, mailboxId } = NotifyEmailArgsSchema.parse(envelope.args);
+    const { template, mailboxId, campaignId } = NotifyEmailArgsSchema.parse(envelope.args);
     const outcome =
       envelope.entity.type === 'invitation'
         ? await this.deliverInvitation(template, envelope.entity.id)
@@ -52,7 +52,9 @@ export class NotificationDeliveryService {
           ? await this.deliverVerificationToken(template, envelope.entity.id)
           : template === 'mailbox.attention'
             ? await this.deliverMailboxAttention(envelope.entity.id, mailboxId)
-            : await this.deliverToUser(template, envelope.entity.id);
+            : template.startsWith('campaign.')
+              ? await this.deliverCampaignNotice(template, envelope.entity.id, campaignId)
+              : await this.deliverToUser(template, envelope.entity.id);
     this.logger.info(
       { template, entityType: envelope.entity.type, entityId: envelope.entity.id, outcome },
       'System email processed',
@@ -116,6 +118,9 @@ export class NotificationDeliveryService {
         break;
       case 'workspace.invitation':
       case 'mailbox.attention':
+      case 'campaign.launch_requested':
+      case 'campaign.launch_decided':
+      case 'campaign.drafts_out_of_credits':
       case 'auth.email_change_verify':
       case 'auth.email_changed':
       case 'auth.identity_link':
@@ -231,6 +236,87 @@ export class NotificationDeliveryService {
       reasonText: (reason && MAILBOX_STATUS_REASON_TEXT[reason]) ?? null,
       link: this.link(`/${mailbox.workspace.slug}/integrations`),
     });
+    return 'sent';
+  }
+
+  /**
+   * Launch approval and out-of-credits notices (APR-04 AC1, CAM-04 AC4; ADR-0058). The state is
+   * re-checked at send time: a request that was already decided, or a pause that already ended,
+   * sends nothing. The recipient must still be a member of the workspace.
+   */
+  private async deliverCampaignNotice(
+    template: EmailTemplate,
+    userId: string,
+    campaignId: string | undefined,
+  ): Promise<DeliveryOutcome> {
+    if (!campaignId) return 'skipped';
+    const campaign = await this.prisma.campaign.findUnique({
+      where: { id: campaignId },
+      select: {
+        id: true,
+        workspaceId: true,
+        name: true,
+        status: true,
+        deletedAt: true,
+        generationPausedReason: true,
+        workspace: { select: { name: true, slug: true, deletedAt: true } },
+        approvals: {
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+          select: {
+            status: true,
+            comment: true,
+            requestedByUserId: true,
+            decidedByUserId: true,
+          },
+        },
+      },
+    });
+    if (!campaign || campaign.deletedAt || campaign.workspace.deletedAt) return 'skipped';
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        email: true,
+        name: true,
+        deletedAt: true,
+        memberships: { where: { workspaceId: campaign.workspaceId }, select: { id: true } },
+      },
+    });
+    if (!user || user.deletedAt || user.memberships.length === 0) return 'skipped';
+    const approval = campaign.approvals[0];
+    const nameOf = async (id: string | null | undefined) =>
+      id
+        ? ((await this.prisma.user.findUnique({ where: { id }, select: { name: true } }))?.name ??
+          null)
+        : null;
+    const slug = campaign.workspace.slug;
+    const data: TemplateData = {
+      name: user.name,
+      workspaceName: campaign.workspace.name,
+      campaignName: campaign.name,
+    };
+    switch (template) {
+      case 'campaign.launch_requested':
+        if (campaign.status !== 'PENDING_APPROVAL' || approval?.status !== 'PENDING')
+          return 'skipped';
+        data.personName = await nameOf(approval.requestedByUserId);
+        data.link = this.link(`/${slug}/campaigns/approvals`);
+        break;
+      case 'campaign.launch_decided':
+        if (approval?.status !== 'APPROVED' && approval?.status !== 'REJECTED') return 'skipped';
+        data.approved = approval.status === 'APPROVED';
+        data.comment = approval.comment;
+        data.personName = await nameOf(approval.decidedByUserId);
+        data.link = this.link(`/${slug}/campaigns/${campaign.id}`);
+        break;
+      case 'campaign.drafts_out_of_credits':
+        if (campaign.generationPausedReason !== 'OUT_OF_CREDITS') return 'skipped';
+        data.link = this.link(`/${slug}/billing`);
+        break;
+      default:
+        return 'skipped';
+    }
+    await this.send(template, user.email, data);
     return 'sent';
   }
 
