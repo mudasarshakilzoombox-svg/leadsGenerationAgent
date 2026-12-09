@@ -661,6 +661,26 @@ enum UnsubscribeMethod {
   @@map("unsubscribe_method")
 }
 
+/// Data subject request types (PRD CMP-04, ADR-0059). Rectification is the contact edit.
+enum DsarType {
+  ACCESS
+  ERASURE
+  OBJECTION
+
+  @@map("dsar_type")
+}
+
+/// RECEIVED → VERIFYING → IN_PROGRESS → COMPLETED, or REJECTED from any open status (ADR-0059).
+enum DsarStatus {
+  RECEIVED
+  VERIFYING
+  IN_PROGRESS
+  COMPLETED
+  REJECTED
+
+  @@map("dsar_status")
+}
+
 enum ReplyCategory {
   INTERESTED
   MEETING_REQUEST
@@ -987,6 +1007,7 @@ model Workspace {
   messages             Message[]
   messageEvents        MessageEvent[]
   suppressions         Suppression[]
+  dsarRequests         DsarRequest[]
   unsubscribes         Unsubscribe[]
   replyClassifications ReplyClassification[]
   calendarConnections  CalendarConnection[]
@@ -1863,6 +1884,7 @@ model EmailVerification {
   @@unique([workspaceId, id])
   @@index([workspaceId, emailNormalized, checkedAt(sort: Desc)])
   @@index([checkedAt])
+  @@index([workspaceId, contactId])
   @@map("email_verifications")
 }
 
@@ -2275,6 +2297,8 @@ model CampaignRecipient {
   /// Scheduler hot path.
   @@index([nextActionAt], map: "campaign_recipients_due_idx", where: raw("status = 'ACTIVE'"))
   @@index([inboxConnectionId, scheduledSendAt], map: "campaign_recipients_scheduled_idx", where: raw("scheduled_send_at IS NOT NULL"))
+  @@index([workspaceId, contactId])
+  @@index([workspaceId, leadId])
   @@map("campaign_recipients")
 }
 
@@ -2316,6 +2340,7 @@ model MessageDraft {
   @@unique([workspaceId, id])
   @@unique([recipientId, stepId], map: "message_drafts_one_live_key", where: raw("status = 'PENDING_GENERATION' OR status = 'NEEDS_REVIEW' OR status = 'APPROVED'"))
   @@index([workspaceId, status])
+  @@index([workspaceId, recipientId])
   @@map("message_drafts")
 }
 
@@ -2352,6 +2377,7 @@ model Conversation {
   @@unique([workspaceId, id])
   @@index([workspaceId, lastMessageAt(sort: Desc)])
   @@index([inboxConnectionId, providerThreadId])
+  @@index([workspaceId, contactId])
   @@map("conversations")
 }
 
@@ -2371,7 +2397,8 @@ model Message {
   inReplyTo           String?          @map("in_reply_to")
   references          String[]
   providerMessageId   String?          @map("provider_message_id")
-  fromEmail           String           @map("from_email")
+  /// NULL once redacted by an erasure (ADR-0059).
+  fromEmail           String?          @map("from_email")
   toEmails            String[]         @map("to_emails")
   ccEmails            String[]         @map("cc_emails")
   subject             String?
@@ -2406,6 +2433,7 @@ model Message {
   @@unique([recipientId, stepId], map: "messages_exactly_once_key", where: raw("direction = 'OUTBOUND' AND status <> 'FAILED'"))
   @@index([workspaceId, conversationId, createdAt])
   @@index([updatedAt], map: "messages_sending_idx", where: raw("status = 'SENDING'"))
+  @@index([workspaceId, contactId])
   @@map("messages")
 }
 
@@ -2437,6 +2465,9 @@ model MessageEvent {
   @@unique([workspaceId, dedupeKey])
   @@index([workspaceId, campaignId, occurredAt])
   @@index([occurredAt], type: Brin)
+  @@index([workspaceId, contactId])
+  @@index([workspaceId, recipientId])
+  @@index([workspaceId, messageId])
   @@map("message_events")
 }
 
@@ -2492,7 +2523,58 @@ model Unsubscribe {
 
   @@unique([workspaceId, id])
   @@index([workspaceId, occurredAt(sort: Desc)])
+  @@index([workspaceId, contactId])
+  @@index([workspaceId, messageId])
   @@map("unsubscribes")
+}
+
+/// A data subject request (PRD CMP-04, ADR-0059). The address is kept encrypted only while it is
+/// needed: cleared when an erasure completes, 30 days after an access or objection request closes.
+model DsarRequest {
+  id                        String     @id @default(uuid(7)) @db.Uuid
+  workspaceId               String     @map("workspace_id") @db.Uuid
+  type                      DsarType
+  status                    DsarStatus @default(RECEIVED)
+  /// HMAC-SHA256(normalized email, EMAIL_HASH_PEPPER), the same hash as suppressions.
+  requesterEmailHash        Bytes      @map("requester_email_hash")
+  /// FieldCrypto, AAD = workspace + id + "requester_email_encrypted". NULL once cleared.
+  requesterEmailEncrypted   Bytes?     @map("requester_email_encrypted")
+  keyVersion                Int?       @map("key_version")
+  receivedAt                DateTime   @map("received_at") @db.Timestamptz(3)
+  /// received_at + 30 days (CMP-04 AC3).
+  dueAt                     DateTime   @map("due_at") @db.Timestamptz(3)
+  identityConfirmedAt       DateTime?  @map("identity_confirmed_at") @db.Timestamptz(3)
+  identityConfirmedByUserId String?    @map("identity_confirmed_by_user_id") @db.Uuid
+  completedAt               DateTime?  @map("completed_at") @db.Timestamptz(3)
+  handledByUserId           String?    @map("handled_by_user_id") @db.Uuid
+  rejectedAt                DateTime?  @map("rejected_at") @db.Timestamptz(3)
+  /// Why the request was refused, shown to Owners and Admins. <= 500 chars.
+  rejectionReason           String?    @map("rejection_reason")
+  /// Last access export download (an access request completes only after one).
+  exportedAt                DateTime?  @map("exported_at") @db.Timestamptz(3)
+  /// What the action did, counts per table only (no personal data).
+  result                    Json       @default("{}")
+  /// Handling notes (<= 2,000 chars). The UI asks for no personal details.
+  notes                     String?
+  /// When the erasure was written to the erasure journal outside the database (ADR-0059).
+  journaledAt               DateTime?  @map("journaled_at") @db.Timestamptz(3)
+  addressClearedAt          DateTime?  @map("address_cleared_at") @db.Timestamptz(3)
+  createdByUserId           String?    @map("created_by_user_id") @db.Uuid
+  rowVersion                Int        @default(1) @map("row_version")
+  createdAt                 DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                 DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, id])
+  /// One open request per address and type.
+  @@unique([workspaceId, requesterEmailHash, type], map: "dsar_requests_one_open_key", where: raw("status = ANY (ARRAY['RECEIVED'::dsar_status, 'VERIFYING'::dsar_status, 'IN_PROGRESS'::dsar_status])"))
+  @@index([workspaceId, status, dueAt])
+  @@index([workspaceId, requesterEmailHash])
+  /// Hand-written (migration 20261212100000_dsar_erasure): CHECKs on notes (<= 2,000) and
+  /// rejection_reason (<= 500) length, due_at > received_at, and the encrypted address and
+  /// key_version set or cleared together.
+  @@map("dsar_requests")
 }
 
 model ReplyClassification {
@@ -2586,6 +2668,8 @@ model Meeting {
   @@unique([workspaceId, id])
   @@unique([workspaceId, provider, externalEventId], map: "meetings_external_event_key", where: raw("external_event_id IS NOT NULL"))
   @@index([workspaceId, startsAt])
+  @@index([workspaceId, contactId])
+  @@index([workspaceId, leadId])
   @@map("meetings")
 }
 

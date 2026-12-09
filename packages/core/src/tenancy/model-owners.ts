@@ -65,6 +65,7 @@ export const MODEL_OWNERS = {
   MessageEvent: ['email-engine'],
   Suppression: ['compliance'],
   Unsubscribe: ['compliance'],
+  DsarRequest: ['compliance'],
   ReplyClassification: ['inbox'],
   CalendarConnection: ['meetings'],
   Meeting: ['meetings'],

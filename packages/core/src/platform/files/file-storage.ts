@@ -1,8 +1,9 @@
 import type { Readable } from 'node:stream';
 
 /**
- * Private file storage (ADR-0030, ADR-0048): CSV imports and their error reports. Keys are made
- * by us only (`ws/{workspaceId}/{purpose}/{uuid}.csv`); a user's file name never reaches a path.
+ * Private file storage (ADR-0030, ADR-0048): CSV imports and their error reports, plus the
+ * erasure journal (ADR-0059). Keys are made by us only (`ws/{workspaceId}/{purpose}/{uuid}.csv`,
+ * `system/erasure-journal/{yyyy-mm}.jsonl`); a user's file name never reaches a path.
  * The local adapter backs it today (a volume shared by api and worker); an S3-compatible adapter
  * can replace it without changing callers.
  */
@@ -42,6 +43,8 @@ export class FileTooLargeError extends Error {
 
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const KEY = new RegExp(`^ws/${UUID}/(imports|reports)/${UUID}\\.csv$`);
+/** The erasure journal (ADR-0059): one file per month, outside every workspace prefix. */
+const SYSTEM_KEY = /^system\/erasure-journal\/\d{4}-(0[1-9]|1[0-2])\.jsonl$/;
 const PREFIX = new RegExp(`^ws/${UUID}/$`);
 
 export type FilePurpose = 'imports' | 'reports';
@@ -54,7 +57,17 @@ export function fileKey(workspaceId: string, purpose: FilePurpose, fileId: strin
 }
 
 export function assertFileKey(key: string): void {
-  if (!KEY.test(key)) throw new Error('Invalid file key');
+  if (!KEY.test(key) && !SYSTEM_KEY.test(key)) throw new Error('Invalid file key');
+}
+
+/**
+ * The erasure journal file for a month (`2026-12`). It holds hash-only lines and lives outside
+ * the database, so erasures can be re-applied after a database restore (ADR-0059).
+ */
+export function erasureJournalKey(month: string): string {
+  const key = `system/erasure-journal/${month}.jsonl`;
+  assertFileKey(key);
+  return key;
 }
 
 export function assertFilePrefix(prefix: string): void {

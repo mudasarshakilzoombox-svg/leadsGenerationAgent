@@ -98,6 +98,8 @@ describe('maintenance queue against real infrastructure', () => {
       'draft-generation-stuck',
       'draft-generation-due',
       'draft-generation-resume',
+      'erasure-journal-pending',
+      'dsar-address-purge',
     ]);
   });
 

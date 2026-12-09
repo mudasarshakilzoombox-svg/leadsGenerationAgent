@@ -663,6 +663,7 @@ Acceptance criteria (AC) are written to be testable. "User" means any role allow
 - AC1: Owners and Admins can log a request (access, deletion, objection) for an email address.
 - AC2: Access produces a downloadable export of all data held about that email. Deletion removes the person's data and keeps only a one-way hash in the suppression list so they are not re-added. Objection suppresses them.
 - AC3: Requests show a due date (30 days) and status.
+- *Implemented in Phase 3 before P3.4 (ADR-0059): in-app requests on Settings → Compliance → Data requests, identity step, JSON access export, erasure across every table with a hash-only suppression and a restore journal, objection. The public request form is deferred (owner decision 2026-12-08).*
 
 **CMP-05 Data retention settings** (V1)
 - AC1: Owners can choose how long to keep email bodies (6–36 months) and non-engaged contacts (12–24 months).

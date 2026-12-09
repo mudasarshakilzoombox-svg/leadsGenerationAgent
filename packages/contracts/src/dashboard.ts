@@ -506,7 +506,8 @@ export const ConversationDetailSchema = ConversationItemSchema.extend({
     z.object({
       id,
       direction: z.enum(['OUTBOUND', 'INBOUND']),
-      fromEmail: z.string(),
+      /** Null once the message was redacted by an erasure (CMP-04). */
+      fromEmail: z.string().nullable(),
       toEmails: z.array(z.string()),
       subject: z.string().nullable(),
       /** Plain text only: rendered escaped, never as HTML. */

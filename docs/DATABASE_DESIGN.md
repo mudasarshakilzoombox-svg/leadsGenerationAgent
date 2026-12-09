@@ -540,7 +540,7 @@ Partial UQ(`workspace_id`,`contact_id`) WHERE `status IN ('PENDING','ACTIVE','PA
 | `rfc_message_id` | text | Deterministic for outbound. UQ(`mailbox_id`,`rfc_message_id`) |
 | `in_reply_to`, `references` | text, text[] | Threading |
 | `provider_message_id` | text | |
-| `from_email`, `to_emails`, `cc_emails` | text, text[], text[] | |
+| `from_email`, `to_emails`, `cc_emails` | text NULL, text[], text[] | `from_email` is nullable so an erasure can redact it (ADR-0059) |
 | `subject`, `snippet` | text | |
 | `body_text` | text | Quoted history stripped for inbound storage, with the original kept |
 | `body_html_sanitized` | text NULL | Sanitized server-side. Rendered in a sandboxed iframe |
@@ -568,6 +568,8 @@ Partial UQ(`enrollment_id`,`step_id`) WHERE `direction = 'OUTBOUND' AND status <
 > **As implemented (P2.7, ADR-0051):** `reason` gains `INVALID_ADDRESS` (INVALID or DISPOSABLE verification results, `source_type = 'email_verification'`, `source_id` = contact). New `note text NULL` (≤ 500, shown to Owners and Admins, never audited). Indexes: `suppressions_list_idx (workspace_id, created_at DESC, id)` for the keyset list, and hand-written GIN trigram indexes `suppressions_email_trgm_idx` (`email_normalized`) and `suppressions_domain_trgm_idx` (`domain`) for search (migration `20261207100000_compliance`). Domains are stored normalized (lowercase, no `www.`); a domain entry also covers its subdomains. `source_type` values: `manual`, `csv`, `email_verification` (later `unsubscribe`, `complaint`, `dsar`). Checked at discovery, import, manual add and edit, find-email, verification and research before any credit is reserved; enrollment and send in Phase 3. `UNSUBSCRIBED`, `COMPLAINT`, `ERASURE_REQUEST` and `OBJECTION` entries cannot be removed.
 
 **`dsar_requests`**: `requester_email_hash`, `requester_email_encrypted bytea`, `key_version`, `type` enum(`ACCESS`,`ERASURE`,`OBJECTION`,`RECTIFICATION`), `status` enum(`RECEIVED`,`VERIFYING`,`IN_PROGRESS`,`COMPLETED`,`REJECTED`), `received_at`, `due_at` (received + 30 days), `completed_at`, `handled_by_user_id`, `export_file_id`, `notes`.
+
+> **As implemented (CMP-04, ADR-0059):** `type` is `ACCESS`, `ERASURE` or `OBJECTION` (no `RECTIFICATION`: correcting a record is the contact edit) and there is no `export_file_id` (the access export is streamed, never stored). Columns: `requester_email_hash bytea` (HMAC with the suppression pepper), `requester_email_encrypted bytea NULL` + `key_version int NULL` (null together, CHECK; `FieldCrypto`, AAD = workspace + id + `requester_email_encrypted`), `received_at` (now or up to 30 days back), `due_at` (CHECK `> received_at`), `identity_confirmed_at`, `identity_confirmed_by_user_id`, `completed_at`, `handled_by_user_id`, `rejected_at`, `rejection_reason` (≤ 500), `exported_at`, `result jsonb` (counts only), `notes` (≤ 2,000), `journaled_at`, `address_cleared_at`, `created_by_user_id`, `row_version`. Indexes: `(workspace_id, status, due_at)`, `(workspace_id, requester_email_hash)` and the partial unique `dsar_requests_one_open_key (workspace_id, requester_email_hash, type) WHERE status IN ('RECEIVED','VERIFYING','IN_PROGRESS')` (migration `20261212100000_dsar_erasure`). The encrypted address is cleared at once by an erasure and 30 days after close otherwise (`dsar-address-purge`).
 
 ### 5.8 Platform
 
@@ -715,14 +717,24 @@ Emails verified more than 60 days ago (configurable) are re-verified before the 
 
 ### 8.3 Erasure (DSAR) procedure
 
-For email `X` in workspace `O`:
+> **As implemented (CMP-04, ADR-0059).** The steps below are the original design; the implementation follows them with these specifics.
 
-1. Resolve `contacts` where `email_normalized = X` (plus any linked by provenance).
-2. Delete or redact in one transaction: `leads`, `lead_list_members`, `campaign_enrollments` (stop first), `message_drafts`, `research_facts` (contact-level), `email_verifications`, `data_provenance`, `meetings`. In `email_messages` and `email_threads` the body, addresses and subject are redacted and aggregate counters kept.
-3. Delete the `contacts` row (hard delete).
-4. Upsert a `suppressions` row with `email_hash` only, reason `ERASURE_REQUEST`, so the person is not re-imported.
-5. Write an `audit_logs` entry that references the DSAR id, not the email.
-6. Ask connected providers for deletion where their API supports it (recorded in the DSAR notes).
+For email `X` in workspace `O`, in one tenant transaction under an advisory lock on (`O`, hash of `X`):
+
+1. Resolve `contacts` where `email_normalized = X`, soft-deleted ones included. Provenance rows hold no address, so nothing else is linked. (When only the hash is known, after a restore, every contact and verification address of the workspace is hashed and compared.)
+2. Run the erasure participants in order (`ERASURE_PARTICIPANTS`, one per owning module):
+   - **outreach history** (10): `messages` keep direction, status, step and timestamps; links (`contact_id`, `recipient_id`, `draft_id`), `from_email`, `to_emails`, `cc_emails`, `subject`, `snippet`, both bodies and `error_message` are cleared. `conversations.contact_id` and `subject`, `message_events.contact_id`, `recipient_id` and `metadata`, `meetings.contact_id`, `lead_id`, `notes` and `meeting_url`, and `reply_classifications.summary` and `extracted` are cleared. Aggregates stay correct.
+   - **compliance** (15): `unsubscribes.contact_id` cleared (the hash stays); the suppression upserted.
+   - **campaigns** (20): the `ai_runs` request and response of the person's drafts cleared; a Pending approval or Scheduled campaign returns to Draft; `campaign_recipients` deleted (drafts cascade).
+   - **verification** (30): `email_verifications` of the contacts and unlinked rows for `X` deleted.
+   - **prospecting** (40): the `contacts` rows hard-deleted; `leads`, `lead_scores`, `lead_activities`, `lead_list_members` and `field_provenance` cascade. `companies` and `data_sources` stay (no personal data).
+3. Foreign keys to contacts stay `NoAction`: a table that a participant forgets makes the transaction fail. `ERASURE_COVERAGE` classifies every model, checked by the typecheck and a unit test.
+4. `SuppressionWriter.protect` inserts or upgrades the `suppressions` row to `ERASURE_REQUEST` (never downgrades) with `email_normalized` and `note` cleared, so only the hash remains.
+5. The request is completed with counts in `result`, its encrypted address is cleared, and `audit_logs` gets `dsar.completed` with the request id and counts, never the email.
+6. After commit, a hash-only line is appended to the erasure journal (`system/erasure-journal/YYYY-MM.jsonl` in file storage) for restores; `erasure-journal-pending` retries a failed write.
+7. Provider deletion requests, where needed, are recorded by hand in the request notes.
+
+`message_events` and `unsubscribes` stay append-only for the app role except for the columns cleared above (column-level UPDATE grants, migration `20261212100100_dsar_erasure_grants`).
 
 ---
 

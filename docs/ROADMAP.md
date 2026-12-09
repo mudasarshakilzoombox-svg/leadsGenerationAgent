@@ -122,7 +122,7 @@ gantt
 | Scheduler | `campaign.schedule-tick`: due enrollments, caps, spacing + jitter, recipient-timezone windows, ramp-up, monthly email allowance, trial limits (25/day, 100 total) |
 | Send engine | SND-01 to SND-03: MIME composition, deterministic `Message-ID`, threading headers, List-Unsubscribe + one-click, footer (address, privacy notice), exactly-once guards, `SENDING` reconciler |
 | Compliance (part 2) | SND-05 unsubscribe on links domain, last-mile checks, SND-06 bounce handling + campaign auto-pause, SND-07 controls, SA-03 kill switches, account standing |
-| Data subject requests | **Before P3.4 (owner decision 2026-12-05, Gate 2 review):** an erasure ADR and expand-only fixes so the outreach tables allow the DATABASE_DESIGN §8.3 procedure (contact FKs, redactable addresses, suppression upsert), then CMP-04 access, deletion and objection requests with a 30-day due date |
+| Data subject requests | **Before P3.4 (owner decision 2026-12-05, Gate 2 review):** an erasure ADR and expand-only fixes so the outreach tables allow the DATABASE_DESIGN §8.3 procedure (contact FKs, redactable addresses, suppression upsert), then CMP-04 access, deletion and objection requests with a 30-day due date. **Built (ADR-0059):** erasure participants per module, redaction of kept outreach history, the hash-only erasure journal and `compliance:reapply-erasures`, Settings → Compliance → Data requests |
 | Inbox sync (base) | Polling sync for all three providers, thread matching, **SND-04 reply detection stops sequences**, OOO pause, DSN bounce parsing → suppression |
 | Progress | SND-08 campaign progress view |
 

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { text } from 'node:stream/consumers';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { assertFileKey, fileKey, FileTooLargeError } from './file-storage.js';
+import { assertFileKey, erasureJournalKey, fileKey, FileTooLargeError } from './file-storage.js';
 import { LocalFileStorage, readableOf } from './local-file-storage.js';
 
 const WS = '0195f000-0000-7000-8000-000200000001';
@@ -47,6 +47,23 @@ describe('LocalFileStorage', () => {
     expect(() => assertFileKey(`ws/${WS}/imports/leads.csv`)).toThrow();
     expect(() => fileKey('not-a-uuid', 'imports', FILE)).toThrow();
     expect(fileKey(WS, 'reports', FILE)).toBe(`ws/${WS}/reports/${FILE}.csv`);
+  });
+
+  it('makes one erasure journal key per month and nothing else under system/', () => {
+    expect(erasureJournalKey('2026-12')).toBe('system/erasure-journal/2026-12.jsonl');
+    expect(() => erasureJournalKey('2026-13')).toThrow();
+    expect(() => erasureJournalKey('../2026-12')).toThrow();
+    expect(() => assertFileKey('system/erasure-journal/../../etc/passwd')).toThrow();
+    expect(() => assertFileKey('system/other/2026-12.jsonl')).toThrow();
+  });
+
+  it('appends journal lines to the same month file', async () => {
+    const key = erasureJournalKey('2026-12');
+    await storage.append(key, '{"a":1}\n');
+    await storage.append(key, '{"a":2}\n');
+    const chunks: Buffer[] = [];
+    for await (const c of await storage.get(key)) chunks.push(c as Buffer);
+    expect(Buffer.concat(chunks).toString('utf8')).toBe('{"a":1}\n{"a":2}\n');
   });
 
   it('deletes a workspace prefix', async () => {

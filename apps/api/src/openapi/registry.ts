@@ -3,6 +3,14 @@
 // table, not from here. test/openapi.test.ts fails when a route is missing from this map or
 // an entry no longer matches a route.
 import {
+  ConfirmDsarIdentitySchema,
+  CreateDsarRequestSchema,
+  DsarDetailSchema,
+  DsarExportSchema,
+  DsarListQuerySchema,
+  DsarListSchema,
+  RejectDsarRequestSchema,
+  UpdateDsarRequestSchema,
   ApprovalPageSchema,
   ApprovalQuerySchema,
   BulkApproveRequestSchema,
@@ -1009,6 +1017,58 @@ export const ROUTE_DOCS: Record<string, RouteDoc> = {
     tag: 'Compliance',
     summary: 'Withdraw a workspace attestation',
     response: CountryPolicyViewSchema,
+  },
+  // ---- Compliance: data subject requests (CMP-04, ADR-0059)
+  'GET workspaces/:workspaceId/dsar-requests': {
+    tag: 'Compliance',
+    summary: 'Data requests: open ones by due date, or completed, rejected, all',
+    query: DsarListQuerySchema,
+    response: DsarListSchema,
+  },
+  'POST workspaces/:workspaceId/dsar-requests': {
+    tag: 'Compliance',
+    summary: 'Log an access, erasure or objection request (409 when one is already open)',
+    body: CreateDsarRequestSchema,
+    response: DsarDetailSchema,
+  },
+  'GET workspaces/:workspaceId/dsar-requests/:requestId': {
+    tag: 'Compliance',
+    summary: 'A request with what is held about the address while it is open',
+    response: DsarDetailSchema,
+  },
+  'PATCH workspaces/:workspaceId/dsar-requests/:requestId': {
+    tag: 'Compliance',
+    summary: 'Change the notes (If-Match)',
+    body: UpdateDsarRequestSchema,
+    response: DsarDetailSchema,
+  },
+  'POST workspaces/:workspaceId/dsar-requests/:requestId/wait-for-identity': {
+    tag: 'Compliance',
+    summary: 'Mark the request as waiting for proof of identity (If-Match)',
+    response: DsarDetailSchema,
+  },
+  'POST workspaces/:workspaceId/dsar-requests/:requestId/confirm-identity': {
+    tag: 'Compliance',
+    summary: 'Confirm the requester is the person (If-Match)',
+    body: ConfirmDsarIdentitySchema,
+    response: DsarDetailSchema,
+  },
+  'POST workspaces/:workspaceId/dsar-requests/:requestId/export': {
+    tag: 'Compliance',
+    summary: 'Download the access export as JSON (recent re-auth, 10 per hour)',
+    response: DsarExportSchema,
+  },
+  'POST workspaces/:workspaceId/dsar-requests/:requestId/complete': {
+    tag: 'Compliance',
+    summary:
+      'Complete an access request, or run the erasure or objection (recent re-auth, If-Match)',
+    response: DsarDetailSchema,
+  },
+  'POST workspaces/:workspaceId/dsar-requests/:requestId/reject': {
+    tag: 'Compliance',
+    summary: 'Reject the request with a reason (If-Match)',
+    body: RejectDsarRequestSchema,
+    response: DsarDetailSchema,
   },
   // ---- Scoring: overrides, disqualification, rescoring (SCO-03, SCO-04, ADR-0052)
   'PUT workspaces/:workspaceId/leads/:leadId/tier-override': {

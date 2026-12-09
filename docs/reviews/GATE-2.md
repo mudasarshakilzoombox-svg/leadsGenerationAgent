@@ -258,6 +258,8 @@ Fixed on `fix/gate2-suppression-gaps` with the tests listed; the Gate 2 rehearsa
 | R4 | An unbounded burst of reservations in one workspace exhausts the connection pool (fails closed) | Phase 3 draft generation keeps one job per workspace (Fairness), or reservations get a lock-wait timeout |
 | R5 | Foreign keys without indexes make cascades slow: deleting a fixture workspace with 10k contacts took 4.16 s (EXPLAIN ANALYZE, rolled back), mostly per-row FK checks on `unsubscribes` and `email_verifications`. `app_user` has a 15 s `statement_timeout` | Expand-only migration adding the missing `(workspace_id, contact_id)` indexes before Phase 3 multiplies rows. `workspace.purge` is batched, so this is a performance risk, not a correctness one |
 
+> **Resolved 2026-12-08 (ADR-0059):** R1 (CMP-04 built before P3.4), R2 (participants null the `NoAction` links and redact kept rows; `messages.from_email` nullable; column-level UPDATE grants on the event logs), R3 (`SuppressionWriter.protect`: insert or upgrade, never downgrade, plaintext dropped for `ERASURE_REQUEST`) and R5 (the missing `(workspace_id, contact_id)`, `lead_id`, `recipient_id` and `message_id` indexes, migration `20261212100000_dsar_erasure`). R4 stays with Phase 3 draft generation. C4 is now a follow-up: contacts with outreach history can be redacted, so their "kept for the erasure procedure" period can be bounded.
+
 ### Later (schedule, not blocking)
 
 | ID | Item |

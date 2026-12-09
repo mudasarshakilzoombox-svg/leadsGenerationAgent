@@ -31,6 +31,7 @@ import {
   CountryPolicyController,
   SuppressionsController,
 } from '../compliance/compliance.controller.js';
+import { DsarController } from '../compliance/dsar.controller.js';
 import { EnrichmentController } from '../enrichment/enrichment.controller.js';
 import { ScoringController } from '../scoring/scoring.controller.js';
 import {
@@ -76,6 +77,7 @@ export const CONTROLLERS: Type[] = [
   EnrichmentController,
   SuppressionsController,
   CountryPolicyController,
+  DsarController,
   ScoringController,
   MailboxOAuthStartController,
   MailboxOAuthCallbackController,

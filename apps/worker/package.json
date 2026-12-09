@@ -15,6 +15,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "test:integration": "vitest run --config vitest.integration.config.ts",
+    "cli": "node --enable-source-maps --env-file-if-exists=../../.env dist/cli.js",
     "ai:selftest": "node --env-file-if-exists=../../.env dist/scripts/enqueue-ai-selftest.js"
   },
   "dependencies": {

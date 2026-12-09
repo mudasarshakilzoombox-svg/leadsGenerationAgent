@@ -73,6 +73,8 @@ Results are logged in `infra/runbooks/restore-log.md` and exported as the metric
 
 Backups are immutable, so erased personal data persists in backups until they age out (≤ 6 months). This is disclosed in the privacy policy (DATABASE_DESIGN.md §8.1). **After any restore**, re-apply erasures: the suppression list (hash-only `ERASURE_REQUEST` rows) and the `dsar_requests` log are used by `compliance.reapply-erasures` to re-delete data for every erasure completed after the backup timestamp. This step is mandatory in every restore runbook.
 
+> **As implemented (CMP-04, ADR-0059, owner decision 2026-12-08).** The suppression list and the `dsar_requests` log are restored from the same backup, so they cannot say which erasures happened after it. Every completed erasure therefore also appends a hash-only line (`{v, workspaceId, emailHash, requestId, completedAt}`) to an **erasure journal** kept outside the database: `system/erasure-journal/YYYY-MM.jsonl` in the file storage volume (`FILE_STORAGE_DIR`). The `erasure-journal-pending` reconciler writes any line whose inline write failed. After a restore, the operator runs the **worker** CLI `node dist/cli.js compliance:reapply-erasures --since <backup timestamp>` (optional `--until`, `--workspace`); it resolves each hash against the restored contacts and verification addresses, runs the full erasure as SYSTEM, audits `dsar.erasure_reapplied` and prints counts. It is idempotent. The journal is not yet copied offsite; until the B2 copy exists, losing the server volume together with the database loses the journal too (scenario D).
+
 ## 6. Disaster scenarios
 
 | # | Scenario | Detection | Response | Target |
@@ -98,7 +100,7 @@ docker compose -f infra/compose/docker-compose.prod.yml up -d postgres valkey
 rclone cat b2:lga-backups-prod/pg/daily/<latest>.dump.age | age -d -i backup.key \
   | docker compose exec -T postgres pg_restore -d lga_production --clean --if-exists --no-owner
 docker compose run --rm migrate                                       # bring schema to current release
-docker compose run --rm api node dist/cli.js compliance:reapply-erasures --since <backup-ts>
+docker compose run --rm worker node dist/cli.js compliance:reapply-erasures --since <backup-ts>
 # 4. App
 docker compose up -d api worker web nginx observability
 # 5. Verify: /health/ready, login, dashboard, queue metrics, scheduler tick, test send to internal mailbox

@@ -3,6 +3,7 @@
 // (ADR-0057). P3.3 Copywriter drafts, review queue, launch checks and approval (ADR-0058).
 // Sending is P3.4.
 export * from './application/campaign-guards.js';
+export * from './application/campaigns.erasure.js';
 export * from './application/campaigns.service.js';
 export * from './application/campaign-steps.service.js';
 export * from './application/enrollments.service.js';

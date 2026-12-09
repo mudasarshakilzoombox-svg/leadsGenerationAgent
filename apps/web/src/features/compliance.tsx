@@ -52,7 +52,7 @@ import {
 } from '@lga/ui/components/select';
 import { cn } from '@lga/ui/lib/utils';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Ban, Globe2, Loader2, Plus, ShieldCheck, Trash2, Upload } from 'lucide-react';
+import { Ban, FileLock2, Globe2, Loader2, Plus, ShieldCheck, Trash2, Upload } from 'lucide-react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { type FormEvent, useId, useMemo, useState } from 'react';
 import { toast } from 'sonner';
@@ -77,6 +77,7 @@ import { ApiError, errorMessage } from '@/lib/api/errors';
 import { formatDate } from '@/lib/format';
 import { useWorkspaceList } from '@/lib/use-list';
 import { useCan, useWorkspace } from '@/lib/workspace-context';
+import { DataRequestsTab } from './dsar';
 import { countryName } from './icps';
 
 // ------------------------------------------------------------------ labels
@@ -1063,7 +1064,7 @@ function CountryPolicyTab() {
 
 // ------------------------------------------------------------------ page
 
-const TABS = ['suppressions', 'countries'] as const;
+const TABS = ['suppressions', 'countries', 'requests'] as const;
 type Tab = (typeof TABS)[number];
 
 export function ComplianceView() {
@@ -1078,7 +1079,7 @@ export function ComplianceView() {
     <div className="space-y-6">
       <PageHeader
         title="Compliance"
-        description="Who must never be contacted, and where your outreach is allowed."
+        description="Who must never be contacted, where your outreach is allowed, and people's requests about their data."
         back={{ href: href('settings'), label: 'Settings' }}
       />
       {!canManage ? (
@@ -1088,12 +1089,16 @@ export function ComplianceView() {
           value={tab}
           onValueChange={(v) => window.history.replaceState(null, '', `${pathname}?tab=${v}`)}
         >
-          <TabsList>
+          {/* Three tabs: wrap on phones so none hides behind a scroll. */}
+          <TabsList className="h-auto flex-wrap sm:h-9 sm:flex-nowrap">
             <TabsTrigger value="suppressions">
               <Ban aria-hidden /> Suppression list
             </TabsTrigger>
             <TabsTrigger value="countries">
               <ShieldCheck aria-hidden /> Country policy
+            </TabsTrigger>
+            <TabsTrigger value="requests">
+              <FileLock2 aria-hidden /> Data requests
             </TabsTrigger>
           </TabsList>
           <TabsContent value="suppressions" className="pt-2">
@@ -1101,6 +1106,9 @@ export function ComplianceView() {
           </TabsContent>
           <TabsContent value="countries" className="pt-2">
             <CountryPolicyTab />
+          </TabsContent>
+          <TabsContent value="requests" className="pt-2">
+            <DataRequestsTab />
           </TabsContent>
         </Tabs>
       )}

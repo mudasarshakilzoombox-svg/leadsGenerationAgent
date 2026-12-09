@@ -70,6 +70,7 @@ export const MODEL_SCOPES = {
   MessageEvent: 'tenant',
   Suppression: 'tenant',
   Unsubscribe: 'tenant',
+  DsarRequest: 'tenant',
   ReplyClassification: 'tenant',
   CalendarConnection: 'tenant',
   Meeting: 'tenant',

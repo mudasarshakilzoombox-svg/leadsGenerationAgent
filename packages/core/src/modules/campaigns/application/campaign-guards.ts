@@ -93,7 +93,8 @@ export async function returnToDraftOnConfigChange(
   tx: TenantClient,
   campaign: Pick<CampaignHead, 'id' | 'status'>,
   workspaceId: string,
-  actorUserId: string,
+  /** Null for a system change (an erasure re-applied after a restore, ADR-0059). */
+  actorUserId: string | null,
   audit: AuditService,
   meta: RequestMeta,
 ): Promise<Record<string, unknown>> {
@@ -108,6 +109,7 @@ export async function returnToDraftOnConfigChange(
     {
       action: 'campaign.returned_to_draft',
       workspaceId,
+      actorType: actorUserId ? 'USER' : 'SYSTEM',
       actorUserId,
       targetType: 'campaign',
       targetId: campaign.id,

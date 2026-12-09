@@ -432,7 +432,7 @@ function Thread({ data }: { data: ConversationDetail }) {
             )}
           >
             <p className="mb-1 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-              <span className="break-all">{m.fromEmail}</span>
+              <span className="break-all">{m.fromEmail ?? 'Address removed'}</span>
               <span>{formatDateTime(m.at)}</span>
             </p>
             {/* Plain text from an untrusted sender: rendered escaped, never as HTML. */}

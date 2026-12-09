@@ -34,9 +34,14 @@ It then records the time and the result in `restore-log.md`. Commit that file.
 4. Check counts in `lga_restored`, then switch: rename `lga` to `lga_broken` and
    `lga_restored` to `lga` (`ALTER DATABASE ... RENAME TO ...`, with api and worker stopped).
 5. `deploy.sh production <current sha>` runs migrations forward, then starts the stack.
-6. **Re-apply erasures** done after the backup time: `compliance.reapply-erasures` (13 §5). This
-   is mandatory before users are let back in, even though the job ships with the compliance
-   module (Phase 3).
+6. **Re-apply erasures** done after the backup time (13 §5, ADR-0059). Mandatory before users
+   are let back in. With api and worker stopped, run in the worker image (same env file):
+   ```sh
+   docker compose -p lga run --rm worker node dist/cli.js compliance:reapply-erasures      --since <backup timestamp, ISO 8601>
+   ```
+   It reads the hash-only erasure journal from the file storage volume (not from the restored
+   database), erases each person again and prints `{entries, reapplied, skippedWorkspaces,
+   counts}`. Re-running is safe. Note the output in `restore-log.md`.
 7. Write the incident and the measured RTO into `restore-log.md`.
 
 ## Backup alerts

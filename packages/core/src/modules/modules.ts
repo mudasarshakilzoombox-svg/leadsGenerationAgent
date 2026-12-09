@@ -83,6 +83,7 @@ import { IcpGenerationStuckReconciler } from './icp/application/icp-generation.r
 import { IcpGenerationRunner } from './icp/application/icp-generation.runner.js';
 import {
   CampaignQueries,
+  CampaignsErasure,
   CampaignsService,
   CampaignStepsService,
   DraftGenerationDueReconciler,
@@ -116,7 +117,18 @@ import {
   SharedCircuitBreaker,
 } from './integrations/index.js';
 import {
+  ComplianceErasure,
   CountryPolicyService,
+  DsarAddressPurgeReconciler,
+  DsarExportQueries,
+  DsarService,
+  ERASURE_PARTICIPANTS,
+  ErasureJournal,
+  ErasureJournalPendingReconciler,
+  type ErasureParticipant,
+  ErasureReapplyService,
+  ErasureService,
+  OutreachHistoryErasure,
   SuppressionChecker,
   SuppressionService,
   SuppressionWriter,
@@ -136,12 +148,14 @@ import {
   ImportStuckReconciler,
   ContactExportService,
   LeadListsService,
+  ProspectingErasure,
   RecordsDeletedPurgeReconciler,
   RecordsService,
 } from './prospecting/index.js';
 import {
   EmailVerificationsRetentionReconciler,
   VerificationAutoReconciler,
+  VerificationErasure,
   VerificationJobs,
   VerificationRequestsStaleReconciler,
   VerificationRunner,
@@ -299,6 +313,8 @@ export class IdentityModule {
       // Suppression list and country policy, API side (CMP-01/02, ADR-0051).
       SuppressionService,
       CountryPolicyService,
+      // Data subject requests, API side (CMP-04, ADR-0059).
+      DsarService,
       // Lead scoring, API side (SCO-02 to SCO-04, ADR-0052).
       LeadScoreCards,
       LeadScoringService,
@@ -394,6 +410,9 @@ export class MaintenanceModule {
       DraftGenerationStuckReconciler,
       DraftGenerationDueReconciler,
       DraftGenerationResumeReconciler,
+      // Data subject requests (CMP-04, ADR-0059).
+      ErasureJournalPendingReconciler,
+      DsarAddressPurgeReconciler,
     ];
     const providers = [
       WorkspacePurgeService,
@@ -551,6 +570,38 @@ export class ProspectingModule {
   static forRoot(): DynamicModule {
     const providers = [DiscoveryJobs, ImportJobs, SuppressionChecker, SuppressionWriter];
     return { module: ProspectingModule, global: true, providers, exports: providers };
+  }
+}
+
+/**
+ * Erasure and data subject requests, shared by api and worker (CMP-04, ADR-0059): the
+ * participants each owning module contributes, assembled in a fixed order, the erasure
+ * service, the hash-only erasure journal and the access-export read model. Requires
+ * PlatformServicesModule and ProspectingModule (the suppression writer).
+ */
+@Module({})
+export class ComplianceModule {
+  static forRoot(): DynamicModule {
+    const participants = [
+      OutreachHistoryErasure,
+      ComplianceErasure,
+      CampaignsErasure,
+      VerificationErasure,
+      ProspectingErasure,
+    ];
+    const providers = [
+      ...participants,
+      {
+        provide: ERASURE_PARTICIPANTS,
+        inject: participants,
+        useFactory: (...list: ErasureParticipant[]): ErasureParticipant[] => list,
+      },
+      ErasureService,
+      ErasureJournal,
+      ErasureReapplyService,
+      DsarExportQueries,
+    ];
+    return { module: ComplianceModule, global: true, providers, exports: providers };
   }
 }
 
