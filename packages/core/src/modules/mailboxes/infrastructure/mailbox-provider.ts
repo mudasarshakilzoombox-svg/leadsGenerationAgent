@@ -1,4 +1,5 @@
 import type { MailboxErrorCode, MailServer } from '@lga/contracts';
+import type { MailSendFailure } from '../domain/index.js';
 import {
   resolvePublicAddresses,
   type Resolver,
@@ -6,9 +7,11 @@ import {
   systemResolver,
 } from '../../../security/address-policy.js';
 
-// The MailboxProvider port (INTEGRATIONS.md §6.1, ADR-0053) for SMTP/IMAP. P3.1a implements the
-// connection test only; send, sync and sent-copy lookup arrive with P3.4 and P3.6. Microsoft Graph
-// and Gmail mailboxes go through OAuthMailboxClient and MailboxTokens instead (ADR-0054).
+// The MailboxProvider port (INTEGRATIONS.md §6.1, ADR-0053) for SMTP/IMAP: the connection test
+// (P3.1a), and the raw send, Sent lookup and Sent append of the send engine (P3.4, ADR-0060).
+// Sync arrives with P3.6. Microsoft Graph and Gmail mailboxes go through OAuthMailboxClient and
+// MailboxTokens instead (ADR-0054). Only the mailbox sender calls the send methods, and only the
+// email-engine's OutboundSender calls the mailbox sender (AGENTS.md rule 11).
 
 export interface SmtpImapSettings {
   smtp: MailServer;
@@ -39,10 +42,26 @@ export type ConnectionHealth =
 export type MailboxCheck =
   { ok: true } | { ok: false; server: 'smtp' | 'imap' | 'oauth' | 'api'; code: MailboxErrorCode };
 
+/** One raw outreach message for SMTP submission: exactly one recipient. */
+export interface RawMessage {
+  raw: Buffer;
+  envelope: { from: string; to: string };
+  /** The message's own `Message-ID`, with angle brackets (the Sent lookup key). */
+  rfcMessageId: string;
+}
+
+export type SmtpSendResult = { ok: true } | { ok: false; failure: MailSendFailure };
+
 export interface MailboxProvider {
   readonly kind: 'SMTP_IMAP' | 'MICROSOFT' | 'GOOGLE';
   /** Logs in to SMTP and IMAP (no send). Never throws for a provider failure: it maps it. */
   verifyConnection(ctx: MailboxContext): Promise<ConnectionHealth>;
+  /** Submits one message over SMTP, once. Never throws: failures come back with their stage. */
+  sendRaw(ctx: MailboxContext, message: RawMessage): Promise<SmtpSendResult>;
+  /** Whether the `\Sent` folder holds this Message-ID. Throws when it can't tell. */
+  findSent(ctx: MailboxContext, rfcMessageId: string): Promise<boolean>;
+  /** Saves a sent message to the `\Sent` folder (servers that don't keep a copy). Throws. */
+  appendToSent(ctx: MailboxContext, message: RawMessage): Promise<void>;
 }
 
 export const MAILBOX_PROVIDER = Symbol('MAILBOX_PROVIDER');

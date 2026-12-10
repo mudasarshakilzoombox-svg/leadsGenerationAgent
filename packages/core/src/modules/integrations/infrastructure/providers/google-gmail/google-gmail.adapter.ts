@@ -14,6 +14,8 @@ import {
 // - POST oauth2.googleapis.com/revoke                on disconnect (best effort)
 // - GET  /gmail/v1/users/me/profile                  the address and the starting historyId
 // - GET  /gmail/v1/users/me/labels/INBOX             proves inbox read access
+// - POST /gmail/v1/users/me/messages/send            sends a raw message (P3.4, ADR-0060)
+// - GET  /gmail/v1/users/me/messages?q=rfc822msgid:  crash recovery lookup (ADR-0023)
 // `pnpm provider:check google_gmail` checks the shapes with the owner's token before the adapter
 // is marked real.
 
@@ -26,6 +28,10 @@ const ProfileSchema = z.looseObject({
   historyId: z.union([z.string(), z.number()]).nullish(),
 });
 const LabelSchema = z.looseObject({ id: z.string().min(1) });
+const SentSchema = z.looseObject({ id: z.string().min(1), threadId: z.string().nullish() });
+const MessageListSchema = z.looseObject({
+  messages: z.array(z.looseObject({ id: z.string() })).nullish(),
+});
 const GoogleErrorSchema = z.looseObject({
   error: z.looseObject({ message: z.string().nullish(), status: z.string().nullish() }),
 });
@@ -69,6 +75,27 @@ export const googleGmailAdapter: ProviderAdapter = {
   },
 
   mailboxApi: {
+    async sendMime(http, message) {
+      const sent = await http.json({
+        method: 'POST',
+        path: '/gmail/v1/users/me/messages/send',
+        body: {
+          raw: message.raw.toString('base64url'),
+          ...(message.threadId ? { threadId: message.threadId } : {}),
+        },
+        schema: SentSchema,
+      });
+      return { providerMessageId: sent.id, providerThreadId: sent.threadId ?? null };
+    },
+    async findSent(http, rfcMessageId) {
+      const found = await http.json({
+        method: 'GET',
+        path: '/gmail/v1/users/me/messages',
+        query: { q: `rfc822msgid:${rfcMessageId}`, maxResults: 1, includeSpamTrash: 'true' },
+        schema: MessageListSchema,
+      });
+      return (found.messages ?? []).length > 0;
+    },
     async account(http) {
       const profile = await http.json({
         method: 'GET',

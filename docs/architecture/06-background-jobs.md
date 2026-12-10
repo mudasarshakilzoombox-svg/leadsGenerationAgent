@@ -19,8 +19,8 @@
 | `enrichment` | `enrich.contact`, `enrich.company`, `research.company` (as implemented: concurrency 2, one job per workspace per kind; `research.company` runs `research.extract` inline through `AiActionPipeline`, ADR-0050) | 4 | `provider` | 2 |
 | `verification` | `verify.email`, `verify.batch`, `verify.batch-poll` (as implemented: `verify.batch` only, single checks, concurrency 2, one job per workspace; `verify.email` and `verify.batch-poll` deferred, ADR-0050) | 4 | `provider` | 2 |
 | `scoring` | `score.lead`, `score.rescore-icp` (as implemented: `score.lead` only, concurrency 2, one job per workspace through the Fairness lease; it drains leads with a `score_requested_at` marker or inputs newer than `scored_at`; a rescore only marks leads pending; reconciler `scoring-pending`, ADR-0052) | 4 | `standard` | 2 |
-| `campaign-scheduler` | `campaign.schedule-tick`, `campaign.activate` | 1 | `none` (repeatable) | — |
-| `email-send` | `email.send` | 4 | `send` | 2 |
+| `campaign-scheduler` | `campaign.schedule-tick`, `campaign.activate` (as implemented: the tick only; activation is a step of the tick, ADR-0060) | 1 | `none` (repeatable) | — |
+| `email-send` | `email.send` (as implemented: 3 attempts, exponential from 60 s, covering failures before the provider call only; no Fairness lease, the tick's per-workspace cap bounds bursts, ADR-0060) | 4 | `send` | 2 |
 | `inbox` | `inbox.sync-dispatch`, `inbox.sync`, `inbox.process-message`, `reply.classify` | 4 | `standard` | 2 |
 | `meetings` | `meeting.suggest-slots`, `meeting.sync` | 2 | `provider` | 1 |
 | `analytics` | `analytics.rollup` | 1 | `standard` | — |
@@ -59,7 +59,7 @@ const JobEnvelope = z.object({
 | `import.process` | `import_{importId}` |
 | `verify.email` | `ver_{workspaceId}_{emailHashHex}_{yyyymmdd}` (dedupes the same email within a day). As implemented (ADR-0050): `verify.batch` uses `verify_{workspaceId}_{uuid}` and the enrichment jobs `enrich_{kind}_{workspaceId}_{uuid}`; the payload carries the workspace only, the pending markers in Postgres say what to do, and the 60-day freshness lookup plus one verification job per workspace at a time prevent double charges |
 | `draft.generate` | `draft_{enrollmentId}_{stepId}_{draftVersion}` |
-| `email.send` | `send_{enrollmentId}_{stepId}` |
+| `email.send` | `send_{enrollmentId}_{stepId}`. As implemented (ADR-0060): `send_{recipientId}_{stepId}_{slotMs}`, so a rescheduled send gets a new job while the completed one is retained; duplicates are stopped by the database (ADR-0023) |
 | `inbox.sync` | `sync_{mailboxId}_{minuteBucket}` |
 | `reply.classify` | `cls_{messageId}` |
 | `webhook.process` | `wh_{webhookEventId}` |
@@ -155,6 +155,8 @@ commit
 
 The new columns `campaign_enrollments.scheduled_send_at` and `mailboxes.next_free_slot_at` are listed in DATABASE_DESIGN.md §5.4. After the send completes (or is skipped), `scheduled_send_at` is cleared and `next_action_at` is set from the next step's delay (business days honoured).
 
+**As implemented (P3.4, ADR-0060 §4):** `CampaignScheduler.tick` (campaigns module) runs on `campaign-scheduler` through `upsertJobScheduler('campaign-schedule-tick', every 60 s)` and does nothing while `OUTREACH_SENDING` is off. Order: `SCHEDULED` campaigns past `start_at` → `ACTIVE`; `PENDING` recipients get a sticky sender (`distributeByCapacity`) and become `ACTIVE`; due recipients (≤ 500, ≤ 100 per workspace) are handled one transaction each; campaigns without live recipients complete. Differences from the sketch above: workspace blocks are left to SendPolicy (it holds rather than pauses); a missing approved draft holds 15 min without enqueuing generation (step-1 drafts are never automatic; later steps come from `draft-generation-due`); a sender is reassigned only before the first send; caps count UTC days; the slot is `max(now, next_free_slot_at)` and the next free slot `min_interval × [1, 2.5)` later. The pure math is in `campaigns/domain/scheduling.ts`.
+
 ## 8. Per-workspace fairness (noisy-neighbor control)
 
 BullMQ OSS has no per-group concurrency, so fairness uses two mechanisms:
@@ -173,6 +175,8 @@ BullMQ OSS has no per-group concurrency, so fairness uses two mechanisms:
 | Credit reservations | `usage_records.status = RESERVED` older than 1 h | Release |
 | Webhooks | `webhook_events.status = RECEIVED` older than 5 min | Re-enqueue |
 | Inbox sync | Mailboxes `CONNECTED` with `last_synced_at` older than 15 min | Enqueue sync + raise `inbox_sync_lag` alert if repeated |
+
+**As implemented (P3.4, ADR-0060):** `email-send-stuck` (outbound `SENDING` messages untouched for 10 min, 100 per sweep; `OutboundSender.resolveStuck` with the ADR-0023 table; Microsoft and Gmail not found → `SENT` + `delivery_unconfirmed`, owner decision 2026-12-09; a failed lookup waits for the next sweep and is recorded unconfirmed after 24 h), `email-send-orphans` (`scheduled_send_at` older than 15 min with no message in flight: cleared and due now) and `campaign-email-limit-resume` (campaigns paused `EMAIL_LIMIT_REACHED` resume when the allowance has room). `draft-generation-due` writes steps 2 and later only.
 
 **As implemented (P2.6, ADR-0050):** queues `verification` (`verify.batch`) and `enrichment` (`enrich.contact`, `enrich.company`, `research.company`), concurrency 2 each, provider retry policy (6 attempts, exponential from 60 s). A job processes one batch of pending contacts or companies for its workspace (pending markers `verification_requested_at`, `email_search_requested_at`, `enrichment_requested_at`, `research_requested_at`) and enqueues the next batch while more are pending. One job per workspace (per kind for enrichment) runs at a time through the Valkey lease; a final failed attempt clears the markers and releases reserved credits. Reconcilers: `verification-auto` (UNVERIFIED contacts with an email older than 30 min, auto-verify on, capped by the balance), `verification-requests-stale` and `enrichment-requests-stale` (re-enqueue after 30 min, clear markers after 6 h), `email-verifications-retention` (12 months) and `research-facts-expired` (facts past `expires_at`).
 

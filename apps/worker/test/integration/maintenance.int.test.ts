@@ -100,6 +100,9 @@ describe('maintenance queue against real infrastructure', () => {
       'draft-generation-resume',
       'erasure-journal-pending',
       'dsar-address-purge',
+      'email-send-stuck',
+      'email-send-orphans',
+      'campaign-email-limit-resume',
     ]);
   });
 

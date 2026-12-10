@@ -43,8 +43,13 @@ export class FileTooLargeError extends Error {
 
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const KEY = new RegExp(`^ws/${UUID}/(imports|reports)/${UUID}\\.csv$`);
-/** The erasure journal (ADR-0059): one file per month, outside every workspace prefix. */
-const SYSTEM_KEY = /^system\/erasure-journal\/\d{4}-(0[1-9]|1[0-2])\.jsonl$/;
+/**
+ * System files outside every workspace prefix: the erasure journal (ADR-0059), one file per
+ * month, and the fake mailboxes' "Sent folders" (INTEGRATIONS_MODE=fake only, ADR-0060).
+ */
+const SYSTEM_KEY = new RegExp(
+  `^system/(erasure-journal/\\d{4}-(0[1-9]|1[0-2])|fake-mail/${UUID})\\.jsonl$`,
+);
 const PREFIX = new RegExp(`^ws/${UUID}/$`);
 
 export type FilePurpose = 'imports' | 'reports';
@@ -66,6 +71,13 @@ export function assertFileKey(key: string): void {
  */
 export function erasureJournalKey(month: string): string {
   const key = `system/erasure-journal/${month}.jsonl`;
+  assertFileKey(key);
+  return key;
+}
+
+/** The "Sent folder" of one fake mailbox: Message-IDs only (fake mode, ADR-0060). */
+export function fakeMailSentKey(mailboxId: string): string {
+  const key = `system/fake-mail/${mailboxId}.jsonl`;
   assertFileKey(key);
   return key;
 }

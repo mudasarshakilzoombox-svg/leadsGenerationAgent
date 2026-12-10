@@ -88,6 +88,23 @@ const baseShape = {
         .map((e) => e.trim().toLowerCase())
         .filter(Boolean),
     ),
+  /**
+   * Global outreach-sending switch (SendPolicy SP-02, ADR-0060): `off` stops the scheduler and
+   * blocks every outreach send. Unset = `on` in fake mode and `off` in real mode, so real mail
+   * leaves only after the owner turns it on (owner decision 2026-12-09: after P3.5).
+   */
+  OUTREACH_SENDING: z.enum(['on', 'off']).optional(),
+  /**
+   * Origin of the links domain for unsubscribe links (07 §2, ADR-0015), e.g.
+   * `https://links.example.com`. Unset = APP_ORIGIN (local development).
+   */
+  LINKS_ORIGIN: z.url().optional(),
+  /**
+   * Fake mode only: how long a fake mailbox takes to "submit" a message, half before and half
+   * after it keeps the message in Sent. Widens the crash window for the Gate 3 chaos run
+   * (`infra/scripts/gate3-chaos.mjs`). Ignored in real mode.
+   */
+  FAKE_MAILBOX_LATENCY_MS: z.coerce.number().int().min(0).max(10_000).default(0),
   /** Error tracking (12-observability §4). Unset = Sentry off. */
   SENTRY_DSN: z.url().optional(),
   SENTRY_TRACES_SAMPLE_RATE: z.coerce.number().min(0).max(1).default(0.1),
@@ -143,6 +160,13 @@ function refineServerEnv(env: BaseServerEnv, ctx: z.RefinementCtx): void {
       code: 'custom',
       path: ['LOG_PRETTY'],
       message: 'pretty logs are not allowed when APP_ENV=production (logs must be JSON)',
+    });
+  }
+  if (env.LINKS_ORIGIN && !env.LINKS_ORIGIN.startsWith('https://')) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['LINKS_ORIGIN'],
+      message: 'must use https:// when APP_ENV=production',
     });
   }
   if (!env.FILE_STORAGE_DIR) {
@@ -237,6 +261,18 @@ export function loadWorkerEnv(source: Record<string, string | undefined> = proce
 }
 
 /** Whether error details (e.g. failed health-check reasons) may be shown to clients. */
+/** Whether outreach email may be sent at all (SP-02 global switch, ADR-0060). */
+export function outreachSendingEnabled(
+  env: Pick<BaseServerEnv, 'OUTREACH_SENDING' | 'INTEGRATIONS_MODE'>,
+): boolean {
+  return (env.OUTREACH_SENDING ?? (env.INTEGRATIONS_MODE === 'fake' ? 'on' : 'off')) === 'on';
+}
+
+/** The origin unsubscribe links point at: the links domain, or the app origin locally. */
+export function linksOrigin(env: Pick<BaseServerEnv, 'LINKS_ORIGIN' | 'APP_ORIGIN'>): string {
+  return (env.LINKS_ORIGIN ?? env.APP_ORIGIN).replace(/\/+$/, '');
+}
+
 export function exposeErrorDetails(env: Pick<BaseServerEnv, 'APP_ENV'>): boolean {
   return env.APP_ENV !== 'production';
 }

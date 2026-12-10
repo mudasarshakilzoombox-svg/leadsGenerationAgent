@@ -519,6 +519,7 @@ As implemented in P3.2 (ADR-0057 §5), new campaigns get the default sequence: I
 | `next_action_at` | timestamptz | **Partial IDX(`next_action_at`) WHERE `status = 'ACTIVE'`** (scheduler hot path) |
 | `scheduled_send_at` | timestamptz NULL | Set when a send slot is reserved, cleared after send or skip. Partial IDX(`mailbox_id`, `scheduled_send_at`) WHERE NOT NULL (capacity counting) |
 | `paused_until`, `stop_reason` | timestamptz, text | |
+| `last_block_reason`, `last_block_at` | text NULL, timestamptz NULL | As implemented (P3.4, ADR-0060): the last SendPolicy block or send failure for the lead (`SP-05:SUPPRESSED`, `SEND_TRANSIENT:<code>`), so the hold is explainable (SND-02 AC2). No PII |
 | `enrolled_at`, `last_sent_at`, `completed_at` | timestamptz | |
 
 Partial UQ(`workspace_id`,`contact_id`) WHERE `status IN ('PENDING','ACTIVE','PAUSED')`. A contact can be in only one live sequence per workspace. A Draft's PENDING rows count, so a draft reserves its leads (owner decision 2026-12-07, ADR-0057); removing a never-contacted lead deletes its PENDING row, and archiving a Draft stops them (`stop_reason = 'campaign_archived'`).
@@ -545,11 +546,11 @@ Partial UQ(`workspace_id`,`contact_id`) WHERE `status IN ('PENDING','ACTIVE','PA
 | `body_text` | text | Quoted history stripped for inbound storage, with the original kept |
 | `body_html_sanitized` | text NULL | Sanitized server-side. Rendered in a sandboxed iframe |
 | `is_bounce`, `bounce_type` | bool, enum `HARD`,`SOFT` NULL | |
-| `delivery_unconfirmed` | bool | True when crash reconciliation couldn't confirm delivery on an SMTP host without Sent copies. Treated as sent and never resent (ADR-0023) |
+| `delivery_unconfirmed` | bool | True when crash reconciliation couldn't confirm delivery on an SMTP host without Sent copies, or on Microsoft and Gmail (owner decision 2026-12-09, ADR-0060). Treated as sent and never resent (ADR-0023) |
 | `sent_at`, `received_at` | timestamptz | |
 | `error_code`, `error_message` | text | |
 
-Partial UQ(`enrollment_id`,`step_id`) WHERE `direction = 'OUTBOUND' AND status <> 'FAILED'`. This is the exactly-once guard. IDX(`workspace_id`,`thread_id`,`created_at`), IDX(`status`) WHERE `status = 'SENDING'` (reconciler).
+Partial UQ(`enrollment_id`,`step_id`) WHERE `direction = 'OUTBOUND' AND status <> 'FAILED'`. This is the exactly-once guard. IDX(`workspace_id`,`thread_id`,`created_at`), IDX(`status`) WHERE `status = 'SENDING'` (reconciler). As implemented (P3.4, ADR-0060): the guard is `messages_exactly_once_key` on (`recipient_id`,`step_id`), plus partial IDX `messages_outbound_mailbox_day_idx` (`inbox_connection_id`,`created_at`) WHERE `direction = 'OUTBOUND'` to count a mailbox's sends today (migration `20261213100000_send_engine`).
 
 **`email_events`** (append-only, analytics source): `message_id` NULL, `enrollment_id`, `campaign_id`, `step_id`, `mailbox_id`, `contact_id`, `type` enum(`SENT`,`FAILED`,`BOUNCED`,`REPLIED`,`POSITIVE_REPLY`,`UNSUBSCRIBED`,`OPENED`,`CLICKED`,`MEETING_BOOKED`), `dedupe_key` **UQ** (idempotent emission, [architecture/11](architecture/11-analytics.md) §2), `occurred_at`, `metadata jsonb`. IDX(`workspace_id`,`campaign_id`,`occurred_at`), BRIN(`occurred_at`).
 

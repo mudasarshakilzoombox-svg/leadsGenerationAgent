@@ -179,6 +179,7 @@ export class OutreachQueries {
         toEmails: true,
         sentAt: true,
         createdAt: true,
+        deliveryUnconfirmed: true,
         contact: { select: { id: true, fullName: true, email: true } },
         inboxConnection: { select: { id: true, emailAddress: true } },
         step: {
@@ -198,6 +199,7 @@ export class OutreachQueries {
         stepOrder: m.step?.stepOrder ?? null,
         mailbox: m.inboxConnection,
         sentAt: (m.sentAt ?? m.createdAt).toISOString(),
+        deliveryUnconfirmed: m.deliveryUnconfirmed,
       })),
       nextCursor: page.nextCursor,
     };

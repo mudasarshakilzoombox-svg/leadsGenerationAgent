@@ -4,6 +4,7 @@ export * from './campaign-state-machine.js';
 export * from './enrollment-state-machine.js';
 export * from './enrollment-rules.js';
 export * from './schedule.js';
+export * from './scheduling.js';
 export * from './sequence.js';
 export * from './rotation.js';
 export * from './draft-state-machine.js';

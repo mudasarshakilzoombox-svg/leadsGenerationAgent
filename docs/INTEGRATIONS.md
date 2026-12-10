@@ -245,6 +245,8 @@ interface MailboxProvider {
 
 MIME is composed in-house (`nodemailer` MailComposer) with a deterministic `Message-ID`, `In-Reply-To`/`References` for follow-ups, `List-Unsubscribe` and `List-Unsubscribe-Post`. It is then submitted raw (Gmail `users.messages.send` with `raw`, Graph `sendMail` or MIME upload, SMTP `DATA`).
 
+*As implemented (P3.4, ADR-0060):* the send side is `MailboxSender` (`mailboxes/sending.ts`: `send`, `findSent`, `appendToSent`, `reliableSentCopies`), reachable only from `email-engine`'s `OutboundSender`. Graph `POST /me/sendMail` with the base64 MIME as `text/plain` (202) and Gmail `users.messages.send {raw, threadId}` are `ProviderCaller` operations with one attempt (`maxAttempts: 1`); the lookups are Graph `sentitems/messages?$filter=internetMessageId eq '…'` and Gmail `messages.list q=rfc822msgid:`. SMTP sends `{envelope, raw}` to the pinned IP, then an IMAP `APPEND` to `\Sent` unless `smtp_saves_sent`; the lookup is an IMAP header search in `\Sent`. Fakes: the HTTP fakes accept sends and find nothing; `FakeMailboxProvider` keeps its Sent store in memory (tests) or in a JSONL file on the private volume (dev), with scripted outcomes.
+
 ### 6.2 Google Workspace (Gmail API)
 
 | Item | Detail |

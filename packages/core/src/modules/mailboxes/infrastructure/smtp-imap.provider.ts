@@ -4,7 +4,13 @@ import type { MailboxErrorCode, MailServer } from '@lga/contracts';
 import { ImapFlow } from 'imapflow';
 // eslint-disable-next-line no-restricted-imports -- the SMTP/IMAP mailbox adapter (ADR-0053)
 import { createTransport } from 'nodemailer';
-import { mailErrorCode, type MailErrorShape } from '../domain/index.js';
+import {
+  enhancedStatusOf,
+  type MailSendFailure,
+  mailErrorCode,
+  type MailErrorShape,
+  smtpStage,
+} from '../domain/index.js';
 import {
   type ConnectionHealth,
   type ImapProbe,
@@ -12,11 +18,14 @@ import {
   type MailboxProvider,
   MailHostError,
   type MailHostPolicy,
+  type RawMessage,
+  type SmtpSendResult,
 } from './mailbox-provider.js';
 
-// SMTP/IMAP connection test (PRD MBX-02, 07 §3.1, ADR-0053). Connects to the pinned public
-// address with the server name for SNI and the certificate check; TLS is always required
-// (implicit TLS or STARTTLS), certificates are always verified, plaintext never.
+// SMTP/IMAP mailboxes (PRD MBX-02, 07 §3.1, ADR-0053): the connection test, and since P3.4 the
+// raw send, the Sent lookup and the Sent append (ADR-0060). Connects to the pinned public address
+// with the server name for SNI and the certificate check; TLS is always required (implicit TLS or
+// STARTTLS), certificates are always verified, plaintext never.
 
 export interface SmtpImapProviderOptions {
   hostPolicy: MailHostPolicy;
@@ -30,6 +39,10 @@ export interface SmtpImapProviderOptions {
 }
 
 const DEFAULT_TIMEOUT_MS = 15_000;
+/** One submission: connect, authenticate, envelope, data (07 §4.3). */
+const SEND_TIMEOUT_MS = 60_000;
+/** Folder names tried when the server reports no `\Sent` special-use folder. */
+const SENT_FALLBACKS = ['Sent', 'Sent Items', 'Sent Mail', 'Sent Messages', 'INBOX.Sent'];
 
 class DeadlineError extends Error {
   readonly code = 'TIMEOUT';
@@ -69,6 +82,127 @@ export class SmtpImapProvider implements MailboxProvider {
     if (!smtpResult.ok) return { ok: false, server: 'smtp', code: smtpResult.code };
     if (!imapResult.ok) return { ok: false, server: 'imap', code: imapResult.code };
     return { ok: true, imap: imapResult.value };
+  }
+
+  async sendRaw(ctx: MailboxContext, message: RawMessage): Promise<SmtpSendResult> {
+    const { smtp, username, password } = ctx.settings;
+    let target;
+    try {
+      target = await this.options.hostPolicy(smtp.host);
+    } catch (error) {
+      const code = error instanceof MailHostError ? error.code : 'HOST_UNREACHABLE';
+      return { ok: false, failure: smtpFailure('CONNECT', null, null, code, true) };
+    }
+    const transport = createTransport({
+      host: target.address,
+      port: smtp.port,
+      secure: smtp.security === 'TLS',
+      requireTLS: smtp.security === 'STARTTLS',
+      ignoreTLS: false,
+      auth: { user: username, pass: password },
+      tls: this.tls(target.servername),
+      connectionTimeout: DEFAULT_TIMEOUT_MS,
+      greetingTimeout: DEFAULT_TIMEOUT_MS,
+      socketTimeout: SEND_TIMEOUT_MS,
+      logger: false,
+      debug: false,
+    });
+    try {
+      await transport.sendMail({
+        envelope: { from: message.envelope.from, to: [message.envelope.to] },
+        raw: message.raw,
+      });
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, failure: sendFailureOf(error) };
+    } finally {
+      transport.close();
+    }
+  }
+
+  async findSent(ctx: MailboxContext, rfcMessageId: string): Promise<boolean> {
+    return this.withImap(ctx, async (client) => {
+      const folder = await this.sentFolder(client);
+      if (!folder) return false;
+      const lock = await client.getMailboxLock(folder, { readOnly: true });
+      try {
+        const uids = await client.search({ header: { 'message-id': rfcMessageId } }, { uid: true });
+        return Array.isArray(uids) && uids.length > 0;
+      } finally {
+        lock.release();
+      }
+    });
+  }
+
+  async appendToSent(ctx: MailboxContext, message: RawMessage): Promise<void> {
+    await this.withImap(ctx, async (client) => {
+      const folder = await this.sentFolder(client);
+      if (!folder) throw new Error('No Sent folder');
+      await client.append(folder, message.raw, ['\\Seen']);
+    });
+  }
+
+  /** The `\Sent` special-use folder, else a usual name, else null. */
+  private async sentFolder(client: ImapFlow): Promise<string | null> {
+    const folders = await client.list();
+    const special = folders.find((f) => f.specialUse === '\\Sent');
+    if (special) return special.path;
+    for (const name of SENT_FALLBACKS) {
+      const match = folders.find((f) => f.path.toLowerCase() === name.toLowerCase());
+      if (match) return match.path;
+    }
+    return null;
+  }
+
+  /** One IMAP session on the pinned address, closed afterwards, within the send deadline. */
+  private async withImap<T>(
+    ctx: MailboxContext,
+    work: (client: ImapFlow) => Promise<T>,
+  ): Promise<T> {
+    const { imap, username, password } = ctx.settings;
+    const deadline = Date.now() + SEND_TIMEOUT_MS;
+    const target = await this.withDeadline(
+      deadline,
+      this.options.hostPolicy(imap.host),
+      () => undefined,
+    );
+    const secure = imap.security === 'TLS';
+    const client = new ImapFlow({
+      host: target.address,
+      port: imap.port,
+      secure,
+      servername: target.servername,
+      ...(secure ? {} : { doSTARTTLS: true }),
+      auth: { user: username, pass: password },
+      tls: this.tls(target.servername),
+      logger: false,
+      disableAutoIdle: true,
+      connectionTimeout: DEFAULT_TIMEOUT_MS,
+      greetingTimeout: DEFAULT_TIMEOUT_MS,
+      socketTimeout: SEND_TIMEOUT_MS,
+    });
+    client.on('error', () => undefined);
+    const close = () => {
+      try {
+        client.close();
+      } catch {
+        // already closed
+      }
+    };
+    try {
+      return await this.withDeadline(
+        deadline,
+        (async () => {
+          await client.connect();
+          const result = await work(client);
+          await client.logout();
+          return result;
+        })(),
+        close,
+      );
+    } finally {
+      close();
+    }
   }
 
   private async settle<T>(
@@ -209,4 +343,31 @@ export class SmtpImapProvider implements MailboxProvider {
       close();
     }
   }
+}
+
+function smtpFailure(
+  stage: ReturnType<typeof smtpStage>,
+  responseCode: number | null,
+  enhancedStatus: string | null,
+  code: string | null,
+  noReply: boolean,
+): MailSendFailure {
+  return { transport: 'SMTP', stage, responseCode, enhancedStatus, code, noReply };
+}
+
+/** nodemailer's error → the send failure shape (stage, reply code; never the reply text). */
+function sendFailureOf(error: unknown): MailSendFailure {
+  if (!error || typeof error !== 'object') return { transport: 'UNKNOWN' };
+  const e = error as Record<string, unknown>;
+  const responseCode = typeof e.responseCode === 'number' ? e.responseCode : null;
+  const response = typeof e.response === 'string' ? e.response : null;
+  const code = typeof e.code === 'string' ? e.code : null;
+  const command = typeof e.command === 'string' ? e.command : null;
+  let stage = smtpStage(command);
+  // An authentication rejection carries EAUTH even when nodemailer omits the command.
+  if (stage === 'UNKNOWN' && code === 'EAUTH') stage = 'AUTH';
+  // Connection-level failures before any command: nothing was submitted.
+  if (stage === 'UNKNOWN' && code === 'ECONNECTION' && responseCode === null) stage = 'CONNECT';
+  if (stage === 'UNKNOWN' && code === 'EENVELOPE') stage = 'ENVELOPE';
+  return smtpFailure(stage, responseCode, enhancedStatusOf(response), code, responseCode === null);
 }

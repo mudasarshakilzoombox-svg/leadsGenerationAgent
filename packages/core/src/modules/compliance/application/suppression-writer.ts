@@ -135,6 +135,32 @@ export class SuppressionWriter {
     };
   }
 
+  /**
+   * One address from a system source inside the caller's transaction (a synchronous hard bounce,
+   * ADR-0060). Skips an existing entry, which keeps its reason. Returns whether a row was added.
+   */
+  async addAddressInTx(
+    tx: Pick<TenantTx, 'suppression'>,
+    workspaceId: string,
+    email: string,
+    source: Omit<SuppressionSource, 'createdByUserId' | 'note'>,
+  ): Promise<boolean> {
+    const { count } = await tx.suppression.createMany({
+      data: [
+        {
+          workspaceId,
+          emailHash: suppressionEmailHash(email, this.env.EMAIL_HASH_PEPPER),
+          emailNormalized: normalizeEmail(email),
+          reason: source.reason,
+          sourceType: source.sourceType,
+          sourceId: source.sourceId ?? null,
+        },
+      ],
+      skipDuplicates: true,
+    });
+    return count === 1;
+  }
+
   /** One address from a system source (no user), e.g. an INVALID verification result. */
   async addAddress(
     workspaceId: string,

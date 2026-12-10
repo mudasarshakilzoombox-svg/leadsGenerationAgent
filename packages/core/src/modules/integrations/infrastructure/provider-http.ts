@@ -16,6 +16,8 @@ export interface ProviderHttpCall<T> {
   body?: unknown;
   /** Form-encoded body (OAuth token endpoints). Its values are scrubbed from provider messages. */
   form?: Readonly<Record<string, string>>;
+  /** A raw text body (Graph's MIME send): never logged or echoed in an error. */
+  text?: { contentType: string; data: string };
   /**
    * `false`: send without the credential's auth headers and query (OAuth token endpoints, where
    * the client authenticates in the form instead).
@@ -71,6 +73,7 @@ export class ProviderHttp {
       headers: authed ? this.options.authHeaders : {},
       ...(call.body === undefined ? {} : { body: call.body }),
       ...(call.form === undefined ? {} : { form: call.form }),
+      ...(call.text === undefined ? {} : { text: call.text }),
       timeoutMs: this.options.timeoutMs,
     });
     // Form values (client secret, code, refresh token) never reach a stored message either.

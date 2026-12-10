@@ -82,7 +82,10 @@ import { EventEmitterModule } from '@nestjs/event-emitter';
 import { IcpGenerationStuckReconciler } from './icp/application/icp-generation.reconciler.js';
 import { IcpGenerationRunner } from './icp/application/icp-generation.runner.js';
 import {
+  CampaignEmailLimitResumeReconciler,
   CampaignQueries,
+  CampaignScheduler,
+  CampaignSendSource,
   CampaignsErasure,
   CampaignsService,
   CampaignStepsService,
@@ -93,9 +96,19 @@ import {
   DraftGenerationStuckReconciler,
   DraftJobs,
   DraftsService,
+  EmailSendOrphansReconciler,
   EnrollmentsService,
   LaunchService,
+  SendJobs,
 } from './campaigns/index.js';
+import { EmailAllowance } from './billing/index.js';
+import {
+  EmailSendStuckReconciler,
+  MimeBuilder,
+  OUTBOUND_SOURCE,
+  OutboundSender,
+} from './email-engine/index.js';
+import { MailboxSender } from './mailboxes/sending.js';
 import { IcpGenerationService } from './icp/application/icp-generation.service.js';
 import { IcpQueries } from './icp/application/icp.queries.js';
 import { IcpsService } from './icp/application/icps.service.js';
@@ -181,6 +194,7 @@ import {
   DomainDnsChecker,
   FakeMailboxProvider,
   FakeMailDnsResolver,
+  FileSentStore,
   MAIL_DNS_RESOLVER,
   MAILBOX_PROVIDER,
   MAILBOX_OAUTH_SETTINGS,
@@ -205,6 +219,7 @@ import {
 import {
   DEFAULT_FILE_STORAGE_DIR,
   FILE_STORAGE,
+  type FileStorage,
   LocalFileStorage,
 } from '../platform/files/index.js';
 
@@ -413,6 +428,10 @@ export class MaintenanceModule {
       // Data subject requests (CMP-04, ADR-0059).
       ErasureJournalPendingReconciler,
       DsarAddressPurgeReconciler,
+      // Send engine (SND-01 to SND-03, ADR-0023, ADR-0060).
+      EmailSendStuckReconciler,
+      EmailSendOrphansReconciler,
+      CampaignEmailLimitResumeReconciler,
     ];
     const providers = [
       WorkspacePurgeService,
@@ -511,6 +530,30 @@ export class CampaignsWorkerModule {
   static forRoot(): DynamicModule {
     const providers = [DraftGenerationRunner];
     return { module: CampaignsWorkerModule, global: true, providers, exports: providers };
+  }
+}
+
+/**
+ * Worker-only send engine (SND-01 to SND-03, ADR-0023, ADR-0060): the scheduler tick, the
+ * OutboundSender (SendPolicy, MIME, exactly-once) with the campaign send source, the mailbox
+ * sender (only the OutboundSender may use it, AGENTS.md rule 11) and the email allowance.
+ * Requires MailboxesModule, ProspectingModule (suppression), EnrichmentModule (re-verify) and
+ * PlatformServicesModule.
+ */
+@Module({})
+export class SendingModule {
+  static forRoot(): DynamicModule {
+    const providers = [
+      EmailAllowance,
+      MailboxSender,
+      MimeBuilder,
+      CampaignSendSource,
+      { provide: OUTBOUND_SOURCE, useExisting: CampaignSendSource },
+      OutboundSender,
+      SendJobs,
+      CampaignScheduler,
+    ];
+    return { module: SendingModule, global: true, providers, exports: providers };
   }
 }
 
@@ -677,10 +720,11 @@ export class MailboxesModule {
     const providers = [
       {
         provide: MAILBOX_PROVIDER,
-        inject: [APP_CONFIG],
-        useFactory: (env: BaseServerEnv) =>
+        inject: [APP_CONFIG, FILE_STORAGE],
+        useFactory: (env: BaseServerEnv, files: FileStorage) =>
           env.INTEGRATIONS_MODE === 'fake'
-            ? new FakeMailboxProvider()
+            ? // The fake's sent mail is a file, so it survives a worker crash (Gate 3 chaos).
+              new FakeMailboxProvider(new FileSentStore(files), env.FAKE_MAILBOX_LATENCY_MS)
             : new SmtpImapProvider({ hostPolicy: publicMailHostPolicy() }),
       },
       {

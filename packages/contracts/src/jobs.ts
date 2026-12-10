@@ -17,6 +17,10 @@ export const QUEUE_NAMES = {
   enrichment: 'enrichment',
   /** Deterministic lead scoring (ADR-0052): one job per workspace at a time. */
   scoring: 'scoring',
+  /** `campaign.schedule-tick` every 60 s (concurrency 1, single-flight; ADR-0060). */
+  campaignScheduler: 'campaign-scheduler',
+  /** `email.send`: one outreach email through SendPolicy, exactly once (ADR-0023, ADR-0060). */
+  emailSend: 'email-send',
 } as const;
 export type QueueName = (typeof QUEUE_NAMES)[keyof typeof QUEUE_NAMES];
 
@@ -58,6 +62,10 @@ export const JOB_NAMES = {
   mailboxTokenRefresh: 'mailbox.token-refresh',
   /** Writes one message draft: Copywriter run or L0 template render (entity: message_draft; CAM-04). */
   draftGenerate: 'draft.generate',
+  /** Activates, schedules and completes campaigns (platform entity; SND-01, ADR-0060). */
+  campaignScheduleTick: 'campaign.schedule-tick',
+  /** Sends one scheduled step to one recipient (entity: campaign_recipient, args.stepId; SND-01). */
+  emailSend: 'email.send',
 } as const;
 export type JobName = (typeof JOB_NAMES)[keyof typeof JOB_NAMES];
 

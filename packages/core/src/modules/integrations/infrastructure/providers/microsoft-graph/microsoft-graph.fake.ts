@@ -37,6 +37,14 @@ export function createMicrosoftGraphFake(dir?: string): FixtureTransport {
         path: '/v1.0/me/mailFolders/inbox',
         fixtures: { ok: 'inbox.ok', ...API_ERRORS },
       },
+      // Sends are accepted; the sent-items lookup finds nothing, so a crashed fake send is
+      // recorded as unconfirmed (owner decision 2026-12-09, ADR-0060).
+      { method: 'POST', path: '/v1.0/me/sendMail', fixtures: { ok: 'send.ok', ...API_ERRORS } },
+      {
+        method: 'GET',
+        path: '/v1.0/me/mailFolders/sentitems/messages',
+        fixtures: { ok: 'sent-search.empty', ...API_ERRORS },
+      },
     ],
     (headers, _url, form) => fakeOAuthCredential(headers, form),
     dir,

@@ -45,6 +45,29 @@ module.exports = {
           '^packages/core/src/modules/[^/]+/index\\.ts$',
           // Pure domain helpers may be shared: no I/O and no cross-module dependencies.
           '^packages/core/src/modules/[^/]+/domain/index\\.ts$',
+          // The mailbox send entry; who may import it is the next rule.
+          '^packages/core/src/modules/mailboxes/sending\\.ts$',
+        ],
+      },
+    },
+    {
+      name: 'mailbox-send-through-send-policy',
+      comment:
+        'Every outreach send passes SendPolicy (AGENTS.md rule 11, ADR-0060): only the ' +
+        "email-engine's OutboundSender may import the mailbox sender. modules.ts wires it.",
+      severity: 'error',
+      from: {
+        pathNot: [
+          '^packages/core/src/modules/email-engine/application/outbound-sender\\.ts$',
+          '^packages/core/src/modules/modules\\.ts$',
+          '^packages/core/src/modules/mailboxes/sending\\.ts$',
+          '\\.test\\.ts$',
+        ],
+      },
+      to: {
+        path: [
+          '^packages/core/src/modules/mailboxes/sending\\.ts$',
+          '^packages/core/src/modules/mailboxes/application/mailbox-sender\\.ts$',
         ],
       },
     },

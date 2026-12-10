@@ -203,3 +203,120 @@ describe('SmtpImapProvider (MBX-02)', () => {
     silent.close();
   });
 });
+
+describe('SmtpImapProvider sending (SND-03, ADR-0060)', () => {
+  const received: { to: string[]; data: string }[] = [];
+  let sendPort = 0;
+  const BOUNCE = 'nobody@bounce.mail-test.example';
+
+  beforeAll(async () => {
+    const server = new SMTPServer({
+      secure: true,
+      authOptional: false,
+      logger: false,
+      onAuth(_auth, _session, callback) {
+        callback(null, { user: 'sender' });
+      },
+      onRcptTo(address, _session, callback) {
+        if (address.address === BOUNCE) {
+          return callback(
+            Object.assign(new Error('5.1.1 The email account does not exist'), {
+              responseCode: 550,
+            }),
+          );
+        }
+        callback();
+      },
+      onData(stream, session, callback) {
+        const chunks: Buffer[] = [];
+        stream.on('data', (c: Buffer) => chunks.push(c));
+        stream.on('end', () => {
+          received.push({
+            to: session.envelope.rcptTo.map((r) => r.address),
+            data: Buffer.concat(chunks).toString('utf8'),
+          });
+          callback();
+        });
+      },
+    });
+    server.on('error', () => undefined);
+    servers.push(server);
+    sendPort = await new Promise((resolve) => {
+      server.listen(0, '127.0.0.1', () => resolve((server.server.address() as AddressInfo).port));
+    });
+  });
+
+  const raw = (id: string) =>
+    Buffer.from(
+      [
+        'From: sender@mail-test.example',
+        'To: lee@prospect.example',
+        'Subject: Hello',
+        `Message-ID: ${id}`,
+        'Date: Thu, 10 Dec 2026 10:00:00 +0000',
+        '',
+        'Hi Lee.',
+        '',
+      ].join('\r\n'),
+    );
+  const sendCtx = () =>
+    ctx(settings({ smtp: { host: 'smtp.mail-test.example', port: sendPort, security: 'TLS' } }));
+
+  it('submits the prepared bytes to exactly the envelope recipient', async () => {
+    const id = `<send-${Date.now()}@mail-test.example>`;
+    const result = await trustingProvider.sendRaw(sendCtx(), {
+      raw: raw(id),
+      envelope: { from: 'sender@mail-test.example', to: 'lee@prospect.example' },
+      rfcMessageId: id,
+    });
+    expect(result).toEqual({ ok: true });
+    const got = received.at(-1)!;
+    expect(got.to).toEqual(['lee@prospect.example']);
+    expect(got.data).toContain(`Message-ID: ${id}`);
+  });
+
+  it('reports a refused recipient with its stage, reply code and enhanced status', async () => {
+    const id = `<bounce-${Date.now()}@mail-test.example>`;
+    const result = await trustingProvider.sendRaw(sendCtx(), {
+      raw: raw(id),
+      envelope: { from: 'sender@mail-test.example', to: BOUNCE },
+      rfcMessageId: id,
+    });
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.failure).toMatchObject({
+      transport: 'SMTP',
+      stage: 'ENVELOPE',
+      responseCode: 550,
+      enhancedStatus: '5.1.1',
+    });
+  });
+
+  it('appends to the Sent folder and finds the message there by Message-ID (GreenMail)', async () => {
+    const { ImapFlow } = await import('imapflow');
+    const admin = new ImapFlow({
+      host: GREENMAIL.host,
+      port: GREENMAIL.imap,
+      secure: false,
+      auth: { user: GREENMAIL.user, pass: GREENMAIL.pass },
+      tls: { rejectUnauthorized: false },
+      logger: false,
+    });
+    await admin.connect();
+    const folders = await admin.list();
+    if (!folders.some((f) => f.path.toLowerCase() === 'sent')) await admin.mailboxCreate('Sent');
+    await admin.logout();
+
+    const id = `<append-${Date.now()}@mail-test.example>`;
+    expect(await trustingProvider.findSent(ctx(settings()), id)).toBe(false);
+    await trustingProvider.appendToSent(ctx(settings()), {
+      raw: raw(id),
+      envelope: { from: 'sender@mail-test.example', to: 'lee@prospect.example' },
+      rfcMessageId: id,
+    });
+    expect(await trustingProvider.findSent(ctx(settings()), id)).toBe(true);
+    expect(
+      await trustingProvider.findSent(ctx(settings()), `<other-${Date.now()}@mail-test.example>`),
+    ).toBe(false);
+  });
+});

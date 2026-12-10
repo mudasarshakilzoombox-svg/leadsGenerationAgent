@@ -48,6 +48,16 @@ export function createGoogleGmailFake(dir?: string): FixtureTransport {
         path: '/gmail/v1/users/me/labels/INBOX',
         fixtures: { ok: 'inbox.ok', ...API_ERRORS },
       },
+      {
+        method: 'POST',
+        path: '/gmail/v1/users/me/messages/send',
+        fixtures: { ok: 'send.ok', ...API_ERRORS },
+      },
+      {
+        method: 'GET',
+        path: '/gmail/v1/users/me/messages',
+        fixtures: { ok: 'sent-search.empty', ...API_ERRORS },
+      },
     ],
     (headers, _url, form) => fakeOAuthCredential(headers, form),
     dir,

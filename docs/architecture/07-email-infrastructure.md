@@ -51,6 +51,7 @@ sequenceDiagram
 - The initial IMAP cursor is set to `UIDNEXT`, so we don't import historical mail. It is stored in `inbox_connections.sync_cursor` with the `\Sent` folder name.
 - **As implemented (P3.1a, ADR-0053):** the API connects to the resolved public IP with the hostname for SNI; SMTP and IMAP are tested in parallel; the password is sealed in `provider_connections` and never shown again; the sending domain is upserted and `domain.dns-check` is enqueued after commit. Ramp-up starts at the first connect.
 - **Sent-copy detection:** after connecting, a self-addressed test send (optional, user-confirmed) or the provider preset tells us whether the SMTP server saves sent mail automatically (`inbox_connections.smtp_saves_sent`; set from the preset in P3.1a, by the test send in P3.4). If it doesn't, every outreach send is followed by an IMAP `APPEND` to the Sent folder (detected via `SPECIAL-USE \Sent`), so the user sees it in their mail client and crash reconciliation can find it (ADR-0023).
+- **As implemented (P3.4, ADR-0060):** the test send is deferred; `smtp_saves_sent` comes from the preset, and unknown counts as unreliable (an `APPEND` after every send, and a lost send is recorded as unconfirmed rather than resent). Sending connects to the pinned public IP like the connection test; the Message-ID lookup searches the `\Sent` folder by header.
 
 ### 3.2 Microsoft 365 (Graph, OAuth)
 
@@ -64,7 +65,7 @@ Authorization code + PKCE with `state` bound to session + workspace + `mailbox.c
 - **Token refresh.** The `mailbox-token-refresh-due` reconciler enqueues `mailbox.token-refresh` for connections whose token expires within 15 min. The refresh runs under a Valkey lock per connection and writes with an optimistic guard on the old `token_expires_at`, so a parallel refresh never overwrites a newer token; a rotated refresh token is stored (Microsoft rotates it). A test or health check refreshes inline when the token expires within 2 min. A refused refresh (`invalid_grant`) marks the connection `EXPIRED` and the mailbox `AUTH_FAILED` → `DISCONNECTED` ("Reconnect needed"), and sends `mailbox.attention` emails to the mailbox owner and the workspace Owner (MBX-01 AC2). A transient error keeps the token and retries.
 - **Reconnect** consents again for the same mailbox. A different account answers `ACCOUNT_MISMATCH` and changes nothing; otherwise the tokens are replaced and the plan limit is checked again when the mailbox was `DISCONNECTED`.
 - **Disconnect** crypto-shreds the tokens. Microsoft has no per-app revoke for delegated tokens; the confirmation points to myapps.microsoft.com (work) or account.microsoft.com (personal).
-- **Later.** Sending through Graph and campaign pausing arrive in P3.4; inbox sync in P3.6.
+- **Sending (P3.4, ADR-0060).** `POST /me/sendMail` with the base64 MIME (`text/plain` body, 202), one attempt; the Message-ID is looked up with `GET /me/mailFolders/sentitems/messages?$filter=internetMessageId eq '…'`. No `createReply` (it needs `Mail.ReadWrite`): follow-ups thread through `In-Reply-To`/`References`. Not found after a crash → `SENT` with `delivery_unconfirmed` (owner decision 2026-12-09). Inbox sync in P3.6.
 
 ### 3.3 Gmail (OAuth, testing mode)
 
@@ -76,7 +77,7 @@ The same flow with Google scopes `gmail.send gmail.readonly` (least privilege, A
 - **Connect, state, reconnect** as §3.2, with `google` in the routes. Google's granular consent lets users untick `gmail.send`, which answers `SCOPE_MISSING`. The connection test is `users.getProfile` and `labels/INBOX`; no message is read or sent. The sync cursor seed is `{historyId}`. `external_account_id` is the normalised address.
 - **Token refresh and health** as §3.2. Google usually does not rotate the refresh token. In testing mode Google's refresh tokens expire after 7 days, so partners reconnect weekly until the app is verified (V1); the Gmail button carries this notice.
 - **Disconnect** crypto-shreds the tokens and calls Google's revoke endpoint once after commit, best effort, through the provider wrapper.
-- **Later.** Sending through the Gmail API in P3.4; inbox sync in P3.6.
+- **Sending (P3.4, ADR-0060).** `users.messages.send {raw, threadId}` (the thread id of the conversation for follow-ups), one attempt; the lookup is `users.messages.list q=rfc822msgid:`. Not found after a crash → `SENT` with `delivery_unconfirmed`. Inbox sync in P3.6.
 
 ## 4. Outbound pipeline
 
@@ -115,6 +116,13 @@ All must pass **immediately before** the provider call, in the same process, rea
 
 Every evaluation result is logged (check id + outcome, no PII). Blocks increment `email_send_blocked_total{reason}`.
 
+**As implemented (P3.4, ADR-0060):**
+- `evaluateSendPolicy` (`email-engine/domain/send-policy.ts`) runs the checks in table order inside the claim transaction of `OutboundSender`, with the recipient and mailbox rows locked; only an allowed result (a branded `AllowedSend`) can reach the provider call. The engine loads workspace, kill switch, suppression, mailbox and allowance state itself; the campaign source (`OutboundSource`) supplies campaign, enrollment, reply, email, country, draft, approval and window facts.
+- SP-02 is the global switch `OUTREACH_SENDING` (default on in fake mode, off in real mode until P3.5). Workspace and mailbox switches are P3.5.
+- SP-06 stale (verified more than 60 days ago) holds the send and re-verifies through `VerificationService.ensureFresh` when auto-verify is on (else a 6 h hold); the catch-all cap is 10% of the campaign's sends today.
+- Block actions (ADR-0060 §5): `REPLIED` → enrollment `REPLIED`; `SUPPRESSED`, `COUNTRY_POLICY` and a non-sendable address stop the enrollment; daily caps and the trial day limit hold until the next UTC day; `EMAIL_LIMIT_REACHED` and the trial total pause the campaign (`EMAIL_LIMIT_REACHED`, resumed by `campaign-email-limit-resume`); the other blocks hold and retry (no pause until Resume exists in P3.5). Every block clears the slot and writes `campaign_recipients.last_block_reason` (for example `SP-05:SUPPRESSED`) and `last_block_at`.
+- Rule 11 is enforced by a dependency-cruiser rule (only `outbound-sender.ts` imports `mailboxes/sending.ts`) and `send-path.architecture.test.ts`.
+
 ### 4.2 MIME composition (`MimeBuilder`)
 
 | Header | Value |
@@ -143,6 +151,8 @@ The mailto unsubscribe goes to the **sender's own mailbox**, so no inbound mail 
 | SMTP 550 5.7.x policy, Gmail `rateLimitExceeded` / "daily sending quota", Graph `ErrorSubmissionQuotaExceeded` | Throttle or reputation | Mailbox `PAUSED` (`THROTTLED`) for 24 h (`health.pausedUntil`; the `mailbox-throttle-resume` reconciler resumes it), alert the owner |
 | SMTP 550 5.1.1 at submission (some servers check synchronously) | Hard bounce | As a DSN hard bounce (§7.2) |
 | Other 5xx | Permanent | `FAILED` with code, no retry |
+
+**As implemented (P3.4, ADR-0060):** the provider is called once (`ProviderOperation.maxAttempts: 1`). No reply after DATA, a timeout or network failure without an answer, an unreadable 2xx and anything unexpected are **Uncertain**: the message stays `SENDING` and `email-send-stuck` decides from the Sent-folder lookup (ADR-0023). Transient failures mark the message `FAILED`, release the allowance and hold the lead 15 min; the tick schedules it again with a new message row and Message-ID. A synchronous hard bounce adds the `HARD_BOUNCE` suppression and moves the enrollment to `BOUNCED` (contact `INVALID` and DSN parsing in P3.5). Permanent → enrollment `STOPPED` (`send_failed`).
 
 ## 5. Unsubscribe tokens (ADR-0024)
 

@@ -65,8 +65,8 @@ export class DraftGenerationStuckReconciler implements Reconciler {
 
 /**
  * `draft-generation-due` (CAM-04 AC3, ADR-0058): for Active campaigns, writes the next step's
- * draft for leads whose next send is due within 48 h. Inert until the P3.4 scheduler sets
- * `next_action_at`.
+ * draft for leads whose next send is due within 48 h. Only steps 2 and later: a step-1 draft is
+ * never written automatically, the lead waits in the review queue (owner decision 2026-12-09).
  */
 @Injectable()
 export class DraftGenerationDueReconciler implements Reconciler {
@@ -83,6 +83,7 @@ export class DraftGenerationDueReconciler implements Reconciler {
     const recipients = await this.prisma.campaignRecipient.findMany({
       where: {
         status: 'ACTIVE',
+        currentStepOrder: { gte: 1 },
         nextActionAt: { not: null, lte: new Date(now + DUE_AHEAD_MS) },
         campaign: { status: 'ACTIVE', deletedAt: null, generationPausedReason: null },
       },
@@ -104,7 +105,7 @@ export class DraftGenerationDueReconciler implements Reconciler {
     let acted = 0;
     for (const r of recipients) {
       const step = r.campaign.steps.find((s) => s.stepOrder === r.currentStepOrder + 1);
-      if (!step) continue;
+      if (!step || step.stepOrder < 2) continue;
       const forStep = r.drafts.filter((d) => d.stepId === step.id);
       if (forStep.some((d) => (LIVE_DRAFT_STATUSES as readonly string[]).includes(d.status)))
         continue;

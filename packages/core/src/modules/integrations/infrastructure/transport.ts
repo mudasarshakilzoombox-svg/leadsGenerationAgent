@@ -20,6 +20,11 @@ export interface ProviderRequest {
    * secret, code, refresh token): never logged, scrubbed from provider messages.
    */
   form?: Readonly<Record<string, string>>;
+  /**
+   * A raw text body with its content type (Microsoft Graph's MIME send, ADR-0060). It can hold a
+   * message: never logged.
+   */
+  text?: { contentType: string; data: string };
   timeoutMs: number;
 }
 

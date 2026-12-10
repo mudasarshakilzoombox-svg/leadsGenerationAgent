@@ -204,7 +204,7 @@ flowchart TB
 | `scoring` | Leads (contact Ã— ICP), fit/persona/quality/engagement scoring, tiers, overrides, rescoring (as implemented, ADR-0052: lists stay in `prospecting`, ADR-0049) | `leads` (shared with prospecting), `lead_scores`, `lead_activities` | `score.lead` (as implemented: a rescore marks leads pending, no `score.rescore-icp`) |
 | `mailboxes` | Mailbox connections, sending domains, DNS health (SPF/DKIM/DMARC), caps, ramp-up, health (as implemented for SMTP/IMAP in P3.1a, ADR-0053, and for Microsoft 365 and Gmail OAuth in P3.1b, ADR-0054: credentials and tokens stay in `integrations`' `provider_connections` through `MailboxCredentials`; daily checks and token refresh via reconcilers; member removal through `MailboxOwnership`) | `inbox_connections`, `sending_domains` | `mailbox.health-check`, `domain.dns-check`, `mailbox.token-refresh` |
 | `campaigns` | Campaigns, sequences and steps, enrollments, draft generation and approval, launch checks, **launch approval requests**, scheduling decisions | `campaigns`, `campaign_steps`, `campaign_mailboxes`, `campaign_enrollments`, `message_drafts`, `campaign_approvals` | `campaign.schedule-tick`, `draft.generate` |
-| `email-engine` | MIME composition, sending through mailbox adapters, threading, inbox sync, bounce parsing | `email_threads`, `email_messages`, `email_events` | `email.send`, `inbox.sync`, `inbox.process-message` |
+| `email-engine` | MIME composition, sending through mailbox adapters, threading, inbox sync, bounce parsing (as implemented in P3.4, ADR-0060: `OutboundSender` is the only send path, behind SendPolicy, with the `OutboundSource` port that campaigns implements; the stuck-send reconciler) | `email_threads`, `email_messages`, `email_events` | `email.send`, `inbox.sync`, `inbox.process-message` |
 | `inbox` | Unified inbox, reply classification, suggested replies, human tasks | `reply_classifications`, `tasks` | `reply.classify`, `reply.suggest` |
 | `meetings` | Booking-link insertion, availability lookup, meeting records, booking webhooks | `meetings` | `meeting.suggest-slots`, `meeting.sync` |
 | `analytics` | Daily rollups, funnels, dashboards, cost-per-meeting | `campaign_daily_stats`, `mailbox_daily_stats` | `analytics.rollup` |
@@ -292,6 +292,7 @@ flowchart TB
     campaigns --> mailboxes
     campaigns --> ai
     campaigns --> compliance
+    campaigns --> engine
     engine --> mailboxes
     engine --> compliance
     inbox --> engine

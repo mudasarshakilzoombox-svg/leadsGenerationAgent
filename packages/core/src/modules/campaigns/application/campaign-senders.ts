@@ -1,4 +1,4 @@
-import type { TenantClient } from '../../../tenancy/tenant-client.js';
+import type { TenantTx } from '../../../tenancy/tenant-client.js';
 import { effectiveDailyLimit, parseRampUp } from '../../mailboxes/index.js';
 import type { LaunchSender } from '../domain/index.js';
 
@@ -7,7 +7,7 @@ import type { LaunchSender } from '../domain/index.js';
  * results (CAM-07, APR-03). A deleted mailbox counts as disconnected.
  */
 export async function campaignSenders(
-  db: TenantClient,
+  db: Pick<TenantTx, 'campaignMailbox' | 'sendingDomain'>,
   workspaceId: string,
   campaignId: string,
   now: Date = new Date(),

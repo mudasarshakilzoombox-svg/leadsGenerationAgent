@@ -73,6 +73,11 @@ export interface ProviderOperation<T> {
    * e.g. Hunter Discover allows 50/min while the rest of the API allows 500/min.
    */
   rpm?: number;
+  /**
+   * At most this many attempts, below the provider's own limit. `1` for calls with an external
+   * effect that must never repeat (an email send, ADR-0023/ADR-0060).
+   */
+  maxAttempts?: number;
 }
 
 export interface ProviderCallResult<T> {
@@ -169,7 +174,8 @@ export class ProviderCaller {
       }
 
       const policy = ctx.interactive ? INTERACTIVE_BACKOFF : DEFAULT_BACKOFF;
-      const maxAttempts = ctx.interactive ? Math.min(2, def.maxAttempts) : def.maxAttempts;
+      const providerMax = ctx.interactive ? Math.min(2, def.maxAttempts) : def.maxAttempts;
+      const maxAttempts = Math.max(1, Math.min(providerMax, op.maxAttempts ?? providerMax));
       const http = new ProviderHttp(this.transports.for(def.key), {
         provider: def.key,
         baseUrl: def.baseUrl,

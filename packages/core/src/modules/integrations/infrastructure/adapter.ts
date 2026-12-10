@@ -182,6 +182,26 @@ export interface MailboxApiPort {
   account(http: ProviderHttp): Promise<MailboxAccount>;
   /** Reads the inbox folder or label: proves read access without reading any message. */
   checkInbox(http: ProviderHttp): Promise<void>;
+  /**
+   * Sends one raw RFC 5322 message as the mailbox (ADR-0060). Called with a single attempt: a
+   * send is never repeated by the wrapper, and a timeout means "maybe sent".
+   */
+  sendMime?(http: ProviderHttp, message: OutboundMime): Promise<SentMime>;
+  /** Whether a message with this RFC Message-ID (with angle brackets) is in the sent mail. */
+  findSent?(http: ProviderHttp, rfcMessageId: string): Promise<boolean>;
+}
+
+/** One outbound message for a mail API: the raw RFC 5322 bytes and the provider thread, if any. */
+export interface OutboundMime {
+  raw: Buffer;
+  /** Gmail thread id of the conversation, so follow-ups stay in the sender's thread. */
+  threadId: string | null;
+}
+
+export interface SentMime {
+  /** The provider's id for the sent message, when its answer has one (Gmail; Graph answers 202). */
+  providerMessageId: string | null;
+  providerThreadId: string | null;
 }
 
 /**

@@ -1,0 +1,87 @@
+import type { TenantTx } from '../../../tenancy/tenant-client.js';
+import type { SendBlock, SendFailureClass, SendSnapshot } from '../domain/index.js';
+
+// The OutboundSource port (ADR-0060). The OutboundSender is generic: it loads the safety-critical
+// state itself (workspace, kill switches, suppression, mailbox, allowance) and asks the source
+// only for what depends on where the message comes from (a campaign step today; an inbox reply in
+// Phase 4), plus what to do after a block, a send or a failure. A source can never skip a check.
+
+/** Token for the one registered source (campaigns), provided in modules.ts. */
+export const OUTBOUND_SOURCE = Symbol('OUTBOUND_SOURCE');
+
+/** One send: a recipient's step. Ids only; also the `email.send` job's content. */
+export interface OutboundRef {
+  workspaceId: string;
+  recipientId: string;
+  stepId: string;
+}
+
+/** Facts from the source, read in the claim transaction after it locked its row. */
+export interface OutboundPlan {
+  workspaceId: string;
+  campaignId: string;
+  recipientId: string;
+  stepId: string;
+  stepOrder: number;
+  draftId: string;
+  contactId: string;
+  mailboxId: string;
+  /** The recipient's address (never logged). */
+  to: string;
+  subject: string;
+  bodyText: string;
+  threadMode: 'NEW_THREAD' | 'REPLY_IN_THREAD';
+  /** SendPolicy inputs only the source knows. */
+  facts: Pick<
+    SendSnapshot,
+    'campaignActive' | 'enrollmentActive' | 'replied' | 'countryPolicy' | 'draft' | 'approval'
+  > & {
+    email: Omit<SendSnapshot['email'], 'freshDays'>;
+    /** Inside the recipient's send window now (SP-10). */
+    inWindow: boolean;
+  };
+}
+
+/** A claimed message, as the finish hooks see it (also from the stuck-send reconciler). */
+export interface OutboundRecord {
+  workspaceId: string;
+  messageId: string;
+  recipientId: string;
+  stepId: string;
+  draftId: string | null;
+  conversationId: string;
+  mailboxId: string;
+}
+
+export interface OutboundFailure {
+  /** `NOT_DELIVERED`: the stuck-send reconciler proved it never left (safe to schedule again). */
+  class: SendFailureClass | 'NOT_DELIVERED';
+  code: string;
+}
+
+/** Work to do after the transaction commits (enqueue, external calls). */
+export type AfterCommit = () => Promise<void>;
+
+export interface OutboundSource {
+  /**
+   * Locks the source row (`FOR UPDATE`) and returns what to send, or null when nothing is due
+   * any more (a stale or replayed job).
+   */
+  load(tx: TenantTx, ref: OutboundRef, now: Date): Promise<OutboundPlan | null>;
+  /** SendPolicy blocked the send: apply the source's action (hold, stop, pause). */
+  onBlocked(
+    tx: TenantTx,
+    plan: OutboundPlan,
+    block: SendBlock,
+    now: Date,
+  ): Promise<AfterCommit | null>;
+  /** The message left (or is recorded as sent, unconfirmed). Advance the sequence. */
+  onSent(tx: TenantTx, record: OutboundRecord, sentAt: Date): Promise<void>;
+  /** The message did not leave. */
+  onFailed(
+    tx: TenantTx,
+    record: OutboundRecord,
+    failure: OutboundFailure,
+    now: Date,
+  ): Promise<void>;
+}

@@ -518,13 +518,16 @@ Acceptance criteria (AC) are written to be testable. "User" means any role allow
 - AC1: Emails are sent only within the campaign's sending window in the recipient's timezone, respecting mailbox limits, ramp-up and minimum gaps (randomized).
 - AC2: Sends happen within ±2 minutes of their scheduled slot under normal load.
 - AC3: An email is **never sent twice** to the same lead for the same step, even after server restarts or failures.
+- Note (ADR-0060, owner decision 2026-12-09): caps count UTC days and windows the recipient's local time. When a crash leaves a send unconfirmable (Microsoft, Gmail, or a mail server that doesn't keep Sent copies), it counts as sent and is never repeated. Real sending stays off until the unsubscribe page and bounce handling (P3.5) are in.
 
 **SND-02 Compliance on every email** (MVP)
 - AC1: Every email includes a one-click unsubscribe header, a visible unsubscribe link, the workspace's physical address and a privacy-notice link.
 - AC2: Immediately before sending, the system re-checks suppression, lead status (no reply yet), mailbox health and country policy. Any failure skips the send with a recorded reason.
+- Note (ADR-0060): the reason is stored on the lead (`last_block_reason`). Suppressed, country-blocked and undeliverable addresses stop the lead; a reply ends it as Replied; cap and window limits wait for room; a used-up email allowance pauses the campaign until it has room again. An address last checked more than 60 days ago is checked again before sending (owner decision 2026-12-09).
 
 **SND-03 Threaded follow-ups** (MVP)
 - AC1: Follow-ups set to "same thread" appear in the same conversation in Gmail and Outlook.
+- Note (ADR-0060): follow-ups carry `In-Reply-To`/`References` and `Re:` with the first subject, from the same mailbox; Gmail also gets the thread id. The first step always starts a new thread.
 
 **SND-04 Automatic stops** (MVP)
 - AC1: The sequence stops for a lead when they reply (any human reply), hard-bounce, unsubscribe, or a meeting is recorded.

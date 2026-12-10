@@ -15,7 +15,10 @@ import {
 // - POST login.microsoftonline.com/common/oauth2/v2.0/token  code and refresh grants
 // - GET  /v1.0/me?$select=id,mail,userPrincipalName           the account (no name or profile)
 // - GET  /v1.0/me/mailFolders/inbox?$select=id                 proves inbox read access
-// Send and sync arrive with P3.4 and P3.6. `pnpm provider:check microsoft_graph` checks the shapes
+// - POST /v1.0/me/sendMail (base64 MIME, text/plain)             sends (P3.4, ADR-0060; 202)
+// - GET  /v1.0/me/mailFolders/sentitems/messages?$filter=internetMessageId eq '…'
+//                                                                crash recovery lookup (ADR-0023)
+// Sync arrives with P3.6. `pnpm provider:check microsoft_graph` checks the shapes
 // against the live API with the owner's token before the adapter is marked real.
 
 export const MICROSOFT_AUTHORIZE_URL =
@@ -29,6 +32,12 @@ const MeSchema = z.looseObject({
   userPrincipalName: z.string().nullish(),
 });
 const FolderSchema = z.looseObject({ id: z.string().min(1) });
+const MessageListSchema = z.looseObject({ value: z.array(z.looseObject({ id: z.string() })) });
+
+/** OData string literal: single quotes are doubled. */
+function odataString(value: string): string {
+  return `'${value.replaceAll("'", "''")}'`;
+}
 const GraphErrorSchema = z.looseObject({
   error: z.looseObject({ code: z.string().nullish(), message: z.string().nullish() }),
 });
@@ -97,6 +106,30 @@ export const microsoftGraphAdapter: ProviderAdapter = {
         query: { $select: 'id' },
         schema: FolderSchema,
       });
+    },
+    // The MIME form keeps our headers (Message-ID, threading, List-Unsubscribe); the JSON form
+    // only allows X- headers. Graph answers 202 with no body and no message id.
+    async sendMime(http, message) {
+      await http.json({
+        method: 'POST',
+        path: '/v1.0/me/sendMail',
+        text: { contentType: 'text/plain', data: message.raw.toString('base64') },
+        schema: z.unknown(),
+      });
+      return { providerMessageId: null, providerThreadId: null };
+    },
+    async findSent(http, rfcMessageId) {
+      const found = await http.json({
+        method: 'GET',
+        path: '/v1.0/me/mailFolders/sentitems/messages',
+        query: {
+          $filter: `internetMessageId eq ${odataString(rfcMessageId)}`,
+          $select: 'id',
+          $top: 1,
+        },
+        schema: MessageListSchema,
+      });
+      return found.value.length > 0;
     },
   },
 };

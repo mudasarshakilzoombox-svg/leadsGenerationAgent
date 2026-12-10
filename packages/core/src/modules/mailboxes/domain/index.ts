@@ -5,3 +5,4 @@ export * from './dns.js';
 export * from './limits.js';
 export * from './mail-errors.js';
 export * from './oauth.js';
+export * from './send-failure.js';

@@ -21,6 +21,8 @@ import {
 import { type Job, UnrecoverableError, Worker } from 'bullmq';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { AiSelftestProcessor } from '../processors/ai-selftest.processor.js';
+import { CampaignSchedulerProcessor } from '../processors/campaign-scheduler.processor.js';
+import { EmailSendProcessor } from '../processors/email-send.processor.js';
 import { HeartbeatProcessor } from '../processors/heartbeat.processor.js';
 import { DiscoveryProcessor } from '../processors/discovery.processor.js';
 import { EnrichmentProcessor } from '../processors/enrichment.processor.js';
@@ -45,7 +47,13 @@ const BASE_CONCURRENCY: Record<QueueName, number> = {
   [QUEUE_NAMES.verification]: 2,
   [QUEUE_NAMES.enrichment]: 2,
   [QUEUE_NAMES.scoring]: 2,
+  // One tick at a time (it also holds a Valkey lock); sends are short and mostly waiting on I/O.
+  [QUEUE_NAMES.campaignScheduler]: 1,
+  [QUEUE_NAMES.emailSend]: 4,
 };
+
+/** The scheduler tick runs every minute (06-background-jobs §2). */
+const SCHEDULE_TICK_MS = 60_000;
 
 /**
  * Owns the BullMQ workers and repeatable schedules of this process.
@@ -70,6 +78,8 @@ export class WorkerRuntime implements OnApplicationBootstrap, OnApplicationShutd
     private readonly verification: VerificationProcessor,
     private readonly enrichment: EnrichmentProcessor,
     private readonly scoring: ScoringProcessor,
+    private readonly scheduler: CampaignSchedulerProcessor,
+    private readonly emailSend: EmailSendProcessor,
     @InjectPinoLogger(WorkerRuntime.name) private readonly logger: PinoLogger,
   ) {}
 
@@ -88,6 +98,10 @@ export class WorkerRuntime implements OnApplicationBootstrap, OnApplicationShutd
     );
     this.startWorker(QUEUE_NAMES.enrichment, (job, token) => this.enrichment.handle(job, token));
     this.startWorker(QUEUE_NAMES.scoring, (job, token) => this.scoring.handle(job, token));
+    this.startWorker(QUEUE_NAMES.campaignScheduler, (job) => this.scheduler.handle(job));
+    this.startWorker(QUEUE_NAMES.emailSend, (job) =>
+      this.emailSend.handle(job, JobEnvelopeSchema.parse(job.data)),
+    );
     await this.registerSchedules();
   }
 
@@ -208,6 +222,21 @@ export class WorkerRuntime implements OnApplicationBootstrap, OnApplicationShutd
           entity: { type: 'system', id: 'reconcile' },
         }),
         opts: { removeOnComplete: { count: 200 }, removeOnFail: { age: 14 * 86_400 } },
+      },
+    );
+    // Send scheduler: every minute, no retries (the next tick is the retry; SND-01, ADR-0060).
+    await this.queues.get(QUEUE_NAMES.campaignScheduler).upsertJobScheduler(
+      'campaign-schedule-tick',
+      { every: SCHEDULE_TICK_MS },
+      {
+        name: JOB_NAMES.campaignScheduleTick,
+        data: createJobEnvelope({
+          workspaceId: null,
+          requestId: 'scheduler',
+          actorUserId: null,
+          entity: { type: 'system', id: 'schedule-tick' },
+        }),
+        opts: { attempts: 1, removeOnComplete: { count: 100 }, removeOnFail: { age: 7 * 86_400 } },
       },
     );
     // One immediate heartbeat so readiness turns green right after start.

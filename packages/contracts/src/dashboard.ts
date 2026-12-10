@@ -540,6 +540,11 @@ export const SentItemSchema = z.object({
   stepOrder: z.number().int().nullable(),
   mailbox: z.object({ id, emailAddress: z.string() }),
   sentAt: iso,
+  /**
+   * Recorded as sent after a crash although the provider could not confirm delivery: never
+   * resent (ADR-0023, ADR-0060).
+   */
+  deliveryUnconfirmed: z.boolean(),
 });
 export type SentItem = z.infer<typeof SentItemSchema>;
 

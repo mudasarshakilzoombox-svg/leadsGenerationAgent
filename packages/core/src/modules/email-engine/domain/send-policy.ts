@@ -1,0 +1,218 @@
+// SendPolicy (07 §4.1, SP-01 to SP-13, ADR-0060): the deterministic last-mile checks that run in
+// the same process immediately before every outreach send, on state read fresh from PostgreSQL.
+// Pure. The first failing check wins; the order is the table's. An allowed send carries a brand
+// that only this function creates, so the OutboundSender cannot be handed a hand-made "allow".
+
+export type SendCheckId =
+  | 'SP-01'
+  | 'SP-02'
+  | 'SP-03'
+  | 'SP-04'
+  | 'SP-05'
+  | 'SP-06'
+  | 'SP-07'
+  | 'SP-08'
+  | 'SP-09'
+  | 'SP-10'
+  | 'SP-11'
+  | 'SP-12'
+  | 'SP-13';
+
+export type SendBlockReason =
+  | 'WORKSPACE_BLOCKED'
+  | 'KILL_SWITCH'
+  | 'NOT_ACTIVE'
+  | 'REPLIED'
+  | 'SUPPRESSED'
+  | 'EMAIL_NOT_SENDABLE'
+  | 'COUNTRY_POLICY'
+  | 'DRAFT_NOT_APPROVED'
+  | 'FOOTER_INCOMPLETE'
+  | 'MAILBOX_CAPACITY'
+  | 'EMAIL_LIMIT_REACHED'
+  | 'TRIAL_LIMIT'
+  | 'APPROVAL_MISSING';
+
+/**
+ * A finer cause where the action depends on it:
+ * - SP-06: `STALE` (re-verify, then send), `CATCH_ALL_CAP` (wait for tomorrow), `NOT_SENDABLE`;
+ * - SP-10: `NOT_CONNECTED`, `DAILY_CAP`, `OUTSIDE_WINDOW`;
+ * - SP-12: `TOTAL`, `DAY`.
+ */
+export type SendBlockDetail =
+  | 'STALE'
+  | 'CATCH_ALL_CAP'
+  | 'NOT_SENDABLE'
+  | 'NOT_CONNECTED'
+  | 'DAILY_CAP'
+  | 'OUTSIDE_WINDOW'
+  | 'TOTAL'
+  | 'DAY'
+  | null;
+
+export interface SendBlock {
+  check: SendCheckId;
+  reason: SendBlockReason;
+  detail: SendBlockDetail;
+}
+
+export type EmailStatusValue =
+  | 'UNVERIFIED'
+  | 'NOT_FOUND'
+  | 'VALID'
+  | 'CATCH_ALL'
+  | 'UNKNOWN'
+  | 'INVALID'
+  | 'DISPOSABLE'
+  | 'ROLE';
+
+/** Everything the checks read, loaded fresh in the send transaction. */
+export interface SendSnapshot {
+  now: Date;
+  /** SP-01 */
+  workspace: {
+    status: 'TRIALING' | 'ACTIVE' | 'PAST_DUE' | 'READ_ONLY' | 'PENDING_DELETION' | 'CLOSED';
+    standing: 'GOOD' | 'WARNING' | 'RESTRICTED' | 'SUSPENDED';
+    trialEndsAt: Date | null;
+    pastDueGraceOver: boolean;
+  };
+  /** SP-02: true = that switch stops sending. */
+  killSwitches: { global: boolean; workspace: boolean; mailbox: boolean };
+  /** SP-03 */
+  campaignActive: boolean;
+  enrollmentActive: boolean;
+  /** SP-04: an inbound reply on the thread or from the contact since enrollment. */
+  replied: boolean;
+  /** SP-05: the address hash or its domain is on the suppression list. */
+  suppressed: boolean;
+  /** SP-06 */
+  email: {
+    status: EmailStatusValue;
+    verifiedAt: Date | null;
+    /** The campaign accepts catch-all addresses (CAM-02). */
+    allowCatchAll: boolean;
+    /** Catch-all sends today have reached 10% of the campaign's daily volume. */
+    catchAllCapReached: boolean;
+    /** How long a check stays valid (ENR-02: 60 days). */
+    freshDays: number;
+  };
+  /** SP-07: the country policy result for this recipient. */
+  countryPolicy: 'ALLOWED' | 'BLOCKED' | 'NEEDS_ATTESTATION';
+  /** SP-08 */
+  draft: { approved: boolean; contentUnchanged: boolean; factsPresent: boolean };
+  /** SP-09 */
+  footer: { physicalAddress: boolean; privacyNoticeUrl: boolean };
+  /** SP-10 */
+  mailbox: { connected: boolean; sentToday: number; dailyCap: number; inWindow: boolean };
+  /** SP-11 and SP-12: the allowance check under the workspace's allowance lock. */
+  allowance: { ok: true } | { ok: false; limit: 'TOTAL' | 'MONTH' | 'DAY' };
+  trialing: boolean;
+  /** SP-13: launch approval applies (setting ON and a Member created the campaign) and is met. */
+  approval: { required: boolean; satisfied: boolean };
+}
+
+declare const allowedBrand: unique symbol;
+/** Proof that SendPolicy passed for one send. Only `evaluateSendPolicy` makes one. */
+export interface AllowedSend {
+  readonly [allowedBrand]: true;
+  readonly evaluatedAt: Date;
+}
+
+export type SendPolicyResult = { ok: true; allowed: AllowedSend } | { ok: false; block: SendBlock };
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+type Check = (s: SendSnapshot) => SendBlock | null;
+
+const block = (check: SendCheckId, reason: SendBlockReason, detail: SendBlockDetail = null) => ({
+  check,
+  reason,
+  detail,
+});
+
+export const SEND_CHECKS: readonly [SendCheckId, Check][] = [
+  [
+    'SP-01',
+    ({ workspace: w, now }) => {
+      const trialOver = w.status === 'TRIALING' && w.trialEndsAt !== null && w.trialEndsAt <= now;
+      const statusOk =
+        (w.status === 'TRIALING' && !trialOver) ||
+        w.status === 'ACTIVE' ||
+        (w.status === 'PAST_DUE' && !w.pastDueGraceOver);
+      return statusOk && w.standing !== 'SUSPENDED' ? null : block('SP-01', 'WORKSPACE_BLOCKED');
+    },
+  ],
+  [
+    'SP-02',
+    ({ killSwitches: k }) =>
+      k.global || k.workspace || k.mailbox ? block('SP-02', 'KILL_SWITCH') : null,
+  ],
+  ['SP-03', (s) => (s.campaignActive && s.enrollmentActive ? null : block('SP-03', 'NOT_ACTIVE'))],
+  ['SP-04', (s) => (s.replied ? block('SP-04', 'REPLIED') : null)],
+  ['SP-05', (s) => (s.suppressed ? block('SP-05', 'SUPPRESSED') : null)],
+  [
+    'SP-06',
+    ({ email: e, now }) => {
+      const fresh =
+        e.verifiedAt !== null && now.getTime() - e.verifiedAt.getTime() <= e.freshDays * DAY_MS;
+      if (e.status === 'VALID') {
+        return fresh ? null : block('SP-06', 'EMAIL_NOT_SENDABLE', 'STALE');
+      }
+      if (e.status === 'CATCH_ALL') {
+        if (!e.allowCatchAll) return block('SP-06', 'EMAIL_NOT_SENDABLE', 'NOT_SENDABLE');
+        if (!fresh) return block('SP-06', 'EMAIL_NOT_SENDABLE', 'STALE');
+        return e.catchAllCapReached ? block('SP-06', 'EMAIL_NOT_SENDABLE', 'CATCH_ALL_CAP') : null;
+      }
+      // Never checked, or the verifier could not tell: check (again) before sending.
+      if (e.status === 'UNVERIFIED' || e.status === 'UNKNOWN') {
+        return block('SP-06', 'EMAIL_NOT_SENDABLE', 'STALE');
+      }
+      return block('SP-06', 'EMAIL_NOT_SENDABLE', 'NOT_SENDABLE');
+    },
+  ],
+  ['SP-07', (s) => (s.countryPolicy === 'ALLOWED' ? null : block('SP-07', 'COUNTRY_POLICY'))],
+  [
+    'SP-08',
+    ({ draft: d }) =>
+      d.approved && d.contentUnchanged && d.factsPresent
+        ? null
+        : block('SP-08', 'DRAFT_NOT_APPROVED'),
+  ],
+  [
+    'SP-09',
+    ({ footer: f }) =>
+      f.physicalAddress && f.privacyNoticeUrl ? null : block('SP-09', 'FOOTER_INCOMPLETE'),
+  ],
+  [
+    'SP-10',
+    ({ mailbox: m }) => {
+      if (!m.connected) return block('SP-10', 'MAILBOX_CAPACITY', 'NOT_CONNECTED');
+      if (m.sentToday >= m.dailyCap) return block('SP-10', 'MAILBOX_CAPACITY', 'DAILY_CAP');
+      return m.inWindow ? null : block('SP-10', 'MAILBOX_CAPACITY', 'OUTSIDE_WINDOW');
+    },
+  ],
+  [
+    'SP-11',
+    ({ allowance: a }) =>
+      !a.ok && a.limit === 'MONTH' ? block('SP-11', 'EMAIL_LIMIT_REACHED') : null,
+  ],
+  [
+    'SP-12',
+    ({ allowance: a }) =>
+      !a.ok && (a.limit === 'TOTAL' || a.limit === 'DAY')
+        ? block('SP-12', 'TRIAL_LIMIT', a.limit)
+        : null,
+  ],
+  [
+    'SP-13',
+    ({ approval: a }) => (!a.required || a.satisfied ? null : block('SP-13', 'APPROVAL_MISSING')),
+  ],
+];
+
+export function evaluateSendPolicy(snapshot: SendSnapshot): SendPolicyResult {
+  for (const [, check] of SEND_CHECKS) {
+    const failed = check(snapshot);
+    if (failed) return { ok: false, block: failed };
+  }
+  return { ok: true, allowed: { evaluatedAt: snapshot.now } as AllowedSend };
+}

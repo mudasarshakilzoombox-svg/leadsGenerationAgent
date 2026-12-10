@@ -62,6 +62,9 @@ export class ProviderHttpClient implements ProviderTransport {
     if (request.form !== undefined) {
       headers['content-type'] = 'application/x-www-form-urlencoded';
       body = new URLSearchParams(request.form).toString();
+    } else if (request.text !== undefined) {
+      headers['content-type'] = request.text.contentType;
+      body = request.text.data;
     } else if (request.body !== undefined) {
       headers['content-type'] = 'application/json';
       body = JSON.stringify(request.body);

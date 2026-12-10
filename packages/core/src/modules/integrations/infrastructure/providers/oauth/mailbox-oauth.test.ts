@@ -149,6 +149,50 @@ describe.each(Object.keys(ADAPTERS) as Key[])('%s adapter', (key) => {
       expect((await failure(adapter.mailboxApi!.account(http))).kind).toBe(kind);
     }
   });
+
+  it('sends raw MIME and looks a Message-ID up in sent mail (SND-03, ADR-0023)', async () => {
+    const token = fakeOAuthToken('at', 'sam@contoso.test');
+    const { adapter, spy, http } = httpFor(key, token);
+    const raw = Buffer.from('Message-ID: <a.b@contoso.test>\r\nSubject: Hi\r\n\r\nHello\r\n');
+    const sent = await adapter.mailboxApi!.sendMime!(http, { raw, threadId: null });
+    const send = spy.requests.at(-1)!;
+    expect(send.method).toBe('POST');
+    if (key === 'microsoft_graph') {
+      // Graph's MIME form: base64 text/plain, 202 without an id.
+      expect(send.url).toMatch(/\/v1\.0\/me\/sendMail$/);
+      expect(send.text).toEqual({ contentType: 'text/plain', data: raw.toString('base64') });
+      expect(sent).toEqual({ providerMessageId: null, providerThreadId: null });
+    } else {
+      expect(send.url).toMatch(/\/gmail\/v1\/users\/me\/messages\/send$/);
+      expect(send.body).toEqual({ raw: raw.toString('base64url') });
+      expect(sent.providerMessageId).toBeTruthy();
+      expect(sent.providerThreadId).toBeTruthy();
+    }
+    expect(await adapter.mailboxApi!.findSent!(http, "<a'b@contoso.test>")).toBe(false);
+    const lookup = spy.requests.at(-1)!;
+    expect(lookup.method).toBe('GET');
+    const params = new URL(lookup.url).searchParams;
+    if (key === 'microsoft_graph') {
+      // OData string literal: single quotes doubled.
+      expect(params.get('$filter')).toBe("internetMessageId eq '<a''b@contoso.test>'");
+    } else {
+      expect(params.get('q')).toBe("rfc822msgid:<a'b@contoso.test>");
+    }
+  });
+
+  it('maps a refused send so it is never retried blindly', async () => {
+    for (const [scenario, kind] of [
+      ['invalid', 'AUTH'],
+      ['ratelimited', 'RATE_LIMITED'],
+    ] as const) {
+      const token = fakeOAuthToken('at', 'sam@contoso.test', { scenario });
+      const { adapter, http } = httpFor(key, token);
+      const error = await failure(
+        adapter.mailboxApi!.sendMime!(http, { raw: Buffer.from('x'), threadId: null }),
+      );
+      expect(error.kind).toBe(kind);
+    }
+  });
 });
 
 describe('Gmail revocation and token-endpoint errors', () => {

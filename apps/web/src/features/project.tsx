@@ -1,6 +1,7 @@
 'use client';
 
 import { type SentItem, SentItemSchema, type Sequences } from '@lga/contracts';
+import { Badge } from '@lga/ui/components/badge';
 import { Button } from '@lga/ui/components/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@lga/ui/components/card';
 import { cn } from '@lga/ui/lib/utils';
@@ -62,7 +63,20 @@ const sentColumns: Column<SentItem>[] = [
     key: 'subject',
     header: 'Subject',
     mobile: 'subtitle',
-    cell: (m) => <span className="line-clamp-1">{m.subject ?? '(no subject)'}</span>,
+    // The badge sits with the subject: the Sent column is often scrolled out of view on laptops.
+    cell: (m) => (
+      <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+        <span className="line-clamp-1">{m.subject ?? '(no subject)'}</span>
+        {m.deliveryUnconfirmed && (
+          <Badge
+            variant="outline"
+            title="A crash interrupted this send. It was not sent again, so it may not have arrived."
+          >
+            Delivery unconfirmed
+          </Badge>
+        )}
+      </span>
+    ),
   },
   {
     key: 'campaign',

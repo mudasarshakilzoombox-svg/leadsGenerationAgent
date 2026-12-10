@@ -2276,6 +2276,9 @@ model CampaignRecipient {
   enrolledAt        DateTime        @default(now()) @map("enrolled_at") @db.Timestamptz(3)
   lastSentAt        DateTime?       @map("last_sent_at") @db.Timestamptz(3)
   completedAt       DateTime?       @map("completed_at") @db.Timestamptz(3)
+  /// Why the last scheduled send was held or skipped (SendPolicy check reason, SND-02 AC2, ADR-0060).
+  lastBlockReason   String?         @map("last_block_reason")
+  lastBlockAt       DateTime?       @map("last_block_at") @db.Timestamptz(3)
   createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt         DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -2433,6 +2436,8 @@ model Message {
   @@unique([recipientId, stepId], map: "messages_exactly_once_key", where: raw("direction = 'OUTBOUND' AND status <> 'FAILED'"))
   @@index([workspaceId, conversationId, createdAt])
   @@index([updatedAt], map: "messages_sending_idx", where: raw("status = 'SENDING'"))
+  /// Sends per mailbox per day for the scheduler's caps (ADR-0060).
+  @@index([inboxConnectionId, createdAt], map: "messages_outbound_mailbox_day_idx", where: raw("direction = 'OUTBOUND'"))
   @@index([workspaceId, contactId])
   @@map("messages")
 }

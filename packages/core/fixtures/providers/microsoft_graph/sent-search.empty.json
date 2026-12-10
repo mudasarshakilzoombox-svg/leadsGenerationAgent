@@ -1,0 +1,9 @@
+{
+  "_fixture": "GET /v1.0/me/mailFolders/sentitems/messages?$filter=internetMessageId eq '<id>'&$select=id&$top=1. Microsoft identity platform and Graph v1.0; shape from Microsoft's public docs (read 2026-12-10), not recorded from the live API yet. No message with that Message-ID.",
+  "status": 200,
+  "headers": {},
+  "body": {
+    "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#users('me')/mailFolders('sentitems')/messages(id)",
+    "value": []
+  }
+}

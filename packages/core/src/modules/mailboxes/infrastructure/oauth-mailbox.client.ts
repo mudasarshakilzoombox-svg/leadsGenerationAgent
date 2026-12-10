@@ -1,6 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
   type MailboxAccount,
+  type OutboundMime,
+  type SentMime,
   type OAuthClient,
   type OAuthTokenSet,
   ProviderCaller,
@@ -89,6 +91,38 @@ export class OAuthMailboxClient {
         await adapter.mailboxApi!.checkInbox(http);
         return account;
       },
+    });
+    return res.value;
+  }
+
+  /**
+   * Sends one raw message (ADR-0060). Exactly one attempt: the wrapper never repeats a send, and
+   * the caller decides what a failure means (a timeout may have been delivered).
+   */
+  async sendMime(
+    ctx: OAuthCallContext,
+    provider: OAuthMailProvider,
+    accessToken: string,
+    message: OutboundMime,
+  ): Promise<SentMime> {
+    const res = await this.caller.call(this.context(ctx, provider, accessToken), {
+      name: 'mailbox.send',
+      maxAttempts: 1,
+      run: (adapter, http) => adapter.mailboxApi!.sendMime!(http, message),
+    });
+    return res.value;
+  }
+
+  /** Whether the sent mail holds this Message-ID (crash recovery, ADR-0023). */
+  async findSent(
+    ctx: OAuthCallContext,
+    provider: OAuthMailProvider,
+    accessToken: string,
+    rfcMessageId: string,
+  ): Promise<boolean> {
+    const res = await this.caller.call(this.context(ctx, provider, accessToken), {
+      name: 'mailbox.find-sent',
+      run: (adapter, http) => adapter.mailboxApi!.findSent!(http, rfcMessageId),
     });
     return res.value;
   }

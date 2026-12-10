@@ -1,0 +1,8 @@
+{
+  "_fixture": "GET /gmail/v1/users/me/messages?q=rfc822msgid:<id>&maxResults=1. Google OAuth 2.0 and Gmail API v1; shape from Google's public docs (read 2026-12-10), not recorded from the live API yet. No match: Gmail omits the messages array.",
+  "status": 200,
+  "headers": {},
+  "body": {
+    "resultSizeEstimate": 0
+  }
+}
