@@ -164,7 +164,7 @@ export function LinkAccount({ provider, sent }: { provider: OAuthProvider; sent:
               body: { password },
             },
           );
-          hardNavigate(result.next ?? '/');
+          hardNavigate(result.next ?? '/app');
         } catch (error) {
           applyApiError(error, form.setError, ['password']);
         }
@@ -246,7 +246,7 @@ function Done({ children }: { children: ReactNode }) {
 export function ConfirmIdentityLink({ token }: { token: string | undefined }) {
   const { state, message } = useTokenAction(token, '/auth/oauth/link/confirm');
   useEffect(() => {
-    if (state === 'done') setTimeout(() => hardNavigate('/'), 1200);
+    if (state === 'done') setTimeout(() => hardNavigate('/app'), 1200);
   }, [state]);
   if (state === 'working') return <Working label="Connecting your account…" />;
   if (state === 'done') return <Done>Connected. Signing you in…</Done>;
@@ -272,7 +272,7 @@ export function EmailChangeResult({
   return kind === 'confirm' ? (
     <div className="space-y-4">
       <Done>Your email address is updated. Use it the next time you sign in.</Done>
-      <Link href="/" className="text-sm font-medium hover:underline">
+      <Link href="/app" className="text-sm font-medium hover:underline">
         Continue
       </Link>
     </div>

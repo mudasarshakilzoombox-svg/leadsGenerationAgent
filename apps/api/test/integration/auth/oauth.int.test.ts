@@ -164,7 +164,7 @@ describe('OAuth sign-in (AUTH-03)', () => {
     expect(browser.cookie).toBeDefined();
     expect(await h.prisma.authIdentity.count({ where: { userId: existing.id } })).toBe(1);
     // From now on, Microsoft signs in directly.
-    expect((await oauth(h.client(), 'microsoft', existing.email)).location).toMatch(/\/$/);
+    expect((await oauth(h.client(), 'microsoft', existing.email)).location).toMatch(/\/app$/);
   });
 
   it('emails a confirmation link for an existing account without a password', async () => {

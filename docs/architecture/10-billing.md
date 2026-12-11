@@ -20,7 +20,9 @@ flowchart LR
     jobs --> credit
 ```
 
-## 2. Plan catalog (`platform/billing/plans.ts`)
+## 2. Plan catalog (`@lga/contracts` `plans.ts`, re-exported by `platform/billing/plans.ts`)
+
+> **As implemented (ADR-0061):** the catalog lives in `packages/contracts/src/plans.ts` so the public pricing page reads the same values; `packages/core/src/platform/billing/plans.ts` re-exports it.
 
 ```ts
 export const PLANS = {

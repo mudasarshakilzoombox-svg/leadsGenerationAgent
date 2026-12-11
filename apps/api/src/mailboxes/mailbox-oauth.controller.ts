@@ -218,7 +218,7 @@ export class MailboxOAuthCallbackController {
 
 /** `/{slug}/integrations?mailbox=<result>`: a relative path on the app's own origin only. */
 function backTo(origin: string, slug: string | null, result: MailboxOAuthResult): string {
-  const path = slug ? `/${encodeURIComponent(slug)}/integrations` : '/';
+  const path = slug ? `/${encodeURIComponent(slug)}/integrations` : '/app';
   const url = new URL(path, origin);
   url.searchParams.set('mailbox', result);
   return url.href;

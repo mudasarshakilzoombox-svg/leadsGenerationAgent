@@ -2,7 +2,18 @@
 // violations against WCAG 2.1 A/AA.
 import { expectAccessible, OWNER_STATE, SEED, test } from './fixtures';
 
-for (const path of ['/login', '/signup', '/forgot-password']) {
+for (const path of [
+  '/login',
+  '/signup',
+  '/forgot-password',
+  '/',
+  '/pricing',
+  '/about',
+  '/contact',
+  '/privacy',
+  '/terms',
+  '/security',
+]) {
   test(`${path} has no serious accessibility issues`, async ({ page }) => {
     await page.goto(path);
     await page.getByRole('main').waitFor();

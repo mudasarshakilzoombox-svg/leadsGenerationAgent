@@ -3,7 +3,7 @@ import { ChevronRight } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { LogoMark } from '@/components/shell/app-shell';
+import { LogoMark } from '@/components/shell/logo';
 import { CreateWorkspaceForm } from '@/features/create-workspace';
 import { requireSession } from '@/lib/auth/session';
 import { humanize, initials } from '@/lib/format';

@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { AdminNav } from '@/components/shell/admin-nav';
-import { LogoMark } from '@/components/shell/app-shell';
+import { LogoMark } from '@/components/shell/logo';
 import { homePath, requireSession } from '@/lib/auth/session';
 
 export const metadata: Metadata = {

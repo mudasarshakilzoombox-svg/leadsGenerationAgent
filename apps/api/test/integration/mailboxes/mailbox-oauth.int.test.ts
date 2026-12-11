@@ -217,8 +217,8 @@ describe('connect a Microsoft 365 mailbox (MBX-01)', () => {
     );
     const missing = await consent(owner.client, 'microsoft', address, { cookie: 'omit' });
     expect(missing.result).toBe('STATE_INVALID');
-    // Without a valid state the workspace is not revealed: back to the app root.
-    expect(new URL(missing.location).pathname).toBe('/');
+    // Without a valid state the workspace is not revealed: back to the app entry.
+    expect(new URL(missing.location).pathname).toBe('/app');
     const stolen = await consent(admin.client, 'microsoft', address, { finishAs: owner.client });
     expect(stolen.result).toBe('STATE_INVALID');
     // Same user, another session (e.g. a cookie copied to another browser).

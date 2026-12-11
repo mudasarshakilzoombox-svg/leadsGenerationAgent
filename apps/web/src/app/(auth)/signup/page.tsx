@@ -1,3 +1,4 @@
+import { PLANS } from '@lga/contracts';
 import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import Link from 'next/link';
@@ -18,7 +19,7 @@ export default async function SignupPage() {
   return (
     <AuthCard
       title="Create your account"
-      description="Start a 14-day trial. No card required."
+      description={`Start a ${PLANS.trial.trialDays}-day trial with ${PLANS.trial.limits.trialCredits} credits. No card required.`}
       footer={
         <>
           Already have an account?{' '}

@@ -18,6 +18,7 @@ export * from './jobs.js';
 export * from './mailboxes.js';
 export * from './metrics.js';
 export * from './onboarding.js';
+export * from './plans.js';
 export * from './records.js';
 export * from './scoring.js';
 export * from './system.js';

@@ -2,6 +2,8 @@
 
 
 > **Implemented (2026-11-27, ADR-0035):** app shell, auth pages, 13 workspace sections (flat routes matching the sidebar), the admin shell and shared state, data, form and chart components. shadcn primitives live in `packages/ui`; composites in `apps/web/src/components`. `next-intl` and TanStack Table are deferred.
+
+> **Public site (2026-12-10, ADR-0061):** a `(marketing)` route group (`/`, `/pricing`, `/about`, `/contact`, `/privacy`, `/terms`, `/security`) with its own header and footer in `src/components/site/`, indexed only when `APP_ENV=production`. `/app` is the entry after sign-in (`homePath` or `/login`). Motion is CSS keyframes in `components/site/site.css` (start-only keyframes, all off under reduced motion, pause controls on the timed demos). The auth pages use a split layout with an animated product panel on wide screens.
 >
 > **Navigation (2026-11-27, ADR-0036):** project-scoped, Explee-style shell. A project switcher (business profile, `lga_project_<workspaceId>` cookie), the project's campaigns in the sidebar, Leads / Mailbox (Inbox, Sent, Meetings) / Setup (Project docs, Channels, Email sequences) groups, a collapsible icon rail, a project dashboard with Performance cards and a floating "Get started" checklist. Routes are unchanged except the new `/sent` and `/sequences`.
 

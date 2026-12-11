@@ -34,15 +34,26 @@ export function AuthCard({
   footer?: ReactNode;
 }) {
   return (
-    <div className="space-y-6">
-      <div className="space-y-6 rounded-xl border bg-card p-6 shadow-sm sm:p-8">
-        <div className="space-y-1.5">
-          <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
-          {description && <p className="text-sm text-muted-foreground">{description}</p>}
+    <div className="space-y-8">
+      <div className="space-y-8">
+        <div className="mk-rise space-y-2">
+          <h1 className="text-3xl font-semibold tracking-[-0.03em]">{title}</h1>
+          {description && (
+            <p className="text-[15px] leading-relaxed text-muted-foreground">{description}</p>
+          )}
         </div>
-        {children}
+        <div className="mk-rise" style={{ ['--mk-delay' as string]: '90ms' }}>
+          {children}
+        </div>
       </div>
-      {footer && <p className="text-center text-sm text-muted-foreground">{footer}</p>}
+      {footer && (
+        <p
+          className="mk-fade border-t pt-6 text-center text-sm text-muted-foreground"
+          style={{ ['--mk-delay' as string]: '200ms' }}
+        >
+          {footer}
+        </p>
+      )}
     </div>
   );
 }
@@ -65,6 +76,20 @@ function PasswordInput(props: React.ComponentProps<typeof Input>) {
         )}
       </button>
     </div>
+  );
+}
+
+/** Opens a policy in a new tab so the half-filled form is kept. */
+function TermsLink({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <Link
+      href={href}
+      target="_blank"
+      rel="noopener"
+      className="font-medium text-foreground underline underline-offset-4 hover:text-brand-text"
+    >
+      {children}
+    </Link>
   );
 }
 
@@ -98,7 +123,7 @@ export function LoginForm_({
   const submit = form.handleSubmit(async (values) => {
     try {
       await api('/auth/login', null, { method: 'POST', body: values });
-      hardNavigate(next ?? '/');
+      hardNavigate(next ?? '/app');
     } catch (error) {
       if (
         error instanceof ApiError &&
@@ -234,7 +259,9 @@ export function SignupForm_({
             {...form.register('acceptTerms')}
           />
           <span className="text-muted-foreground">
-            I agree to the Terms of Service, Privacy Policy and Acceptable Use Policy (version{' '}
+            I agree to the <TermsLink href="/terms">Terms of Service</TermsLink>,{' '}
+            <TermsLink href="/privacy">Privacy Policy</TermsLink> and{' '}
+            <TermsLink href="/terms#acceptable-use">Acceptable Use Policy</TermsLink> (version{' '}
             {CURRENT_TERMS_VERSION}).
           </span>
         </label>

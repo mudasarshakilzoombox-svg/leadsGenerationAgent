@@ -128,10 +128,10 @@ export class OAuthController {
     switch (outcome.kind) {
       case 'signed_in':
         setSessionCookie(res, outcome.login.token);
-        res.redirect(302, this.web(outcome.next ?? (outcome.isNewUser ? '/workspaces' : '/')));
+        res.redirect(302, this.web(outcome.next ?? (outcome.isNewUser ? '/workspaces' : '/app')));
         return;
       case 'linked':
-        res.redirect(302, this.web(outcome.next ?? '/'));
+        res.redirect(302, this.web(outcome.next ?? '/app'));
         return;
       case 'pending_password':
         res.cookie(OAUTH_LINK_COOKIE, outcome.linkCookie, shortCookie);

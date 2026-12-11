@@ -74,6 +74,10 @@ describe('identity domain', () => {
     expect(maskEmail('jane.doe@example.com')).toBe('j***@example.com');
     expect(slugify('  Acme Growth Agency! ')).toBe('acme-growth-agency');
     expect(slugify('Café Zoë')).toBe('cafe-zoe');
+    // Names that match a page of the web app get a suffix, so the page never shadows them.
+    expect(slugify('Pricing')).toBe('pricing-workspace');
+    expect(slugify('Login')).toBe('login-workspace');
+    expect(slugify('Pricing Pros')).toBe('pricing-pros');
     expect(slugify('***')).toBe('workspace');
   });
 });

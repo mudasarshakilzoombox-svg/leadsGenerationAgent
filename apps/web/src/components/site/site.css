@@ -1,0 +1,319 @@
+/*
+ * Motion for the public site and the auth pages (ADR-0061). Every keyframe only defines its
+ * starting point, so an element at rest (no animation) is in its finished, visible state.
+ * Under reduced motion all of it is switched off, not just shortened.
+ */
+
+@keyframes mk-rise {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+}
+
+@keyframes mk-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes mk-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+}
+
+@keyframes mk-reveal-x {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+}
+
+@keyframes mk-grow-x {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes mk-grow-y {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+@keyframes mk-draw {
+  from {
+    stroke-dashoffset: var(--mk-dash, 120);
+  }
+}
+
+@keyframes mk-press {
+  0%,
+  100% {
+    transform: none;
+  }
+  45% {
+    transform: scale(0.94);
+  }
+}
+
+@keyframes mk-ring {
+  from {
+    box-shadow: 0 0 0 0 color-mix(in oklch, var(--brand) 55%, transparent);
+  }
+  to {
+    box-shadow: 0 0 0 10px transparent;
+  }
+}
+
+@keyframes mk-out-right {
+  to {
+    opacity: 0;
+    transform: translateX(48px) rotate(0deg);
+  }
+}
+
+@keyframes mk-out-left {
+  to {
+    opacity: 0;
+    transform: translateX(-48px);
+  }
+}
+
+@keyframes mk-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+/* Card fragment loops (2.5–4 s): they play only while the card is hovered or focused. */
+@keyframes mk-loop-fill {
+  0% {
+    transform: scaleX(0.08);
+  }
+  70%,
+  100% {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes mk-loop-pop {
+  0%,
+  8% {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+  22%,
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes mk-loop-swap-a {
+  0%,
+  40% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes mk-loop-swap-b {
+  0%,
+  40% {
+    opacity: 0;
+  }
+  50%,
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes mk-loop-fly {
+  0%,
+  35% {
+    opacity: 1;
+    transform: none;
+  }
+  70% {
+    opacity: 0;
+    transform: translate(28px, -14px) rotate(-8deg);
+  }
+  71% {
+    opacity: 0;
+    transform: translate(-10px, 6px);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.mk-rise {
+  animation: mk-rise 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation-delay: var(--mk-delay, 0ms);
+}
+.mk-fade {
+  animation: mk-fade 0.6s ease-out both;
+  animation-delay: var(--mk-delay, 0ms);
+}
+.mk-pop {
+  animation: mk-pop 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+  animation-delay: var(--mk-delay, 0ms);
+}
+.mk-reveal-x {
+  animation: mk-reveal-x 0.9s cubic-bezier(0.4, 0, 0.2, 1) both;
+  animation-delay: var(--mk-delay, 0ms);
+}
+.mk-grow-x {
+  transform-origin: left center;
+  animation: mk-grow-x 1s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation-delay: var(--mk-delay, 0ms);
+}
+.mk-grow-y {
+  transform-origin: bottom center;
+  animation: mk-grow-y 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation-delay: var(--mk-delay, 0ms);
+}
+.mk-draw {
+  stroke-dasharray: var(--mk-dash, 120);
+  animation: mk-draw 1.2s cubic-bezier(0.4, 0, 0.2, 1) both;
+  animation-delay: var(--mk-delay, 0ms);
+}
+.mk-press {
+  animation: mk-press 0.5s ease-in-out;
+}
+.mk-ring {
+  animation: mk-ring 1.2s ease-out 2;
+}
+.mk-out-right {
+  animation: mk-out-right 0.45s cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+.mk-out-left {
+  animation: mk-out-left 0.45s cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+.mk-caret::after {
+  content: '';
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  margin-left: 2px;
+  vertical-align: -0.15em;
+  background: currentColor;
+  animation: mk-blink 1s steps(1) 3;
+}
+
+/* A line drawn through text (the About page's list of things we will not build). */
+@keyframes mk-strike {
+  from {
+    background-size: 0% 3px;
+  }
+}
+.mk-strike {
+  background-image: linear-gradient(var(--brand), var(--brand));
+  background-repeat: no-repeat;
+  background-position: 0 55%;
+  background-size: 100% 3px;
+}
+.mk-strike[data-play='true'] {
+  animation: mk-strike 0.9s cubic-bezier(0.6, 0, 0.2, 1) both;
+  animation-delay: var(--mk-delay, 0ms);
+}
+
+/* Hover/focus loops inside step cards: paused at their finished frame until the card is engaged. */
+.mk-loop {
+  animation-duration: 3.2s;
+  animation-iteration-count: infinite;
+  animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+  animation-play-state: paused;
+  animation-delay: calc(var(--mk-delay, 0ms) - 3.19s);
+}
+.mk-card:hover .mk-loop,
+.mk-card:focus-within .mk-loop {
+  animation-play-state: running;
+  animation-delay: var(--mk-delay, 0ms);
+}
+.mk-loop-fill {
+  transform-origin: left center;
+  animation-name: mk-loop-fill;
+}
+.mk-loop-pop {
+  animation-name: mk-loop-pop;
+}
+.mk-loop-swap-a {
+  animation-name: mk-loop-swap-a;
+}
+.mk-loop-swap-b {
+  animation-name: mk-loop-swap-b;
+}
+.mk-loop-fly {
+  animation-name: mk-loop-fly;
+}
+
+/* Dot grid and glow behind dark sections (CSS only, no images: the CSP allows none from outside). */
+.mk-grid {
+  background-image: radial-gradient(
+    circle at 1px 1px,
+    color-mix(in oklch, white 9%, transparent) 1px,
+    transparent 0
+  );
+  background-size: 28px 28px;
+  mask-image: radial-gradient(ellipse 80% 60% at 50% 30%, black 40%, transparent 100%);
+}
+.mk-glow {
+  background:
+    radial-gradient(
+      ellipse 50% 40% at 50% 0%,
+      color-mix(in oklch, var(--brand) 35%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      ellipse 30% 30% at 85% 40%,
+      color-mix(in oklch, oklch(0.6 0.11 230) 18%, transparent),
+      transparent 70%
+    );
+}
+
+/* FAQ disclosure: smooth height where supported. */
+.mk-details {
+  interpolate-size: allow-keywords;
+}
+.mk-details::details-content {
+  block-size: 0;
+  overflow: hidden;
+  transition:
+    block-size 0.3s ease,
+    content-visibility 0.3s allow-discrete;
+}
+.mk-details[open]::details-content {
+  block-size: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mk-rise,
+  .mk-fade,
+  .mk-pop,
+  .mk-reveal-x,
+  .mk-grow-x,
+  .mk-grow-y,
+  .mk-draw,
+  .mk-press,
+  .mk-ring,
+  .mk-out-right,
+  .mk-out-left,
+  .mk-loop,
+  .mk-strike,
+  .mk-caret::after {
+    animation: none !important;
+  }
+  .mk-draw {
+    stroke-dasharray: none;
+  }
+  .mk-details::details-content {
+    transition: none;
+  }
+}
