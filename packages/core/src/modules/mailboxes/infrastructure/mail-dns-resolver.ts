@@ -1,8 +1,13 @@
 import { Resolver } from 'node:dns/promises';
 import type { Redis } from 'ioredis';
 
-// DNS lookups for sending-domain checks (07 §9, INTEGRATIONS §6.5): Node's resolver, 5 s per
-// query, cached 10 minutes in Valkey. No third-party DNS service. A fake serves dev and tests.
+// DNS lookups for sending-domain checks (07 §9, INTEGRATIONS §6.5): Node's resolver, cached 10
+// minutes in Valkey. No third-party DNS service. A fake serves dev and tests.
+//
+// Two tries (4 s, then 8 s as c-ares doubles the timeout): a cold DKIM record behind a CNAME to
+// the mail host's DNS (Hostinger's hostingermail-a, for example) often misses a single 5 s try
+// while the recursive resolver follows the chain, then answers at once. ~12 s worst case keeps
+// the synchronous Re-check bounded.
 
 export interface MailDnsResolver {
   /** TXT strings at `name` (chunks joined). [] when there are none; null when the lookup failed. */
@@ -13,18 +18,23 @@ export interface MailDnsResolver {
 
 export const MAIL_DNS_RESOLVER = Symbol('MAIL_DNS_RESOLVER');
 
-const QUERY_TIMEOUT_MS = 5_000;
+const QUERY_TIMEOUT_MS = 4_000;
+const QUERY_TRIES = 2;
 const CACHE_SECONDS = 600;
 /** Answers that mean "no such record", not "the lookup failed". */
 const EMPTY = new Set(['ENOTFOUND', 'ENODATA', 'NXDOMAIN']);
 
 export class NodeMailDnsResolver implements MailDnsResolver {
-  private readonly resolver = new Resolver({ timeout: QUERY_TIMEOUT_MS, tries: 1 });
+  private readonly resolver = new Resolver({ timeout: QUERY_TIMEOUT_MS, tries: QUERY_TRIES });
 
   constructor(
     private readonly redis: Redis | null,
     private readonly cachePrefix: string,
-  ) {}
+    /** MAIL_DNS_SERVERS; empty = the system resolver. */
+    servers: readonly string[] = [],
+  ) {
+    if (servers.length > 0) this.resolver.setServers([...servers]);
+  }
 
   txt(name: string): Promise<string[] | null> {
     return this.cached('txt', name, async () =>

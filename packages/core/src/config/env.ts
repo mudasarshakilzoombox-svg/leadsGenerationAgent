@@ -1,3 +1,4 @@
+import { isIP } from 'node:net';
 import { envBoolean, envPort, parseEnv } from '@lga/shared';
 import { z } from 'zod';
 import { parseActiveKeyring } from '../security/keyring.js';
@@ -99,6 +100,22 @@ const baseShape = {
    * `https://links.example.com`. Unset = APP_ORIGIN (local development).
    */
   LINKS_ORIGIN: z.url().optional(),
+  /**
+   * Recursive DNS servers for the sending-domain checks (07 §9), comma-separated IPs. Empty =
+   * the system resolver. Set it when the local resolver drops large UDP answers (some home
+   * routers lose a 2048-bit DKIM key behind a CNAME), e.g. `1.1.1.1,8.8.8.8`.
+   */
+  MAIL_DNS_SERVERS: z
+    .string()
+    .max(500)
+    .default('')
+    .transform((v) =>
+      v
+        .split(',')
+        .map((ip) => ip.trim())
+        .filter(Boolean),
+    )
+    .refine((ips) => ips.every((ip) => isIP(ip) !== 0), 'must be comma-separated IP addresses'),
   /**
    * Fake mode only: how long a fake mailbox takes to "submit" a message, half before and half
    * after it keeps the message in Sent. Widens the crash window for the Gate 3 chaos run

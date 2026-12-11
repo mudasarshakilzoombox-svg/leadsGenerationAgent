@@ -300,6 +300,23 @@ describe('DKIM, DMARC and MX (07 §9)', () => {
     expect(evaluateDkim([{ selector: 's1', txt: null }]).status).toBe('UNKNOWN');
   });
 
+  it('passes a live key beside empty rotation slots, and is unknown (not revoked) when the live one did not resolve', () => {
+    // Hostinger: hostingermail-a holds the key, -b and -c are published as `v=DKIM1;p=`.
+    const slots = [
+      { selector: 'hostingermail-b', txt: ['v=DKIM1;p='] },
+      { selector: 'hostingermail-c', txt: ['v=DKIM1;p='] },
+    ];
+    expect(
+      evaluateDkim([
+        { selector: 'hostingermail-a', txt: ['v=DKIM1;k=rsa;p=MIIBIjANBgkq'] },
+        ...slots,
+      ]),
+    ).toMatchObject({ status: 'PASS', selector: 'hostingermail-a' });
+    const timedOut = evaluateDkim([{ selector: 'hostingermail-a', txt: null }, ...slots]);
+    expect(timedOut.status).toBe('UNKNOWN');
+    expect(timedOut.problems[0]?.text).toContain('hostingermail-a');
+  });
+
   it('passes DMARC with a policy and advises on p=none', () => {
     const none = evaluateDmarc(['v=DMARC1; p=none; rua=mailto:x@y.test']);
     expect(none).toMatchObject({ status: 'PASS', policy: 'none' });
@@ -338,6 +355,12 @@ describe('addresses, consumer domains and presets', () => {
       'selector2',
       'custom',
       'google',
+    ]);
+    // Hostinger's DKIM keys live at hostingermail-a/-b/-c (CNAMEs to its DKIM hosts).
+    expect(dkimSelectorsToCheck('hostinger', []).slice(0, 3)).toEqual([
+      'hostingermail-a',
+      'hostingermail-b',
+      'hostingermail-c',
     ]);
     expect(normalizeMailPassword('gmail', 'abcd efgh ijkl mnop')).toBe('abcdefghijklmnop');
     expect(normalizeMailPassword('generic', 'pass word')).toBe('pass word');

@@ -145,13 +145,18 @@ export interface DkimLookup {
   txt: string[] | null;
 }
 
-/** PASS with at least one `v=DKIM1` key with a non-empty `p=` (07 §9). */
+/**
+ * PASS with at least one `v=DKIM1` key with a non-empty `p=` (07 §9). When no key is found but a
+ * selector's lookup failed, the result is UNKNOWN, not FAIL or MISSING: providers publish empty
+ * rotation slots (Hostinger's hostingermail-b/-c) next to the live key, and the selector we could
+ * not read may be the one that holds it.
+ */
 export function evaluateDkim(lookups: DkimLookup[]): DnsRecordResult & { selector: string | null } {
   let revoked: string | null = null;
-  let failed = false;
+  const failed: string[] = [];
   for (const { selector, txt } of lookups) {
     if (txt === null) {
-      failed = true;
+      failed.push(selector);
       continue;
     }
     for (const record of txt) {
@@ -172,6 +177,22 @@ export function evaluateDkim(lookups: DkimLookup[]): DnsRecordResult & { selecto
       revoked = selector;
     }
   }
+  if (failed.length > 0) {
+    return {
+      status: 'UNKNOWN',
+      selector: null,
+      found: [],
+      problems: [
+        problem(
+          'DNS_LOOKUP_FAILED',
+          failed.length === lookups.length
+            ? 'The DNS lookup failed. Try again later.'
+            : `The DNS lookup for selector ${failed[0]} failed. Try again later.`,
+        ),
+      ],
+      advisories: [],
+    };
+  }
   if (revoked) {
     return {
       status: 'FAIL',
@@ -180,15 +201,6 @@ export function evaluateDkim(lookups: DkimLookup[]): DnsRecordResult & { selecto
       problems: [
         problem('DKIM_REVOKED', `The DKIM key at selector ${revoked} is empty (revoked).`),
       ],
-      advisories: [],
-    };
-  }
-  if (failed && lookups.every((l) => l.txt === null)) {
-    return {
-      status: 'UNKNOWN',
-      selector: null,
-      found: [],
-      problems: [problem('DNS_LOOKUP_FAILED', 'The DNS lookup failed. Try again later.')],
       advisories: [],
     };
   }

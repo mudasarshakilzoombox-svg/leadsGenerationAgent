@@ -128,7 +128,16 @@ export const MAILBOX_PRESETS: Record<MailboxPresetKey, MailboxPreset> = {
     helpUrl: null,
     helpSteps: ['Use the full email address as the username and the mailbox password.'],
     spfInclude: '_spf.mail.hostinger.com',
-    dkimSelectors: ['hostingermail1', 'hostingermail2', 'hostingermail3'],
+    // Hostinger publishes its DKIM keys as CNAMEs at hostingermail-a/-b/-c; the numbered
+    // selectors are kept for older setups.
+    dkimSelectors: [
+      'hostingermail-a',
+      'hostingermail-b',
+      'hostingermail-c',
+      'hostingermail1',
+      'hostingermail2',
+      'hostingermail3',
+    ],
   },
   fastmail: {
     key: 'fastmail',

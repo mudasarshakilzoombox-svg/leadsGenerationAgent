@@ -733,7 +733,7 @@ export class MailboxesModule {
         useFactory: (env: BaseServerEnv, redis: Redis) =>
           env.INTEGRATIONS_MODE === 'fake'
             ? new FakeMailDnsResolver()
-            : new NodeMailDnsResolver(redis, valkeyKey(env, 'dns')),
+            : new NodeMailDnsResolver(redis, valkeyKey(env, 'dns'), env.MAIL_DNS_SERVERS),
       },
       {
         provide: MAILBOX_OAUTH_SETTINGS,

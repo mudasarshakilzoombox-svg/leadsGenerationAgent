@@ -240,11 +240,11 @@ Sync runs in system context with the mailbox's `workspace_id` set, holds a per-m
 | Record | Check | Pass criteria |
 |--------|-------|---------------|
 | SPF | `TXT` at domain starting `v=spf1`. Recursive include resolution with a 10-lookup limit | Exactly one SPF record, includes the mailbox provider (`_spf.google.com`, `spf.protection.outlook.com`, the SMTP host's documented include, or the host's IP/`a`/`mx` mechanism) and doesn't end in `+all` |
-| DKIM | `TXT` at `{selector}._domainkey.{domain}` for known selectors (`google`, `selector1`, `selector2`, `default`, `s1`, `s2`, `k1`, plus user-entered) | At least one valid `v=DKIM1` key with `p=` non-empty |
+| DKIM | `TXT` at `{selector}._domainkey.{domain}` for known selectors (`google`, `selector1`, `selector2`, `default`, `s1`, `s2`, `k1`, plus the preset's selectors, e.g. Hostinger's `hostingermail-a/-b/-c`, and user-entered) | At least one valid `v=DKIM1` key with `p=` non-empty. Empty keys elsewhere (rotation slots) don't fail a domain whose live key resolves; if a selector's lookup failed and no key was found, the result is Unknown, not Fail |
 | DMARC | `TXT` at `_dmarc.{domain}` | Exists with `v=DMARC1` and a `p=` tag. `p=none` passes with an advisory to tighten later |
 | MX | `MX` records | Present (needed for replies) |
 
-DNS lookups use Node's resolver with a 5 s timeout per query, are cached 10 min in Valkey, and results are stored in `sending_domains.check_details` with copy-paste fix instructions per DNS host in the UI. Consumer domains (gmail.com, outlook.com, …) are "managed by" the provider and pass. `readyToSend` = SPF, DKIM and DMARC pass; the campaign launch check (P3.4) reads it. Checks run after connect, on Re-check, and daily through the `sending-domain-dns-due` reconciler (ADR-0053 §7).
+DNS lookups use Node's resolver with two tries per query (4 s, then 8 s; a cold DKIM record behind a CNAME often misses the first), through the system resolver or the servers in `MAIL_DNS_SERVERS` (for local resolvers that drop large UDP answers), are cached 10 min in Valkey, and results are stored in `sending_domains.check_details` with copy-paste fix instructions per DNS host in the UI. Consumer domains (gmail.com, outlook.com, …) are "managed by" the provider and pass. `readyToSend` = SPF, DKIM and DMARC pass; the campaign launch check (P3.4) reads it. Checks run after connect, on Re-check, and daily through the `sending-domain-dns-due` reconciler (ADR-0053 §7).
 
 ## 10. System mail
 
