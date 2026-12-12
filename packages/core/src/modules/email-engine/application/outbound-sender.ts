@@ -2,10 +2,11 @@ import { Inject, Injectable } from '@nestjs/common';
 import { PhysicalAddressSchema } from '@lga/contracts';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { APP_CONFIG } from '../../../config/config.module.js';
-import { type BaseServerEnv, linksOrigin, outreachSendingEnabled } from '../../../config/env.js';
+import { type BaseServerEnv, linksOrigin } from '../../../config/env.js';
 import { PrismaService } from '../../../database/prisma.service.js';
 import { uuidv7 } from '../../../database/uuidv7.js';
 import { Prisma } from '../../../generated/prisma/client.js';
+import { KillSwitches } from '../../../platform/kill-switches/kill-switches.js';
 import { UnsubscribeTokens } from '../../../security/signed-token.js';
 import {
   createTenantClient,
@@ -14,12 +15,13 @@ import {
 } from '../../../tenancy/tenant-client.js';
 import { emailAllowanceKey, EmailAllowance } from '../../billing/index.js';
 import { startOfUtcDay } from '../../billing/domain/index.js';
-import { normalizeDomain, SuppressionChecker, SuppressionWriter } from '../../compliance/index.js';
+import { normalizeDomain, SuppressionChecker } from '../../compliance/index.js';
 import {
   lockSendingMailbox,
   MailboxStatusWriter,
   recordMailboxSent,
   type SendingMailboxRow,
+  standingDailyCap,
 } from '../../mailboxes/index.js';
 import { MailboxSender, type SendingMailbox } from '../../mailboxes/sending.js';
 import {
@@ -33,6 +35,7 @@ import {
   type SendSnapshot,
   STUCK_SEND_AFTER_MS,
 } from '../domain/index.js';
+import { BounceProcessor } from './bounce-processor.js';
 import { MimeBuilder, type MimeFooter, MimeHeaderError } from './mime-builder.js';
 import {
   type AfterCommit,
@@ -99,9 +102,10 @@ export class OutboundSender {
     private readonly mime: MimeBuilder,
     private readonly allowance: EmailAllowance,
     private readonly suppression: SuppressionChecker,
-    private readonly suppressionWriter: SuppressionWriter,
     private readonly mailboxStatus: MailboxStatusWriter,
     private readonly unsubscribe: UnsubscribeTokens,
+    private readonly killSwitches: KillSwitches,
+    private readonly bounces: BounceProcessor,
     @Inject(APP_CONFIG) private readonly env: Env,
     @InjectPinoLogger(OutboundSender.name) private readonly logger: PinoLogger,
   ) {}
@@ -240,6 +244,8 @@ export class OutboundSender {
       domains: [normalizeDomain(plan.to)],
     });
     const address = PhysicalAddressSchema.safeParse(workspace.physicalAddress);
+    // SP-02: read fresh, so a switch set a moment ago stops this send (SA-03, ADR-0062).
+    const killSwitches = await this.killSwitches.sending(workspaceId, mailbox.id, { fresh: true });
 
     const snapshot = (allowance: SendSnapshot['allowance']): SendSnapshot => ({
       now,
@@ -249,8 +255,7 @@ export class OutboundSender {
         trialEndsAt: workspace.trialEndsAt,
         pastDueGraceOver,
       },
-      // Workspace and mailbox kill switches arrive with P3.5; the global one is OUTREACH_SENDING.
-      killSwitches: { global: !outreachSendingEnabled(this.env), workspace: false, mailbox: false },
+      killSwitches,
       campaignActive: plan.facts.campaignActive,
       enrollmentActive: plan.facts.enrollmentActive,
       replied: plan.facts.replied,
@@ -265,7 +270,8 @@ export class OutboundSender {
       mailbox: {
         connected: mailbox.status === 'CONNECTED' && !mailbox.deleted,
         sentToday,
-        dailyCap: mailbox.dailyCap,
+        // SA-02: a RESTRICTED workspace sends at most half of each mailbox's cap.
+        dailyCap: standingDailyCap(mailbox.dailyCap, workspace.sendingStanding),
         inWindow: plan.facts.inWindow,
       },
       allowance,
@@ -478,6 +484,7 @@ export class OutboundSender {
     now: Date,
   ): Promise<void> {
     const notify: Array<{ mailboxId: string; userIds: string[] }> = [];
+    let after: AfterCommit | null = null;
     await db.$transaction(async (tx) => {
       const message = await tx.message.findFirst({
         where: { id: messageId, workspaceId, status: 'SENDING' },
@@ -572,27 +579,32 @@ export class OutboundSender {
       });
       if (updated.count === 0) return;
       await this.allowance.release(tx, workspaceId, allowanceKey, failure.code);
+      if (hardBounce) {
+        // SND-06: suppression, contact INVALID, the lead ended, the bounce threshold checked.
+        after = await this.bounces.applyHard(
+          tx,
+          workspaceId,
+          {
+            ...message,
+            status: 'FAILED',
+            campaignId: message.recipient?.campaignId ?? null,
+          },
+          { code: failure.code, synchronous: true },
+          now,
+        );
+        return;
+      }
       await tx.messageEvent.createMany({
         data: [
           {
             ...eventBase,
-            type: hardBounce ? 'BOUNCED' : 'FAILED',
-            dedupeKey: `${hardBounce ? 'bounced' : 'failed'}_${messageId}`,
-            metadata: hardBounce
-              ? { bounceType: 'HARD', code: failure.code, synchronous: true }
-              : { class: failure.class, code: failure.code },
+            type: 'FAILED',
+            dedupeKey: `failed_${messageId}`,
+            metadata: { class: failure.class, code: failure.code },
           },
         ],
         skipDuplicates: true,
       });
-      const to = message.toEmails[0];
-      if (hardBounce && to) {
-        await this.suppressionWriter.addAddressInTx(tx, workspaceId, to, {
-          reason: 'HARD_BOUNCE',
-          sourceType: 'send_rejected',
-          sourceId: messageId,
-        });
-      }
       if (failure.class === 'AUTH' || failure.class === 'THROTTLE') {
         const box = await tx.inboxConnection.findFirst({
           where: { id: message.inboxConnectionId, workspaceId },
@@ -625,6 +637,7 @@ export class OutboundSender {
     for (const n of notify) {
       await this.mailboxStatus.notify(workspaceId, n.mailboxId, n.userIds);
     }
+    if (after) await (after as AfterCommit)();
   }
 
   /**

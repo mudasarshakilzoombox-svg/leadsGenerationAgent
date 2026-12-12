@@ -59,6 +59,16 @@ export interface OutboundFailure {
   code: string;
 }
 
+/**
+ * A bounce of a message (SND-06, ADR-0062), decided by the BounceProcessor:
+ * - `HARD`: the address is undeliverable (already suppressed); the lead ends;
+ * - `SOFT_RETRY`: a first soft bounce for this step; send the same step once more a day later;
+ * - `SOFT_FAILED`: the retry bounced too; the lead stops.
+ */
+export interface OutboundBounce {
+  kind: 'HARD' | 'SOFT_RETRY' | 'SOFT_FAILED';
+}
+
 /** Work to do after the transaction commits (enqueue, external calls). */
 export type AfterCommit = () => Promise<void>;
 
@@ -77,7 +87,14 @@ export interface OutboundSource {
   ): Promise<AfterCommit | null>;
   /** The message left (or is recorded as sent, unconfirmed). Advance the sequence. */
   onSent(tx: TenantTx, record: OutboundRecord, sentAt: Date): Promise<void>;
-  /** The message did not leave. */
+  /** The message bounced (synchronously at send, or later through a DSN). */
+  onBounce(
+    tx: TenantTx,
+    record: OutboundRecord,
+    bounce: OutboundBounce,
+    now: Date,
+  ): Promise<AfterCommit | null>;
+  /** The message did not leave (never called for a hard bounce: see onBounce). */
   onFailed(
     tx: TenantTx,
     record: OutboundRecord,

@@ -21,10 +21,15 @@ const config: NextConfig = {
   // Few images and a small VPS: skip the image optimizer (01-frontend §2).
   images: { unoptimized: true },
   async rewrites() {
-    // Local development without nginx: proxy same-origin /api/* to the API.
-    // In production nginx routes /api/* before requests reach Next.js.
+    // Local development without nginx: proxy same-origin /api/* and unsubscribe links (/u/*,
+    // ADR-0062) to the API. In production nginx routes both before requests reach Next.js.
     const target = process.env.INTERNAL_API_URL;
-    return target ? [{ source: '/api/:path*', destination: `${target}/api/:path*` }] : [];
+    return target
+      ? [
+          { source: '/api/:path*', destination: `${target}/api/:path*` },
+          { source: '/u/:path*', destination: `${target}/u/:path*` },
+        ]
+      : [];
   },
 };
 

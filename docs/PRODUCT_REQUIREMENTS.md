@@ -537,14 +537,17 @@ Acceptance criteria (AC) are written to be testable. "User" means any role allow
 - AC1: One click (from the email client button or the link) unsubscribes the person with no login or form. A confirmation page is shown.
 - AC2: The email is added to the workspace suppression list immediately and is never emailed again by any campaign in that workspace.
 - AC3: Unsubscribe links never expire.
+- Note (owner decision 2026-12-11, ADR-0062): the email client's Unsubscribe button is true one-click (RFC 8058). The footer link opens a page with one Unsubscribe button and no form fields, because mail scanners open links; pressing it applies the unsubscribe at once. The page shows only the sender company name.
 
 **SND-06 Bounce handling** (MVP)
 - AC1: Hard bounces are detected from bounce messages, mark the email Invalid and suppress it. Soft bounces retry once after 24 hours, then are treated as failed.
 - AC2: A campaign auto-pauses if hard bounces exceed 3% of its last 100 sends. The Owner/Admin and campaign creator are notified with guidance.
+- Note (owner decision 2026-12-11, ADR-0062): the rate is judged from 20 sends in the window, and 4 hard bounces pause at any volume. A bounce pause never resumes by itself; an Owner or Admin resumes it. DSN bounce messages are parsed with inbox sync (P3.6); P3.5 handles synchronous rejections and provides the hook.
 
 **SND-07 Campaign controls** (MVP)
 - AC1: The user can pause and resume a campaign. Pause takes effect within 1 minute, and no new sends start after pause.
 - AC2: The user can stop a single lead's sequence or remove a lead from a campaign.
+- Note (ADR-0062): Members pause, resume and stop leads only in campaigns they created. Resume runs the resume checks (footer, standing, healthy sender, campaign slot) but needs no new approval. A lead can be removed only before its first email; after that it is stopped.
 
 **SND-08 Campaign progress view** (MVP)
 - AC1: Shows per step: scheduled, sent, replied, bounced, unsubscribed. Lists upcoming sends for the next 24 hours.
@@ -691,9 +694,11 @@ Acceptance criteria (AC) are written to be testable. "User" means any role allow
 **SA-02 Account standing and suspension** (MVP)
 - AC1: Can set a workspace's standing (Good, Warning, Restricted, Suspended) with a reason. Suspended workspaces cannot send or spend credits, and the Owner is notified.
 - AC2: Workspaces exceeding abuse thresholds (for example >5% bounces or >1% unsubscribes over 7 days) are auto-flagged for review.
+- Note (owner decisions 2026-12-11, ADR-0062): Restricted means no launch or resume and half the daily limit per mailbox. The auto-flag needs at least 50 sends in 7 days and sets Warning. Until Super Admin MFA (P6.1), standing is set with the worker CLI.
 
 **SA-03 Kill switches** (MVP)
 - AC1: Can instantly pause all sending platform-wide, for one workspace, or for one mailbox. Can disable AI generation or a specific provider integration. Every use is audited.
+- Note (owner decision 2026-12-11, ADR-0062): set with the worker CLI over SSH until Super Admin MFA (P6.1); see `infra/runbooks/kill-switches.md`.
 
 **SA-04 Credit adjustments and plan overrides** (MVP)
 - AC1: Can grant or deduct credits and set custom limits with a reason (audited). Visible to the workspace Owner in usage history.

@@ -131,7 +131,8 @@ export function editableIn(status: CampaignStatus): CampaignEditable {
       return { settings: true, basics: false, config: true, addLeads: true, removeLeads: true };
     case 'ACTIVE':
     case 'PAUSED':
-      return { settings: true, basics: false, config: false, addLeads: true, removeLeads: false };
+      // Never-contacted leads may be removed without a new approval (SND-07, ADR-0062).
+      return { settings: true, basics: false, config: false, addLeads: true, removeLeads: true };
     case 'COMPLETED':
     case 'ARCHIVED':
       return NOTHING;

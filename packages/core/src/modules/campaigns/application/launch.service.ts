@@ -26,10 +26,12 @@ import {
   campaignConfigHash,
   campaignTransition,
   evaluateLaunchChecks,
+  evaluateResumeChecks,
+  type LaunchCheckInput,
   type LaunchCheckResult,
   sequenceProblems,
 } from '../domain/index.js';
-import { campaignNotFound } from './campaign-guards.js';
+import { campaignNotFound, releaseScheduledSends } from './campaign-guards.js';
 import { CampaignQueries } from './campaign.queries.js';
 import { campaignSenders } from './campaign-senders.js';
 import { personOf, userNames } from './people.js';
@@ -91,6 +93,11 @@ export class LaunchService {
   }
 
   private async evaluate(access: WorkspaceAccess, campaignId: string): Promise<LaunchCheckResult> {
+    return evaluateLaunchChecks(await this.facts(access, campaignId));
+  }
+
+  /** What the launch (and resume) checks read, gathered fresh. */
+  private async facts(access: WorkspaceAccess, campaignId: string): Promise<LaunchCheckInput> {
     const workspaceId = access.workspaceId;
     const campaign = await access.db.campaign.findFirst({
       where: { id: campaignId, workspaceId, deletedAt: null },
@@ -154,7 +161,7 @@ export class LaunchService {
     ]);
     const footer = launchReadiness(workspace);
     const steps = campaign.steps.map((s) => ({ ...s, intent: s.intent, threadMode: s.threadMode }));
-    return evaluateLaunchChecks({
+    return {
       footer: {
         physicalAddress: !footer.missing.includes('physicalAddress'),
         privacyNotice: !footer.missing.includes('privacyNoticeUrl'),
@@ -183,7 +190,7 @@ export class LaunchService {
         used,
         limit: isPlanKey(workspace.planKey) ? PLANS[workspace.planKey].limits.activeCampaigns : 0,
       },
-    });
+    };
   }
 
   // ---------------------------------------------------------------- launch
@@ -518,12 +525,127 @@ export class LaunchService {
     return { data, nextCursor: page.nextCursor };
   }
 
+  // ---------------------------------------------------------------- pause and resume
+
+  /** The checks a paused campaign must pass to resume (SND-07, ADR-0062). */
+  async resumeChecks(access: WorkspaceAccess, campaignId: string): Promise<LaunchChecks> {
+    const result = evaluateResumeChecks(await this.facts(access, campaignId));
+    return { ready: result.ready, checks: result.checks, checkedAt: new Date().toISOString() };
+  }
+
+  /**
+   * SND-07 AC1: Active → Paused (MANUAL). Scheduled slots are released at once; a send job that
+   * was already queued finds the campaign not Active in its claim transaction (SP-03) and does
+   * nothing, so no new send starts after the pause. A message already going out finishes.
+   */
+  async pause(
+    access: WorkspaceAccess,
+    campaignId: string,
+    expectedVersion: number,
+    meta: RequestMeta,
+  ): Promise<LaunchResult> {
+    const workspaceId = access.workspaceId;
+    const campaign = await this.head(access.db, workspaceId, campaignId);
+    this.assertControls(access, campaign.createdByUserId);
+    if (campaign.rowVersion !== expectedVersion) throw staleVersion();
+    const next = campaignTransition(campaign.status, { type: 'PAUSE' });
+    if (!next) throw this.illegal(campaign.status, 'paused');
+    await access.db.$transaction(async (raw) => {
+      const tx = raw as unknown as TenantClient;
+      const { count } = await tx.campaign.updateMany({
+        where: { id: campaignId, workspaceId, rowVersion: expectedVersion, status: 'ACTIVE' },
+        data: { status: next, pausedReason: 'MANUAL', rowVersion: { increment: 1 } },
+      });
+      if (count === 0) throw staleVersion();
+      const released = await releaseScheduledSends(tx, workspaceId, campaignId);
+      await this.audit.record(
+        {
+          action: 'campaign.paused',
+          workspaceId,
+          actorUserId: access.userId,
+          targetType: 'campaign',
+          targetId: campaignId,
+          metadata: { reason: 'MANUAL', releasedSends: released },
+        },
+        meta,
+        tx,
+      );
+    });
+    return { campaign: await this.queries.setup(access, campaignId) };
+  }
+
+  /**
+   * SND-07 AC1: Paused → Active once the resume checks pass. A campaign paused for its bounce
+   * rate is resumed only by an Owner or Admin (`campaigns.approve_launch`), after the list was
+   * cleaned up. No new approval: nothing approved can change while paused.
+   */
+  async resume(
+    access: WorkspaceAccess,
+    campaignId: string,
+    expectedVersion: number,
+    meta: RequestMeta,
+  ): Promise<LaunchResult> {
+    const workspaceId = access.workspaceId;
+    const campaign = await this.head(access.db, workspaceId, campaignId);
+    this.assertControls(access, campaign.createdByUserId);
+    if (campaign.rowVersion !== expectedVersion) throw staleVersion();
+    const next = campaignTransition(campaign.status, { type: 'RESUME' });
+    if (!next) throw this.illegal(campaign.status, 'resumed');
+    if (campaign.pausedReason === 'BOUNCE_THRESHOLD' && !access.can('campaigns.approve_launch')) {
+      throw new DomainError(
+        'PERMISSION_DENIED',
+        'This campaign was paused for its bounce rate. An Owner or Admin has to resume it.',
+        { extensions: { reason: 'BOUNCE_PAUSE_NEEDS_ADMIN' } },
+      );
+    }
+    const result = evaluateResumeChecks(await this.facts(access, campaignId));
+    if (!result.ready) throw checksFailed(result);
+    await access.db.$transaction(async (raw) => {
+      const tx = raw as unknown as TenantClient;
+      await this.assertSlot(tx, workspaceId, campaignId, result);
+      const { count } = await tx.campaign.updateMany({
+        where: { id: campaignId, workspaceId, rowVersion: expectedVersion, status: 'PAUSED' },
+        data: { status: next, pausedReason: null, rowVersion: { increment: 1 } },
+      });
+      if (count === 0) throw staleVersion();
+      await this.audit.record(
+        {
+          action: 'campaign.resumed',
+          workspaceId,
+          actorUserId: access.userId,
+          targetType: 'campaign',
+          targetId: campaignId,
+          metadata: { from: campaign.pausedReason ?? null },
+        },
+        meta,
+        tx,
+      );
+    });
+    return { campaign: await this.queries.setup(access, campaignId) };
+  }
+
+  /** Members control only the campaigns they created; Owners and Admins control all. */
+  private assertControls(access: WorkspaceAccess, createdByUserId: string | null): void {
+    if (access.roleKey !== 'MEMBER' || createdByUserId === access.userId) return;
+    throw new DomainError(
+      'PERMISSION_DENIED',
+      'Only the campaign creator, an Owner or an Admin can pause or resume it.',
+    );
+  }
+
   // ---------------------------------------------------------------- helpers
 
   private async head(db: TenantClient, workspaceId: string, campaignId: string) {
     const row = await db.campaign.findFirst({
       where: { id: campaignId, workspaceId, deletedAt: null },
-      select: { id: true, status: true, rowVersion: true, startAt: true },
+      select: {
+        id: true,
+        status: true,
+        rowVersion: true,
+        startAt: true,
+        pausedReason: true,
+        createdByUserId: true,
+      },
     });
     if (!row) throw campaignNotFound();
     return row;

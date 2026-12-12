@@ -42,7 +42,8 @@ import { IdempotencyInterceptor } from '../common/idempotency.interceptor.js';
 /**
  * Launch checks, launch and launch approval (P3.3: APR-03, APR-04; ADR-0017, ADR-0058).
  * `campaigns.launch` follows the `launchRequiresApproval` setting: while it is ON, a Member can
- * only submit for approval and an Owner or Admin (not the requester) approves.
+ * only submit for approval and an Owner or Admin (not the requester) approves. Pause and resume
+ * (SND-07, ADR-0062) live here too.
  */
 @Controller('workspaces/:workspaceId')
 @UseGuards(TenantGuard)
@@ -71,6 +72,49 @@ export class LaunchController {
   ): Promise<LaunchResult> {
     const expected = parseIfMatch(ifMatch);
     return withEtag(res, await this.launch.launch(access, campaignId, expected, meta));
+  }
+
+  /** SND-07: what blocks a resume, with fix targets (same shape as launch checks). */
+  @Get('campaigns/:campaignId/resume-checks')
+  resumeChecks(
+    @Param('campaignId', UuidParamPipe) campaignId: string,
+    @CurrentAccess() access: WorkspaceAccess,
+  ): Promise<LaunchChecks> {
+    return this.launch.resumeChecks(access, campaignId);
+  }
+
+  /** SND-07: pause an Active campaign; queued sends are released and nothing new starts. */
+  @Post('campaigns/:campaignId/pause')
+  @RequirePermission('campaigns.edit')
+  @HttpCode(200)
+  async pause(
+    @Param('campaignId', UuidParamPipe) campaignId: string,
+    @Headers('if-match') ifMatch: string | undefined,
+    @CurrentAccess() access: WorkspaceAccess,
+    @Meta() meta: RequestMeta,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<LaunchResult> {
+    const expected = parseIfMatch(ifMatch);
+    return withEtag(res, await this.launch.pause(access, campaignId, expected, meta));
+  }
+
+  /**
+   * SND-07: resume a Paused campaign after the resume checks. A bounce-threshold pause needs
+   * `campaigns.approve_launch` (checked in the service).
+   */
+  @Post('campaigns/:campaignId/resume')
+  @RequirePermission('campaigns.edit')
+  @RequireVerifiedEmail()
+  @HttpCode(200)
+  async resume(
+    @Param('campaignId', UuidParamPipe) campaignId: string,
+    @Headers('if-match') ifMatch: string | undefined,
+    @CurrentAccess() access: WorkspaceAccess,
+    @Meta() meta: RequestMeta,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<LaunchResult> {
+    const expected = parseIfMatch(ifMatch);
+    return withEtag(res, await this.launch.resume(access, campaignId, expected, meta));
   }
 
   @Post('campaigns/:campaignId/submit-for-approval')

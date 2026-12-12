@@ -2,6 +2,9 @@
 // test (TM-01), the OpenAPI document and its drift test (ADR-0039).
 import 'reflect-metadata';
 import { RequestMethod, type Type } from '@nestjs/common';
+import { AdminController } from '../admin/admin.controller.js';
+import { PlatformAdminGuard } from '../admin/platform-admin.guard.js';
+import { UnsubscribeController } from '../unsubscribe/unsubscribe.controller.js';
 import { AuthController } from '../auth/auth.controller.js';
 import { OAuthController } from '../auth/oauth.controller.js';
 import { ProfileController } from '../auth/profile.controller.js';
@@ -85,6 +88,8 @@ export const CONTROLLERS: Type[] = [
   SendingDomainsController,
   HealthController,
   SystemController,
+  UnsubscribeController,
+  AdminController,
 ];
 
 export interface ApiRoute {
@@ -97,6 +102,8 @@ export interface ApiRoute {
   status: number;
   isPublic: boolean;
   tenantGuarded: boolean;
+  /** Behind PlatformAdminGuard (Super Admin routes, ADR-0062). */
+  platformAdmin: boolean;
   permissions: string[];
   selfService: boolean;
   declaresPermission: boolean;
@@ -140,6 +147,7 @@ export function apiRoutes(): ApiRoute[] {
           status: meta<number>('__httpCode__', handler) ?? (method === 'POST' ? 201 : 200),
           isPublic: Boolean(meta(IS_PUBLIC, handler) ?? meta(IS_PUBLIC, controller)),
           tenantGuarded: guards.includes(TenantGuard),
+          platformAdmin: guards.includes(PlatformAdminGuard),
           permissions,
           selfService,
           declaresPermission: permissions.length > 0 || selfService,

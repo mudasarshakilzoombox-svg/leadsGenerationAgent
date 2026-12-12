@@ -5,21 +5,35 @@
 //   compliance:reapply-erasures --since <ISO date> [--until <ISO date>] [--workspace <uuid>]
 //     After a database restore, erases again every person whose erasure completed since the
 //     backup (ADR-0059, infra/runbooks/restore.md). Reads the hash-only erasure journal.
+//
+//   admin:kill-switch set|clear|list ...   and   admin:standing ...
+//     Super Admin kill switches and account standing (SA-02, SA-03; ADR-0062,
+//     infra/runbooks/kill-switches.md). The HTTP admin routes are denied in production until MFA.
 import 'reflect-metadata';
 import { pathToFileURL } from 'node:url';
 import { type DynamicModule, Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import {
+  KILL_SWITCH_SCOPES,
+  type KillSwitchScope,
+  SENDING_STANDINGS,
+  type SendingStanding,
+} from '@lga/contracts';
+import {
+  AdminModule,
   AppConfigModule,
   ComplianceModule,
   DatabaseModule,
   ErasureReapplyService,
+  KillSwitchAdmin,
   loadWorkerEnv,
   LoggingModule,
   PlatformServicesModule,
+  PrismaService,
   ProspectingModule,
   QueueModule,
   RedisModule,
+  StandingAdmin,
   type WorkerEnv,
 } from '@lga/core';
 import { EnvValidationError } from '@lga/shared';
@@ -32,6 +46,18 @@ Commands:
   compliance:reapply-erasures --since <ISO date> [--until <ISO date>] [--workspace <uuid>]
       Erase again the people whose erasure completed in the window (after a database restore).
       --since is the time the restored backup was taken; --until defaults to now.
+
+  admin:kill-switch set --scope <scope> [--workspace <uuid>] [--target <id|key>] --reason <text> --actor <email>
+  admin:kill-switch clear --id <uuid> --actor <email>
+  admin:kill-switch list [--all]
+      Scopes: ${KILL_SWITCH_SCOPES.join(', ')}.
+      SENDING_WORKSPACE and AI_WORKSPACE need --workspace; SENDING_MAILBOX needs --workspace and
+      --target <mailbox id>; AI_TASK needs --target <task key>; PROVIDER needs --target <provider>.
+
+  admin:standing --workspace <uuid> --standing <${SENDING_STANDINGS.join('|')}> --reason <text> --actor <email>
+      Changes the sending standing; SUSPENDED pauses active campaigns. The Owner is emailed.
+
+  --actor is the email of a Super Admin user; the change is audited under that user.
 `;
 
 @Module({})
@@ -48,6 +74,7 @@ class CliModule {
         PlatformServicesModule.forRoot(),
         ProspectingModule.forRoot(),
         ComplianceModule.forRoot(),
+        AdminModule.forRoot(),
       ],
     };
   }
@@ -94,25 +121,190 @@ export function parseReapplyArgs(argv: readonly string[]): ReapplyArgs {
   };
 }
 
+/** `--flag value` pairs (and bare `--all`); throws a readable message on bad input. */
+function parseOptions(
+  argv: readonly string[],
+  allowed: readonly string[],
+  booleans: readonly string[] = [],
+): Map<string, string> {
+  const values = new Map<string, string>();
+  for (let i = 0; i < argv.length; i += 1) {
+    const flag = argv[i]!;
+    if (booleans.includes(flag)) {
+      values.set(flag, 'true');
+      continue;
+    }
+    if (!allowed.includes(flag)) throw new Error(`Unknown option ${flag}`);
+    const value = argv[i + 1];
+    if (value === undefined || value.startsWith('--')) throw new Error(`${flag} needs a value`);
+    values.set(flag, value);
+    i += 1;
+  }
+  return values;
+}
+
+const required = (values: Map<string, string>, flag: string): string => {
+  const v = values.get(flag);
+  if (v === undefined || v.trim() === '') throw new Error(`${flag} is required`);
+  return v;
+};
+const uuid = (flag: string, value: string | undefined): string | undefined => {
+  if (value !== undefined && !UUID.test(value)) throw new Error(`${flag} must be a uuid`);
+  return value;
+};
+
+export type KillSwitchCommand =
+  | {
+      action: 'set';
+      scope: KillSwitchScope;
+      workspaceId?: string;
+      target?: string;
+      reason: string;
+      actor: string;
+    }
+  | { action: 'clear'; id: string; actor: string }
+  | { action: 'list'; all: boolean };
+
+/** Parses `admin:kill-switch <set|clear|list> ...`. */
+export function parseKillSwitchArgs(argv: readonly string[]): KillSwitchCommand {
+  const [action, ...rest] = argv;
+  if (action === 'list') {
+    return { action, all: parseOptions(rest, [], ['--all']).has('--all') };
+  }
+  if (action === 'clear') {
+    const v = parseOptions(rest, ['--id', '--actor']);
+    return { action, id: uuid('--id', required(v, '--id'))!, actor: required(v, '--actor') };
+  }
+  if (action === 'set') {
+    const v = parseOptions(rest, ['--scope', '--workspace', '--target', '--reason', '--actor']);
+    const scope = required(v, '--scope');
+    if (!(KILL_SWITCH_SCOPES as readonly string[]).includes(scope)) {
+      throw new Error(`--scope must be one of ${KILL_SWITCH_SCOPES.join(', ')}`);
+    }
+    const workspaceId = uuid('--workspace', v.get('--workspace'));
+    const target = v.get('--target');
+    return {
+      action,
+      scope: scope as KillSwitchScope,
+      ...(workspaceId ? { workspaceId } : {}),
+      ...(target ? { target } : {}),
+      reason: required(v, '--reason'),
+      actor: required(v, '--actor'),
+    };
+  }
+  throw new Error('admin:kill-switch needs set, clear or list');
+}
+
+export interface StandingCommand {
+  workspaceId: string;
+  standing: SendingStanding;
+  reason: string;
+  actor: string;
+}
+
+/** Parses `admin:standing ...`. */
+export function parseStandingArgs(argv: readonly string[]): StandingCommand {
+  const v = parseOptions(argv, ['--workspace', '--standing', '--reason', '--actor']);
+  const standing = required(v, '--standing');
+  if (!(SENDING_STANDINGS as readonly string[]).includes(standing)) {
+    throw new Error(`--standing must be one of ${SENDING_STANDINGS.join(', ')}`);
+  }
+  return {
+    workspaceId: uuid('--workspace', required(v, '--workspace'))!,
+    standing: standing as SendingStanding,
+    reason: required(v, '--reason'),
+    actor: required(v, '--actor'),
+  };
+}
+
+type Parsed =
+  | { command: 'compliance:reapply-erasures'; args: ReapplyArgs }
+  | { command: 'admin:kill-switch'; args: KillSwitchCommand }
+  | { command: 'admin:standing'; args: StandingCommand };
+
+function parse(command: string | undefined, rest: readonly string[]): Parsed | null {
+  switch (command) {
+    case 'compliance:reapply-erasures':
+      return { command, args: parseReapplyArgs(rest) };
+    case 'admin:kill-switch':
+      return { command, args: parseKillSwitchArgs(rest) };
+    case 'admin:standing':
+      return { command, args: parseStandingArgs(rest) };
+    default:
+      return null;
+  }
+}
+
+/** The Super Admin named by --actor; the CLI refuses anyone else. */
+async function superAdmin(prisma: PrismaService, email: string): Promise<string> {
+  const user = await prisma.user.findFirst({
+    where: {
+      emailNormalized: email.trim().toLowerCase(),
+      deletedAt: null,
+      platformRole: 'SUPER_ADMIN',
+    },
+    select: { id: true },
+  });
+  if (!user) throw new Error('--actor must be the email of a Super Admin user');
+  return user.id;
+}
+
 async function main(argv: readonly string[]): Promise<number> {
   const [command, ...rest] = argv;
-  if (command !== 'compliance:reapply-erasures') {
-    process.stderr.write(command ? `Unknown command ${command}\n\n${USAGE}` : USAGE);
-    return 2;
-  }
-  let args: ReapplyArgs;
+  let parsed: Parsed | null;
   try {
-    args = parseReapplyArgs(rest);
+    parsed = parse(command, rest);
   } catch (error) {
     process.stderr.write(`${(error as Error).message}\n\n${USAGE}`);
+    return 2;
+  }
+  if (!parsed) {
+    process.stderr.write(command ? `Unknown command ${command}\n\n${USAGE}` : USAGE);
     return 2;
   }
   const env = loadWorkerEnv(process.env);
   const app = await NestFactory.createApplicationContext(CliModule.forRoot(env), {
     logger: ['error', 'warn'],
   });
+  const meta = { requestId: `cli_${Date.now()}` };
   try {
-    const report = await app.get(ErasureReapplyService).reapply(args);
+    let report: unknown;
+    if (parsed.command === 'compliance:reapply-erasures') {
+      report = await app.get(ErasureReapplyService).reapply(parsed.args);
+    } else if (parsed.command === 'admin:kill-switch') {
+      const switches = app.get(KillSwitchAdmin);
+      const a = parsed.args;
+      if (a.action === 'list') {
+        report = await switches.list({ includeCleared: a.all });
+      } else {
+        const actor = await superAdmin(app.get(PrismaService), a.actor);
+        report =
+          a.action === 'set'
+            ? await switches.set(
+                {
+                  scope: a.scope,
+                  workspaceId: a.workspaceId ?? null,
+                  target: a.target ?? null,
+                  reason: a.reason,
+                },
+                actor,
+                meta,
+              )
+            : await switches.clear(a.id, actor, meta);
+      }
+    } else {
+      const a = parsed.args;
+      const actor = await superAdmin(app.get(PrismaService), a.actor);
+      report = await app.get(StandingAdmin).set(
+        {
+          workspaceId: a.workspaceId,
+          standing: a.standing,
+          reason: a.reason,
+          actorUserId: actor,
+        },
+        meta,
+      );
+    }
     console.log(JSON.stringify(report, null, 2));
     return 0;
   } finally {

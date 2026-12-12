@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import type {
   CreateWorkspaceRequest,
   MembershipSummary,
@@ -9,6 +9,7 @@ import type {
 import { PrismaService } from '../../../database/prisma.service.js';
 import { Prisma } from '../../../generated/prisma/client.js';
 import { PLANS } from '../../../platform/billing/plans.js';
+import { KillSwitches } from '../../../platform/kill-switches/kill-switches.js';
 import { RateLimiter } from '../../../platform/rate-limit/rate-limiter.js';
 import { resolvePermissions } from '../../../platform/tenancy/permissions.js';
 import { parseWorkspaceSettings } from '../../../tenancy/workspace-settings.js';
@@ -49,6 +50,7 @@ export class WorkspaceService {
     private readonly limiter: RateLimiter,
     private readonly audit: AuditService,
     private readonly credits: CreditsService,
+    @Optional() @Inject(KillSwitches) private readonly killSwitches: KillSwitches | null = null,
   ) {}
 
   /** WS-01: the creator becomes the Owner and a 14-day trial starts, with its 150 credits. */
@@ -129,11 +131,14 @@ export class WorkspaceService {
             planKey: true,
             settings: true,
             purgeAfter: true,
+            sendingStanding: true,
+            standingReason: true,
           },
         },
       },
       orderBy: { joinedAt: 'asc' },
     });
+    const blocked = (await this.killSwitches?.sendingBlocked())?.workspaces ?? new Set<string>();
     return rows.map((m) => ({
       membershipId: m.id,
       workspace: {
@@ -143,6 +148,9 @@ export class WorkspaceService {
         status: m.workspace.status,
         planKey: m.workspace.planKey,
         purgeAfter: m.workspace.purgeAfter?.toISOString() ?? null,
+        sendingStanding: m.workspace.sendingStanding,
+        standingReason: m.workspace.standingReason,
+        sendingPaused: blocked.has(m.workspace.id),
       },
       roleKey: m.roleKey as RoleKeyValue,
       permissions: [

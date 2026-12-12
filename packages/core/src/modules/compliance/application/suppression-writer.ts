@@ -77,14 +77,17 @@ export class SuppressionWriter {
   /**
    * Records the person's own request on the list (Gate 2 R3, ADR-0059), inside the caller's
    * transaction. Unlike `add`, an existing entry for the same hash is upgraded when the new reason
-   * is stronger (erasure > objection > anything else) and never downgraded. An erasure keeps only
+   * is stronger (erasure > objection, unsubscribe, complaint > anything else) and never
+   * downgraded. An erasure keeps only
    * the hash: the display address and the note are cleared, whatever the entry said before.
    */
   async protect(
     tx: TenantTx,
     workspaceId: string,
     subject: { emailHash: Uint8Array<ArrayBuffer>; email: string | null },
-    source: SuppressionSource & { reason: 'ERASURE_REQUEST' | 'OBJECTION' },
+    source: SuppressionSource & {
+      reason: 'ERASURE_REQUEST' | 'OBJECTION' | 'UNSUBSCRIBED' | 'COMPLAINT';
+    },
   ): Promise<{ id: string; reason: SuppressionReason; created: boolean; upgraded: boolean }> {
     const erasure = source.reason === 'ERASURE_REQUEST';
     // Insert-or-skip first, so a concurrent writer of the same hash cannot fail the transaction.

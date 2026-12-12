@@ -22,6 +22,7 @@ import {
   parseSpf,
   presetForHosts,
   spfLookups,
+  standingDailyCap,
 } from './index.js';
 
 const day = (n: number) => new Date(Date.UTC(2026, 11, 1 + n, 12));
@@ -389,5 +390,17 @@ describe('addresses, consumer domains and presets', () => {
     });
     expect(spf.record?.value).toBe('v=spf1 mx include:_spf.google.com -all');
     expect(spf.summary).toContain('exactly one');
+  });
+});
+
+describe('standingDailyCap (SA-02, owner decision 2026-12-11)', () => {
+  it('halves the cap while RESTRICTED, at least 1', () => {
+    expect(standingDailyCap(50, 'RESTRICTED')).toBe(25);
+    expect(standingDailyCap(5, 'RESTRICTED')).toBe(2);
+    expect(standingDailyCap(1, 'RESTRICTED')).toBe(1);
+  });
+  it('keeps the cap otherwise', () => {
+    expect(standingDailyCap(50, 'GOOD')).toBe(50);
+    expect(standingDailyCap(50, 'WARNING')).toBe(50);
   });
 });

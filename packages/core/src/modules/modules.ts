@@ -4,6 +4,7 @@ import { PinoLogger } from 'nestjs-pino';
 import { APP_CONFIG } from '../config/config.module.js';
 import type { ApiEnv, BaseServerEnv, WorkerEnv } from '../config/env.js';
 import { RateLimiter } from '../platform/rate-limit/rate-limiter.js';
+import { KillSwitches } from '../platform/kill-switches/kill-switches.js';
 import { valkeyKey } from '../queue/jobs.js';
 import { REDIS } from '../redis/redis.module.js';
 import type { Redis } from 'ioredis';
@@ -58,6 +59,7 @@ import { WorkspaceLifecycleService } from './workspaces/application/workspace-li
 import { WorkspacePurgeDueReconciler } from './workspaces/application/workspace-purge-due.reconciler.js';
 import { WorkspacePurgeService } from './workspaces/application/workspace-purge.service.js';
 import { WorkspaceSettingsService } from './workspaces/application/workspace-settings.service.js';
+import { WorkspaceStandingWriter } from './workspaces/application/workspace-standing.js';
 import { AgentRunRecorder } from '../platform/ai/agent-runs.js';
 import { Fairness } from '../platform/jobs/fairness.js';
 import {
@@ -82,11 +84,13 @@ import { EventEmitterModule } from '@nestjs/event-emitter';
 import { IcpGenerationStuckReconciler } from './icp/application/icp-generation.reconciler.js';
 import { IcpGenerationRunner } from './icp/application/icp-generation.runner.js';
 import {
-  CampaignEmailLimitResumeReconciler,
+  CampaignAutoPauseResumeReconciler,
   CampaignQueries,
   CampaignScheduler,
   CampaignSendSource,
   CampaignsErasure,
+  CampaignsOptOut,
+  CampaignSuspension,
   CampaignsService,
   CampaignStepsService,
   DraftGenerationDueReconciler,
@@ -102,10 +106,13 @@ import {
   SendJobs,
 } from './campaigns/index.js';
 import { EmailAllowance } from './billing/index.js';
+import { KillSwitchAdmin, StandingAdmin, WorkspaceStandingFlagReconciler } from './admin/index.js';
 import {
   EmailSendStuckReconciler,
   MimeBuilder,
   OUTBOUND_SOURCE,
+  BounceProcessor,
+  EmailEventsOptOut,
   OutboundSender,
 } from './email-engine/index.js';
 import { MailboxSender } from './mailboxes/sending.js';
@@ -137,6 +144,9 @@ import {
   DsarService,
   ERASURE_PARTICIPANTS,
   ErasureJournal,
+  OPT_OUT_PARTICIPANTS,
+  type OptOutParticipant,
+  UnsubscribeService,
   ErasureJournalPendingReconciler,
   type ErasureParticipant,
   ErasureReapplyService,
@@ -172,6 +182,7 @@ import {
   VerificationJobs,
   VerificationRequestsStaleReconciler,
   VerificationRunner,
+  EmailStatusWriter,
   VerificationService,
 } from './verification/index.js';
 import {
@@ -233,6 +244,8 @@ export class PlatformServicesModule {
     const providers = [
       AuditService,
       RateLimiter,
+      // Super Admin kill switches, read by sending, AI and providers (PRD SA-03, ADR-0062).
+      KillSwitches,
       NotificationDispatcher,
       // Phase 5 billing replaces this (cancel at period end, archive financial records).
       { provide: WORKSPACE_LIFECYCLE_HOOKS, useClass: NoopWorkspaceLifecycleHooks },
@@ -395,6 +408,18 @@ export class IdentityModule {
  * reconcilers and the workspace purge. Requires RedisModule, QueueModule and
  * PlatformServicesModule.
  */
+/**
+ * Super Admin tools, shared by api and worker (PRD SA-02, SA-03; ADR-0062): kill switch writes and
+ * account standing changes with their effects. Requires PlatformServicesModule.
+ */
+@Module({})
+export class AdminModule {
+  static forRoot(): DynamicModule {
+    const providers = [WorkspaceStandingWriter, CampaignSuspension, StandingAdmin, KillSwitchAdmin];
+    return { module: AdminModule, global: true, providers, exports: providers };
+  }
+}
+
 @Module({})
 export class MaintenanceModule {
   static forRoot(): DynamicModule {
@@ -431,7 +456,9 @@ export class MaintenanceModule {
       // Send engine (SND-01 to SND-03, ADR-0023, ADR-0060).
       EmailSendStuckReconciler,
       EmailSendOrphansReconciler,
-      CampaignEmailLimitResumeReconciler,
+      CampaignAutoPauseResumeReconciler,
+      // Account standing auto-flag (SA-02, ADR-0062).
+      WorkspaceStandingFlagReconciler,
     ];
     const providers = [
       WorkspacePurgeService,
@@ -549,6 +576,8 @@ export class SendingModule {
       MimeBuilder,
       CampaignSendSource,
       { provide: OUTBOUND_SOURCE, useExisting: CampaignSendSource },
+      EmailStatusWriter,
+      BounceProcessor,
       OutboundSender,
       SendJobs,
       CampaignScheduler,
@@ -643,6 +672,15 @@ export class ComplianceModule {
       ErasureJournal,
       ErasureReapplyService,
       DsarExportQueries,
+      // Unsubscribe (SND-05, ADR-0062): the participants of each owning module, in this order.
+      CampaignsOptOut,
+      EmailEventsOptOut,
+      {
+        provide: OPT_OUT_PARTICIPANTS,
+        inject: [CampaignsOptOut, EmailEventsOptOut],
+        useFactory: (...list: OptOutParticipant[]): OptOutParticipant[] => list,
+      },
+      UnsubscribeService,
     ];
     return { module: ComplianceModule, global: true, providers, exports: providers };
   }

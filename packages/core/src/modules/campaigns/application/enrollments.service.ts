@@ -7,6 +7,8 @@ import {
   type EnrollmentSkipReason,
   type EnrollmentSource,
   type RemoveEnrollmentsRequest,
+  type StopEnrollmentsRequest,
+  type StopEnrollmentsResult,
 } from '@lga/contracts';
 import { DomainError } from '../../../errors/domain-error.js';
 import type { Prisma } from '../../../generated/prisma/client.js';
@@ -37,6 +39,7 @@ import {
 } from '../domain/index.js';
 import {
   assertEditable,
+  endEnrollments,
   loadCampaign,
   returnToDraftOnConfigChange,
   type CampaignHead,
@@ -223,7 +226,49 @@ export class EnrollmentsService {
     return { enrolled, leadsCreated, skipped, truncated };
   }
 
-  /** Removes leads that were never contacted (ADR-0057); others are stopped after launch. */
+  /**
+   * SND-07: stops leads of a campaign by hand. Live leads become STOPPED (`manual_stop`), their
+   * drafts are superseded and queued sends released; others are reported as skipped.
+   */
+  async stop(
+    access: WorkspaceAccess,
+    campaignId: string,
+    body: StopEnrollmentsRequest,
+    meta: RequestMeta,
+  ): Promise<StopEnrollmentsResult> {
+    const workspaceId = access.workspaceId;
+    await loadCampaign(access.db, workspaceId, campaignId);
+    const ids = [...new Set(body.enrollmentIds)];
+    return access.db.$transaction(async (raw) => {
+      const tx = raw as unknown as TenantClient;
+      const stopped = await endEnrollments(
+        tx,
+        workspaceId,
+        { ids, campaignId },
+        'STOP',
+        'manual_stop',
+        new Date(),
+      );
+      await this.audit.record(
+        {
+          action: 'campaign.leads_stopped',
+          workspaceId,
+          actorUserId: access.userId,
+          targetType: 'campaign',
+          targetId: campaignId,
+          metadata: { stopped: stopped.length, skipped: ids.length - stopped.length },
+        },
+        meta,
+        tx,
+      );
+      return { updated: stopped.length, skipped: ids.length - stopped.length };
+    });
+  }
+
+  /**
+   * Removes leads that were never contacted (ADR-0057). After launch an activated lead without
+   * any message can still be removed (ADR-0062); contacted leads are stopped instead.
+   */
   async remove(
     access: WorkspaceAccess,
     campaignId: string,
@@ -240,8 +285,10 @@ export class EnrollmentsService {
           workspaceId,
           campaignId,
           id: { in: body.enrollmentIds },
-          status: 'PENDING',
+          status: { in: [...LIVE_RECIPIENT_STATUSES] },
           lastSentAt: null,
+          scheduledSendAt: null,
+          messages: { none: {} },
         },
       });
       if (count > 0) await this.reapproveIfNeeded(tx, access, campaign, meta);

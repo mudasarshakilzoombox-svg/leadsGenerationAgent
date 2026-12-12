@@ -112,6 +112,12 @@ export const EMAIL_TEMPLATES = [
   'campaign.launch_requested',
   'campaign.launch_decided',
   'campaign.drafts_out_of_credits',
+  // Sent to a `user` with `args.campaignId`: the campaign paused itself (SND-06, ADR-0062).
+  'campaign.auto_paused',
+  // Sent to a `user` (the Owner); the job envelope carries the workspace (SA-02, ADR-0062).
+  'workspace.standing_changed',
+  // Sent to a Super Admin; the job envelope carries the workspace (SA-02 auto-flag, ADR-0062).
+  'admin.workspace_flagged',
 ] as const;
 export const EmailTemplateSchema = z.enum(EMAIL_TEMPLATES);
 export type EmailTemplate = z.infer<typeof EmailTemplateSchema>;

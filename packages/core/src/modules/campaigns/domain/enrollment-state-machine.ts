@@ -103,9 +103,16 @@ export function enrollmentTransition(
 }
 
 /**
- * Whether a recipient can simply be removed from the campaign (row deleted). Only leads that
- * were never contacted, in a campaign whose leads may still be removed (ADR-0057).
+ * Whether a recipient can simply be removed from the campaign (row deleted). Only live leads
+ * that were never contacted, in a campaign whose leads may still be removed (ADR-0057). After
+ * launch an activated lead counts too, as long as nothing was sent (ADR-0062); the caller also
+ * checks that the lead has no message rows.
  */
 export function canRemoveEnrollment(status: RecipientStatus, lastSentAt: Date | null): boolean {
-  return status === 'PENDING' && lastSentAt === null;
+  return isLiveEnrollment(status) && lastSentAt === null;
+}
+
+/** Whether a lead can be stopped by hand (SND-07): any live enrollment. */
+export function canStopEnrollment(status: RecipientStatus): boolean {
+  return isLiveEnrollment(status);
 }

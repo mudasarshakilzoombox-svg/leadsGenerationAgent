@@ -1,4 +1,7 @@
 import { Module } from '@nestjs/common';
+import { AdminController } from '../admin/admin.controller.js';
+import { PlatformAdminGuard } from '../admin/platform-admin.guard.js';
+import { UnsubscribeController } from '../unsubscribe/unsubscribe.controller.js';
 import { APP_GUARD } from '@nestjs/core';
 import { BusinessProfilesController } from '../business-profiles/business-profiles.controller.js';
 import { DashboardController } from '../dashboard/dashboard.controller.js';
@@ -72,7 +75,9 @@ import {
     MailboxOAuthCallbackController,
     MailboxesController,
     SendingDomainsController,
+    UnsubscribeController,
+    AdminController,
   ],
-  providers: [TenantGuard, { provide: APP_GUARD, useClass: SessionGuard }],
+  providers: [TenantGuard, PlatformAdminGuard, { provide: APP_GUARD, useClass: SessionGuard }],
 })
 export class AuthApiModule {}

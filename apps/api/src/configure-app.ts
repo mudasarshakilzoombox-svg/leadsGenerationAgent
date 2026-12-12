@@ -26,11 +26,14 @@ export function configureApp(app: NestExpressApplication, env: ApiEnv): void {
   app.useBodyParser('json', { limit: '1mb' });
   app.useBodyParser('urlencoded', { limit: '64kb', extended: false });
 
-  // Health endpoints stay unversioned for load balancers and uptime monitors.
+  // Health endpoints stay unversioned for load balancers and uptime monitors; so do unsubscribe links.
   app.setGlobalPrefix(API_PREFIX, {
     exclude: [
       { path: 'health/live', method: RequestMethod.GET },
       { path: 'health/ready', method: RequestMethod.GET },
+      // Unsubscribe links sit at /u/:token on the links domain and the app host (ADR-0062).
+      { path: 'u/:token', method: RequestMethod.GET },
+      { path: 'u/:token', method: RequestMethod.POST },
     ],
   });
 

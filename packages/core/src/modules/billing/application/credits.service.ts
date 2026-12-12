@@ -129,8 +129,9 @@ export class CreditsService {
         };
 
       const { available } = await this.totals(tx);
-      const status = await this.workspaceStatus(tx, workspaceId);
-      if (!status || !SPENDABLE_STATUSES.has(status))
+      const ws = await this.workspaceStatus(tx, workspaceId);
+      // SA-02: a suspended workspace cannot spend credits (ADR-0062).
+      if (!ws || !SPENDABLE_STATUSES.has(ws.status) || ws.standing === 'SUSPENDED')
         return {
           ok: false as const,
           reason: 'SPENDING_BLOCKED' as const,
@@ -418,12 +419,15 @@ export class CreditsService {
     return { available: remaining > held ? remaining - held : 0n };
   }
 
-  /** Workspace status, read in the ledger transaction (workspaces is a global table). */
-  private async workspaceStatus(tx: LedgerTx, workspaceId: string): Promise<string | null> {
+  /** Workspace status and standing, read in the ledger transaction (a global table). */
+  private async workspaceStatus(
+    tx: LedgerTx,
+    workspaceId: string,
+  ): Promise<{ status: string; standing: string } | null> {
     const rows = await tx.$queryRaw<
-      Array<{ status: string }>
-    >`SELECT status::text AS status FROM workspaces WHERE id = ${workspaceId}::uuid`;
-    return rows[0]?.status ?? null;
+      Array<{ status: string; standing: string }>
+    >`SELECT status::text AS status, sending_standing::text AS standing FROM workspaces WHERE id = ${workspaceId}::uuid`;
+    return rows[0] ?? null;
   }
 }
 

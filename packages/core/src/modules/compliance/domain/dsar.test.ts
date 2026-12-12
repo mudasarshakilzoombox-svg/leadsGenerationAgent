@@ -93,11 +93,14 @@ describe('due dates', () => {
 });
 
 describe('suppressionStrength', () => {
-  it('ranks erasure over objection over everything else', () => {
+  it("ranks erasure over the person's own opt-outs over everything else", () => {
     expect(suppressionStrength('ERASURE_REQUEST')).toBeGreaterThan(
       suppressionStrength('OBJECTION'),
     );
-    expect(suppressionStrength('OBJECTION')).toBeGreaterThan(suppressionStrength('UNSUBSCRIBED'));
+    expect(suppressionStrength('OBJECTION')).toBe(suppressionStrength('UNSUBSCRIBED'));
+    expect(suppressionStrength('COMPLAINT')).toBe(suppressionStrength('UNSUBSCRIBED'));
+    expect(suppressionStrength('UNSUBSCRIBED')).toBeGreaterThan(suppressionStrength('MANUAL'));
+    expect(suppressionStrength('UNSUBSCRIBED')).toBeGreaterThan(suppressionStrength('HARD_BOUNCE'));
     expect(suppressionStrength('INVALID_ADDRESS')).toBe(suppressionStrength('MANUAL'));
   });
 });

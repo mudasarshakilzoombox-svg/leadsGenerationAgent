@@ -101,6 +101,11 @@ export const ROLE_KEY_VALUES = ['OWNER', 'ADMIN', 'MEMBER', 'READ_ONLY'] as cons
 export const RoleKeySchema = z.enum(ROLE_KEY_VALUES);
 export type RoleKeyValue = z.infer<typeof RoleKeySchema>;
 
+/** Account standing (SA-02, ADR-0062): set by Super Admins or the daily auto-flag. */
+export const SENDING_STANDINGS = ['GOOD', 'WARNING', 'RESTRICTED', 'SUSPENDED'] as const;
+export const SendingStandingSchema = z.enum(SENDING_STANDINGS);
+export type SendingStanding = z.infer<typeof SendingStandingSchema>;
+
 export const MembershipSummarySchema = z.object({
   membershipId: z.uuid(),
   workspace: z.object({
@@ -111,6 +116,11 @@ export const MembershipSummarySchema = z.object({
     planKey: z.string(),
     /** Set while the workspace is PENDING_DELETION (PRD WS-07): the shell shows a restore banner. */
     purgeAfter: z.iso.datetime().nullable().optional(),
+    /** Account standing and its reason (SA-02): the shell shows a banner unless GOOD. */
+    sendingStanding: SendingStandingSchema.optional(),
+    standingReason: z.string().nullable().optional(),
+    /** A platform kill switch stops this workspace's sending (SA-03). */
+    sendingPaused: z.boolean().optional(),
   }),
   roleKey: RoleKeySchema,
   permissions: z.array(z.string()),

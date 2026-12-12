@@ -200,3 +200,28 @@ export function evaluateLaunchChecks(input: LaunchCheckInput): LaunchCheckResult
   const ready = checks.every((c) => !(c.blocking && c.status === 'FAIL'));
   return { ready, checks, firstDayVolume: volume };
 }
+
+/**
+ * The launch checks that still apply when a paused campaign resumes (SND-07, ADR-0062): footer,
+ * standing, a healthy sender with passing DNS and a free campaign slot. Leads, drafts, sequence
+ * and credits were checked at launch, and nothing approved can change while paused
+ * (`editableIn('PAUSED').config` is false), so a resume needs no new approval.
+ */
+export const RESUME_CHECK_IDS: readonly LaunchCheckId[] = [
+  'PHYSICAL_ADDRESS',
+  'PRIVACY_NOTICE',
+  'WORKSPACE_STANDING',
+  'HEALTHY_MAILBOX',
+  'DNS_AUTH',
+  'ACTIVE_CAMPAIGN_LIMIT',
+];
+
+export function evaluateResumeChecks(input: LaunchCheckInput): LaunchCheckResult {
+  const all = evaluateLaunchChecks(input);
+  const checks = all.checks.filter((c) => RESUME_CHECK_IDS.includes(c.id));
+  return {
+    ready: checks.every((c) => !(c.blocking && c.status === 'FAIL')),
+    checks,
+    firstDayVolume: all.firstDayVolume,
+  };
+}

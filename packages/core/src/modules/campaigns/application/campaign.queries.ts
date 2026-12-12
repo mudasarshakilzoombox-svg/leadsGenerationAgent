@@ -39,6 +39,7 @@ export class CampaignQueries {
         approvedAt: true,
         generationPausedReason: true,
         generationPausedAt: true,
+        pausedReason: true,
         rowVersion: true,
         createdAt: true,
         updatedAt: true,
@@ -179,6 +180,7 @@ export class CampaignQueries {
         row.generationPausedReason === 'OUT_OF_CREDITS' && row.generationPausedAt
           ? { reason: 'OUT_OF_CREDITS', since: row.generationPausedAt.toISOString() }
           : null,
+      pausedReason: row.status === 'PAUSED' ? row.pausedReason : null,
       launchedAt: row.launchedAt?.toISOString() ?? null,
       approvedAt: row.approvedAt?.toISOString() ?? null,
       createdByUserId: row.createdByUserId,
@@ -209,6 +211,10 @@ export class CampaignQueries {
         id: true,
         status: true,
         enrolledAt: true,
+        currentStepOrder: true,
+        lastSentAt: true,
+        stopReason: true,
+        lastBlockReason: true,
         contact: {
           select: {
             id: true,
@@ -237,6 +243,10 @@ export class CampaignQueries {
         },
         lead: r.lead,
         mailbox: r.inboxConnection,
+        stepsSent: r.currentStepOrder,
+        lastSentAt: r.lastSentAt?.toISOString() ?? null,
+        stopReason: r.stopReason,
+        lastBlockReason: r.lastBlockReason,
       })),
       nextCursor: page.nextCursor,
     };

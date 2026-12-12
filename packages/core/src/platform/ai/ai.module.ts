@@ -1,6 +1,7 @@
 import { type DynamicModule, Module } from '@nestjs/common';
 import { APP_CONFIG } from '../../config/config.module.js';
 import type { BaseServerEnv } from '../../config/env.js';
+import { KillSwitches } from '../kill-switches/kill-switches.js';
 import { RateLimiter } from '../rate-limit/rate-limiter.js';
 import { AiRunRecorder } from './ai-run-recorder.js';
 import { type AiConfig, loadAiConfig, routedProviders } from './config.js';
@@ -66,16 +67,18 @@ export class AiModule {
       },
       {
         provide: AiActionPipeline,
-        inject: [APP_CONFIG, AI_CONFIG, AiGateway, AiRunRecorder, RateLimiter],
+        inject: [APP_CONFIG, AI_CONFIG, AiGateway, AiRunRecorder, RateLimiter, KillSwitches],
         useFactory: (
           env: BaseServerEnv,
           config: AiConfig,
           gateway: AiGateway,
           recorder: AiRunRecorder,
           limiter: RateLimiter,
+          killSwitches: KillSwitches,
         ) =>
           new AiActionPipeline(config, gateway, recorder, {
             globalDisabled: env.AI_DISABLED,
+            killSwitches,
             rateLimiter: limiter,
           }),
       },

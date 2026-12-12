@@ -45,11 +45,13 @@ export function isAllowedReceivedAt(receivedAt: Date, now: Date): boolean {
 }
 
 /**
- * How strongly a suppression records the person's own wish (ADR-0059): an erasure outranks an
- * objection, which outranks every other reason. A write never replaces a stronger reason.
+ * How strongly a suppression records the person's own wish (ADR-0059, ADR-0062): an erasure
+ * outranks an objection, an unsubscribe or a complaint, which outrank every other reason. A write
+ * never replaces a stronger reason, so an unsubscribe upgrades a manual or bounce entry to one
+ * that cannot be removed, and nothing downgrades it.
  */
 export function suppressionStrength(reason: SuppressionReason): number {
   if (reason === 'ERASURE_REQUEST') return 2;
-  if (reason === 'OBJECTION') return 1;
+  if (reason === 'OBJECTION' || reason === 'UNSUBSCRIBED' || reason === 'COMPLAINT') return 1;
   return 0;
 }

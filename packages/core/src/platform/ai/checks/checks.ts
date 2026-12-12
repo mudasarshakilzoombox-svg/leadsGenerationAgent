@@ -13,11 +13,14 @@ const pass = (id: string): CheckResult => ({ id, outcome: 'PASS' });
 export function checkKillSwitch(opts: {
   globalDisabled: boolean;
   taskDisabled: boolean;
+  /** A Super Admin switch or a suspended workspace (ADR-0062), as KillSwitches.aiBlocked says. */
+  switchDetail?: string | null;
 }): CheckResult {
   if (opts.globalDisabled)
     return { id: 'AIC-PRE-03', outcome: 'BLOCK', detail: 'ai.disabled (global)' };
   if (opts.taskDisabled)
     return { id: 'AIC-PRE-03', outcome: 'BLOCK', detail: 'ai.disabled (task)' };
+  if (opts.switchDetail) return { id: 'AIC-PRE-03', outcome: 'BLOCK', detail: opts.switchDetail };
   return pass('AIC-PRE-03');
 }
 

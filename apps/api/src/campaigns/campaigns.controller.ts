@@ -26,6 +26,9 @@ import {
   type RemoveEnrollmentsRequest,
   RemoveEnrollmentsRequestSchema,
   type ReplaceSequenceRequest,
+  type StopEnrollmentsRequest,
+  StopEnrollmentsRequestSchema,
+  type StopEnrollmentsResult,
   ReplaceSequenceRequestSchema,
   type UpdateCampaignRequest,
   UpdateCampaignRequestSchema,
@@ -180,6 +183,19 @@ export class CampaignsController {
     @Meta() meta: RequestMeta,
   ): Promise<{ removed: number }> {
     return this.enrollments.remove(access, campaignId, body, meta);
+  }
+
+  /** SND-07: stop live leads by hand (≤ 500 ids); returns `{updated, skipped}`. */
+  @Post(':campaignId/enrollments/stop')
+  @RequirePermission('campaigns.edit')
+  @HttpCode(200)
+  stop(
+    @Param('campaignId', UuidParamPipe) campaignId: string,
+    @Body(new ZodValidationPipe(StopEnrollmentsRequestSchema)) body: StopEnrollmentsRequest,
+    @CurrentAccess() access: WorkspaceAccess,
+    @Meta() meta: RequestMeta,
+  ): Promise<StopEnrollmentsResult> {
+    return this.enrollments.stop(access, campaignId, body, meta);
   }
 }
 

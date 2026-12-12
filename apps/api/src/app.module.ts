@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { APP_FILTER } from '@nestjs/core';
 import {
+  AdminModule,
   type ApiEnv,
   AppConfigModule,
   DatabaseModule,
@@ -54,6 +55,7 @@ export class AppModule implements NestModule {
         ScoringModule.forRoot(),
         MailboxesModule.forRoot(),
         CampaignsModule.forRoot(),
+        AdminModule.forRoot(),
         HealthModule,
         SystemModule,
         AuthApiModule,

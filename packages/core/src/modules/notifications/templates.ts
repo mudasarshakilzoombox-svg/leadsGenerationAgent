@@ -183,6 +183,39 @@ function content(template: EmailTemplate, d: TemplateData): Content {
         ],
         action: { label: 'Buy credits', link: d.link! },
       };
+    case 'campaign.auto_paused':
+      return {
+        subject: `Campaign paused: ${d.campaignName ?? 'a campaign'}`,
+        paragraphs: [
+          hello,
+          `The campaign "${d.campaignName ?? ''}" in ${d.workspaceName ?? 'your workspace'} was paused automatically: ${d.statusLabel ?? 'it needs attention'}.`,
+          ...(d.reasonText ? [d.reasonText] : []),
+          'No emails are sent from this campaign while it is paused.',
+        ],
+        action: { label: 'Open campaign', link: d.link! },
+      };
+    case 'workspace.standing_changed':
+      return {
+        subject: `Sending standing for ${d.workspaceName ?? 'your workspace'}: ${d.statusLabel ?? ''}`,
+        paragraphs: [
+          hello,
+          `The sending standing of ${d.workspaceName ?? 'your workspace'} is now: ${d.statusLabel ?? ''}.`,
+          ...(d.reasonText ? [`Reason: ${d.reasonText}`] : []),
+          ...(d.comment ? [d.comment] : []),
+        ],
+        action: { label: 'Open campaigns', link: d.link! },
+        footer: 'Questions about this change? Reply to this email.',
+      };
+    case 'admin.workspace_flagged':
+      return {
+        subject: `Workspace flagged: ${d.workspaceName ?? ''}`,
+        paragraphs: [
+          hello,
+          `The workspace ${d.workspaceName ?? ''} was flagged automatically and its standing is now ${d.statusLabel ?? 'Warning'}.`,
+          ...(d.reasonText ? [`Reason: ${d.reasonText}`] : []),
+          'Review it and change the standing with the admin:standing command if needed.',
+        ],
+      };
     case 'workspace.invitation':
       return {
         subject: `${d.inviterName ?? 'A teammate'} invited you to ${d.workspaceName} on ${APP_NAME}`,

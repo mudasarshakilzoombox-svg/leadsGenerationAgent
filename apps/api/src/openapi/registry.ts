@@ -24,6 +24,14 @@ import {
   GenerateDraftsResultSchema,
   LaunchChecksSchema,
   LaunchResultSchema,
+  KillSwitchListQuerySchema,
+  KillSwitchSchema,
+  SetKillSwitchRequestSchema,
+  SetKillSwitchResultSchema,
+  SetStandingRequestSchema,
+  SetStandingResultSchema,
+  StopEnrollmentsRequestSchema,
+  StopEnrollmentsResultSchema,
   RegenerateDraftRequestSchema,
   RejectLaunchRequestSchema,
   ConnectSmtpImapRequestSchema,
@@ -213,6 +221,7 @@ export type Tag =
   | 'Mailboxes'
   | 'Campaigns'
   | 'Drafts'
+  | 'Admin'
   | 'System';
 
 export interface RouteDoc {
@@ -1257,6 +1266,12 @@ export const ROUTE_DOCS: Record<string, RouteDoc> = {
     body: RemoveEnrollmentsRequestSchema,
     response: RemovedCountSchema,
   },
+  'POST workspaces/:workspaceId/campaigns/:campaignId/enrollments/stop': {
+    tag: 'Campaigns',
+    summary: 'Stop live leads by hand (SND-07); returns updated and skipped counts',
+    body: StopEnrollmentsRequestSchema,
+    response: StopEnrollmentsResultSchema,
+  },
 
   // ---- Drafts and launch approval (P3.3: CAM-04/05, APR-01 to APR-04, ADR-0058)
   'GET workspaces/:workspaceId/campaigns/:campaignId/drafts/summary': {
@@ -1322,6 +1337,23 @@ export const ROUTE_DOCS: Record<string, RouteDoc> = {
     response: LaunchResultSchema,
     ifMatch: true,
   },
+  'GET workspaces/:workspaceId/campaigns/:campaignId/resume-checks': {
+    tag: 'Campaigns',
+    summary: 'Run the resume checks (SND-07)',
+    response: LaunchChecksSchema,
+  },
+  'POST workspaces/:workspaceId/campaigns/:campaignId/pause': {
+    tag: 'Campaigns',
+    summary: 'Pause an Active campaign; queued sends are released (SND-07)',
+    response: LaunchResultSchema,
+    ifMatch: true,
+  },
+  'POST workspaces/:workspaceId/campaigns/:campaignId/resume': {
+    tag: 'Campaigns',
+    summary: 'Resume a Paused campaign after the resume checks (SND-07)',
+    response: LaunchResultSchema,
+    ifMatch: true,
+  },
   'POST workspaces/:workspaceId/campaigns/:campaignId/submit-for-approval': {
     tag: 'Campaigns',
     summary: 'Ask an Owner or Admin to approve the launch',
@@ -1347,6 +1379,46 @@ export const ROUTE_DOCS: Record<string, RouteDoc> = {
   },
 
   // ---- System
+  // ---- Unsubscribe links (SND-05, ADR-0062): HTML pages on the links domain and the app host
+  'GET u/:token': {
+    tag: 'Compliance',
+    summary: 'Unsubscribe confirmation page (changes nothing; 400 for an invalid link)',
+    response: 'html',
+    unversioned: true,
+  },
+  'POST u/:token': {
+    tag: 'Compliance',
+    summary:
+      'Unsubscribe: the page form or an RFC 8058 one-click request (List-Unsubscribe=One-Click)',
+    response: 'html',
+    unversioned: true,
+  },
+
+  // ---- Super Admin (SA-02, SA-03; ADR-0062): denied in staging and production until MFA
+  'GET admin/kill-switches': {
+    tag: 'Admin',
+    summary: 'Active kill switches (all with includeCleared=true)',
+    query: KillSwitchListQuerySchema,
+    response: z.object({ data: z.array(KillSwitchSchema) }),
+  },
+  'POST admin/kill-switches': {
+    tag: 'Admin',
+    summary: 'Set a kill switch (sending, AI or provider); audited',
+    body: SetKillSwitchRequestSchema,
+    response: SetKillSwitchResultSchema,
+  },
+  'DELETE admin/kill-switches/:killSwitchId': {
+    tag: 'Admin',
+    summary: 'Clear a kill switch; audited',
+    response: z.object({ killSwitch: KillSwitchSchema }),
+  },
+  'PATCH admin/workspaces/:targetWorkspaceId/standing': {
+    tag: 'Admin',
+    summary: "Change a workspace's sending standing; SUSPENDED pauses its campaigns",
+    body: SetStandingRequestSchema,
+    response: SetStandingResultSchema,
+  },
+
   'GET health/live': {
     tag: 'System',
     summary: 'Liveness',

@@ -46,6 +46,11 @@ describe('utils', () => {
   it('strips query strings', () => {
     expect(stripQuery('/auth/verify?token=abc')).toBe('/auth/verify');
     expect(stripQuery('/health/live')).toBe('/health/live');
+    expect(stripQuery('/u/k1.abc.def')).toBe('/u/[token]');
+    expect(stripQuery('https://links.example/u/k1.abc.def?x=1')).toBe(
+      'https://links.example/u/[token]',
+    );
+    expect(stripQuery('/api/v1/users/u1')).toBe('/api/v1/users/u1');
   });
 
   it('validates request ids', () => {

@@ -3,7 +3,8 @@ import type { INestApplicationContext } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { QUEUE_NAMES } from '@lga/contracts';
 import {
-  CampaignEmailLimitResumeReconciler,
+  BounceProcessor,
+  CampaignAutoPauseResumeReconciler,
   CampaignScheduler,
   createTenantClient,
   DraftGenerationDueReconciler,
@@ -12,6 +13,12 @@ import {
   EmailSendOrphansReconciler,
   EmailSendStuckReconciler,
   FakeMailboxProvider,
+  KillSwitchAdmin,
+  KillSwitches,
+  StandingAdmin,
+  UnsubscribeService,
+  UnsubscribeTokens,
+  WorkspaceStandingFlagReconciler,
   loadWorkerEnv,
   MAILBOX_PROVIDER,
   MailboxCredentials,
@@ -609,12 +616,12 @@ describe('send engine worker', () => {
       await prisma.campaignRecipient.findUniqueOrThrow({ where: { id: l.recipientId } }),
     ).toMatchObject({ status: 'ACTIVE', lastBlockReason: 'SP-11:EMAIL_LIMIT_REACHED' });
 
-    await app.get(CampaignEmailLimitResumeReconciler).run();
+    await app.get(CampaignAutoPauseResumeReconciler).run();
     expect((await prisma.campaign.findUniqueOrThrow({ where: { id: t.campaignId } })).status).toBe(
       'PAUSED',
     );
     await prisma.entitlement.deleteMany({ where: { workspaceId: t.workspaceId } });
-    await app.get(CampaignEmailLimitResumeReconciler).run();
+    await app.get(CampaignAutoPauseResumeReconciler).run();
     expect(await prisma.campaign.findUniqueOrThrow({ where: { id: t.campaignId } })).toMatchObject({
       status: 'ACTIVE',
       pausedReason: null,
@@ -675,10 +682,12 @@ describe('send engine worker', () => {
 
   it('sends nothing while OUTREACH_SENDING is off (SP-02 global kill switch)', async () => {
     const off = { ...env, OUTREACH_SENDING: 'off' as const };
+    const offSwitches = new KillSwitches(prisma, off);
     const offScheduler = new CampaignScheduler(
       prisma,
       app.get(EmailAllowance),
       app.get(SendJobs),
+      offSwitches,
       app.get(REDIS),
       off,
       quiet,
@@ -694,9 +703,9 @@ describe('send engine worker', () => {
       | 'mime'
       | 'allowance'
       | 'suppression'
-      | 'suppressionWriter'
       | 'mailboxStatus'
-      | 'unsubscribe',
+      | 'unsubscribe'
+      | 'bounces',
       never
     >;
     const offSender = new OutboundSender(
@@ -706,17 +715,338 @@ describe('send engine worker', () => {
       deps.mime,
       deps.allowance,
       deps.suppression,
-      deps.suppressionWriter,
       deps.mailboxStatus,
       deps.unsubscribe,
+      offSwitches,
+      deps.bounces,
       off,
       quiet,
     );
     expect(await offSender.send(ref(t, l.recipientId))).toBe('blocked');
     expect(
       await prisma.campaignRecipient.findUniqueOrThrow({ where: { id: l.recipientId } }),
-    ).toMatchObject({ lastBlockReason: 'SP-02:KILL_SWITCH', status: 'ACTIVE' });
+    ).toMatchObject({ lastBlockReason: 'SP-02:KILL_SWITCH:GLOBAL', status: 'ACTIVE' });
     expect(await outbound(l.recipientId)).toHaveLength(0);
+  });
+
+  // ---- P3.5: compliance part 2 (SND-05, SND-06, SND-07, SA-02, SA-03; ADR-0062)
+
+  const smtpReject = (responseCode: number, enhancedStatus: string) => ({
+    kind: 'failure' as const,
+    failure: {
+      transport: 'SMTP' as const,
+      stage: 'ENVELOPE' as const,
+      responseCode,
+      enhancedStatus,
+      code: null,
+      noReply: false,
+    },
+  });
+
+  it('an unsubscribe after scheduling stops the queued send (SND-05)', async () => {
+    const t = await tenant('unsub', { steps: 1 });
+    const l = await lead(t, { scheduled: true });
+    const token = app
+      .get(UnsubscribeTokens)
+      .issue({ workspaceId: t.workspaceId, contactId: l.contactId, campaignId: t.campaignId });
+    await app.get(UnsubscribeService).apply(token, 'ONE_CLICK', {});
+    // The slot was released with the enrollment; the queued job finds nothing to send.
+    expect(await sender.send(ref(t, l.recipientId))).not.toBe('sent');
+    expect(await outbound(l.recipientId)).toHaveLength(0);
+    expect(
+      await prisma.campaignRecipient.findUniqueOrThrow({ where: { id: l.recipientId } }),
+    ).toMatchObject({ status: 'UNSUBSCRIBED', scheduledSendAt: null });
+  });
+
+  it('hard bounces past the threshold pause the campaign and never auto-resume (SND-06)', async () => {
+    const t = await tenant('bounces', { steps: 1 });
+    const leads: Array<Awaited<ReturnType<typeof lead>>> = [];
+    for (let i = 0; i < 4; i++) leads.push(await lead(t, { scheduled: true }));
+    for (const [i, l] of leads.entries()) {
+      fake.scriptSends(t.mailboxId, smtpReject(550, '5.1.1'));
+      expect(await sender.send(ref(t, l.recipientId))).toBe('failed');
+      const campaign = await prisma.campaign.findUniqueOrThrow({ where: { id: t.campaignId } });
+      // Four hard bounces pause at any volume; three do not.
+      expect(campaign.status).toBe(i < 3 ? 'ACTIVE' : 'PAUSED');
+    }
+    expect(await prisma.campaign.findUniqueOrThrow({ where: { id: t.campaignId } })).toMatchObject({
+      status: 'PAUSED',
+      pausedReason: 'BOUNCE_THRESHOLD',
+    });
+    const contact = await prisma.contact.findUniqueOrThrow({ where: { id: leads[0]!.contactId } });
+    expect(contact.emailStatus).toBe('INVALID');
+    expect(
+      await prisma.suppression.count({
+        where: { workspaceId: t.workspaceId, reason: 'HARD_BOUNCE' },
+      }),
+    ).toBe(4);
+    // Audited (the running worker delivers the campaign.auto_paused email itself).
+    expect(
+      await prisma.auditLog.findFirst({
+        where: {
+          workspaceId: t.workspaceId,
+          action: 'campaign.auto_paused',
+          targetId: t.campaignId,
+        },
+      }),
+    ).toMatchObject({ actorType: 'SYSTEM' });
+    await app.get(CampaignAutoPauseResumeReconciler).run();
+    expect((await prisma.campaign.findUniqueOrThrow({ where: { id: t.campaignId } })).status).toBe(
+      'PAUSED',
+    );
+  });
+
+  it('the DSN hook: hard suppresses, a first soft bounce resends once, a second stops (SND-06)', async () => {
+    // Two steps, so the lead is still mid-sequence when the report arrives.
+    const t = await tenant('dsn', { steps: 2 });
+    const bounces = app.get(BounceProcessor);
+    const sent = async () => {
+      const l = await lead(t, { scheduled: true });
+      expect(await sender.send(ref(t, l.recipientId))).toBe('sent');
+      const [m] = await outbound(l.recipientId);
+      return { ...l, rfcMessageId: m!.rfcMessageId };
+    };
+    const dsn = (l: { email: string; rfcMessageId: string }, status: string, n: string) =>
+      bounces.recordDsn(
+        {
+          workspaceId: t.workspaceId,
+          rfcMessageId: l.rfcMessageId,
+          recipient: l.email,
+          status,
+          action: 'failed',
+          dsnMessageId: `<dsn-${n}-${suffix}@mailer.test>`,
+        },
+        new Date(),
+      );
+
+    const hard = await sent();
+    expect(await dsn(hard, '5.1.1', 'h1')).toBe('HARD');
+    expect(await dsn(hard, '5.1.1', 'h1')).toBe('HARD');
+    expect(
+      await prisma.campaignRecipient.findUniqueOrThrow({ where: { id: hard.recipientId } }),
+    ).toMatchObject({ status: 'BOUNCED' });
+    expect(
+      await prisma.messageEvent.count({
+        where: { workspaceId: t.workspaceId, recipientId: hard.recipientId, type: 'BOUNCED' },
+      }),
+    ).toBe(1);
+
+    const soft = await sent();
+    expect(await dsn(soft, '4.2.2', 's1')).toBe('SOFT_RETRY');
+    const retry = await prisma.campaignRecipient.findUniqueOrThrow({
+      where: { id: soft.recipientId },
+    });
+    expect(retry).toMatchObject({ status: 'ACTIVE', currentStepOrder: 0 });
+    expect(retry.nextActionAt!.getTime()).toBeGreaterThan(Date.now() + 23 * 60 * 60_000);
+    // The resend goes out (exactly-once key freed by the FAILED first message).
+    await prisma.campaignRecipient.update({
+      where: { id: soft.recipientId },
+      data: { scheduledSendAt: new Date() },
+    });
+    expect(await sender.send(ref(t, soft.recipientId))).toBe('sent');
+    const second = (await outbound(soft.recipientId)).at(-1)!;
+    expect(await dsn({ email: soft.email, rfcMessageId: second.rfcMessageId }, '4.2.2', 's2')).toBe(
+      'SOFT_FAILED',
+    );
+    expect(
+      await prisma.campaignRecipient.findUniqueOrThrow({ where: { id: soft.recipientId } }),
+    ).toMatchObject({ status: 'STOPPED', stopReason: 'soft_bounce_failed' });
+    expect(
+      await prisma.suppression.count({
+        where: { workspaceId: t.workspaceId, emailNormalized: soft.email },
+      }),
+    ).toBe(0);
+
+    expect(
+      await bounces.recordDsn(
+        {
+          workspaceId: t.workspaceId,
+          rfcMessageId: '<unknown@x.test>',
+          recipient: 'x@x.test',
+          status: '5.1.1',
+          action: 'failed',
+          dsnMessageId: `<dsn-u-${suffix}@mailer.test>`,
+        },
+        new Date(),
+      ),
+    ).toBe('NOT_FOUND');
+  });
+
+  it('kill switches stop sends at the claim and release when cleared (SA-03)', async () => {
+    const t = await tenant('switches', { steps: 1 });
+    const admin = app.get(KillSwitchAdmin);
+    for (const scope of ['SENDING_GLOBAL', 'SENDING_WORKSPACE', 'SENDING_MAILBOX'] as const) {
+      const l = await lead(t, { scheduled: true });
+      const { killSwitch } = await admin.set(
+        {
+          scope,
+          workspaceId: scope === 'SENDING_GLOBAL' ? null : t.workspaceId,
+          target: scope === 'SENDING_MAILBOX' ? t.mailboxId : null,
+          reason: 'integration test',
+        },
+        null,
+        {},
+      );
+      try {
+        expect(await sender.send(ref(t, l.recipientId))).toBe('blocked');
+        expect(
+          (await prisma.campaignRecipient.findUniqueOrThrow({ where: { id: l.recipientId } }))
+            .lastBlockReason,
+        ).toBe(`SP-02:KILL_SWITCH:${scope.replace('SENDING_', '')}`);
+      } finally {
+        await admin.clear(killSwitch.id, null, {});
+      }
+      await prisma.campaignRecipient.update({
+        where: { id: l.recipientId },
+        data: { scheduledSendAt: new Date() },
+      });
+      expect(await sender.send(ref(t, l.recipientId))).toBe('sent');
+    }
+    expect(
+      await prisma.auditLog.count({
+        where: {
+          action: { in: ['killswitch.set', 'killswitch.cleared'] },
+          workspaceId: t.workspaceId,
+        },
+      }),
+    ).toBe(4);
+  });
+
+  it('AI and provider switches, and a suspension, block AI tasks and provider calls (SA-03)', async () => {
+    const t = await tenant('ai-switch', { steps: 1 });
+    const admin = app.get(KillSwitchAdmin);
+    const reader = app.get(KillSwitches);
+    const task = await admin.set(
+      { scope: 'AI_TASK', target: 'draft.generate', reason: 'bad outputs' },
+      null,
+      {},
+    );
+    const provider = await admin.set(
+      { scope: 'PROVIDER', target: 'hunter', reason: 'provider incident' },
+      null,
+      {},
+    );
+    try {
+      reader.invalidate();
+      expect(await reader.aiBlocked(t.workspaceId, 'draft.generate')).toMatch(/task switch/);
+      expect(await reader.aiBlocked(t.workspaceId, 'reply.classify')).toBeNull();
+      expect(await reader.providerDisabled('hunter')).toBe(true);
+      expect(await reader.providerDisabled('millionverifier')).toBe(false);
+    } finally {
+      await admin.clear(task.killSwitch.id, null, {});
+      await admin.clear(provider.killSwitch.id, null, {});
+    }
+    await prisma.workspace.update({
+      where: { id: t.workspaceId },
+      data: { sendingStanding: 'SUSPENDED' },
+    });
+    reader.invalidate();
+    expect(await reader.aiBlocked(t.workspaceId, 'draft.generate')).toBe('workspace suspended');
+    // Reply classification is free and essential: never blocked by a suspension.
+    expect(await reader.aiBlocked(t.workspaceId, 'reply.classify')).toBeNull();
+  });
+
+  it('a suspension pauses campaigns, refuses credits and resumes when lifted (SA-02)', async () => {
+    const t = await tenant('suspend', { steps: 1 });
+    const l = await lead(t, { scheduled: true });
+    const standing = app.get(StandingAdmin);
+    const result = await standing.set(
+      { workspaceId: t.workspaceId, standing: 'SUSPENDED', reason: 'abuse', actorUserId: null },
+      {},
+    );
+    expect(result).toMatchObject({ changed: true, campaignsPaused: 1 });
+    expect(await prisma.campaign.findUniqueOrThrow({ where: { id: t.campaignId } })).toMatchObject({
+      status: 'PAUSED',
+      pausedReason: 'WORKSPACE_SUSPENDED',
+    });
+    expect(await sender.send(ref(t, l.recipientId))).not.toBe('sent');
+    expect(await outbound(l.recipientId)).toHaveLength(0);
+    await app.get(CampaignAutoPauseResumeReconciler).run();
+    expect((await prisma.campaign.findUniqueOrThrow({ where: { id: t.campaignId } })).status).toBe(
+      'PAUSED',
+    );
+    await standing.set(
+      { workspaceId: t.workspaceId, standing: 'GOOD', reason: 'reviewed', actorUserId: null },
+      {},
+    );
+    await app.get(CampaignAutoPauseResumeReconciler).run();
+    expect(await prisma.campaign.findUniqueOrThrow({ where: { id: t.campaignId } })).toMatchObject({
+      status: 'ACTIVE',
+      pausedReason: null,
+    });
+  });
+
+  it('RESTRICTED halves the mailbox cap in the scheduler (SA-02)', async () => {
+    const t = await tenant('restricted', { steps: 1 });
+    await prisma.inboxConnection.update({ where: { id: t.mailboxId }, data: { dailyLimit: 4 } });
+    await prisma.workspace.update({
+      where: { id: t.workspaceId },
+      data: { sendingStanding: 'RESTRICTED', standingReason: 'test' },
+    });
+    const leads: Array<Awaited<ReturnType<typeof lead>>> = [];
+    for (let i = 0; i < 4; i++) leads.push(await lead(t));
+    const rows = await waitFor(
+      async () => {
+        await scheduler.tick();
+        return prisma.campaignRecipient.findMany({
+          where: { id: { in: leads.map((x) => x.recipientId) } },
+        });
+      },
+      (r) => r.filter((x) => x.scheduledSendAt !== null || x.lastSentAt !== null).length >= 2,
+      10_000,
+    );
+    // Give the tick a little longer, then check nothing beyond half the cap was scheduled today.
+    await scheduler.tick();
+    const scheduledOrSent = (
+      await prisma.campaignRecipient.findMany({
+        where: { id: { in: rows.map((x) => x.id) } },
+      })
+    ).filter((x) => x.scheduledSendAt !== null || x.lastSentAt !== null);
+    expect(scheduledOrSent).toHaveLength(2);
+  });
+
+  it('flags a GOOD workspace with too many hard bounces as WARNING (SA-02 auto-flag)', async () => {
+    const t = await tenant('flag', { steps: 1 });
+    const l = await lead(t);
+    const step = t.stepIds[0]!;
+    const conversation = await prisma.conversation.create({
+      data: {
+        workspaceId: t.workspaceId,
+        inboxConnectionId: t.mailboxId,
+        contactId: l.contactId,
+        subject: 'Flag',
+        lastMessageAt: new Date(),
+      },
+    });
+    const rows = Array.from({ length: 60 }, (_, i) => ({
+      workspaceId: t.workspaceId,
+      conversationId: conversation.id,
+      inboxConnectionId: t.mailboxId,
+      contactId: l.contactId,
+      direction: 'OUTBOUND' as const,
+      status: i < 4 ? ('FAILED' as const) : ('SENT' as const),
+      bounceType: i < 4 ? ('HARD' as const) : null,
+      sentAt: i < 4 ? null : new Date(),
+      subject: 'x',
+      fromEmail: 'sam@brightdesk.test',
+      toEmails: [`p${i}@prospect.test`],
+      rfcMessageId: `<flag-${i}-${suffix}@brightdesk.test>`,
+    }));
+    // 4 of 60 = 6.7% > 5%.
+    await prisma.message.createMany({ data: rows });
+    void step;
+    const report = await app.get(WorkspaceStandingFlagReconciler).flag(new Date());
+    expect(report.acted).toBeGreaterThanOrEqual(1);
+    expect(
+      await prisma.workspace.findUniqueOrThrow({ where: { id: t.workspaceId } }),
+    ).toMatchObject({ sendingStanding: 'WARNING' });
+    // Never changes it again, and never restores it.
+    await app.get(WorkspaceStandingFlagReconciler).flag(new Date());
+    expect(
+      await prisma.auditLog.count({
+        where: { workspaceId: t.workspaceId, action: 'workspace.standing_changed' },
+      }),
+    ).toBe(1);
   });
 
   it('never writes step-1 drafts automatically (owner decision 2026-12-09)', async () => {

@@ -35,11 +35,17 @@ export type SendBlockReason =
 
 /**
  * A finer cause where the action depends on it:
+ * - SP-01: `SUSPENDED` (the campaign pauses until the standing changes, ADR-0062);
+ * - SP-02: `GLOBAL`, `WORKSPACE`, `MAILBOX` (which switch);
  * - SP-06: `STALE` (re-verify, then send), `CATCH_ALL_CAP` (wait for tomorrow), `NOT_SENDABLE`;
  * - SP-10: `NOT_CONNECTED`, `DAILY_CAP`, `OUTSIDE_WINDOW`;
  * - SP-12: `TOTAL`, `DAY`.
  */
 export type SendBlockDetail =
+  | 'SUSPENDED'
+  | 'GLOBAL'
+  | 'WORKSPACE'
+  | 'MAILBOX'
   | 'STALE'
   | 'CATCH_ALL_CAP'
   | 'NOT_SENDABLE'
@@ -139,13 +145,17 @@ export const SEND_CHECKS: readonly [SendCheckId, Check][] = [
         (w.status === 'TRIALING' && !trialOver) ||
         w.status === 'ACTIVE' ||
         (w.status === 'PAST_DUE' && !w.pastDueGraceOver);
-      return statusOk && w.standing !== 'SUSPENDED' ? null : block('SP-01', 'WORKSPACE_BLOCKED');
+      if (w.standing === 'SUSPENDED') return block('SP-01', 'WORKSPACE_BLOCKED', 'SUSPENDED');
+      return statusOk ? null : block('SP-01', 'WORKSPACE_BLOCKED');
     },
   ],
   [
     'SP-02',
-    ({ killSwitches: k }) =>
-      k.global || k.workspace || k.mailbox ? block('SP-02', 'KILL_SWITCH') : null,
+    ({ killSwitches: k }) => {
+      if (k.global) return block('SP-02', 'KILL_SWITCH', 'GLOBAL');
+      if (k.workspace) return block('SP-02', 'KILL_SWITCH', 'WORKSPACE');
+      return k.mailbox ? block('SP-02', 'KILL_SWITCH', 'MAILBOX') : null;
+    },
   ],
   ['SP-03', (s) => (s.campaignActive && s.enrollmentActive ? null : block('SP-03', 'NOT_ACTIVE'))],
   ['SP-04', (s) => (s.replied ? block('SP-04', 'REPLIED') : null)],

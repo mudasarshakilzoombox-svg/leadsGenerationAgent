@@ -76,6 +76,7 @@ export const MODEL_SCOPES = {
   Meeting: 'tenant',
   WebhookEvent: 'system',
   AuditLog: 'tenant-optional',
+  KillSwitch: 'tenant-optional',
   BackgroundJob: 'tenant-optional',
 } as const satisfies Record<Prisma.ModelName, ModelScope>;
 

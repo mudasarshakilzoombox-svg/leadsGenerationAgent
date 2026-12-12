@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseReapplyArgs } from '../src/cli.js';
+import { parseKillSwitchArgs, parseReapplyArgs, parseStandingArgs } from '../src/cli.js';
 
 describe('compliance:reapply-erasures options', () => {
   it('parses --since, --until and --workspace', () => {
@@ -31,5 +31,67 @@ describe('compliance:reapply-erasures options', () => {
     expect(() => parseReapplyArgs(['--since', '2026-12-01', '--workspace', 'acme'])).toThrow(
       'uuid',
     );
+  });
+});
+
+const WS = '0190f0f0-0000-7000-8000-000000000001';
+
+describe('admin:kill-switch arguments (SA-03)', () => {
+  it('parses set, clear and list', () => {
+    expect(
+      parseKillSwitchArgs([
+        'set',
+        '--scope',
+        'SENDING_WORKSPACE',
+        '--workspace',
+        WS,
+        '--reason',
+        'abuse report',
+        '--actor',
+        'ops@example.test',
+      ]),
+    ).toEqual({
+      action: 'set',
+      scope: 'SENDING_WORKSPACE',
+      workspaceId: WS,
+      reason: 'abuse report',
+      actor: 'ops@example.test',
+    });
+    expect(parseKillSwitchArgs(['clear', '--id', WS, '--actor', 'ops@example.test'])).toEqual({
+      action: 'clear',
+      id: WS,
+      actor: 'ops@example.test',
+    });
+    expect(parseKillSwitchArgs(['list', '--all'])).toEqual({ action: 'list', all: true });
+  });
+  it('rejects bad input with a readable message', () => {
+    expect(() =>
+      parseKillSwitchArgs(['set', '--scope', 'NOPE', '--reason', 'x', '--actor', 'a']),
+    ).toThrow(/--scope/);
+    expect(() => parseKillSwitchArgs(['set', '--scope', 'SENDING_GLOBAL', '--actor', 'a'])).toThrow(
+      /--reason is required/,
+    );
+    expect(() => parseKillSwitchArgs(['clear', '--id', 'x', '--actor', 'a'])).toThrow(/uuid/);
+    expect(() => parseKillSwitchArgs(['toggle'])).toThrow(/set, clear or list/);
+  });
+});
+
+describe('admin:standing arguments (SA-02)', () => {
+  it('parses a standing change', () => {
+    expect(
+      parseStandingArgs([
+        '--workspace',
+        WS,
+        '--standing',
+        'SUSPENDED',
+        '--reason',
+        'spam complaints',
+        '--actor',
+        'ops@example.test',
+      ]),
+    ).toMatchObject({ workspaceId: WS, standing: 'SUSPENDED' });
+    expect(() =>
+      parseStandingArgs(['--workspace', WS, '--standing', 'BAD', '--reason', 'x', '--actor', 'a']),
+    ).toThrow(/--standing/);
   });
 });

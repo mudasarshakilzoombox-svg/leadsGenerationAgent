@@ -4,11 +4,13 @@
 // P3.4 scheduler tick and the campaign send source for the email-engine (ADR-0060).
 export * from './application/campaign-guards.js';
 export * from './application/campaigns.erasure.js';
+export * from './application/campaigns.opt-out.js';
 export * from './application/campaigns.service.js';
 export * from './application/campaign-steps.service.js';
 export * from './application/enrollments.service.js';
 export * from './application/campaign.queries.js';
 export * from './application/campaign-senders.js';
+export * from './application/campaign-suspension.js';
 export * from './application/draft-context.js';
 export * from './application/draft-generation.service.js';
 export * from './application/draft-generation.runner.js';

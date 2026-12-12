@@ -23,6 +23,48 @@ export const RECIPIENT_STATUSES = [
 ] as const;
 export type RecipientStatus = (typeof RECIPIENT_STATUSES)[number];
 
+/** Why a campaign is paused (DATABASE_DESIGN §4.7). Only these auto-resume: see ADR-0062. */
+export const CAMPAIGN_PAUSE_REASONS = [
+  'MANUAL',
+  'BOUNCE_THRESHOLD',
+  'OUT_OF_CREDITS',
+  'EMAIL_LIMIT_REACHED',
+  'NO_HEALTHY_MAILBOX',
+  'WORKSPACE_SUSPENDED',
+  'PAST_DUE',
+] as const;
+export type CampaignPauseReason = (typeof CAMPAIGN_PAUSE_REASONS)[number];
+export const CAMPAIGN_PAUSE_REASON_LABELS: Record<CampaignPauseReason, string> = {
+  MANUAL: 'Paused by a teammate',
+  BOUNCE_THRESHOLD: 'Paused: too many bounces',
+  OUT_OF_CREDITS: 'Paused: out of credits',
+  EMAIL_LIMIT_REACHED: 'Paused: email limit reached',
+  NO_HEALTHY_MAILBOX: 'Paused: no healthy mailbox',
+  WORKSPACE_SUSPENDED: 'Paused: sending suspended',
+  PAST_DUE: 'Paused: payment overdue',
+};
+/** What to do about each pause (SND-07). Shown on the campaign and in the auto-pause email. */
+export const CAMPAIGN_PAUSE_REASON_TEXT: Record<CampaignPauseReason, string> = {
+  MANUAL: 'Nothing is sent until someone resumes the campaign.',
+  BOUNCE_THRESHOLD:
+    'More than 3% of recent emails hard-bounced. Verify the remaining leads and remove bad ones, then an Owner or Admin can resume it.',
+  OUT_OF_CREDITS: 'Add credits to continue.',
+  EMAIL_LIMIT_REACHED:
+    "The workspace reached its plan's email limit. Sending resumes automatically when the limit resets.",
+  NO_HEALTHY_MAILBOX: 'Reconnect or resume a sender mailbox, then resume the campaign.',
+  WORKSPACE_SUSPENDED:
+    'Sending is suspended for this workspace. It resumes automatically when the suspension is lifted.',
+  PAST_DUE: 'Update the payment method to continue.',
+};
+/** Pause reasons that end by themselves (ADR-0062); the others need a person to resume. */
+export const AUTO_RESUMING_PAUSE_REASONS = [
+  'EMAIL_LIMIT_REACHED',
+  'WORKSPACE_SUSPENDED',
+] as const satisfies readonly CampaignPauseReason[];
+
+/** Most leads one stop request may name (SND-07). */
+export const MAX_ENROLLMENT_STOP = 500;
+
 export const STEP_INTENTS = ['INTRO', 'FOLLOW_UP', 'VALUE_ADD', 'SOCIAL_PROOF', 'BREAKUP'] as const;
 export type StepIntent = (typeof STEP_INTENTS)[number];
 export const STEP_INTENT_LABELS: Record<StepIntent, string> = {
@@ -202,6 +244,17 @@ export const RemoveEnrollmentsRequestSchema = z.strictObject({
 });
 export type RemoveEnrollmentsRequest = z.infer<typeof RemoveEnrollmentsRequestSchema>;
 
+/** POST /campaigns/:id/enrollments/stop (SND-07): stop live leads by hand. */
+export const StopEnrollmentsRequestSchema = z.strictObject({
+  enrollmentIds: z.array(id).min(1).max(MAX_ENROLLMENT_STOP),
+});
+export type StopEnrollmentsRequest = z.infer<typeof StopEnrollmentsRequestSchema>;
+export const StopEnrollmentsResultSchema = z.object({
+  updated: z.number().int(),
+  skipped: z.number().int(),
+});
+export type StopEnrollmentsResult = z.infer<typeof StopEnrollmentsResultSchema>;
+
 // ------------------------------------------------------------------------------ enrollment rules
 
 /** CAM-02 AC2: why a contact was not enrolled. Checked in this order; the first match counts. */
@@ -340,6 +393,8 @@ export const CampaignSetupSchema = z.object({
     .nullable(),
   /** Draft generation stopped for lack of credits (CAM-04 AC4), even while the campaign is a Draft. */
   generationPaused: z.object({ reason: z.literal('OUT_OF_CREDITS'), since: iso }).nullable(),
+  /** Why a Paused campaign is paused (SND-06/07, ADR-0062); null otherwise. */
+  pausedReason: z.enum(CAMPAIGN_PAUSE_REASONS).nullable().optional(),
   launchedAt: iso.nullable(),
   approvedAt: iso.nullable(),
   createdByUserId: id.nullable(),
@@ -366,6 +421,12 @@ export const CampaignEnrollmentItemSchema = z.object({
   }),
   lead: z.object({ id, tier: z.string().nullable(), score: z.number().int().nullable() }),
   mailbox: z.object({ id, emailAddress: z.string() }).nullable(),
+  /** Steps sent so far and when the last one went out (SND-07: only untouched leads can be removed). */
+  stepsSent: z.number().int().optional(),
+  lastSentAt: iso.nullable().optional(),
+  /** Why the lead ended (`manual_stop`, `unsubscribed`, ...) or what last held it (a SendPolicy code). */
+  stopReason: z.string().nullable().optional(),
+  lastBlockReason: z.string().nullable().optional(),
 });
 export type CampaignEnrollmentItem = z.infer<typeof CampaignEnrollmentItemSchema>;
 export const CampaignEnrollmentPageSchema = Page(CampaignEnrollmentItemSchema);

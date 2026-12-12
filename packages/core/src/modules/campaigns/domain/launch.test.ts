@@ -1,11 +1,14 @@
 import { DRAFT_STATUSES, type DraftStatus } from '@lga/contracts';
 import { describe, expect, it } from 'vitest';
 import {
+  bounceThresholdExceeded,
   campaignConfigHash,
+  canStopEnrollment,
   type ConfigHashInput,
   draftTransition,
   type DraftEvent,
   evaluateLaunchChecks,
+  evaluateResumeChecks,
   firstDayVolume,
   isLiveDraft,
   type LaunchCheckInput,
@@ -294,5 +297,55 @@ describe('draft state machine (CAM-04, APR-01)', () => {
       'NEEDS_REVIEW',
       'APPROVED',
     ]);
+  });
+});
+
+describe('bounceThresholdExceeded (SND-06 AC2, owner decision 2026-12-11)', () => {
+  it('judges the rate from 20 sends: above 3% pauses', () => {
+    expect(bounceThresholdExceeded({ sends: 19, hardBounces: 3 })).toBe(false);
+    expect(bounceThresholdExceeded({ sends: 20, hardBounces: 1 })).toBe(true);
+    expect(bounceThresholdExceeded({ sends: 100, hardBounces: 3 })).toBe(false);
+    expect(bounceThresholdExceeded({ sends: 97, hardBounces: 3 })).toBe(true);
+  });
+  it('pauses at 4 hard bounces at any volume', () => {
+    expect(bounceThresholdExceeded({ sends: 4, hardBounces: 4 })).toBe(true);
+    expect(bounceThresholdExceeded({ sends: 10, hardBounces: 3 })).toBe(false);
+  });
+  it('looks at the last 100 sends only', () => {
+    expect(bounceThresholdExceeded({ sends: 500, hardBounces: 3 })).toBe(false);
+    expect(bounceThresholdExceeded({ sends: 0, hardBounces: 0 })).toBe(false);
+  });
+});
+
+describe('evaluateResumeChecks (SND-07)', () => {
+  const ids = (input: LaunchCheckInput) => evaluateResumeChecks(input).checks.map((c) => c.id);
+  it('checks standing, footer and senders but not leads, drafts or credits', () => {
+    const list = ids(
+      ready({ pendingLeads: 0, step1Approved: 0, credits: { available: 0, perDraft: 1000 } }),
+    );
+    expect(list).toContain('WORKSPACE_STANDING');
+    expect(list).toContain('PHYSICAL_ADDRESS');
+    expect(list).toContain('HEALTHY_MAILBOX');
+    expect(list).not.toContain('CREDITS');
+    expect(evaluateResumeChecks(ready({ pendingLeads: 0, step1Approved: 0 })).ready).toBe(true);
+  });
+  it('blocks a resume while the workspace is restricted or suspended', () => {
+    for (const sendingStanding of ['RESTRICTED', 'SUSPENDED'] as const) {
+      expect(
+        evaluateResumeChecks(
+          ready({ workspace: { status: 'ACTIVE', sendingStanding, pastDueGraceOver: false } }),
+        ).ready,
+      ).toBe(false);
+    }
+  });
+});
+
+describe('canStopEnrollment (SND-07)', () => {
+  it('stops live leads only', () => {
+    expect(canStopEnrollment('PENDING')).toBe(true);
+    expect(canStopEnrollment('ACTIVE')).toBe(true);
+    expect(canStopEnrollment('PAUSED')).toBe(true);
+    expect(canStopEnrollment('REPLIED')).toBe(false);
+    expect(canStopEnrollment('STOPPED')).toBe(false);
   });
 });

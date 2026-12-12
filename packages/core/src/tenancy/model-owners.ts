@@ -71,5 +71,6 @@ export const MODEL_OWNERS = {
   Meeting: ['meetings'],
   WebhookEvent: ['integrations'],
   AuditLog: ['audit'],
+  KillSwitch: ['admin'],
   BackgroundJob: ['jobs'],
 } as const satisfies Record<Prisma.ModelName, readonly string[]>;

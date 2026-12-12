@@ -90,5 +90,7 @@ export const ERASURE_COVERAGE = {
   WebhookEvent: 'retention',
   // Ids and field names only (append-only).
   AuditLog: 'none',
+  // Platform controls: ids, scope and a Super Admin's reason; no personal data.
+  KillSwitch: 'none',
   BackgroundJob: 'none',
 } as const satisfies Record<Prisma.ModelName, ErasureTreatment>;

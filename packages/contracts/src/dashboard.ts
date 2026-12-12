@@ -463,6 +463,11 @@ export const CampaignItemSchema = z.object({
   sent: z.number().int(),
   replies: z.number().int(),
   meetings: z.number().int(),
+  /** Why a Paused campaign is paused (a `CAMPAIGN_PAUSE_REASONS` value; SND-07, ADR-0062). */
+  pausedReason: z.string().nullable().optional(),
+  /** For If-Match on pause and resume (03-api §6). */
+  rowVersion: z.number().int().optional(),
+  createdByUserId: id.nullable().optional(),
   launchedAt: iso.nullable(),
   createdAt: iso,
 });

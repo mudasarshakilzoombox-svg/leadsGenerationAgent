@@ -3,15 +3,16 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { Redis } from 'ioredis';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { APP_CONFIG } from '../../../config/config.module.js';
-import { type BaseServerEnv, outreachSendingEnabled } from '../../../config/env.js';
+import type { BaseServerEnv } from '../../../config/env.js';
 import { PrismaService } from '../../../database/prisma.service.js';
 import type { Prisma } from '../../../generated/prisma/client.js';
+import { KillSwitches } from '../../../platform/kill-switches/kill-switches.js';
 import { valkeyKey } from '../../../queue/jobs.js';
 import { REDIS } from '../../../redis/redis.module.js';
 import { createTenantClient, type TenantTx } from '../../../tenancy/tenant-client.js';
 import { EmailAllowance } from '../../billing/index.js';
 import { startOfUtcDay } from '../../billing/domain/index.js';
-import { lockSendingMailbox, reserveMailboxSlot } from '../../mailboxes/index.js';
+import { lockSendingMailbox, reserveMailboxSlot, standingDailyCap } from '../../mailboxes/index.js';
 import {
   campaignTransition,
   distributeByCapacity,
@@ -22,6 +23,7 @@ import {
   sendWindowOf,
 } from '../domain/index.js';
 import { type ScheduledSend, SendJobs } from '../infrastructure/send-jobs.js';
+import { pauseCampaignForReason } from './campaign-guards.js';
 import { campaignSenders } from './campaign-senders.js';
 
 const MINUTE = 60_000;
@@ -33,6 +35,8 @@ const ACTIVATE_BATCH = 500;
 const CAMPAIGN_BATCH = 100;
 const DRAFT_HOLD_MS = 15 * MINUTE;
 const MAILBOX_HOLD_MS = 60 * MINUTE;
+/** A workspace or mailbox kill switch (SA-03): look again a little later. */
+const KILL_SWITCH_HOLD_MS = 15 * MINUTE;
 
 const RELEASE = `if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end`;
 
@@ -55,7 +59,9 @@ const EMPTY: Omit<TickReport, 'skipped'> = { started: 0, activated: 0, scheduled
  * 4. Active campaigns without live leads complete.
  * Single-flight (a Valkey lock) and `SKIP LOCKED` on recipients, so two ticks never schedule the
  * same lead. Does nothing while outreach sending is off (OUTREACH_SENDING, owner decision
- * 2026-12-09).
+ * 2026-12-09) or the platform sending kill switch is on; leads of a workspace or mailbox whose
+ * switch is on are held, a suspended workspace's campaigns pause, and RESTRICTED halves each
+ * mailbox's daily cap (SA-02/03, ADR-0062).
  */
 @Injectable()
 export class CampaignScheduler {
@@ -66,13 +72,14 @@ export class CampaignScheduler {
     private readonly prisma: PrismaService,
     private readonly allowance: EmailAllowance,
     private readonly jobs: SendJobs,
+    private readonly killSwitches: KillSwitches,
     @Inject(REDIS) private readonly redis: Redis,
     @Inject(APP_CONFIG) private readonly env: BaseServerEnv,
     @InjectPinoLogger(CampaignScheduler.name) private readonly logger: PinoLogger,
   ) {}
 
   async tick(now: Date = new Date()): Promise<TickReport> {
-    if (!outreachSendingEnabled(this.env)) return { ...EMPTY, skipped: 'SENDING_OFF' };
+    if (await this.killSwitches.sendingStopped()) return { ...EMPTY, skipped: 'SENDING_OFF' };
     const lockKey = valkeyKey(this.env, 'lock', 'schedule-tick');
     const token = randomUUID();
     if ((await this.redis.set(lockKey, token, 'PX', LOCK_TTL_MS, 'NX')) !== 'OK') {
@@ -170,11 +177,14 @@ export class CampaignScheduler {
     });
     const perWorkspace = new Map<string, number>();
     const sends: ScheduledSend[] = [];
+    const blocked = await this.killSwitches.sendingBlocked();
     for (const r of due) {
       const taken = perWorkspace.get(r.workspaceId) ?? 0;
       if (taken >= PER_WORKSPACE) continue;
       const db = createTenantClient(this.prisma, r.workspaceId);
-      const send = await db.$transaction((tx) => this.scheduleOne(tx, r.workspaceId, r.id, now));
+      const send = await db.$transaction((tx) =>
+        this.scheduleOne(tx, r.workspaceId, r.id, now, blocked),
+      );
       if (send) {
         sends.push(send);
         perWorkspace.set(r.workspaceId, taken + 1);
@@ -190,6 +200,7 @@ export class CampaignScheduler {
     workspaceId: string,
     recipientId: string,
     now: Date,
+    blocked: { workspaces: Set<string>; mailboxes: Set<string> },
   ): Promise<ScheduledSend | null> {
     const locked = await tx.$queryRaw<Array<{ id: string }>>`
       SELECT id FROM campaign_recipients
@@ -224,6 +235,21 @@ export class CampaignScheduler {
         lastBlockReason: reason,
         lastBlockAt: now,
       });
+
+    if (blocked.workspaces.has(workspaceId)) {
+      await hold(KILL_SWITCH_HOLD_MS, 'KILL_SWITCH');
+      return null;
+    }
+    // `workspaces` is not tenant-scoped: the system client reads it (ADR-0033).
+    const workspace = await this.prisma.workspace.findUniqueOrThrow({
+      where: { id: workspaceId },
+      select: { planKey: true, defaultTimezone: true, sendingStanding: true },
+    });
+    if (workspace.sendingStanding === 'SUSPENDED') {
+      // Normally paused when the standing was set; this catches a campaign started since.
+      await pauseCampaignForReason(tx, workspaceId, r.campaignId, 'WORKSPACE_SUSPENDED');
+      return null;
+    }
 
     if (!r.contact.email || r.contact.deletedAt || r.contact.status !== 'ACTIVE') {
       await update({
@@ -267,6 +293,10 @@ export class CampaignScheduler {
       await hold(MAILBOX_HOLD_MS, 'MAILBOX_NOT_CONNECTED');
       return null;
     }
+    if (blocked.mailboxes.has(mailbox.id)) {
+      await hold(KILL_SWITCH_HOLD_MS, 'KILL_SWITCH');
+      return null;
+    }
 
     const dayStart = startOfUtcDay(now);
     const outboundToday = {
@@ -289,11 +319,6 @@ export class CampaignScheduler {
       campaignRoom = r.campaign.dailyCap - sent - queued;
     }
 
-    // `workspaces` is not tenant-scoped: the system client reads it (ADR-0033).
-    const workspace = await this.prisma.workspace.findUniqueOrThrow({
-      where: { id: workspaceId },
-      select: { planKey: true, defaultTimezone: true },
-    });
     const [limits, usage, workspaceScheduled] = await Promise.all([
       this.allowance.limits(tx, workspaceId, workspace.planKey, now),
       this.allowance.usage(tx, workspaceId, now),
@@ -305,14 +330,7 @@ export class CampaignScheduler {
     if (exhausted) {
       if (workspaceScheduled === 0) {
         // Nothing left to send this period: pause until the allowance has room (PRD §8.3).
-        await tx.campaign.updateMany({
-          where: { id: r.campaignId, workspaceId, status: 'ACTIVE' },
-          data: {
-            status: campaignTransition('ACTIVE', { type: 'PAUSE' })!,
-            pausedReason: 'EMAIL_LIMIT_REACHED',
-            rowVersion: { increment: 1 },
-          },
-        });
+        await pauseCampaignForReason(tx, workspaceId, r.campaignId, 'EMAIL_LIMIT_REACHED');
       }
       return null;
     }
@@ -328,7 +346,10 @@ export class CampaignScheduler {
       }),
       nextFreeSlotAt: mailbox.nextFreeSlotAt,
       minIntervalSeconds: mailbox.minIntervalSeconds,
-      mailboxRoom: mailbox.dailyCap - mailboxSent - mailboxScheduled,
+      mailboxRoom:
+        standingDailyCap(mailbox.dailyCap, workspace.sendingStanding) -
+        mailboxSent -
+        mailboxScheduled,
       campaignRoom,
       dayRoom: limits.perDay === null ? null : limits.perDay - usage.today - workspaceScheduled,
       rand: this.rand,

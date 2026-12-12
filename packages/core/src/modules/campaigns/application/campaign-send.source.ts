@@ -3,10 +3,12 @@ import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { PrismaService } from '../../../database/prisma.service.js';
 import type { TenantTx } from '../../../tenancy/tenant-client.js';
 import { parseWorkspaceSettings } from '../../../tenancy/workspace-settings.js';
+import { AuditService } from '../../audit/index.js';
 import { startOfUtcDay } from '../../billing/domain/index.js';
 import { evaluateCountryPolicy, workspaceCountryPolicy } from '../../compliance/index.js';
 import type {
   AfterCommit,
+  OutboundBounce,
   OutboundFailure,
   OutboundPlan,
   OutboundRecord,
@@ -15,10 +17,12 @@ import type {
   SendBlock,
 } from '../../email-engine/index.js';
 import { effectiveDailyLimit, parseRampUp } from '../../mailboxes/index.js';
+import { NotificationDispatcher } from '../../notifications/index.js';
 import { VerificationService } from '../../verification/index.js';
 import {
   addDays,
-  campaignTransition,
+  BOUNCE_THRESHOLD,
+  bounceThresholdExceeded,
   catchAllDailyCap,
   enrollmentTransition,
   inSendWindow,
@@ -28,11 +32,18 @@ import {
   startOfNextUtcDay,
   WAKE_JITTER_MS,
 } from '../domain/index.js';
+import { pauseCampaignForReason, type SystemPauseReason } from './campaign-guards.js';
 import { draftContentHash } from './draft-generation.runner.js';
 
 const MINUTE = 60_000;
 /** Held sends are looked at again after this long (SendPolicy blocks that need a person). */
 const HOLD_MS = 60 * MINUTE;
+/** A kill switch is looked at again sooner: a Super Admin may clear it any time (SA-03). */
+const KILL_SWITCH_HOLD_MS = 15 * MINUTE;
+/** SND-06 AC1: a soft bounce is retried once, a day later. */
+const SOFT_BOUNCE_RETRY_MS = 24 * 60 * MINUTE;
+const LIVE_DRAFT = ['PENDING_GENERATION', 'NEEDS_REVIEW', 'APPROVED', 'GENERATION_FAILED'] as const;
+const NOTIFY_ROLES = ['OWNER', 'ADMIN'];
 const DRAFT_HOLD_MS = 15 * MINUTE;
 const TRANSIENT_HOLD_MS = 15 * MINUTE;
 /** A stale address waits for its new check; without auto-verify it is looked at every 6 h. */
@@ -47,14 +58,18 @@ export function blockReasonCode(block: SendBlock): string {
 /**
  * The campaign side of a send (SND-01 to SND-03, ADR-0060): what to send for a recipient's step,
  * SendPolicy's campaign facts, and the actions after a block, a send or a failure (07 §4.1 table).
- * Blocks that need a person to fix something (workspace, kill switch, footer, approval, draft)
- * hold the send rather than pause the campaign: Pause and Resume controls arrive in P3.5.
+ * A suspended workspace pauses the campaign until its standing changes (ADR-0062); a kill switch,
+ * an incomplete footer, a missing approval or draft hold the send and look again later.
+ * Bounces (SND-06, ADR-0062) end the lead, retry a soft bounce once, and auto-pause the campaign
+ * when its recent sends bounce too much.
  */
 @Injectable()
 export class CampaignSendSource implements OutboundSource {
   constructor(
     private readonly prisma: PrismaService,
     private readonly verification: VerificationService,
+    private readonly audit: AuditService,
+    private readonly notifications: NotificationDispatcher,
     @InjectPinoLogger(CampaignSendSource.name) private readonly logger: PinoLogger,
   ) {}
 
@@ -326,22 +341,99 @@ export class CampaignSendSource implements OutboundSource {
           return null;
         }
         await hold(now);
-        await this.pauseForEmailLimit(tx, workspaceId, plan.campaignId);
+        await this.systemPause(tx, workspaceId, plan.campaignId, 'EMAIL_LIMIT_REACHED');
         return null;
       case 'EMAIL_LIMIT_REACHED':
         await hold(now);
-        await this.pauseForEmailLimit(tx, workspaceId, plan.campaignId);
+        await this.systemPause(tx, workspaceId, plan.campaignId, 'EMAIL_LIMIT_REACHED');
         return null;
       case 'DRAFT_NOT_APPROVED':
         await hold(later(DRAFT_HOLD_MS));
         return null;
       case 'WORKSPACE_BLOCKED':
+        if (block.detail === 'SUSPENDED') {
+          // SA-02: paused until the standing changes; `campaign-auto-pause-resume` resumes it.
+          await hold(now);
+          await this.systemPause(tx, workspaceId, plan.campaignId, 'WORKSPACE_SUSPENDED');
+          return null;
+        }
+        await hold(later(HOLD_MS));
+        return null;
       case 'KILL_SWITCH':
+        await hold(later(KILL_SWITCH_HOLD_MS));
+        return null;
       case 'FOOTER_INCOMPLETE':
       case 'APPROVAL_MISSING':
         await hold(later(HOLD_MS));
         return null;
     }
+  }
+
+  /**
+   * SND-06: a hard bounce ends the lead (and may auto-pause the campaign); a first soft bounce
+   * sends the same step once more a day later; a second one stops the lead.
+   */
+  async onBounce(
+    tx: TenantTx,
+    record: OutboundRecord,
+    bounce: OutboundBounce,
+    now: Date,
+  ): Promise<AfterCommit | null> {
+    const { workspaceId, recipientId } = record;
+    const r = await tx.campaignRecipient.findFirst({
+      where: { id: recipientId, workspaceId },
+      select: { status: true, campaignId: true, currentStepOrder: true },
+    });
+    if (!r) return null;
+    const base = { scheduledSendAt: null, lastBlockAt: now };
+
+    if (bounce.kind === 'SOFT_RETRY') {
+      const step = await tx.campaignStep.findFirst({
+        where: { id: record.stepId, workspaceId },
+        select: { stepOrder: true },
+      });
+      // Only while this step is still the lead's latest: a later step already went out otherwise.
+      if (!step || r.status !== 'ACTIVE' || r.currentStepOrder !== step.stepOrder) return null;
+      if (record.draftId) {
+        await tx.messageDraft.updateMany({
+          where: { id: record.draftId, workspaceId, status: 'SENT' },
+          data: { status: 'APPROVED' },
+        });
+      }
+      await tx.campaignRecipient.updateMany({
+        where: { id: recipientId, workspaceId, status: 'ACTIVE' },
+        data: {
+          ...base,
+          currentStepOrder: step.stepOrder - 1,
+          nextActionAt: new Date(now.getTime() + SOFT_BOUNCE_RETRY_MS),
+          lastBlockReason: 'SOFT_BOUNCE_RETRY',
+        },
+      });
+      return null;
+    }
+
+    const next = enrollmentTransition(r.status, {
+      type: bounce.kind === 'HARD' ? 'HARD_BOUNCE' : 'STOP',
+    });
+    if (next) {
+      await tx.campaignRecipient.updateMany({
+        where: { id: recipientId, workspaceId, status: r.status },
+        data: {
+          ...base,
+          status: next,
+          nextActionAt: null,
+          completedAt: now,
+          lastBlockReason: bounce.kind === 'HARD' ? 'HARD_BOUNCE' : 'SOFT_BOUNCE_FAILED',
+          ...(bounce.kind === 'HARD' ? {} : { stopReason: 'soft_bounce_failed' }),
+        },
+      });
+      await tx.messageDraft.updateMany({
+        where: { workspaceId, recipientId, status: { in: [...LIVE_DRAFT] } },
+        data: { status: 'SUPERSEDED', rowVersion: { increment: 1 } },
+      });
+    }
+    if (bounce.kind !== 'HARD') return null;
+    return this.checkBounceThreshold(tx, workspaceId, r.campaignId);
   }
 
   async onSent(tx: TenantTx, record: OutboundRecord, sentAt: Date): Promise<void> {
@@ -430,17 +522,8 @@ export class CampaignSendSource implements OutboundSource {
       lastBlockReason: `SEND_${failure.class}:${failure.code}`.slice(0, 120),
       lastBlockAt: now,
     };
+    // A synchronous hard bounce goes through onBounce (BounceProcessor), not here.
     switch (failure.class) {
-      case 'HARD_BOUNCE':
-        await tx.campaignRecipient.updateMany({
-          where: { id: recipientId, workspaceId, status: { in: ['ACTIVE', 'PAUSED'] } },
-          data: {
-            ...base,
-            status: enrollmentTransition('ACTIVE', { type: 'HARD_BOUNCE' })!,
-            nextActionAt: null,
-          },
-        });
-        return;
       case 'PERMANENT':
         await tx.campaignRecipient.updateMany({
           where: { id: recipientId, workspaceId, status: { in: ['ACTIVE', 'PAUSED'] } },
@@ -468,14 +551,81 @@ export class CampaignSendSource implements OutboundSource {
     }
   }
 
-  /** SP-11 / trial total: the campaign pauses and resumes by itself (`campaign-email-limit-resume`). */
-  private async pauseForEmailLimit(tx: TenantTx, workspaceId: string, campaignId: string) {
-    const next = campaignTransition('ACTIVE', { type: 'PAUSE' })!;
-    const { count } = await tx.campaign.updateMany({
-      where: { id: campaignId, workspaceId, status: 'ACTIVE' },
-      data: { status: next, pausedReason: 'EMAIL_LIMIT_REACHED', rowVersion: { increment: 1 } },
-    });
-    if (count) this.logger.info({ workspaceId, campaignId }, 'campaign.paused_email_limit');
+  /**
+   * SP-11, trial total and suspension pauses; they resume by themselves when the cause clears
+   * (`campaign-auto-pause-resume`). Audited as a system action.
+   */
+  private async systemPause(
+    tx: TenantTx,
+    workspaceId: string,
+    campaignId: string,
+    reason: SystemPauseReason,
+  ): Promise<boolean> {
+    const paused = await pauseCampaignForReason(tx, workspaceId, campaignId, reason);
+    if (!paused) return false;
+    await this.audit.record(
+      {
+        action: 'campaign.auto_paused',
+        workspaceId,
+        actorUserId: null,
+        targetType: 'campaign',
+        targetId: campaignId,
+        metadata: { reason },
+      },
+      {},
+      tx,
+    );
+    this.logger.info({ workspaceId, campaignId, reason }, 'campaign.auto_paused');
+    return true;
+  }
+
+  /**
+   * SND-06 AC2 (owner decision 2026-12-11): hard bounces above 3% of the last 100 delivery
+   * attempts (from 20), or 4 among them, pause the campaign. Owners, Admins and the creator are
+   * told after commit. Never resumes by itself.
+   */
+  private async checkBounceThreshold(
+    tx: TenantTx,
+    workspaceId: string,
+    campaignId: string,
+  ): Promise<AfterCommit | null> {
+    const [window] = await tx.$queryRaw<Array<{ sends: number; hard: number }>>`
+      SELECT count(*)::int AS sends, count(*) FILTER (WHERE t.bounce_type = 'HARD')::int AS hard
+      FROM (
+        SELECT m.bounce_type
+        FROM messages m
+        JOIN campaign_recipients r ON r.id = m.recipient_id AND r.workspace_id = m.workspace_id
+        WHERE m.workspace_id = ${workspaceId}::uuid
+          AND r.campaign_id = ${campaignId}::uuid
+          AND m.direction = 'OUTBOUND'
+          AND (m.status = 'SENT' OR m.bounce_type = 'HARD')
+        ORDER BY m.created_at DESC
+        LIMIT ${BOUNCE_THRESHOLD.window}
+      ) t`;
+    if (!window || !bounceThresholdExceeded({ sends: window.sends, hardBounces: window.hard })) {
+      return null;
+    }
+    const paused = await this.systemPause(tx, workspaceId, campaignId, 'BOUNCE_THRESHOLD');
+    if (!paused) return null;
+    return async () => {
+      const campaign = await this.prisma.campaign.findFirst({
+        where: { id: campaignId, workspaceId },
+        select: { createdByUserId: true },
+      });
+      const members = await this.prisma.workspaceMember.findMany({
+        where: { workspaceId, roleKey: { in: NOTIFY_ROLES }, user: { deletedAt: null } },
+        select: { userId: true },
+      });
+      const userIds = new Set(members.map((m) => m.userId));
+      if (campaign?.createdByUserId) userIds.add(campaign.createdByUserId);
+      for (const id of userIds) {
+        await this.notifications.email(
+          'campaign.auto_paused',
+          { type: 'user', id },
+          { workspaceId, campaignId, actorUserId: null },
+        );
+      }
+    };
   }
 
   /** The campaign's daily volume: its cap, or its senders' combined effective limits. */

@@ -3,6 +3,8 @@ import { PrismaService } from '../../../database/prisma.service.js';
 import type { ReconcileResult, Reconciler } from '../../../platform/jobs/reconciler.js';
 import { createTenantClient } from '../../../tenancy/tenant-client.js';
 import { EmailAllowance } from '../../billing/index.js';
+import { AUTO_RESUMING_PAUSE_REASONS } from '@lga/contracts';
+import { AuditService } from '../../audit/index.js';
 import { campaignTransition } from '../domain/index.js';
 
 const MINUTE = 60_000;
@@ -50,52 +52,85 @@ export class EmailSendOrphansReconciler implements Reconciler {
 }
 
 /**
- * `campaign-email-limit-resume` (PRD §8.3 "sequences resume automatically", ADR-0060): campaigns
- * paused because the monthly allowance or the trial's total ran out resume once there is room
- * again (a new month, an upgrade, a Super Admin override).
+ * `campaign-auto-pause-resume` (PRD §8.3 "sequences resume automatically", SA-02; ADR-0060,
+ * ADR-0062): campaigns the system paused resume once the cause is gone. EMAIL_LIMIT_REACHED
+ * resumes when the allowance has room again (a new month, an upgrade, a Super Admin override);
+ * WORKSPACE_SUSPENDED resumes when the workspace is no longer suspended. BOUNCE_THRESHOLD and
+ * MANUAL pauses never resume by themselves.
  */
 @Injectable()
-export class CampaignEmailLimitResumeReconciler implements Reconciler {
-  readonly key = 'campaign-email-limit-resume';
-  readonly description = 'Resume campaigns paused for the email allowance when it has room';
+export class CampaignAutoPauseResumeReconciler implements Reconciler {
+  readonly key = 'campaign-auto-pause-resume';
+  readonly description =
+    'Resume campaigns paused for the email allowance or a suspension once the cause is gone';
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly allowance: EmailAllowance,
+    private readonly audit: AuditService,
   ) {}
 
   async run(): Promise<ReconcileResult> {
     const now = new Date();
     const paused = await this.prisma.campaign.findMany({
-      where: { status: 'PAUSED', pausedReason: 'EMAIL_LIMIT_REACHED', deletedAt: null },
+      where: {
+        status: 'PAUSED',
+        pausedReason: { in: [...AUTO_RESUMING_PAUSE_REASONS] },
+        deletedAt: null,
+      },
       take: BATCH,
-      select: { id: true, workspaceId: true, workspace: { select: { planKey: true } } },
+      select: {
+        id: true,
+        workspaceId: true,
+        pausedReason: true,
+        workspace: { select: { planKey: true, sendingStanding: true } },
+      },
     });
     const next = campaignTransition('PAUSED', { type: 'RESUME' })!;
     const room = new Map<string, boolean>();
     let acted = 0;
     for (const c of paused) {
+      // A suspended workspace stays paused, whatever the reason.
+      if (c.workspace.sendingStanding === 'SUSPENDED') continue;
       const db = createTenantClient(this.prisma, c.workspaceId);
-      let ok = room.get(c.workspaceId);
-      if (ok === undefined) {
-        const check = await db.$transaction((tx) =>
-          this.allowance.check(tx, c.workspaceId, c.workspace.planKey, now),
-        );
-        // A full day (trial 25/day) is not a reason to stay paused: the tick waits for tomorrow.
-        ok = check.ok || check.limit === 'DAY';
-        room.set(c.workspaceId, ok);
+      if (c.pausedReason === 'EMAIL_LIMIT_REACHED') {
+        let ok = room.get(c.workspaceId);
+        if (ok === undefined) {
+          const check = await db.$transaction((tx) =>
+            this.allowance.check(tx, c.workspaceId, c.workspace.planKey, now),
+          );
+          // A full day (trial 25/day) is not a reason to stay paused: the tick waits for tomorrow.
+          ok = check.ok || check.limit === 'DAY';
+          room.set(c.workspaceId, ok);
+        }
+        if (!ok) continue;
       }
-      if (!ok) continue;
-      const { count } = await db.campaign.updateMany({
-        where: {
-          id: c.id,
-          workspaceId: c.workspaceId,
-          status: 'PAUSED',
-          pausedReason: 'EMAIL_LIMIT_REACHED',
-        },
-        data: { status: next, pausedReason: null, rowVersion: { increment: 1 } },
+      const resumed = await db.$transaction(async (tx) => {
+        const { count } = await tx.campaign.updateMany({
+          where: {
+            id: c.id,
+            workspaceId: c.workspaceId,
+            status: 'PAUSED',
+            pausedReason: c.pausedReason,
+          },
+          data: { status: next, pausedReason: null, rowVersion: { increment: 1 } },
+        });
+        if (count === 0) return 0;
+        await this.audit.record(
+          {
+            action: 'campaign.auto_resumed',
+            workspaceId: c.workspaceId,
+            actorUserId: null,
+            targetType: 'campaign',
+            targetId: c.id,
+            metadata: { from: c.pausedReason },
+          },
+          {},
+          tx,
+        );
+        return count;
       });
-      acted += count;
+      acted += resumed;
     }
     return { examined: paused.length, acted };
   }

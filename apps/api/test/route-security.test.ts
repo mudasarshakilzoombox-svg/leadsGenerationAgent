@@ -28,6 +28,9 @@ const EXPECTED_PUBLIC = [
   'POST auth/email/confirm',
   'POST auth/email/revert',
   'GET invitations/lookup',
+  // Unsubscribe links (SND-05, ADR-0062): the signed token is the credential; GET changes nothing.
+  'GET u/:token',
+  'POST u/:token',
   'GET health/live',
   'GET health/ready',
   'GET system/info',
@@ -62,5 +65,22 @@ describe('route security table', () => {
       .map((r) => [r.key, r] as const),
   )('%s declares a permission', (_key, route) => {
     expect(route.declaresPermission).toBe(true);
+  });
+});
+
+describe('admin routes (SA-02, SA-03)', () => {
+  const admin = apiRoutes().filter((r) => r.path.startsWith('admin/'));
+
+  it('exist and are never public', () => {
+    expect(admin.map((r) => r.key).sort()).toEqual(
+      [
+        'DELETE admin/kill-switches/:killSwitchId',
+        'GET admin/kill-switches',
+        'PATCH admin/workspaces/:targetWorkspaceId/standing',
+        'POST admin/kill-switches',
+      ].sort(),
+    );
+    expect(admin.every((r) => !r.isPublic && r.platformAdmin)).toBe(true);
+    expect(admin.filter((r) => r.method !== 'GET').every((r) => r.recentAuthSeconds)).toBe(true);
   });
 });

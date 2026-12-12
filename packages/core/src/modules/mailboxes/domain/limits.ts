@@ -45,6 +45,18 @@ export function effectiveDailyLimit(
   return { limit: Math.max(1, Math.min(dailyLimit, ramp)), rampingUp: ramp < dailyLimit };
 }
 
+/**
+ * SA-02 (owner decision 2026-12-11, ADR-0062): a RESTRICTED workspace sends at most half of each
+ * mailbox's effective daily limit (at least 1). Other standings keep the full cap; SUSPENDED does
+ * not send at all (SendPolicy SP-01).
+ */
+export function standingDailyCap(
+  cap: number,
+  standing: 'GOOD' | 'WARNING' | 'RESTRICTED' | 'SUSPENDED',
+): number {
+  return standing === 'RESTRICTED' ? Math.max(1, Math.floor(cap / 2)) : cap;
+}
+
 export type SettingsCheck =
   | { ok: true; highLimitAcknowledged: boolean }
   | { ok: false; code: 'HIGH_LIMIT_NOT_ACKNOWLEDGED' | 'LIMIT_TOO_HIGH' };

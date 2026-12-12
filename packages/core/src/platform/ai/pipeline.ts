@@ -9,6 +9,7 @@ import {
   detectInjection,
   fitToBudget,
 } from './checks/checks.js';
+import type { KillSwitches } from '../kill-switches/kill-switches.js';
 import { wrapUntrusted } from './checks/sanitize.js';
 import type { AiConfig } from './config.js';
 import type { AiGateway, GatewayResult } from './gateway.js';
@@ -103,6 +104,8 @@ export class AiActionPipeline {
     private readonly runs: AiRunSink,
     private readonly options: {
       globalDisabled: boolean;
+      /** Super Admin AI switches and suspended workspaces (PRD SA-03, ADR-0062). */
+      killSwitches?: Pick<KillSwitches, 'aiBlocked'> | null;
       credits?: CreditPort;
       rateLimiter?: Pick<RateLimiter, 'hit'> | null;
       /** Task spec overrides (tests and evals); production uses the catalog in tasks.ts. */
@@ -168,6 +171,9 @@ export class AiActionPipeline {
       checkKillSwitch({
         globalDisabled: this.options.globalDisabled,
         taskDisabled: taskConfig?.disabled ?? false,
+        switchDetail: this.options.killSwitches
+          ? await this.options.killSwitches.aiBlocked(request.scope.workspaceId, request.task)
+          : null,
       }),
     );
     if (blocked()) return record('CHECK_BLOCKED', { errorCode: 'AI_DISABLED' });

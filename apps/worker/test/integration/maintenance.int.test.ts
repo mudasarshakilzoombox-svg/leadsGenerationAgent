@@ -102,7 +102,8 @@ describe('maintenance queue against real infrastructure', () => {
       'dsar-address-purge',
       'email-send-stuck',
       'email-send-orphans',
-      'campaign-email-limit-resume',
+      'campaign-auto-pause-resume',
+      'workspace-standing-flag',
     ]);
   });
 

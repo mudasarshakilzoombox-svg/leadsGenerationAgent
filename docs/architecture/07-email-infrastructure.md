@@ -119,8 +119,9 @@ Every evaluation result is logged (check id + outcome, no PII). Blocks increment
 **As implemented (P3.4, ADR-0060):**
 - `evaluateSendPolicy` (`email-engine/domain/send-policy.ts`) runs the checks in table order inside the claim transaction of `OutboundSender`, with the recipient and mailbox rows locked; only an allowed result (a branded `AllowedSend`) can reach the provider call. The engine loads workspace, kill switch, suppression, mailbox and allowance state itself; the campaign source (`OutboundSource`) supplies campaign, enrollment, reply, email, country, draft, approval and window facts.
 - SP-02 is the global switch `OUTREACH_SENDING` (default on in fake mode, off in real mode until P3.5). Workspace and mailbox switches are P3.5.
+  **As built in P3.5 (ADR-0062):** SP-02 reads the `kill_switches` table fresh in the claim (`SENDING_GLOBAL`, `SENDING_WORKSPACE`, `SENDING_MAILBOX`; `OUTREACH_SENDING=off` counts as global) and holds the send 15 min (`SP-02:KILL_SWITCH:{GLOBAL|WORKSPACE|MAILBOX}`). SP-01 for a SUSPENDED workspace pauses the campaign (`WORKSPACE_SUSPENDED`); `campaign-auto-pause-resume` resumes it once standing is no longer SUSPENDED. RESTRICTED halves each mailbox's effective cap in SP-10 and in the scheduler (`standingDailyCap`).
 - SP-06 stale (verified more than 60 days ago) holds the send and re-verifies through `VerificationService.ensureFresh` when auto-verify is on (else a 6 h hold); the catch-all cap is 10% of the campaign's sends today.
-- Block actions (ADR-0060 §5): `REPLIED` → enrollment `REPLIED`; `SUPPRESSED`, `COUNTRY_POLICY` and a non-sendable address stop the enrollment; daily caps and the trial day limit hold until the next UTC day; `EMAIL_LIMIT_REACHED` and the trial total pause the campaign (`EMAIL_LIMIT_REACHED`, resumed by `campaign-email-limit-resume`); the other blocks hold and retry (no pause until Resume exists in P3.5). Every block clears the slot and writes `campaign_recipients.last_block_reason` (for example `SP-05:SUPPRESSED`) and `last_block_at`.
+- Block actions (ADR-0060 §5): `REPLIED` → enrollment `REPLIED`; `SUPPRESSED`, `COUNTRY_POLICY` and a non-sendable address stop the enrollment; daily caps and the trial day limit hold until the next UTC day; `EMAIL_LIMIT_REACHED` and the trial total pause the campaign (`EMAIL_LIMIT_REACHED`, resumed by `campaign-auto-pause-resume`, ADR-0062); the other blocks hold and retry (no pause until Resume exists in P3.5). Every block clears the slot and writes `campaign_recipients.last_block_reason` (for example `SP-05:SUPPRESSED`) and `last_block_at`.
 - Rule 11 is enforced by a dependency-cruiser rule (only `outbound-sender.ts` imports `mailboxes/sending.ts`) and `send-path.architecture.test.ts`.
 
 ### 4.2 MIME composition (`MimeBuilder`)
@@ -165,6 +166,11 @@ payload = { v:1, w: workspaceId, c: contactId, m: campaignId, t: issuedAtEpochSe
 - `POST /u/:token` upserts `suppressions (workspace_id, email_hash, reason UNSUBSCRIBED)`, stops all live enrollments for the contact in that workspace, writes an `email_events UNSUBSCRIBED` row and an audit entry. It is idempotent and returns 200 even if already unsubscribed.
 - The page shows only the sender company name, never the contact's email. Unsubscribe isn't reversible from the page.
 
+**As implemented (P3.5, ADR-0062):**
+- The API serves `/u/:token` outside `/api/v1` (links host and app host). `GET` renders a confirmation page with one button and changes nothing (link scanners); `POST` applies it. A body of `List-Unsubscribe=One-Click` (or multipart) records `ONE_CLICK`, the form records `LINK`. Invalid tokens get a 400 page; valid ones always 200. No scripts; CSP `default-src 'none'`, `no-store`, `noindex`, `no-referrer`.
+- `UnsubscribeService` (compliance) in one transaction: contact row locked, `SuppressionWriter.protect(UNSUBSCRIBED)` (upgrades a weaker row, never downgrades; protected rows can't be removed), one `unsubscribes` row per workspace, contact and campaign, the opt-out participants (campaigns: live enrollments → `UNSUBSCRIBED`, drafts superseded, slots released; email-engine: a `message_events UNSUBSCRIBED` row), audit `contact.unsubscribed`.
+- The token never reaches logs: API request logs and the nginx access log show `/u/[token]`.
+
 ## 6. Reply composition from the inbox
 
 Inbox replies use the same `MimeBuilder` and a reduced `SendPolicy` (SP-01, SP-02, SP-05, SP-09 footer not required for 1:1 replies, mailbox connected). They require `inbox.reply` permission, are threaded, and are **always** user-initiated (an AI suggestion is never auto-sent, see doc 15 AIC-ACT).
@@ -207,6 +213,8 @@ Sync runs in system context with the mailbox's `workspace_id` set, holds a per-m
 - Hard bounce: suppress (`HARD_BOUNCE`), set contact `email_status=INVALID`, enrollment `BOUNCED`, event. Soft: retry the step once after 24 h, then `FAILED` (PRD SND-06).
 - Campaign auto-pause at > 3% hard bounces over the last 100 sends. Mailbox auto-pause at > 5% over 7 days.
 
+**As implemented (P3.5, ADR-0062):** `BounceProcessor` (email-engine) handles the synchronous SMTP 5xx result and the DSN hook `recordDsnBounce` that inbox sync (P3.6) will call after parsing; MIME parsing itself lands with P3.6. `classifyDsnStatus` maps `5.x.x` → HARD, `4.x.x` → SOFT, `delayed`/`relayed` → ignored. A hard bounce writes the event, the `HARD_BOUNCE` suppression, `email_status=INVALID` (`EmailStatusWriter`) and enrollment `BOUNCED`. The first soft bounce for a step marks the message `FAILED` (`SOFT_BOUNCED`) and sends the step once more after 24 h; a second stops the lead (`soft_bounce_failed`). The campaign pauses (`BOUNCE_THRESHOLD`, never auto-resumed; an Owner or Admin resumes) when hard bounces exceed 3% of its last ≤ 100 attempts from 20, or reach 4 at any volume (owner decision 2026-12-11); the Owner, Admins and creator get `campaign.auto_paused`.
+
 ### 7.3 Thread matching (in order)
 
 1. `In-Reply-To` or any `References` id equals one of our `rfc_message_id`s for this mailbox.
@@ -230,9 +238,9 @@ Sync runs in system context with the mailbox's `workspace_id` set, holds a per-m
 | Minimum spacing | 120 s, randomized ×1–2.5 | §6 of 06 |
 | Send window | Mon–Fri 09:00–17:00 recipient time | CAM-06 |
 | Catch-all share | Off, or ≤ 10% of daily volume | ENR-02, CAM-02 |
-| Campaign auto-pause | > 3% hard bounces over the last 100 | SND-06 |
+| Campaign auto-pause | > 3% hard bounces over the last 100, from 20 sends; or 4 hard bounces (ADR-0062) | SND-06 |
 | Mailbox auto-pause | Throttle (24 h), auth errors (`DISCONNECTED`), > 5% hard bounces over 7 days from 20 sends (a person resumes) | MBX-06, ADR-0053 |
-| Workspace flag | > 5% bounces or > 1% unsubscribes over 7 days → standing `WARNING` | SA-02 |
+| Workspace flag | > 5% bounces or > 1% unsubscribes over 7 days, from 50 sends → standing `WARNING` (`workspace-standing-flag`, ADR-0062) | SA-02 |
 | Content | Plain-text-first, no images or attachments, no tracking by default, lint | CAM-05 |
 
 ## 9. Sending-domain DNS checks

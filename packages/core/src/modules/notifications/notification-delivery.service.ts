@@ -1,7 +1,10 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
+  CAMPAIGN_PAUSE_REASON_LABELS,
+  CAMPAIGN_PAUSE_REASON_TEXT,
   type EmailTemplate,
   INBOX_STATUS_LABELS,
+  type SendingStanding,
   type JobEnvelope,
   MAILBOX_STATUS_REASON_TEXT,
   type MailboxStatusReason,
@@ -14,6 +17,26 @@ import { PrismaService } from '../../database/prisma.service.js';
 import { AUTH_TOKEN_TTL, generateToken, hashToken, maskEmail } from '../identity/domain/index.js';
 import { SYSTEM_MAILER, type SystemMailer } from './system-mailer.js';
 import { renderEmail, type TemplateData } from './templates.js';
+
+/** What each standing means for the workspace (SA-02, ADR-0062). */
+const STANDING_TEXT: Record<SendingStanding, { label: string; effect: string }> = {
+  GOOD: { label: 'Good', effect: 'Sending works normally again.' },
+  WARNING: {
+    label: 'Warning',
+    effect:
+      'Sending continues. Check your lead lists for bad addresses and make sure every email is relevant to the person who gets it.',
+  },
+  RESTRICTED: {
+    label: 'Restricted',
+    effect:
+      'Running campaigns keep sending at half the usual daily limit per mailbox. You cannot launch or resume campaigns until the standing improves.',
+  },
+  SUSPENDED: {
+    label: 'Suspended',
+    effect:
+      'All sending is stopped and active campaigns are paused. Replies, unsubscribes and bounces are still processed.',
+  },
+};
 
 const ROLE_LABELS: Record<string, string> = {
   ADMIN: 'an Admin',
@@ -52,9 +75,11 @@ export class NotificationDeliveryService {
           ? await this.deliverVerificationToken(template, envelope.entity.id)
           : template === 'mailbox.attention'
             ? await this.deliverMailboxAttention(envelope.entity.id, mailboxId)
-            : template.startsWith('campaign.')
-              ? await this.deliverCampaignNotice(template, envelope.entity.id, campaignId)
-              : await this.deliverToUser(template, envelope.entity.id);
+            : template === 'workspace.standing_changed' || template === 'admin.workspace_flagged'
+              ? await this.deliverStandingNotice(template, envelope.entity.id, envelope.workspaceId)
+              : template.startsWith('campaign.')
+                ? await this.deliverCampaignNotice(template, envelope.entity.id, campaignId)
+                : await this.deliverToUser(template, envelope.entity.id);
     this.logger.info(
       { template, entityType: envelope.entity.type, entityId: envelope.entity.id, outcome },
       'System email processed',
@@ -121,6 +146,9 @@ export class NotificationDeliveryService {
       case 'campaign.launch_requested':
       case 'campaign.launch_decided':
       case 'campaign.drafts_out_of_credits':
+      case 'campaign.auto_paused':
+      case 'workspace.standing_changed':
+      case 'admin.workspace_flagged':
       case 'auth.email_change_verify':
       case 'auth.email_changed':
       case 'auth.identity_link':
@@ -259,6 +287,7 @@ export class NotificationDeliveryService {
         status: true,
         deletedAt: true,
         generationPausedReason: true,
+        pausedReason: true,
         workspace: { select: { name: true, slug: true, deletedAt: true } },
         approvals: {
           orderBy: { createdAt: 'desc' },
@@ -313,8 +342,69 @@ export class NotificationDeliveryService {
         if (campaign.generationPausedReason !== 'OUT_OF_CREDITS') return 'skipped';
         data.link = this.link(`/${slug}/billing`);
         break;
+      case 'campaign.auto_paused': {
+        const reason = campaign.pausedReason;
+        if (campaign.status !== 'PAUSED' || !reason || reason === 'MANUAL') return 'skipped';
+        data.statusLabel = CAMPAIGN_PAUSE_REASON_LABELS[reason];
+        data.reasonText = CAMPAIGN_PAUSE_REASON_TEXT[reason];
+        data.link = this.link(`/${slug}/campaigns/${campaign.id}`);
+        break;
+      }
       default:
         return 'skipped';
+    }
+    await this.send(template, user.email, data);
+    return 'sent';
+  }
+
+  /**
+   * Account standing notices (SA-02, ADR-0062). `workspace.standing_changed` goes to a member
+   * (the Owner) with the current standing; `admin.workspace_flagged` goes to a Super Admin.
+   */
+  private async deliverStandingNotice(
+    template: EmailTemplate,
+    userId: string,
+    workspaceId: string | null,
+  ): Promise<DeliveryOutcome> {
+    if (!workspaceId) return 'skipped';
+    const workspace = await this.prisma.workspace.findUnique({
+      where: { id: workspaceId },
+      select: {
+        name: true,
+        slug: true,
+        deletedAt: true,
+        sendingStanding: true,
+        standingReason: true,
+      },
+    });
+    if (!workspace || workspace.deletedAt) return 'skipped';
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        email: true,
+        name: true,
+        deletedAt: true,
+        platformRole: true,
+        memberships: { where: { workspaceId }, select: { id: true } },
+      },
+    });
+    if (!user || user.deletedAt) return 'skipped';
+    if (template === 'admin.workspace_flagged' && user.platformRole !== 'SUPER_ADMIN') {
+      return 'skipped';
+    }
+    if (template === 'workspace.standing_changed' && user.memberships.length === 0) {
+      return 'skipped';
+    }
+    const standing = STANDING_TEXT[workspace.sendingStanding];
+    const data: TemplateData = {
+      name: user.name,
+      workspaceName: workspace.name,
+      statusLabel: standing.label,
+      reasonText: workspace.standingReason,
+    };
+    if (template === 'workspace.standing_changed') {
+      data.comment = standing.effect;
+      data.link = this.link(`/${workspace.slug}/campaigns`);
     }
     await this.send(template, user.email, data);
     return 'sent';

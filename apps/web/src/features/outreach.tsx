@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  CAMPAIGN_PAUSE_REASON_LABELS,
   type CampaignDetail,
   type CampaignItem,
   CampaignItemSchema,
@@ -8,6 +9,7 @@ import {
   ConversationDetailSchema,
   type ConversationItem,
   ConversationItemSchema,
+  type LaunchCheck,
   type MeetingItem,
   MeetingItemSchema,
 } from '@lga/contracts';
@@ -52,6 +54,7 @@ import {
 import { PHASE } from '@/lib/navigation';
 import { useWorkspaceList } from '@/lib/use-list';
 import { useCan, useWorkspace } from '@/lib/workspace-context';
+import { CampaignLeads, PausedBanner, PauseResumeAction, pauseReason } from './campaign-controls';
 import { OutOfCreditsBanner, useDraftSummary } from './campaign-launch';
 import { EditCampaignLink } from './campaign-wizard';
 
@@ -125,7 +128,19 @@ const campaignColumns: Column<CampaignItem>[] = [
     key: 'status',
     header: 'Status',
     mobile: 'meta',
-    cell: (c) => <StatusBadge status={c.status} />,
+    cell: (c) => {
+      const reason = c.status === 'PAUSED' ? pauseReason(c.pausedReason) : null;
+      return (
+        <span className="inline-flex flex-col items-start gap-1">
+          <StatusBadge status={c.status} />
+          {reason && (
+            <span className="text-xs text-muted-foreground">
+              {CAMPAIGN_PAUSE_REASON_LABELS[reason].replace(/^Paused: /, '')}
+            </span>
+          )}
+        </span>
+      );
+    },
   },
   {
     key: 'icp',
@@ -236,6 +251,7 @@ export function CampaignDetailView({ campaign }: { campaign: CampaignDetail }) {
   const canDecide = useCan('campaigns.approve_launch');
   const replyRate = campaign.sent ? campaign.replies / Math.max(1, campaign.recipients) : null;
   const statusEntries = Object.entries(campaign.recipientStatus);
+  const [refused, setRefused] = useState<LaunchCheck[] | null>(null);
   return (
     <div className="space-y-6">
       <PageHeader
@@ -246,12 +262,7 @@ export function CampaignDetailView({ campaign }: { campaign: CampaignDetail }) {
           <>
             <StatusBadge status={campaign.status} />
             <EditCampaignLink campaignId={campaign.id} status={campaign.status} />
-            {(campaign.status === 'ACTIVE' || campaign.status === 'PAUSED') && (
-              <ComingSoon
-                phase={PHASE.campaigns}
-                label={campaign.status === 'ACTIVE' ? 'Pause' : 'Resume'}
-              />
-            )}
+            <PauseResumeAction campaign={campaign} onRefused={setRefused} />
             {campaign.status === 'DRAFT' && <LaunchAction campaignId={campaign.id} />}
             {campaign.status === 'PENDING_APPROVAL' && canDecide && (
               <Button asChild className="h-11 sm:h-9">
@@ -261,6 +272,7 @@ export function CampaignDetailView({ campaign }: { campaign: CampaignDetail }) {
           </>
         }
       />
+      <PausedBanner campaign={campaign} refused={refused} />
       <CampaignDraftsStrip campaignId={campaign.id} />
       <section aria-label="Campaign totals" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {[
@@ -354,6 +366,7 @@ export function CampaignDetailView({ campaign }: { campaign: CampaignDetail }) {
           </Card>
         </div>
       </div>
+      <CampaignLeads campaign={campaign} />
     </div>
   );
 }

@@ -651,6 +651,20 @@ enum SuppressionReason {
   @@map("suppression_reason")
 }
 
+/// What a kill switch stops (PRD SA-03, ADR-0062). Sending scopes are enforced by SendPolicy
+/// SP-02 and the scheduler; AI scopes by AiActionPipeline; PROVIDER by ProviderCaller.
+enum KillSwitchScope {
+  SENDING_GLOBAL
+  SENDING_WORKSPACE
+  SENDING_MAILBOX
+  AI_GLOBAL
+  AI_WORKSPACE
+  AI_TASK
+  PROVIDER
+
+  @@map("kill_switch_scope")
+}
+
 enum UnsubscribeMethod {
   ONE_CLICK
   LINK
@@ -1008,6 +1022,7 @@ model Workspace {
   messageEvents        MessageEvent[]
   suppressions         Suppression[]
   dsarRequests         DsarRequest[]
+  killSwitches         KillSwitch[]
   unsubscribes         Unsubscribe[]
   replyClassifications ReplyClassification[]
   calendarConnections  CalendarConnection[]
@@ -2439,6 +2454,8 @@ model Message {
   /// Sends per mailbox per day for the scheduler's caps (ADR-0060).
   @@index([inboxConnectionId, createdAt], map: "messages_outbound_mailbox_day_idx", where: raw("direction = 'OUTBOUND'"))
   @@index([workspaceId, contactId])
+  /// A campaign's recent sends for the bounce auto-pause (SND-06 AC2, ADR-0062).
+  @@index([recipientId, createdAt], map: "messages_outbound_recipient_idx", where: raw("direction = 'OUTBOUND'"))
   @@map("messages")
 }
 
@@ -2728,6 +2745,31 @@ model AuditLog {
   @@index([workspaceId, createdAt(sort: Desc)])
   @@index([action, createdAt])
   @@map("audit_logs")
+}
+
+/// Super Admin kill switches (PRD SA-03, ADR-0062). A switch is active while cleared_at is NULL;
+/// clearing keeps the row as history. Set and cleared only by the admin module (CLI or the
+/// platform admin API), always with an audit row. User ids are kept without FKs: the audit log is
+/// the record of who acted, and switches outlive the users who set them.
+/// Partial unique index kill_switches_active_key (one active switch per scope + workspace +
+/// target) is hand-written SQL in 20261214100000_compliance_sending.
+model KillSwitch {
+  id              String          @id @default(uuid(7)) @db.Uuid
+  scope           KillSwitchScope
+  /// Set for SENDING_WORKSPACE, SENDING_MAILBOX and AI_WORKSPACE; NULL for platform-wide scopes.
+  workspaceId     String?         @map("workspace_id") @db.Uuid
+  /// Mailbox id (SENDING_MAILBOX), AI task key (AI_TASK) or provider key (PROVIDER).
+  target          String?
+  reason          String
+  setByUserId     String?         @map("set_by_user_id") @db.Uuid
+  setAt           DateTime        @default(now()) @map("set_at") @db.Timestamptz(3)
+  clearedAt       DateTime?       @map("cleared_at") @db.Timestamptz(3)
+  clearedByUserId String?         @map("cleared_by_user_id") @db.Uuid
+
+  workspace Workspace? @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([clearedAt, scope])
+  @@map("kill_switches")
 }
 
 /// DB record of long-running async work (ADR-0005): progress UI and reconcilers.

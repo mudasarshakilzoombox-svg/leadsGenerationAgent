@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  classifyDsnStatus,
   classifySendFailure,
   decideStuckSend,
   evaluateSendPolicy,
@@ -102,11 +103,21 @@ describe('SendPolicy (07 §4.1)', () => {
     );
   });
 
-  it('SP-02 blocks on any kill switch', () => {
+  it('SP-02 blocks on any kill switch and says which (SA-03)', () => {
     for (const k of ['global', 'workspace', 'mailbox'] as const) {
       const killSwitches = { global: false, workspace: false, mailbox: false, [k]: true };
-      expect(blocked({ killSwitches })).toMatchObject({ check: 'SP-02', reason: 'KILL_SWITCH' });
+      expect(blocked({ killSwitches })).toMatchObject({
+        check: 'SP-02',
+        reason: 'KILL_SWITCH',
+        detail: k.toUpperCase(),
+      });
     }
+  });
+
+  it('SP-01 marks a suspension so the campaign pauses (SA-02)', () => {
+    const ws = snapshot().workspace;
+    expect(blocked({ workspace: { ...ws, standing: 'SUSPENDED' } }).detail).toBe('SUSPENDED');
+    expect(blocked({ workspace: { ...ws, status: 'READ_ONLY' } }).detail).not.toBe('SUSPENDED');
   });
 
   it('SP-03 needs an active campaign and enrollment', () => {
@@ -319,5 +330,24 @@ describe('Message-ID and X-LGA-Ref', () => {
     const ref = lgaRef('key-one', input.messageId);
     expect(ref).toMatch(/^[A-Za-z0-9_-]{22}$/);
     expect(lgaRef('key-two', input.messageId)).not.toBe(ref);
+  });
+});
+
+describe('classifyDsnStatus (SND-06)', () => {
+  it('treats a failed 5.x.x as hard and a failed 4.x.x as soft', () => {
+    expect(classifyDsnStatus('5.1.1', 'failed')).toBe('HARD');
+    expect(classifyDsnStatus('5.7.1', 'Failed')).toBe('HARD');
+    expect(classifyDsnStatus('4.2.2', 'failed')).toBe('SOFT');
+    expect(classifyDsnStatus('4.4.7', null)).toBe('SOFT');
+  });
+  it('ignores delays and successful delivery reports', () => {
+    expect(classifyDsnStatus('4.4.7', 'delayed')).toBe('IGNORE');
+    expect(classifyDsnStatus('2.0.0', 'delivered')).toBe('IGNORE');
+    expect(classifyDsnStatus('2.0.0', 'failed')).toBe('IGNORE');
+    expect(classifyDsnStatus('5.1.1', 'relayed')).toBe('IGNORE');
+  });
+  it('never suppresses on an unparseable status', () => {
+    expect(classifyDsnStatus(null, 'failed')).toBe('SOFT');
+    expect(classifyDsnStatus('550 5.1.1 user unknown', 'failed')).toBe('SOFT');
   });
 });

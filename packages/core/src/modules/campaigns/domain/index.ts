@@ -11,3 +11,4 @@ export * from './draft-state-machine.js';
 export * from './launch-checks.js';
 export * from './template.js';
 export * from './config-hash.js';
+export * from './bounce-threshold.js';

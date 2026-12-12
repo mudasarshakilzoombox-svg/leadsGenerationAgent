@@ -77,11 +77,10 @@ describe('campaign state machine (ARCHITECTURE §7.6, ADR-0057)', () => {
     });
     expect(editableIn('SCHEDULED').basics).toBe(false);
     expect(editableIn('SCHEDULED').config).toBe(true);
-    expect(editableIn('ACTIVE')).toMatchObject({
-      config: false,
-      addLeads: true,
-      removeLeads: false,
-    });
+    // Never-contacted leads can be removed after launch (SND-07, ADR-0062).
+    for (const s of ['ACTIVE', 'PAUSED'] as const) {
+      expect(editableIn(s)).toMatchObject({ config: false, addLeads: true, removeLeads: true });
+    }
     for (const s of ['COMPLETED', 'ARCHIVED'] as const) {
       expect(Object.values(editableIn(s)).every((v) => !v)).toBe(true);
     }
@@ -149,7 +148,9 @@ describe('enrollment state machine (ARCHITECTURE §7.5, ADR-0057)', () => {
     expect(RECIPIENT_STATUSES.filter(isLiveEnrollment)).toEqual(['PENDING', 'ACTIVE', 'PAUSED']);
     expect(canRemoveEnrollment('PENDING', null)).toBe(true);
     expect(canRemoveEnrollment('PENDING', new Date())).toBe(false);
-    expect(canRemoveEnrollment('ACTIVE', null)).toBe(false);
+    expect(canRemoveEnrollment('ACTIVE', null)).toBe(true);
+    expect(canRemoveEnrollment('PAUSED', new Date())).toBe(false);
+    expect(canRemoveEnrollment('STOPPED', null)).toBe(false);
   });
 });
 

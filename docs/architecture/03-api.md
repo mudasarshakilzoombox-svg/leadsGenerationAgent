@@ -176,6 +176,11 @@ Details and threats are in [14-threat-model.md](14-threat-model.md) TM-08. The o
 | `GET /health/live` | none | Process up |
 | `GET /health/ready` | none (no details) | DB, Valkey and migrations OK. Details only on the internal port |
 
+**As implemented (P3.5, ADR-0062):**
+- `/u/:token`: `GET` returns the confirmation page (200) or the invalid-link page (400) and changes nothing; `POST` with `List-Unsubscribe=One-Click` (or multipart) records `ONE_CLICK`, the form records `LINK`; a server error returns a 500 page that asks the recipient to reply "unsubscribe". Both are excluded from the `/api/v1` prefix and from the Origin check. Responses carry a script-free CSP, `no-store`, `noindex` and `no-referrer`.
+- Campaign controls (tenant routes): `POST .../campaigns/:id/pause` and `POST .../campaigns/:id/resume` (`campaigns.edit`, If-Match, ETag; resume needs a verified email, returns 422 `LAUNCH_CHECKS_FAILED` with `checks` when the resume checks fail, and 403 for a Member on a `BOUNCE_THRESHOLD` pause), `GET .../campaigns/:id/resume-checks`, `POST .../campaigns/:id/enrollments/stop` (`{enrollmentIds ≤ 500}` → `{updated, skipped}`). Members control only campaigns they created.
+- Admin (`/api/v1/admin`, `PlatformAdminGuard`: Super Admin on an allow-listed IP, denied in staging and production until MFA; anything else is a 404): `GET kill-switches?includeCleared=`, `POST kill-switches` and `DELETE kill-switches/:id` (recent auth), `PATCH workspaces/:id/standing` (recent auth). Every write needs a reason and is audited.
+
 ## 12. Versioning and deprecation
 
 - Additive changes (new fields, endpoints, enum values) ship within `v1`. Clients must ignore unknown fields and handle unknown enum values gracefully.

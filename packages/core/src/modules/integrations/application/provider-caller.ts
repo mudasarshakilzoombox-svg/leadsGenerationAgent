@@ -1,7 +1,8 @@
 import { setTimeout as delay } from 'node:timers/promises';
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { PrismaService } from '../../../database/prisma.service.js';
+import { KillSwitches } from '../../../platform/kill-switches/kill-switches.js';
 import { RateLimiter } from '../../../platform/rate-limit/rate-limiter.js';
 import { createTenantClient } from '../../../tenancy/tenant-client.js';
 import {
@@ -124,6 +125,8 @@ export class ProviderCaller {
     private readonly platformCredentials: PlatformCredentials = platformCredentialsFromEnv({
       INTEGRATIONS_MODE: 'fake',
     }),
+    // Super Admin PROVIDER switches (PRD SA-03, ADR-0062); optional for tests.
+    @Optional() @Inject(KillSwitches) private readonly killSwitches: KillSwitches | null = null,
   ) {}
 
   async call<T>(
@@ -153,6 +156,14 @@ export class ProviderCaller {
     let secret: string | undefined;
 
     try {
+      if (await this.killSwitches?.providerDisabled(def.key)) {
+        // A switched-off provider fails like an open circuit, which every caller handles.
+        throw new ProviderError('CIRCUIT_OPEN', {
+          provider: def.key,
+          retryAfterSeconds: 300,
+          providerMessage: `${def.name} is switched off for now. Try again later.`,
+        });
+      }
       const gate = await this.breaker.allow(def.key);
       if (!gate.allowed) {
         throw new ProviderError('CIRCUIT_OPEN', {

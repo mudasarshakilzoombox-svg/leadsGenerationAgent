@@ -129,7 +129,7 @@ it does nothing while `OUTREACH_SENDING` is off. Each tick:
 | SP-07 `COUNTRY_POLICY` | enrollment `STOPPED` (`country_policy`) |
 | SP-10 `OUTSIDE_WINDOW` | due now; the tick moves it to the next window |
 | SP-10 `NOT_CONNECTED` | hold 1 h |
-| SP-11, SP-12 `TOTAL` | campaign `PAUSED` (`EMAIL_LIMIT_REACHED`); `campaign-email-limit-resume` resumes it when there is room (PRD §8.3) |
+| SP-11, SP-12 `TOTAL` | campaign `PAUSED` (`EMAIL_LIMIT_REACHED`); `campaign-email-limit-resume` (renamed `campaign-auto-pause-resume` in ADR-0062) resumes it when there is room (PRD §8.3) |
 | SP-01, SP-02, SP-08, SP-09, SP-13 | hold (1 h; a draft 15 min). Pausing would need Resume, which arrives in P3.5 |
 
 ### 6. Actions after a provider failure

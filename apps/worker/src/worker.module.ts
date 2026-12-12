@@ -1,5 +1,6 @@
 import { type DynamicModule, Module } from '@nestjs/common';
 import {
+  AdminModule,
   AiModule,
   AppConfigModule,
   BusinessProfileModule,
@@ -71,6 +72,7 @@ export class WorkerModule {
         ScoringWorkerModule.forRoot(),
         MailboxesModule.forRoot(),
         CampaignsModule.forRoot(),
+        AdminModule.forRoot(),
         CampaignsWorkerModule.forRoot(),
         SendingModule.forRoot(),
         MaintenanceModule.forRoot(),
