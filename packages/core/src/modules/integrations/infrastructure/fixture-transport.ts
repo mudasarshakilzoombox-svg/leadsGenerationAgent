@@ -35,6 +35,8 @@ export interface FixtureRoute {
   method: ProviderRequest['method'];
   /** URL path, e.g. `/v2/account`. */
   path: string;
+  /** Matches a path with ids in it (e.g. `/messages/{id}`) instead of `path`. */
+  pathPattern?: RegExp;
   /** Fixture file stem per scenario, e.g. `{ ok: 'account.ok', unauthorized: '...' }`. */
   fixtures: Readonly<Record<FakeScenario, string>>;
   /**
@@ -88,7 +90,11 @@ export class FixtureTransport implements ProviderTransport {
     if (url.protocol !== 'https:' || !this.hosts.includes(url.hostname)) {
       throw new Error(`Fake ${this.provider}: request to a host outside the allow-list`);
     }
-    const route = this.routes.find((r) => r.method === request.method && r.path === url.pathname);
+    const route = this.routes.find(
+      (r) =>
+        r.method === request.method &&
+        (r.pathPattern ? r.pathPattern.test(url.pathname) : r.path === url.pathname),
+    );
     if (!route) {
       return { status: 404, header: () => null, body: { errors: [{ details: 'Not found' }] } };
     }
@@ -106,10 +112,14 @@ export class FixtureTransport implements ProviderTransport {
       (scenario === 'ok' ? route.pick?.(fixtureRequest) : undefined) ?? route.fixtures[scenario];
     const fixture = this.load(stem);
     const headers = new Map(Object.entries(fixture.headers).map(([k, v]) => [k.toLowerCase(), v]));
+    const body = fillTemplate(fixture.body, url, route.vars?.(fixtureRequest) ?? {});
+    // A string fixture body is a raw answer (e.g. a message's MIME).
+    const text = typeof body === 'string' ? body : null;
     return {
       status: fixture.status,
       header: (name) => headers.get(name.toLowerCase()) ?? null,
-      body: fillTemplate(fixture.body, url, route.vars?.(fixtureRequest) ?? {}),
+      body: text === null ? body : null,
+      ...(request.raw ? { bytes: Buffer.from(text ?? JSON.stringify(body), 'utf8') } : {}),
     };
   }
 

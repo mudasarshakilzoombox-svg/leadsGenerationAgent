@@ -1,7 +1,10 @@
 import type { MailboxErrorCode } from '@lga/contracts';
 import type { MailSendFailure } from '../domain/index.js';
+import { FAKE_INBOX_FIRST_UID, type FakeInboxStore, MemoryInboxStore } from './fake-inbox-store.js';
 import type {
   ConnectionHealth,
+  ImapInboxBatch,
+  ImapInboxCursor,
   MailboxContext,
   MailboxProvider,
   RawMessage,
@@ -21,6 +24,10 @@ import type {
 // Sending (P3.4, ADR-0060): a `fake_ok…` mailbox accepts every message and keeps its Message-ID in
 // a "Sent folder" (the SentStore: in memory for tests, a file in dev so a crashed worker still
 // finds it, like a real server). Tests can script the next send outcomes per mailbox.
+//
+// Inbox sync (P3.6, ADR-0063): the inbox is a FakeInboxStore (in memory for tests, a file in dev),
+// filled by tests, the dev CLI and the Gate 3 chaos run. UIDVALIDITY is 1 unless a test changes
+// it, to exercise the resync.
 
 const OUTCOMES: [string, { server: 'smtp' | 'imap'; code: MailboxErrorCode }][] = [
   ['fake_invalid', { server: 'smtp', code: 'AUTH_FAILED' }],
@@ -70,11 +77,67 @@ export class FakeMailboxProvider implements MailboxProvider {
   private readonly overrides = new Map<string, ConnectionHealth>();
   private readonly scripts = new Map<string, FakeSendScript[]>();
 
+  /** Every inbox fetch, for tests (mailbox and cursor only). */
+  readonly fetches: { mailboxId: string | null; cursor: ImapInboxCursor | null }[] = [];
+  private readonly uidValidity = new Map<string, string>();
+
   constructor(
     private readonly store: FakeSentStore = new MemorySentStore(),
     /** Submission time, half before and half after the message is kept (Gate 3 chaos). */
     private readonly latencyMs = 0,
+    readonly inbox: FakeInboxStore = new MemoryInboxStore(),
   ) {}
+
+  /** Tests: renumber a mailbox's inbox (UIDVALIDITY changes, sync must resync). */
+  setUidValidity(mailboxId: string, value: string): void {
+    this.uidValidity.set(mailboxId, value);
+  }
+
+  async fetchInbox(
+    ctx: MailboxContext,
+    cursor: ImapInboxCursor | null,
+    opts: { limit: number; resyncSince: Date },
+  ): Promise<ImapInboxBatch> {
+    this.fetches.push({ mailboxId: ctx.mailboxId, cursor });
+    const health = this.evaluate(ctx);
+    if (!health.ok) {
+      const error = new Error('fake: IMAP login failed') as Error & {
+        authenticationFailed?: boolean;
+      };
+      if (health.code === 'AUTH_FAILED' || health.code === 'APP_PASSWORD_REQUIRED') {
+        error.authenticationFailed = true;
+      }
+      throw error;
+    }
+    const id = ctx.mailboxId ?? 'unknown';
+    const uidValidity = this.uidValidity.get(id) ?? '1';
+    const uidNext = await this.inbox.uidNext(id);
+    if (!cursor)
+      return { items: [], cursor: { uidValidity, uidNext }, resynced: false, more: false };
+    const resynced = cursor.uidValidity !== uidValidity;
+    const all = resynced
+      ? (await this.inbox.list(id, FAKE_INBOX_FIRST_UID)).filter(
+          (m) => m.receivedAt.getTime() >= opts.resyncSince.getTime(),
+        )
+      : await this.inbox.list(id, cursor.uidNext);
+    const take = all.slice(0, opts.limit);
+    const more = all.length > take.length;
+    const last = take.at(-1)?.uid;
+    return {
+      items: take.map((m) => ({
+        providerMessageId: String(m.uid),
+        providerThreadId: null,
+        raw: m.raw,
+        receivedAt: m.receivedAt,
+      })),
+      cursor: {
+        uidValidity,
+        uidNext: more && last !== undefined ? last + 1 : Math.max(uidNext, (last ?? 0) + 1),
+      },
+      resynced,
+      more,
+    };
+  }
 
   private pause(): Promise<void> {
     return this.latencyMs > 0

@@ -205,7 +205,7 @@ flowchart TB
 | `scoring` | Leads (contact Ã— ICP), fit/persona/quality/engagement scoring, tiers, overrides, rescoring (as implemented, ADR-0052: lists stay in `prospecting`, ADR-0049) | `leads` (shared with prospecting), `lead_scores`, `lead_activities` | `score.lead` (as implemented: a rescore marks leads pending, no `score.rescore-icp`) |
 | `mailboxes` | Mailbox connections, sending domains, DNS health (SPF/DKIM/DMARC), caps, ramp-up, health (as implemented for SMTP/IMAP in P3.1a, ADR-0053, and for Microsoft 365 and Gmail OAuth in P3.1b, ADR-0054: credentials and tokens stay in `integrations`' `provider_connections` through `MailboxCredentials`; daily checks and token refresh via reconcilers; member removal through `MailboxOwnership`) | `inbox_connections`, `sending_domains` | `mailbox.health-check`, `domain.dns-check`, `mailbox.token-refresh` |
 | `campaigns` | Campaigns, sequences and steps, enrollments, draft generation and approval, launch checks, **launch approval requests**, scheduling decisions | `campaigns`, `campaign_steps`, `campaign_mailboxes`, `campaign_enrollments`, `message_drafts`, `campaign_approvals` | `campaign.schedule-tick`, `draft.generate` |
-| `email-engine` | MIME composition, sending through mailbox adapters, threading, inbox sync, bounce parsing (as implemented in P3.4, ADR-0060: `OutboundSender` is the only send path, behind SendPolicy, with the `OutboundSource` port that campaigns implements; the stuck-send reconciler; in P3.5, ADR-0062, `BounceProcessor` for synchronous bounces and the DSN hook for inbox sync) | `email_threads`, `email_messages`, `email_events` | `email.send`, `inbox.sync`, `inbox.process-message` |
+| `email-engine` | MIME composition, sending through mailbox adapters, threading, inbox sync, bounce parsing (as implemented in P3.4, ADR-0060: `OutboundSender` is the only send path, behind SendPolicy, with the `OutboundSource` port that campaigns implements; the stuck-send reconciler; in P3.5, ADR-0062, `BounceProcessor` for synchronous bounces and the DSN hook for inbox sync; in P3.6, ADR-0063, inbox sync through the mailboxes module's `MailboxReader`, MIME parsing and HTML sanitising, deterministic inbound typing (reply, auto-reply, out-of-office, bounce, unsubscribe), thread matching, and campaign effects through the `INBOUND_EFFECTS` port that campaigns implements) | `email_threads`, `email_messages`, `email_events` (as implemented: `conversations`, `messages`, `message_events`) | `email.send`, `inbox.sync`, `inbox.process-message` (as implemented: `inbox.sync-dispatch` and `inbox.sync`; message processing is part of `inbox.sync`, ADR-0063) |
 | `inbox` | Unified inbox, reply classification, suggested replies, human tasks | `reply_classifications`, `tasks` | `reply.classify`, `reply.suggest` |
 | `meetings` | Booking-link insertion, availability lookup, meeting records, booking webhooks | `meetings` | `meeting.suggest-slots`, `meeting.sync` |
 | `analytics` | Daily rollups, funnels, dashboards, cost-per-meeting | `campaign_daily_stats`, `mailbox_daily_stats` | `analytics.rollup` |
@@ -402,7 +402,7 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     autonumber
-    participant SY as inbox.sync (per mailbox, every 2-5 min)
+    participant SY as inbox.sync (per mailbox, dispatched every 60 s, about every 3 min)
     participant MP as Mailbox provider
     participant DB as PostgreSQL
     participant CP as Campaigns
@@ -425,6 +425,8 @@ sequenceDiagram
         H->>DB: Review, edit, send reply
     end
 ```
+
+**As built (P3.6, ADR-0063):** the stop, the out-of-office pause and the mailto unsubscribe are deterministic and happen inside `inbox.sync`, before any AI: a reply stops every live enrollment of the contact (owner decision 2026-12-12), an out-of-office notice pauses the lead until the parsed return date (clamped to [tomorrow, +30 days], default +7 days; the scheduler tick resumes it), and a mailto "unsubscribe" goes through `UnsubscribeService`. `reply.classify` (Phase 4) may refine a stored `REPLY` but never undoes a stop.
 
 ### 7.5 Enrollment lifecycle
 
@@ -633,7 +635,7 @@ All paths except Auth, Public, Platform admin and the Workspaces row are prefixe
 | `scoring` | `score.lead` | 2 | Deterministic scorer, batches of 500 per workspace; one job per workspace (ADR-0052) |
 | `campaign-scheduler` | `campaign.schedule-tick` (repeatable, every 60 s) | 1 | Single-flight via lock |
 | `email-send` | `email.send` | 4 | Per-mailbox spacing enforced by the scheduler and re-checked at send |
-| `inbox` | `inbox.sync` (repeatable per mailbox), `inbox.process-message`, `reply.classify` | 4 | |
+| `inbox` | `inbox.sync-dispatch` (repeatable, every 60 s), `inbox.sync` (one per due mailbox), `reply.classify` (Phase 4) | 4 | As built (ADR-0063): one minute dispatcher instead of a repeatable job per mailbox; it enqueues `inbox.sync` for up to 50 mailboxes last synced over 3 min ago, oldest first. `inbox.process-message` is folded into `inbox.sync` |
 | `meetings` | `meeting.suggest-slots`, `meeting.sync` | 2 | |
 | `analytics` | `analytics.rollup` (hourly and nightly) | 1 | |
 | `maintenance` | token refresh, DNS checks, retention purges, reconcilers, key rotation | 1 | |

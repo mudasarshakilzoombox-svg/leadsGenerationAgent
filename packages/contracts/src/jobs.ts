@@ -21,6 +21,8 @@ export const QUEUE_NAMES = {
   campaignScheduler: 'campaign-scheduler',
   /** `email.send`: one outreach email through SendPolicy, exactly once (ADR-0023, ADR-0060). */
   emailSend: 'email-send',
+  /** Inbox sync: `inbox.sync-dispatch` every 60 s and `inbox.sync` per mailbox (ADR-0063). */
+  inbox: 'inbox',
 } as const;
 export type QueueName = (typeof QUEUE_NAMES)[keyof typeof QUEUE_NAMES];
 
@@ -66,6 +68,10 @@ export const JOB_NAMES = {
   campaignScheduleTick: 'campaign.schedule-tick',
   /** Sends one scheduled step to one recipient (entity: campaign_recipient, args.stepId; SND-01). */
   emailSend: 'email.send',
+  /** Picks the mailboxes due for inbox sync and enqueues `inbox.sync` (platform entity; ADR-0063). */
+  inboxSyncDispatch: 'inbox.sync-dispatch',
+  /** Reads one mailbox's new inbox mail: replies, out-of-office, bounces (entity: inbox_connection; SND-04). */
+  inboxSync: 'inbox.sync',
 } as const;
 export type JobName = (typeof JOB_NAMES)[keyof typeof JOB_NAMES];
 

@@ -1,5 +1,8 @@
 import { z } from 'zod';
-import type { ProviderAdapter } from '../../adapter.js';
+import type { InboxChanges, ProviderAdapter } from '../../adapter.js';
+import { ProviderError } from '../../provider-error.js';
+import type { ProviderHttp } from '../../provider-http.js';
+import { headerBlock, isTooLarge, MAX_RAW_MESSAGE_BYTES } from '../mail-inbox.js';
 import {
   exchangeCode,
   oauthErrorMessage,
@@ -16,6 +19,9 @@ import {
 // - GET  /gmail/v1/users/me/labels/INBOX             proves inbox read access
 // - POST /gmail/v1/users/me/messages/send            sends a raw message (P3.4, ADR-0060)
 // - GET  /gmail/v1/users/me/messages?q=rfc822msgid:  crash recovery lookup (ADR-0023)
+// - GET  /gmail/v1/users/me/history                  inbox sync from the historyId (P3.6, ADR-0063)
+// - GET  /gmail/v1/users/me/messages?q=in:inbox…     resync after an expired historyId
+// - GET  /gmail/v1/users/me/messages/{id}?format=raw one message's raw MIME
 // `pnpm provider:check google_gmail` checks the shapes with the owner's token before the adapter
 // is marked real.
 
@@ -32,9 +38,171 @@ const SentSchema = z.looseObject({ id: z.string().min(1), threadId: z.string().n
 const MessageListSchema = z.looseObject({
   messages: z.array(z.looseObject({ id: z.string() })).nullish(),
 });
+const HistorySchema = z.looseObject({
+  history: z
+    .array(
+      z.looseObject({
+        messagesAdded: z
+          .array(
+            z.looseObject({
+              message: z.looseObject({
+                id: z.string().min(1),
+                threadId: z.string().nullish(),
+                labelIds: z.array(z.string()).nullish(),
+              }),
+            }),
+          )
+          .nullish(),
+      }),
+    )
+    .nullish(),
+  nextPageToken: z.string().nullish(),
+  historyId: z.union([z.string(), z.number()]).nullish(),
+});
+const InboxListSchema = z.looseObject({
+  messages: z.array(z.looseObject({ id: z.string(), threadId: z.string().nullish() })).nullish(),
+});
+const RawSchema = z.looseObject({
+  raw: z.string().min(1),
+  internalDate: z.union([z.string(), z.number()]).nullish(),
+});
+const MetadataSchema = z.looseObject({
+  payload: z
+    .looseObject({
+      headers: z.array(z.looseObject({ name: z.string(), value: z.string() })).nullish(),
+    })
+    .nullish(),
+});
 const GoogleErrorSchema = z.looseObject({
   error: z.looseObject({ message: z.string().nullish(), status: z.string().nullish() }),
 });
+
+const GMAIL_ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+function historyIdOf(value: unknown): string | null {
+  const s = typeof value === 'number' ? String(value) : value;
+  return typeof s === 'string' && /^\d{1,30}$/.test(s) ? s : null;
+}
+
+async function currentHistoryId(http: ProviderHttp): Promise<string | null> {
+  const profile = await http.json({
+    method: 'GET',
+    path: '/gmail/v1/users/me/profile',
+    schema: ProfileSchema,
+  });
+  return historyIdOf(profile.historyId);
+}
+
+/** Inbox history from the stored historyId (ADR-0063); an expired id resyncs the last 3 days. */
+async function gmailInboxChanges(
+  http: ProviderHttp,
+  cursor: Readonly<Record<string, unknown>> | null,
+  opts: { limit: number; resyncSince: Date; now: Date },
+): Promise<InboxChanges> {
+  const start = historyIdOf(cursor?.historyId);
+  if (!start) {
+    // No position yet: start now, never import old mail.
+    return {
+      messages: [],
+      cursor: { historyId: await currentHistoryId(http) },
+      resynced: false,
+      more: false,
+    };
+  }
+  const pageToken = typeof cursor?.pageToken === 'string' ? cursor.pageToken : undefined;
+  try {
+    const page = await http.json({
+      method: 'GET',
+      path: '/gmail/v1/users/me/history',
+      query: {
+        startHistoryId: start,
+        historyTypes: 'messageAdded',
+        labelId: 'INBOX',
+        maxResults: Math.min(100, opts.limit),
+        pageToken,
+      },
+      schema: HistorySchema,
+    });
+    const seen = new Set<string>();
+    const messages: InboxChanges['messages'] = [];
+    for (const h of page.history ?? []) {
+      for (const added of h.messagesAdded ?? []) {
+        const m = added.message;
+        if (seen.has(m.id) || !GMAIL_ID.test(m.id)) continue;
+        if (m.labelIds && !m.labelIds.includes('INBOX')) continue;
+        seen.add(m.id);
+        messages.push({ id: m.id, threadId: m.threadId ?? null, receivedAt: null });
+      }
+    }
+    const next = page.nextPageToken ?? null;
+    return {
+      messages,
+      cursor: next
+        ? { historyId: start, pageToken: next }
+        : { historyId: historyIdOf(page.historyId) ?? start },
+      resynced: false,
+      more: !!next,
+    };
+  } catch (error) {
+    // 404: the historyId is too old (07 §7.1). Re-read the inbox of the last 3 days.
+    if (!(error instanceof ProviderError && error.httpStatus === 404)) throw error;
+    const days = Math.max(
+      1,
+      Math.ceil((opts.now.getTime() - opts.resyncSince.getTime()) / 86_400_000),
+    );
+    const historyId = await currentHistoryId(http);
+    const list = await http.json({
+      method: 'GET',
+      path: '/gmail/v1/users/me/messages',
+      query: { q: `in:inbox newer_than:${days}d`, maxResults: 200 },
+      schema: InboxListSchema,
+    });
+    const messages = (list.messages ?? [])
+      .filter((m) => GMAIL_ID.test(m.id))
+      .reverse()
+      .map((m) => ({ id: m.id, threadId: m.threadId ?? null, receivedAt: null }));
+    return { messages, cursor: { historyId }, resynced: true, more: false };
+  }
+}
+
+async function gmailRawMessage(
+  http: ProviderHttp,
+  id: string,
+): Promise<{ raw: Buffer; truncated: boolean }> {
+  const path = `/gmail/v1/users/me/messages/${encodeURIComponent(id)}`;
+  try {
+    // base64url grows the message by a third, plus the JSON around it.
+    const bytes = await http.bytes({
+      method: 'GET',
+      path,
+      query: { format: 'raw' },
+      maxBytes: Math.ceil(MAX_RAW_MESSAGE_BYTES * 1.4) + 4_096,
+    });
+    let json: unknown = null;
+    try {
+      json = JSON.parse(bytes.toString('utf8'));
+    } catch {
+      json = null;
+    }
+    const parsed = RawSchema.safeParse(json);
+    if (!parsed.success) {
+      throw new ProviderError('INVALID_RESPONSE', {
+        provider: 'google_gmail',
+        providerMessage: 'The provider returned an unexpected response.',
+      });
+    }
+    return { raw: Buffer.from(parsed.data.raw, 'base64url'), truncated: false };
+  } catch (error) {
+    if (!isTooLarge(error)) throw error;
+    const meta = await http.json({
+      method: 'GET',
+      path,
+      query: { format: 'metadata' },
+      schema: MetadataSchema,
+    });
+    return { raw: headerBlock(meta.payload?.headers ?? []), truncated: true };
+  }
+}
 
 export const googleGmailAdapter: ProviderAdapter = {
   key: 'google_gmail',
@@ -96,6 +264,8 @@ export const googleGmailAdapter: ProviderAdapter = {
       });
       return (found.messages ?? []).length > 0;
     },
+    inboxChanges: gmailInboxChanges,
+    rawMessage: gmailRawMessage,
     async account(http) {
       const profile = await http.json({
         method: 'GET',

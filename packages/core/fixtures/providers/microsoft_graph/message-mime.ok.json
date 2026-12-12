@@ -1,0 +1,6 @@
+{
+  "_fixture": "GET /v1.0/me/messages/{id}/$value. Microsoft identity platform and Graph v1.0; shape from Microsoft's public docs (read 2026-12-12), not recorded from the live API yet. The raw MIME of an out-of-office reply that matches none of our messages (a string body is a raw answer).",
+  "status": 200,
+  "headers": {},
+  "body": "From: Pat Example <pat@inbound-fixture.example>\r\nTo: sender@mailbox-fixture.example\r\nSubject: Automatic reply: Quick question\r\nDate: Sat, 12 Dec 2026 10:00:00 +0000\r\nMessage-ID: <fixture-ooo-1@inbound-fixture.example>\r\nIn-Reply-To: <unknown-1@mailbox-fixture.example>\r\nAuto-Submitted: auto-replied\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nI am out of the office until 4 January 2027 with limited access to email.\r\n"
+}

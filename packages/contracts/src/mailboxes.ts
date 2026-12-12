@@ -370,6 +370,8 @@ export const MailboxSchema = z.object({
   sentToday: z.int(),
   health: MailboxHealthSchema,
   lastSyncedAt: iso.nullable(),
+  /** Why the last inbox sync failed (a mailbox error code or PROCESSING_FAILED; ADR-0063). */
+  syncErrorCode: z.string().nullable().optional(),
   smtp: MailServerSchema.nullable(),
   imap: MailServerSchema.nullable(),
   username: z.string().nullable(),

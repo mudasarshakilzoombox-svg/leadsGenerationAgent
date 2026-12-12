@@ -475,6 +475,7 @@ IDX(`workspace_id`,`icp_id`,`tier`,`score DESC`).
 | `next_free_slot_at` | timestamptz | Next send slot after spacing (scheduler, [architecture/06](architecture/06-background-jobs.md) §7) |
 | `smtp_saves_sent` | bool NULL | SMTP/IMAP only. If false, outreach is APPENDed to the IMAP Sent folder (ADR-0023) |
 | `last_synced_at`, `last_sent_at` | timestamptz | |
+| `sync_failures`, `sync_retry_at`, `sync_error_code` | int default 0, timestamptz NULL, text NULL | As built in P3.6 (ADR-0063): consecutive inbox read failures, when the next sync may run (3 min, doubling, capped at 60 min) and the last `MailboxErrorCode`. A successful sync resets all three. The Graph cursor is `{since}` until the first delta round, then `{nextLink}` or `{deltaLink}` |
 | `health` | jsonb | `{checkedAt, lastErrorCode, sent7d, hardBounces7d, bounceRate7d, pausedUntil}`; `pausedUntil` ends a throttle pause |
 
 **`campaigns`**
@@ -518,7 +519,7 @@ As implemented in P3.2 (ADR-0057 §5), new campaigns get the default sequence: I
 | `current_step_order` | int | |
 | `next_action_at` | timestamptz | **Partial IDX(`next_action_at`) WHERE `status = 'ACTIVE'`** (scheduler hot path) |
 | `scheduled_send_at` | timestamptz NULL | Set when a send slot is reserved, cleared after send or skip. Partial IDX(`mailbox_id`, `scheduled_send_at`) WHERE NOT NULL (capacity counting) |
-| `paused_until`, `stop_reason` | timestamptz, text | |
+| `paused_until`, `stop_reason` | timestamptz, text | As built (P3.6, ADR-0063): `paused_until` is set only by the out-of-office rule (return date clamped to [tomorrow, +30 days], default +7 days); the scheduler tick resumes the lead once it passes. A reply sets `stop_reason = 'replied'` on leads it stops that were never emailed |
 | `last_block_reason`, `last_block_at` | text NULL, timestamptz NULL | As implemented (P3.4, ADR-0060): the last SendPolicy block or send failure for the lead (`SP-05:SUPPRESSED`, `SEND_TRANSIENT:<code>`), so the hold is explainable (SND-02 AC2). No PII |
 | `enrolled_at`, `last_sent_at`, `completed_at` | timestamptz | |
 
@@ -543,14 +544,16 @@ Partial UQ(`workspace_id`,`contact_id`) WHERE `status IN ('PENDING','ACTIVE','PA
 | `provider_message_id` | text | |
 | `from_email`, `to_emails`, `cc_emails` | text NULL, text[], text[] | `from_email` is nullable so an erasure can redact it (ADR-0059) |
 | `subject`, `snippet` | text | |
-| `body_text` | text | Quoted history stripped for inbound storage, with the original kept |
+| `body_text` | text | Quoted history stripped for inbound storage, with the original kept. As built (ADR-0063): the full text is stored; only `snippet` strips the quoted history |
 | `body_html_sanitized` | text NULL | Sanitized server-side. Rendered in a sandboxed iframe |
 | `is_bounce`, `bounce_type` | bool, enum `HARD`,`SOFT` NULL | |
+| `inbound_kind` | enum `inbound_kind` NULL: `REPLY`,`AUTO_REPLY`,`OUT_OF_OFFICE`,`BOUNCE`,`UNSUBSCRIBE` | As built (P3.6, ADR-0063): the deterministic type of an inbound message ([architecture/07](architecture/07-email-infrastructure.md) §7). NULL for outbound rows and inbound rows stored before P3.6; SP-04 counts `REPLY`, `UNSUBSCRIBE` and NULL inbound rows |
+| `attachments` | jsonb NULL | As built (P3.6, ADR-0063): inbound attachment metadata only, `[{name, contentType, size}]`. Attachment content and raw MIME are never stored. Cleared by erasure |
 | `delivery_unconfirmed` | bool | True when crash reconciliation couldn't confirm delivery on an SMTP host without Sent copies, or on Microsoft and Gmail (owner decision 2026-12-09, ADR-0060). Treated as sent and never resent (ADR-0023) |
 | `sent_at`, `received_at` | timestamptz | |
 | `error_code`, `error_message` | text | |
 
-Partial UQ(`enrollment_id`,`step_id`) WHERE `direction = 'OUTBOUND' AND status <> 'FAILED'`. This is the exactly-once guard. IDX(`workspace_id`,`thread_id`,`created_at`), IDX(`status`) WHERE `status = 'SENDING'` (reconciler). As implemented (P3.4, ADR-0060): the guard is `messages_exactly_once_key` on (`recipient_id`,`step_id`), plus partial IDX `messages_outbound_mailbox_day_idx` (`inbox_connection_id`,`created_at`) WHERE `direction = 'OUTBOUND'` to count a mailbox's sends today (migration `20261213100000_send_engine`). P3.5 (ADR-0062) adds partial IDX `messages_outbound_recipient_idx` (`recipient_id`,`created_at`) WHERE `direction = 'OUTBOUND'` for a campaign's recent attempts (the bounce auto-pause) and a contact's latest message (unsubscribe), migration `20261214100000_compliance_sending`.
+Partial UQ(`enrollment_id`,`step_id`) WHERE `direction = 'OUTBOUND' AND status <> 'FAILED'`. This is the exactly-once guard. IDX(`workspace_id`,`thread_id`,`created_at`), IDX(`status`) WHERE `status = 'SENDING'` (reconciler). As implemented (P3.4, ADR-0060): the guard is `messages_exactly_once_key` on (`recipient_id`,`step_id`), plus partial IDX `messages_outbound_mailbox_day_idx` (`inbox_connection_id`,`created_at`) WHERE `direction = 'OUTBOUND'` to count a mailbox's sends today (migration `20261213100000_send_engine`). P3.5 (ADR-0062) adds partial IDX `messages_outbound_recipient_idx` (`recipient_id`,`created_at`) WHERE `direction = 'OUTBOUND'` for a campaign's recent attempts (the bounce auto-pause) and a contact's latest message (unsubscribe), migration `20261214100000_compliance_sending`. P3.6 (ADR-0063) adds the enum `inbound_kind`, `messages.inbound_kind` and `messages.attachments`, and `inbox_connections.sync_failures`, `sync_retry_at` and `sync_error_code` (migration `20261215100000_inbox_sync`, expand-only). No index on the sender address was added; contacts are matched through `contacts.email_normalized` in the mailbox's workspace. Inbound dedupe uses the existing (`workspace_id`, `inbox_connection_id`, `rfc_message_id`) key; a message without a Message-ID gets `<{sha256(raw), 40 hex}@lga.invalid>`.
 
 **`email_events`** (append-only, analytics source): `message_id` NULL, `enrollment_id`, `campaign_id`, `step_id`, `mailbox_id`, `contact_id`, `type` enum(`SENT`,`FAILED`,`BOUNCED`,`REPLIED`,`POSITIVE_REPLY`,`UNSUBSCRIBED`,`OPENED`,`CLICKED`,`MEETING_BOOKED`), `dedupe_key` **UQ** (idempotent emission, [architecture/11](architecture/11-analytics.md) §2), `occurred_at`, `metadata jsonb`. IDX(`workspace_id`,`campaign_id`,`occurred_at`), BRIN(`occurred_at`).
 
@@ -728,7 +731,7 @@ For email `X` in workspace `O`, in one tenant transaction under an advisory lock
 
 1. Resolve `contacts` where `email_normalized = X`, soft-deleted ones included. Provenance rows hold no address, so nothing else is linked. (When only the hash is known, after a restore, every contact and verification address of the workspace is hashed and compared.)
 2. Run the erasure participants in order (`ERASURE_PARTICIPANTS`, one per owning module):
-   - **outreach history** (10): `messages` keep direction, status, step and timestamps; links (`contact_id`, `recipient_id`, `draft_id`), `from_email`, `to_emails`, `cc_emails`, `subject`, `snippet`, both bodies and `error_message` are cleared. `conversations.contact_id` and `subject`, `message_events.contact_id`, `recipient_id` and `metadata`, `meetings.contact_id`, `lead_id`, `notes` and `meeting_url`, and `reply_classifications.summary` and `extracted` are cleared. Aggregates stay correct.
+   - **outreach history** (10): `messages` keep direction, status, step and timestamps; links (`contact_id`, `recipient_id`, `draft_id`), `from_email`, `to_emails`, `cc_emails`, `subject`, `snippet`, both bodies, `attachments` (since P3.6, ADR-0063) and `error_message` are cleared. `conversations.contact_id` and `subject`, `message_events.contact_id`, `recipient_id` and `metadata`, `meetings.contact_id`, `lead_id`, `notes` and `meeting_url`, and `reply_classifications.summary` and `extracted` are cleared. Aggregates stay correct.
    - **compliance** (15): `unsubscribes.contact_id` cleared (the hash stays); the suppression upserted.
    - **campaigns** (20): the `ai_runs` request and response of the person's drafts cleared; a Pending approval or Scheduled campaign returns to Draft; `campaign_recipients` deleted (drafts cascade).
    - **verification** (30): `email_verifications` of the contacts and unlinked rows for `X` deleted.

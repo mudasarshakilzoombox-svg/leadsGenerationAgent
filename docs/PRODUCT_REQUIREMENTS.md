@@ -532,6 +532,7 @@ Acceptance criteria (AC) are written to be testable. "User" means any role allow
 **SND-04 Automatic stops** (MVP)
 - AC1: The sequence stops for a lead when they reply (any human reply), hard-bounce, unsubscribe, or a meeting is recorded.
 - AC2: An out-of-office reply pauses the lead until the detected return date (or 7 days if no date), then resumes.
+- Note (as built, owner decisions 2026-12-12, ADR-0063): replies are read from the connected mailboxes about every 3 minutes and stop the sequence without AI or credits. A human reply from a contact stops all of that contact's live leads in the workspace, even when it doesn't match a thread. Out-of-office detection is rule-based (auto-reply headers plus phrases in English, German, French, Spanish and Dutch, and a return-date parser); the pause is clamped to between tomorrow and 30 days, and the lead resumes automatically. Other auto-replies neither stop nor pause. An emailed "unsubscribe" reply unsubscribes the person. Meeting stops come with meetings (Phase 4).
 
 **SND-05 Unsubscribe** (MVP)
 - AC1: One click (from the email client button or the link) unsubscribes the person with no login or form. A confirmation page is shown.
@@ -551,6 +552,7 @@ Acceptance criteria (AC) are written to be testable. "User" means any role allow
 
 **SND-08 Campaign progress view** (MVP)
 - AC1: Shows per step: scheduled, sent, replied, bounced, unsubscribed. Lists upcoming sends for the next 24 hours.
+- Note (as built, ADR-0063): "bounced" counts hard bounces only. Upcoming lists at most 50 sends; a send without a reserved slot is marked estimated. The page refreshes every 30 seconds while the campaign is Active or Scheduled, and a lead paused by an out-of-office reply shows "Out of office until {date}".
 
 ### 6.12 Reply management (`INB`)
 

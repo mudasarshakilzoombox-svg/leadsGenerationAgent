@@ -123,6 +123,8 @@ The action gate is the **only** code that applies effects. Each task has a fixed
 | `INTERESTED`, `MEETING_REQUEST`, `QUESTION` | Create a `RESPOND_TO_REPLY` task + offer a suggested reply | Any confidence | Human sends |
 | `REFERRAL` | Extract the name and email into a task. **No contact creation** | — | INB-06 (V1) requires a user action and a lawful-basis prompt |
 | `WRONG_PERSON`, `NOT_NOW`, `AUTO_REPLY`, `OTHER` | Task or label only | — | |
+
+**As built in P3.6 ([ADR-0063](adr/ADR-0063-inbox-sync.md), owner decisions 2026-12-12):** the stop, the out-of-office pause and the unsubscribe happen in inbox sync, deterministically, before any classifier exists. A human reply stops **every live enrollment of the contact** (not only the matched one), even on a new thread. `OUT_OF_OFFICE` is rule-based (auto-reply headers plus phrases in five languages; the same clamp). The deterministic unsubscribe is a reply whose subject is "unsubscribe" (the `List-Unsubscribe` mailto); body phrases such as "remove me" are left to the Phase 4 classifier with the confidence rule above. The classifier may add categories and tasks; it never undoes a stop.
 | `injectionSuspected=true` | Only the deterministic stop + `UNSUBSCRIBE` (fail-safe) are applied. Everything else becomes "Needs review" | — | |
 
 ## 7. Stage 5: audit and telemetry

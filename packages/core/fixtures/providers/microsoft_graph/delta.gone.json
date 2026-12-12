@@ -1,0 +1,11 @@
+{
+  "_fixture": "GET /v1.0/me/mailFolders/inbox/messages/delta?$deltatoken=gone (tests). Microsoft identity platform and Graph v1.0; shape from Microsoft's public docs (read 2026-12-12), not recorded from the live API yet. The delta token expired: 410, the client resyncs.",
+  "status": 410,
+  "headers": {},
+  "body": {
+    "error": {
+      "code": "SyncStateNotFound",
+      "message": "The sync state is not found or expired."
+    }
+  }
+}

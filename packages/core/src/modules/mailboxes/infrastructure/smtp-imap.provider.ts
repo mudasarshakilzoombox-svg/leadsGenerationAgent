@@ -13,7 +13,10 @@ import {
 } from '../domain/index.js';
 import {
   type ConnectionHealth,
+  type ImapInboxBatch,
+  type ImapInboxCursor,
   type ImapProbe,
+  type RawInbound,
   type MailboxContext,
   type MailboxProvider,
   MailHostError,
@@ -41,6 +44,8 @@ export interface SmtpImapProviderOptions {
 const DEFAULT_TIMEOUT_MS = 15_000;
 /** One submission: connect, authenticate, envelope, data (07 §4.3). */
 const SEND_TIMEOUT_MS = 60_000;
+/** Larger inbox messages are read up to here; the parser then keeps their headers only. */
+const MAX_INBOUND_BYTES = 2 * 1024 * 1024;
 /** Folder names tried when the server reports no `\Sent` special-use folder. */
 const SENT_FALLBACKS = ['Sent', 'Sent Items', 'Sent Mail', 'Sent Messages', 'INBOX.Sent'];
 
@@ -48,7 +53,7 @@ class DeadlineError extends Error {
   readonly code = 'TIMEOUT';
 }
 
-function errorShape(error: unknown): MailErrorShape {
+export function errorShape(error: unknown): MailErrorShape {
   if (error instanceof MailHostError) return { code: error.code };
   if (error instanceof DeadlineError) return { code: 'TIMEOUT' };
   if (!error || typeof error !== 'object') return {};
@@ -139,6 +144,68 @@ export class SmtpImapProvider implements MailboxProvider {
       const folder = await this.sentFolder(client);
       if (!folder) throw new Error('No Sent folder');
       await client.append(folder, message.raw, ['\\Seen']);
+    });
+  }
+
+  async fetchInbox(
+    ctx: MailboxContext,
+    cursor: ImapInboxCursor | null,
+    opts: { limit: number; resyncSince: Date },
+  ): Promise<ImapInboxBatch> {
+    return this.withImap(ctx, async (client) => {
+      const lock = await client.getMailboxLock('INBOX', { readOnly: true });
+      try {
+        const box = client.mailbox;
+        if (!box || typeof box !== 'object') throw new Error('INBOX is not open');
+        const uidValidity = String(box.uidValidity);
+        const uidNext = Number(box.uidNext);
+        // No position yet: start at UIDNEXT, never import old mail (07 §3.1).
+        if (!cursor)
+          return { items: [], cursor: { uidValidity, uidNext }, resynced: false, more: false };
+        const resynced = cursor.uidValidity !== uidValidity;
+        let uids: number[];
+        if (resynced) {
+          // The UIDs were renumbered: read the recent window again; dedupe skips what we have.
+          const found = await client.search({ since: opts.resyncSince }, { uid: true });
+          uids = Array.isArray(found) ? found : [];
+        } else if (uidNext <= cursor.uidNext) {
+          uids = [];
+        } else {
+          const found = await client.search({ uid: `${cursor.uidNext}:*` }, { uid: true });
+          // `n:*` always includes the last message, even when its UID is below n.
+          uids = (Array.isArray(found) ? found : []).filter((u) => u >= cursor.uidNext);
+        }
+        uids.sort((a, b) => a - b);
+        const take = uids.slice(0, opts.limit);
+        const more = uids.length > take.length;
+        const items: RawInbound[] = [];
+        if (take.length) {
+          for await (const msg of client.fetch(
+            take.join(','),
+            {
+              uid: true,
+              internalDate: true,
+              source: { start: 0, maxLength: MAX_INBOUND_BYTES + 1 },
+            },
+            { uid: true },
+          )) {
+            if (!msg.source) continue;
+            const date = msg.internalDate ? new Date(msg.internalDate) : null;
+            items.push({
+              providerMessageId: String(msg.uid),
+              providerThreadId: null,
+              raw: msg.source,
+              receivedAt: date && !Number.isNaN(date.getTime()) ? date : null,
+            });
+          }
+          items.sort((a, b) => Number(a.providerMessageId) - Number(b.providerMessageId));
+        }
+        const last = take.at(-1);
+        const next = more && last !== undefined ? last + 1 : Math.max(uidNext, (last ?? 0) + 1);
+        return { items, cursor: { uidValidity, uidNext: next }, resynced, more };
+      } finally {
+        lock.release();
+      }
     });
   }
 

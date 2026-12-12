@@ -215,6 +215,7 @@ export class CampaignQueries {
         lastSentAt: true,
         stopReason: true,
         lastBlockReason: true,
+        pausedUntil: true,
         contact: {
           select: {
             id: true,
@@ -247,6 +248,7 @@ export class CampaignQueries {
         lastSentAt: r.lastSentAt?.toISOString() ?? null,
         stopReason: r.stopReason,
         lastBlockReason: r.lastBlockReason,
+        pausedUntil: r.pausedUntil?.toISOString() ?? null,
       })),
       nextCursor: page.nextCursor,
     };

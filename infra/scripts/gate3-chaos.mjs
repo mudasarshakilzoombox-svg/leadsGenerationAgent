@@ -2,11 +2,15 @@
 // Fake mode only. Seeds a chaos workspace, starts the built worker, kills it hard at random moments
 // mid-send (optionally obliterating the send queues, like a Valkey loss), then lets one worker run
 // until the reconcilers have recovered everything, and checks for duplicates in the database and
-// in the fake mailboxes' Sent folders.
+// in the fake mailboxes' Sent folders. Halfway through, answers land in the fake inboxes (replies,
+// out-of-office, auto-replies, DSNs, mailto unsubscribes; ADR-0063), so later kills hit inbox
+// syncs too; the check then also requires no send after a reply, unsubscribe or out-of-office,
+// every answer stored once, and hard bounces suppressed.
 //
 //   pnpm --filter @lga/worker... build        # once: the worker and its packages
 //   node infra/scripts/gate3-chaos.mjs [--leads 60] [--mailboxes 3] [--rounds 6] [--drop-queues]
 //       [--latency 400] [--min-up 20] [--max-up 70] [--settle-minutes 30] [--keep]
+//       [--inject-fraction 0.3]   (0 turns the inbound phase off)
 //
 // Each worker is killed a random 20–70 s after it is ready (its health server answers), long
 // enough for the tick (every 60 s; a killed tick's lock expires after 55 s) to schedule sends.
@@ -36,6 +40,7 @@ const { values } = parseArgs({
     'min-up': { type: 'string', default: '20' },
     'max-up': { type: 'string', default: '70' },
     'settle-minutes': { type: 'string', default: '30' },
+    'inject-fraction': { type: 'string', default: '0.3' },
     'drop-queues': { type: 'boolean', default: false },
     keep: { type: 'boolean', default: false },
     'allow-dev-worker': { type: 'boolean', default: false },
@@ -144,6 +149,18 @@ const workspaceId = seeded.match(/^WORKSPACE (\S+)$/m)?.[1];
 if (!workspaceId) throw new Error('seed printed no workspace id');
 log(`seeded workspace ${workspaceId}: ${values.leads} leads × 2 steps; worker log ${workerLog}`);
 
+const injectFraction = Number(values['inject-fraction']);
+const injectRound = Math.max(1, Math.ceil(Number(values.rounds) / 2));
+let injected = 0;
+/** Leads in these states are done for the run (PAUSED: out-of-office until a later day). */
+const SETTLED = new Set(['COMPLETED', 'REPLIED', 'BOUNCED', 'UNSUBSCRIBED', 'STOPPED', 'PAUSED']);
+const isSettled = (d) =>
+  d &&
+  d.messages.sending === 0 &&
+  Object.keys(d.recipients).every((s) => SETTLED.has(s)) &&
+  (d.inbound?.total ?? 0) >= injected &&
+  (injected > 0 || d.campaign === 'COMPLETED');
+
 const minUp = Number(values['min-up']) * 1000;
 const maxUp = Number(values['max-up']) * 1000;
 let ok = false;
@@ -162,6 +179,19 @@ try {
       helper(['drop-queues']);
       note = ', queues obliterated';
     }
+    if (injectFraction > 0 && round === injectRound) {
+      const out = helper([
+        'inject',
+        '--workspace',
+        workspaceId,
+        '--fraction',
+        String(injectFraction),
+      ]).out;
+      const line = out.split('\n').find((l) => l.startsWith('INJECTED '));
+      const counts = line ? JSON.parse(line.slice(9)) : { total: 0 };
+      injected = counts.total;
+      note += `, ${injected} answers injected ${JSON.stringify(counts)}`;
+    }
     const r = report(workspaceId);
     log(`round ${round}: killed ${up} ms after ready${note} → ${JSON.stringify(r.data?.messages)}`);
   }
@@ -175,30 +205,23 @@ try {
       await sleep(30_000);
       last = report(workspaceId);
       const d = last.data;
-      log(`progress: ${JSON.stringify({ recipients: d?.recipients, messages: d?.messages })}`);
-      const done =
-        d &&
-        d.messages.sending === 0 &&
-        Object.keys(d.recipients).every((s) => s === 'COMPLETED') &&
-        d.campaign === 'COMPLETED';
-      if (done || (d && (d.dbDuplicates > 0 || d.deliveredDuplicates > 0))) break;
+      log(
+        `progress: ${JSON.stringify({ recipients: d?.recipients, messages: d?.messages, inbound: d?.inbound })}`,
+      );
+      if (isSettled(d) || !last.ok) break;
     }
   } finally {
     await killHard(worker);
   }
   const final = report(workspaceId);
   const d = final.data;
-  const settled =
-    d &&
-    d.messages.sending === 0 &&
-    Object.keys(d.recipients).every((s) => s === 'COMPLETED') &&
-    d.campaign === 'COMPLETED';
+  const settled = isSettled(d);
   ok = final.ok && Boolean(settled);
   console.log(JSON.stringify(d, null, 2));
   log(
     ok
-      ? 'PASS: no duplicates, every send recovered'
-      : `FAIL: ${final.ok ? 'work left over' : 'duplicate or a confirmed send that never left'}`,
+      ? 'PASS: no duplicates, every send recovered, every answer applied'
+      : `FAIL: ${final.ok ? 'work left over' : 'a duplicate, a lost send, a send after a stop or an unsuppressed hard bounce'}`,
   );
 } finally {
   if (values.keep) log(`kept workspace ${workspaceId}`);

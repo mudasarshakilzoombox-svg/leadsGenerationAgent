@@ -249,6 +249,7 @@ All server-side fetches of user-influenced URLs (website analysis, research, lin
 - Inbound HTML is sanitized server-side (DOMPurify with a strict allowlist, no `<script>`, `<style>`, `<form>`, `on*` handlers or `javascript:` URLs). It is rendered in a sandboxed iframe (`sandbox=""`) with remote images blocked by default (tracking pixels) and a "load images" toggle.
 - Outbound AI-generated content is treated as untrusted text. It is rendered via React escaping in the UI, and links in it are validated against the campaign's allowed domains.
 - Attachments: inbound attachments are not stored in MVP (only metadata). Outbound attachments are not supported for cold steps.
+- **As built (P3.6, ADR-0063):** inbox sync sanitizes inbound HTML server-side with `sanitize-html` (not DOMPurify, which would need jsdom at runtime) and the allowlist in [architecture/07](architecture/07-email-infrastructure.md) §7.4, before it is stored: images are moved to `data-lga-src`, only `https:` and `mailto:` links are kept (with `rel="noopener noreferrer nofollow"`), four style properties survive, and bodies over 512 KB are truncated with a note. Attachments are never stored; `messages.attachments` keeps name, type and size only. Raw MIME is never stored. The sandboxed iframe renderer arrives with the inbox UI in Phase 4.
 
 ### 7.4 File uploads and exports [MVP]
 
@@ -265,6 +266,7 @@ All server-side fetches of user-influenced URLs (website analysis, research, lin
 - Mailto unsubscribe replies are detected by the reply classifier (`UNSUBSCRIBE`) and auto-suppressed.
 - **As implemented (P0.1):** `UnsubscribeTokens` in `packages/core/src/security/signed-token.ts` (on top of the generic `SignedTokens`). Keys: `UNSUBSCRIBE_TOKEN_KEYS` (JSON key ring) plus `UNSUBSCRIBE_TOKEN_ACTIVE_KEY_ID`, which picks the signing key so a rotation can be rolled back without deleting a key that already signed links. The MAC input is `purpose.payload`, so tokens minted for another purpose never verify as unsubscribe tokens. The endpoint itself ships in Phase 3.
 - **As implemented (P3.5, ADR-0062):** the API serves `/u/:token` (outside `/api/v1`, CSRF-exempt, `@Public()`). `GET` never changes state (mail scanners follow links), so the footer link shows the one-button page and its form POST applies the unsubscribe; the header one-click POST applies it directly. Strict CSP with no scripts, `no-store`, `noindex`, `no-referrer`. The token is masked as `/u/[token]` in API and nginx logs. The suppression (`UNSUBSCRIBED`) is protected: it upgrades a weaker entry and can't be removed.
+- **As built (P3.6, ADR-0063):** mailto unsubscribe replies are detected deterministically, not by the reply classifier: an inbound message whose subject is "unsubscribe" (our `List-Unsubscribe` mailto) is typed `UNSUBSCRIBE` and applied through `UnsubscribeService` with method `MAILTO`, with the same protected suppression, opt-out participants and audit as the link.
 
 ### 7.6 Webhooks [MVP]
 

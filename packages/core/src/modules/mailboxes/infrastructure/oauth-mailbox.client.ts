@@ -1,5 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
+  type InboxChanges,
+  type InboxCursor,
   type MailboxAccount,
   type OutboundMime,
   type SentMime,
@@ -123,6 +125,35 @@ export class OAuthMailboxClient {
     const res = await this.caller.call(this.context(ctx, provider, accessToken), {
       name: 'mailbox.find-sent',
       run: (adapter, http) => adapter.mailboxApi!.findSent!(http, rfcMessageId),
+    });
+    return res.value;
+  }
+
+  /** New inbox messages since the cursor (inbox sync, ADR-0063). Retried by the wrapper. */
+  async inboxChanges(
+    ctx: OAuthCallContext,
+    provider: OAuthMailProvider,
+    accessToken: string,
+    cursor: InboxCursor | null,
+    opts: { limit: number; resyncSince: Date; now: Date },
+  ): Promise<InboxChanges> {
+    const res = await this.caller.call(this.context(ctx, provider, accessToken), {
+      name: 'mailbox.sync',
+      run: (adapter, http) => adapter.mailboxApi!.inboxChanges!(http, cursor, opts),
+    });
+    return res.value;
+  }
+
+  /** One message's raw MIME (headers only when too large). */
+  async rawMessage(
+    ctx: OAuthCallContext,
+    provider: OAuthMailProvider,
+    accessToken: string,
+    id: string,
+  ): Promise<{ raw: Buffer; truncated: boolean }> {
+    const res = await this.caller.call(this.context(ctx, provider, accessToken), {
+      name: 'mailbox.read',
+      run: (adapter, http) => adapter.mailboxApi!.rawMessage!(http, id),
     });
     return res.value;
   }

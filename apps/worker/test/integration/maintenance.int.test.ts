@@ -104,6 +104,7 @@ describe('maintenance queue against real infrastructure', () => {
       'email-send-orphans',
       'campaign-auto-pause-resume',
       'workspace-standing-flag',
+      'inbox-sync-lag',
     ]);
   });
 

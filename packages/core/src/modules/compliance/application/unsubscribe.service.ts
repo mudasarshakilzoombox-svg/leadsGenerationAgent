@@ -4,7 +4,8 @@ import { APP_CONFIG } from '../../../config/config.module.js';
 import type { BaseServerEnv } from '../../../config/env.js';
 import { PrismaService } from '../../../database/prisma.service.js';
 import { UnsubscribeTokens } from '../../../security/signed-token.js';
-import { createTenantClient } from '../../../tenancy/tenant-client.js';
+import type { UnsubscribeMethod } from '../../../generated/prisma/client.js';
+import { createTenantClient, type TenantTx } from '../../../tenancy/tenant-client.js';
 import { AuditService, type RequestMeta } from '../../audit/index.js';
 import { suppressionEmailHash } from '../domain/index.js';
 import { OPT_OUT_PARTICIPANTS, type OptOutParticipant } from './opt-out.js';
@@ -18,6 +19,12 @@ export interface UnsubscribePage {
 }
 
 const KEY_ID = /^k([1-9][0-9]{0,5})\./;
+
+const SOURCE_TYPE = {
+  ONE_CLICK: 'unsubscribe_one_click',
+  LINK: 'unsubscribe_link',
+  MAILTO: 'unsubscribe_mailto',
+} as const;
 
 /**
  * Unsubscribe from an outreach email (PRD SND-05, 07-email §5, ADR-0062). The token is the only
@@ -60,93 +67,130 @@ export class UnsubscribeService {
     const { workspaceId, contactId } = target;
     const tokenKeyId = KEY_ID.exec(token)?.[1] ?? null;
     const db = createTenantClient(this.prisma, workspaceId);
-    const outcome = await db.$transaction(async (tx) => {
-      // One unsubscribe at a time per contact: the row lock serialises double clicks.
-      const locked = await tx.$queryRaw<Array<{ email_normalized: string | null }>>`
-        SELECT email_normalized FROM contacts
-        WHERE id = ${contactId}::uuid AND workspace_id = ${workspaceId}::uuid
-        FOR UPDATE`;
-      const email = locked[0]?.email_normalized ?? null;
-      if (locked.length === 0 || !email) return 'contact_gone' as const;
-
-      const campaign = await tx.campaign.findFirst({
-        where: { id: target.campaignId, workspaceId },
-        select: { id: true },
-      });
-      const campaignId = campaign?.id ?? null;
-      const already = await tx.unsubscribe.findFirst({
-        where: { workspaceId, contactId, campaignId },
-        select: { id: true },
-      });
-      if (already) return 'already' as const;
-
-      const emailHash = suppressionEmailHash(email, this.env.EMAIL_HASH_PEPPER);
-      const suppression = await this.suppression.protect(
+    const outcome = await db.$transaction((tx) =>
+      this.applyInTx(
         tx,
-        workspaceId,
-        { emailHash, email },
         {
-          reason: 'UNSUBSCRIBED',
-          sourceType: channel === 'ONE_CLICK' ? 'unsubscribe_one_click' : 'unsubscribe_link',
-          sourceId: campaignId,
-        },
-      );
-      const message = campaignId
-        ? await tx.message.findFirst({
-            where: {
-              workspaceId,
-              contactId,
-              direction: 'OUTBOUND',
-              recipient: { campaignId },
-            },
-            orderBy: { createdAt: 'desc' },
-            select: { id: true },
-          })
-        : null;
-      const occurredAt = new Date();
-      // ownership-exempt: compliance owns unsubscribes (DATABASE_DESIGN §3)
-      await tx.unsubscribe.create({
-        data: {
           workspaceId,
-          suppressionId: suppression.id,
           contactId,
-          campaignId,
-          messageId: message?.id ?? null,
+          campaignId: target.campaignId,
           method: channel,
-          emailHash,
           tokenKeyId,
-          occurredAt,
-        },
-      });
-      const subject = {
-        workspaceId,
-        contactId,
-        campaignId,
-        messageId: message?.id ?? null,
-        method: channel,
-        occurredAt,
-      };
-      const counts: Record<string, number> = {};
-      for (const participant of this.participants) {
-        Object.assign(counts, await participant.onOptOut(tx, subject));
-      }
-      await this.audit.record(
-        {
-          action: 'contact.unsubscribed',
-          workspaceId,
-          actorType: 'SYSTEM',
-          actorUserId: null,
-          targetType: 'contact',
-          targetId: contactId,
-          metadata: { method: channel, campaignId, ...counts },
+          messageId: null,
         },
         meta,
-        tx,
-      );
-      return 'applied' as const;
-    });
+      ),
+    );
     this.logger.info({ workspaceId, contactId, outcome, method: channel }, 'contact.unsubscribe');
     return { senderName: await this.senderName(workspaceId, target.campaignId) };
+  }
+
+  /**
+   * The unsubscribe itself, inside the caller's transaction: the link and one-click paths above,
+   * and a reply to our List-Unsubscribe mailto found by inbox sync (07 §7, ADR-0063), so the
+   * stored message and the unsubscribe commit together.
+   */
+  async applyInTx(
+    tx: TenantTx,
+    input: {
+      workspaceId: string;
+      contactId: string;
+      /** The campaign the email belonged to, when known (it may have been deleted). */
+      campaignId: string | null;
+      method: Extract<UnsubscribeMethod, 'ONE_CLICK' | 'LINK' | 'MAILTO'>;
+      tokenKeyId: string | null;
+      /** The message that carried the request (the mailto reply), if any. */
+      messageId: string | null;
+    },
+    meta: RequestMeta = {},
+  ): Promise<'applied' | 'already' | 'contact_gone'> {
+    const { workspaceId, contactId } = input;
+    // One unsubscribe at a time per contact: the row lock serialises double clicks.
+    const locked = await tx.$queryRaw<Array<{ email_normalized: string | null }>>`
+      SELECT email_normalized FROM contacts
+      WHERE id = ${contactId}::uuid AND workspace_id = ${workspaceId}::uuid
+      FOR UPDATE`;
+    const email = locked[0]?.email_normalized ?? null;
+    if (locked.length === 0 || !email) return 'contact_gone';
+
+    const campaign = input.campaignId
+      ? await tx.campaign.findFirst({
+          where: { id: input.campaignId, workspaceId },
+          select: { id: true },
+        })
+      : null;
+    const campaignId = campaign?.id ?? null;
+    const already = await tx.unsubscribe.findFirst({
+      where: { workspaceId, contactId, campaignId },
+      select: { id: true },
+    });
+    if (already) return 'already';
+
+    const emailHash = suppressionEmailHash(email, this.env.EMAIL_HASH_PEPPER);
+    const suppression = await this.suppression.protect(
+      tx,
+      workspaceId,
+      { emailHash, email },
+      {
+        reason: 'UNSUBSCRIBED',
+        sourceType: SOURCE_TYPE[input.method],
+        sourceId: campaignId,
+      },
+    );
+    const message = campaignId
+      ? await tx.message.findFirst({
+          where: {
+            workspaceId,
+            contactId,
+            direction: 'OUTBOUND',
+            recipient: { campaignId },
+          },
+          orderBy: { createdAt: 'desc' },
+          select: { id: true },
+        })
+      : null;
+    const messageId = message?.id ?? input.messageId ?? null;
+    const occurredAt = new Date();
+    // ownership-exempt: compliance owns unsubscribes (DATABASE_DESIGN §3)
+    await tx.unsubscribe.create({
+      data: {
+        workspaceId,
+        suppressionId: suppression.id,
+        contactId,
+        campaignId,
+        messageId,
+        method: input.method,
+        emailHash,
+        tokenKeyId: input.tokenKeyId,
+        occurredAt,
+      },
+    });
+    const subject = {
+      workspaceId,
+      contactId,
+      campaignId,
+      messageId,
+      method: input.method,
+      occurredAt,
+    };
+    const counts: Record<string, number> = {};
+    for (const participant of this.participants) {
+      Object.assign(counts, await participant.onOptOut(tx, subject));
+    }
+    await this.audit.record(
+      {
+        action: 'contact.unsubscribed',
+        workspaceId,
+        actorType: 'SYSTEM',
+        actorUserId: null,
+        targetType: 'contact',
+        targetId: contactId,
+        metadata: { method: input.method, campaignId, ...counts },
+      },
+      meta,
+      tx,
+    );
+    return 'applied';
   }
 
   private async senderName(workspaceId: string, campaignId: string): Promise<string> {

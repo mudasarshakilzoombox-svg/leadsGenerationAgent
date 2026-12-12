@@ -23,6 +23,7 @@ import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { AiSelftestProcessor } from '../processors/ai-selftest.processor.js';
 import { CampaignSchedulerProcessor } from '../processors/campaign-scheduler.processor.js';
 import { EmailSendProcessor } from '../processors/email-send.processor.js';
+import { InboxProcessor } from '../processors/inbox.processor.js';
 import { HeartbeatProcessor } from '../processors/heartbeat.processor.js';
 import { DiscoveryProcessor } from '../processors/discovery.processor.js';
 import { EnrichmentProcessor } from '../processors/enrichment.processor.js';
@@ -50,10 +51,13 @@ const BASE_CONCURRENCY: Record<QueueName, number> = {
   // One tick at a time (it also holds a Valkey lock); sends are short and mostly waiting on I/O.
   [QUEUE_NAMES.campaignScheduler]: 1,
   [QUEUE_NAMES.emailSend]: 4,
+  // One mailbox per job (with its own Valkey lock); reads mostly wait on the provider.
+  [QUEUE_NAMES.inbox]: 4,
 };
 
 /** The scheduler tick runs every minute (06-background-jobs §2). */
 const SCHEDULE_TICK_MS = 60_000;
+const INBOX_DISPATCH_MS = 60_000;
 
 /**
  * Owns the BullMQ workers and repeatable schedules of this process.
@@ -80,6 +84,7 @@ export class WorkerRuntime implements OnApplicationBootstrap, OnApplicationShutd
     private readonly scoring: ScoringProcessor,
     private readonly scheduler: CampaignSchedulerProcessor,
     private readonly emailSend: EmailSendProcessor,
+    private readonly inbox: InboxProcessor,
     @InjectPinoLogger(WorkerRuntime.name) private readonly logger: PinoLogger,
   ) {}
 
@@ -101,6 +106,9 @@ export class WorkerRuntime implements OnApplicationBootstrap, OnApplicationShutd
     this.startWorker(QUEUE_NAMES.campaignScheduler, (job) => this.scheduler.handle(job));
     this.startWorker(QUEUE_NAMES.emailSend, (job) =>
       this.emailSend.handle(job, JobEnvelopeSchema.parse(job.data)),
+    );
+    this.startWorker(QUEUE_NAMES.inbox, (job) =>
+      this.inbox.handle(job, JobEnvelopeSchema.parse(job.data)),
     );
     await this.registerSchedules();
   }
@@ -235,6 +243,21 @@ export class WorkerRuntime implements OnApplicationBootstrap, OnApplicationShutd
           requestId: 'scheduler',
           actorUserId: null,
           entity: { type: 'system', id: 'schedule-tick' },
+        }),
+        opts: { attempts: 1, removeOnComplete: { count: 100 }, removeOnFail: { age: 7 * 86_400 } },
+      },
+    );
+    // Inbox sync dispatcher: every minute picks the mailboxes due (SND-04, ADR-0063).
+    await this.queues.get(QUEUE_NAMES.inbox).upsertJobScheduler(
+      'inbox-sync-dispatch',
+      { every: INBOX_DISPATCH_MS },
+      {
+        name: JOB_NAMES.inboxSyncDispatch,
+        data: createJobEnvelope({
+          workspaceId: null,
+          requestId: 'scheduler',
+          actorUserId: null,
+          entity: { type: 'system', id: 'inbox-sync-dispatch' },
         }),
         opts: { attempts: 1, removeOnComplete: { count: 100 }, removeOnFail: { age: 7 * 86_400 } },
       },

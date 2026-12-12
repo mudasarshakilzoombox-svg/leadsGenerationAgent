@@ -9,7 +9,7 @@ import {
 
 // The MailboxProvider port (INTEGRATIONS.md §6.1, ADR-0053) for SMTP/IMAP: the connection test
 // (P3.1a), and the raw send, Sent lookup and Sent append of the send engine (P3.4, ADR-0060).
-// Sync arrives with P3.6. Microsoft Graph and Gmail mailboxes go through OAuthMailboxClient and
+// Inbox sync (P3.6, ADR-0063) reads INBOX by UID. Microsoft Graph and Gmail mailboxes go through OAuthMailboxClient and
 // MailboxTokens instead (ADR-0054). Only the mailbox sender calls the send methods, and only the
 // email-engine's OutboundSender calls the mailbox sender (AGENTS.md rule 11).
 
@@ -52,6 +52,31 @@ export interface RawMessage {
 
 export type SmtpSendResult = { ok: true } | { ok: false; failure: MailSendFailure };
 
+/** Where IMAP inbox sync stands (the `inbox` part of `sync_cursor`, 07 §3.1). */
+export interface ImapInboxCursor {
+  uidValidity: string;
+  uidNext: number;
+}
+
+/** One inbox message as raw RFC 5322 bytes (never logged, never stored). */
+export interface RawInbound {
+  /** IMAP UID, Graph id or Gmail id. */
+  providerMessageId: string;
+  /** Graph conversationId or Gmail threadId. */
+  providerThreadId: string | null;
+  raw: Buffer;
+  receivedAt: Date | null;
+}
+
+export interface ImapInboxBatch {
+  items: RawInbound[];
+  /** Store once every item is processed. */
+  cursor: ImapInboxCursor;
+  /** UIDVALIDITY changed: read again from `resyncSince`. */
+  resynced: boolean;
+  more: boolean;
+}
+
 export interface MailboxProvider {
   readonly kind: 'SMTP_IMAP' | 'MICROSOFT' | 'GOOGLE';
   /** Logs in to SMTP and IMAP (no send). Never throws for a provider failure: it maps it. */
@@ -62,6 +87,15 @@ export interface MailboxProvider {
   findSent(ctx: MailboxContext, rfcMessageId: string): Promise<boolean>;
   /** Saves a sent message to the `\Sent` folder (servers that don't keep a copy). Throws. */
   appendToSent(ctx: MailboxContext, message: RawMessage): Promise<void>;
+  /**
+   * New INBOX messages after the cursor, oldest first, at most `limit` (inbox sync, ADR-0063).
+   * No cursor: starts at UIDNEXT (no old mail). Throws on a connection or login failure.
+   */
+  fetchInbox(
+    ctx: MailboxContext,
+    cursor: ImapInboxCursor | null,
+    opts: { limit: number; resyncSince: Date },
+  ): Promise<ImapInboxBatch>;
 }
 
 export const MAILBOX_PROVIDER = Symbol('MAILBOX_PROVIDER');

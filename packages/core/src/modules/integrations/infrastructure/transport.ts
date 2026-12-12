@@ -26,6 +26,13 @@ export interface ProviderRequest {
    */
   text?: { contentType: string; data: string };
   timeoutMs: number;
+  /**
+   * Return the raw response bytes too (a mailbox reading raw MIME, ADR-0063). Message content:
+   * never logged.
+   */
+  raw?: boolean;
+  /** Response size cap for this request, when larger than the default 1 MB (raw mail). */
+  maxBytes?: number;
 }
 
 export interface ProviderHttpResponse {
@@ -33,6 +40,8 @@ export interface ProviderHttpResponse {
   header(name: string): string | null;
   /** Parsed JSON, or null for an empty or non-JSON body. */
   body: unknown;
+  /** The raw body, only when the request asked for it. */
+  bytes?: Buffer;
 }
 
 export interface ProviderTransport {

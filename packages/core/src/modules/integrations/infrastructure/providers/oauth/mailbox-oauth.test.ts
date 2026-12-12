@@ -275,3 +275,90 @@ describe('consent URLs', () => {
     expect(url.searchParams.get('prompt')).toBe('consent');
   });
 });
+
+// Inbox sync (SND-04, ADR-0063): the first cursor, a page of changes, a lost cursor's resync and
+// the raw message, against the fixtures.
+describe('inbox sync through the mail APIs', () => {
+  const opts = {
+    limit: 50,
+    resyncSince: new Date('2026-12-09T10:00:00Z'),
+    now: new Date('2026-12-12T10:00:00Z'),
+  };
+  const token = fakeOAuthToken('at', 'sam@contoso.test');
+
+  it('Microsoft: {since} → filtered delta, a delta page, 410 → resync, $value bytes', async () => {
+    const { adapter, spy, http } = httpFor('microsoft_graph', token);
+    const api = adapter.mailboxApi!;
+    const first = await api.inboxChanges!(http, { since: opts.resyncSince.toISOString() }, opts);
+    const firstUrl = new URL(spy.requests.at(-1)!.url);
+    expect(firstUrl.pathname).toBe('/v1.0/me/mailFolders/inbox/messages/delta');
+    expect(firstUrl.searchParams.get('$filter')).toBe(
+      'receivedDateTime ge 2026-12-09T10:00:00.000Z',
+    );
+    expect(first).toMatchObject({ messages: [], resynced: false, more: false });
+
+    const page = await api.inboxChanges!(
+      http,
+      {
+        deltaLink:
+          'https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages/delta?$deltatoken=one',
+      },
+      opts,
+    );
+    expect(page.messages).toEqual([
+      {
+        id: 'gr-inbound-1',
+        threadId: 'gc-inbound-1',
+        receivedAt: new Date('2026-12-12T10:00:00Z'),
+      },
+    ]);
+    expect(page.cursor).toEqual({
+      deltaLink:
+        'https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages/delta?$deltatoken=fake-after-one',
+    });
+
+    const gone = await api.inboxChanges!(
+      http,
+      {
+        deltaLink:
+          'https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages/delta?$deltatoken=gone',
+      },
+      opts,
+    );
+    expect(gone.resynced).toBe(true);
+
+    // A stored link to another host is never followed: sync starts a fresh delta on Graph.
+    await api.inboxChanges!(
+      http,
+      { deltaLink: 'https://evil.example/v1.0/me/messages/delta' },
+      opts,
+    );
+    expect(new URL(spy.requests.at(-1)!.url).hostname).toBe('graph.microsoft.com');
+    expect(spy.requests.some((r) => r.url.includes('evil.example'))).toBe(false);
+
+    const raw = await api.rawMessage!(http, 'gr-inbound-1');
+    expect(raw.truncated).toBe(false);
+    expect(raw.raw.toString('utf8')).toContain('Auto-Submitted: auto-replied');
+  });
+
+  it('Gmail: the first sync takes the current historyId, history pages, 404 → resync, raw', async () => {
+    const { adapter, http } = httpFor('google_gmail', token);
+    const api = adapter.mailboxApi!;
+    const first = await api.inboxChanges!(http, null, opts);
+    expect(first.messages).toEqual([]);
+    expect(first.cursor).toHaveProperty('historyId');
+
+    const page = await api.inboxChanges!(http, { historyId: '777000' }, opts);
+    expect(page.messages.map((m) => [m.id, m.threadId])).toEqual([
+      ['gm-inbound-1', 'gt-inbound-1'],
+    ]);
+    expect(page.cursor).toEqual({ historyId: '777010' });
+
+    const expired = await api.inboxChanges!(http, { historyId: '404000' }, opts);
+    expect(expired.resynced).toBe(true);
+    expect(expired.messages.length).toBeGreaterThan(0);
+
+    const raw = await api.rawMessage!(http, 'gm-inbound-1');
+    expect(raw.raw.toString('utf8')).toContain('Auto-Submitted: auto-replied');
+  });
+});

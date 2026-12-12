@@ -21,7 +21,7 @@
 | `scoring` | `score.lead`, `score.rescore-icp` (as implemented: `score.lead` only, concurrency 2, one job per workspace through the Fairness lease; it drains leads with a `score_requested_at` marker or inputs newer than `scored_at`; a rescore only marks leads pending; reconciler `scoring-pending`, ADR-0052) | 4 | `standard` | 2 |
 | `campaign-scheduler` | `campaign.schedule-tick`, `campaign.activate` (as implemented: the tick only; activation is a step of the tick, ADR-0060) | 1 | `none` (repeatable) | — |
 | `email-send` | `email.send` (as implemented: 3 attempts, exponential from 60 s, covering failures before the provider call only; no Fairness lease, the tick's per-workspace cap bounds bursts, ADR-0060) | 4 | `send` | 2 |
-| `inbox` | `inbox.sync-dispatch`, `inbox.sync`, `inbox.process-message`, `reply.classify` | 4 | `standard` | 2 |
+| `inbox` | `inbox.sync-dispatch`, `inbox.sync`, `inbox.process-message`, `reply.classify` (as built in P3.6: `inbox.sync-dispatch` and `inbox.sync` only, concurrency 4; `inbox.process-message` is folded into `inbox.sync`, which processes each message in its own transaction; read-failure backoff is kept in PostgreSQL (`inbox_connections.sync_retry_at`: 3 min, doubling, capped at 60 min); `reply.classify` is Phase 4, ADR-0063) | 4 | `standard` | 2 |
 | `meetings` | `meeting.suggest-slots`, `meeting.sync` | 2 | `provider` | 1 |
 | `analytics` | `analytics.rollup` | 1 | `standard` | — |
 | `billing` | `billing.period-rollover`, `billing.trial-expiry`, `billing.usage-alerts`, `billing.reconcile` | 1 | `standard` | — |
@@ -60,7 +60,7 @@ const JobEnvelope = z.object({
 | `verify.email` | `ver_{workspaceId}_{emailHashHex}_{yyyymmdd}` (dedupes the same email within a day). As implemented (ADR-0050): `verify.batch` uses `verify_{workspaceId}_{uuid}` and the enrichment jobs `enrich_{kind}_{workspaceId}_{uuid}`; the payload carries the workspace only, the pending markers in Postgres say what to do, and the 60-day freshness lookup plus one verification job per workspace at a time prevent double charges |
 | `draft.generate` | `draft_{enrollmentId}_{stepId}_{draftVersion}` |
 | `email.send` | `send_{enrollmentId}_{stepId}`. As implemented (ADR-0060): `send_{recipientId}_{stepId}_{slotMs}`, so a rescheduled send gets a new job while the completed one is retained; duplicates are stopped by the database (ADR-0023) |
-| `inbox.sync` | `sync_{mailboxId}_{minuteBucket}` |
+| `inbox.sync` | `sync_{mailboxId}_{minuteBucket}` (as built, ADR-0063; the job also takes the Valkey lock `lock:sync:{mailboxId}`, 5 min, so two runs never read one mailbox at once) |
 | `reply.classify` | `cls_{messageId}` |
 | `webhook.process` | `wh_{webhookEventId}` |
 | `billing.period-rollover` | `rollover_{subscriptionId}_{periodStart}` |
@@ -157,6 +157,8 @@ The new columns `campaign_enrollments.scheduled_send_at` and `mailboxes.next_fre
 
 **As implemented (P3.4, ADR-0060 §4):** `CampaignScheduler.tick` (campaigns module) runs on `campaign-scheduler` through `upsertJobScheduler('campaign-schedule-tick', every 60 s)` and does nothing while `OUTREACH_SENDING` is off. Order: `SCHEDULED` campaigns past `start_at` → `ACTIVE`; `PENDING` recipients get a sticky sender (`distributeByCapacity`) and become `ACTIVE`; due recipients (≤ 500, ≤ 100 per workspace) are handled one transaction each; campaigns without live recipients complete. Differences from the sketch above: workspace blocks are left to SendPolicy (it holds rather than pauses); a missing approved draft holds 15 min without enqueuing generation (step-1 drafts are never automatic; later steps come from `draft-generation-due`); a sender is reassigned only before the first send; caps count UTC days; the slot is `max(now, next_free_slot_at)` and the next free slot `min_interval × [1, 2.5)` later. The pure math is in `campaigns/domain/scheduling.ts`.
 
+**As built (P3.6, ADR-0063):** the tick also resumes out-of-office pauses: `PAUSED` recipients whose `paused_until` has passed, in Active campaigns, move back to `ACTIVE` (`RESUME`) and are due now; send windows and spacing still apply. `paused_until` is set only by the out-of-office rule.
+
 ## 8. Per-workspace fairness (noisy-neighbor control)
 
 BullMQ OSS has no per-group concurrency, so fairness uses two mechanisms:
@@ -180,6 +182,8 @@ BullMQ OSS has no per-group concurrency, so fairness uses two mechanisms:
 
 **As implemented (P3.5, ADR-0062):** `campaign-auto-pause-resume` replaces `campaign-email-limit-resume`: it resumes campaigns paused for `EMAIL_LIMIT_REACHED` (when the allowance has room) and `WORKSPACE_SUSPENDED` (when standing is no longer SUSPENDED), never `BOUNCE_THRESHOLD` or `MANUAL`, with an audit `campaign.auto_resumed`. `workspace-standing-flag` runs once a day (a 24 h Valkey gate): over 7 days with at least 50 sends, hard bounces above 5% of sends or unsubscribes above 1% move standing GOOD → WARNING, skipping workspaces a person changed in the last 7 days, and email the Owner (`workspace.standing_changed`) and Super Admins (`admin.workspace_flagged`). The scheduler tick skips everything while a global sending kill switch is on.
 
+**As built (P3.6, ADR-0063):** `inbox-sync-lag` (maintenance, every 5 min): `CONNECTED` mailboxes not synced for 15 minutes are logged (`inbox_sync_lag`, mailbox ids and lag seconds) and their `inbox.sync` is enqueued. A message that fails on every attempt holds its mailbox's sync (the cursor stays before it); it shows up here and on the Channels card.
+
 **As implemented (P2.6, ADR-0050):** queues `verification` (`verify.batch`) and `enrichment` (`enrich.contact`, `enrich.company`, `research.company`), concurrency 2 each, provider retry policy (6 attempts, exponential from 60 s). A job processes one batch of pending contacts or companies for its workspace (pending markers `verification_requested_at`, `email_search_requested_at`, `enrichment_requested_at`, `research_requested_at`) and enqueues the next batch while more are pending. One job per workspace (per kind for enrichment) runs at a time through the Valkey lease; a final failed attempt clears the markers and releases reserved credits. Reconcilers: `verification-auto` (UNVERIFIED contacts with an email older than 30 min, auto-verify on, capped by the balance), `verification-requests-stale` and `enrichment-requests-stale` (re-enqueue after 30 min, clear markers after 6 h), `email-verifications-retention` (12 months) and `research-facts-expired` (facts past `expires_at`).
 
 **As implemented (P1.3, ADR-0042):** `icp.generate` runs on the `ai` queue (job id `icp_<generationId>`, 4 attempts, 20 s backoff); `icp_generations` holds its status. Reconciler `icp-generation-stuck` re-enqueues lost jobs and times out stalled runs (30 min). Confirming a business profile emits `business_profile.confirmed` (in-process event) and the icp module starts an AUTO generation.
@@ -202,7 +206,7 @@ BullMQ OSS has no per-group concurrency, so fairness uses two mechanisms:
 | Job | Cadence | Notes |
 |-----|---------|-------|
 | `campaign.schedule-tick` | every 60 s | §7 |
-| `inbox.sync-dispatch` | every 60 s | Selects mailboxes with `last_synced_at < now − 3 min` (≤ 50 per dispatch, oldest first) and enqueues `inbox.sync` |
+| `inbox.sync-dispatch` | every 60 s | Selects mailboxes with `last_synced_at < now − 3 min` (≤ 50 per dispatch, oldest first) and enqueues `inbox.sync`. As built (ADR-0063): `upsertJobScheduler` on the `inbox` queue; mailboxes `CONNECTED`, `PAUSED` or `ERROR` (not `DISCONNECTED` or `EXPIRED`), not in backoff (`sync_retry_at`), in a workspace that is not deleted. Never blocked by credits, standing, a paused mailbox or a kill switch (essential processing, ADR-0062) |
 | Reconcilers | every 5 min | §9 |
 | `mailbox.token-refresh` | every 5 min (sweep) | As implemented: the `mailbox-token-refresh-due` reconciler enqueues OAuth tokens expiring within 15 min instead of a 10-minute schedule (ADR-0054 §8) |
 | `domain.dns-check` | daily + on demand | As implemented: the `sending-domain-dns-due` reconciler enqueues domains 24 h after their last check instead of a 04:00 scheduler; after connect and on Re-check (ADR-0053 §7) |

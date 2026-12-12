@@ -9,6 +9,10 @@
 //   admin:kill-switch set|clear|list ...   and   admin:standing ...
 //     Super Admin kill switches and account standing (SA-02, SA-03; ADR-0062,
 //     infra/runbooks/kill-switches.md). The HTTP admin routes are denied in production until MFA.
+//
+//   dev:inbound --message <outbound message uuid> --kind <kind>
+//     Fake mode only: delivers a reply, out-of-office, auto-reply, DSN or mailto unsubscribe to
+//     the fake SMTP/IMAP mailbox that sent the message (ADR-0063); the next inbox sync reads it.
 import 'reflect-metadata';
 import { pathToFileURL } from 'node:url';
 import { type DynamicModule, Module } from '@nestjs/common';
@@ -25,6 +29,9 @@ import {
   ComplianceModule,
   DatabaseModule,
   ErasureReapplyService,
+  FAKE_INBOUND_KINDS,
+  type FakeInboundKind,
+  FakeInboundInjector,
   KillSwitchAdmin,
   loadWorkerEnv,
   LoggingModule,
@@ -58,6 +65,10 @@ Commands:
       Changes the sending standing; SUSPENDED pauses active campaigns. The Owner is emailed.
 
   --actor is the email of a Super Admin user; the change is audited under that user.
+
+  dev:inbound --message <outbound message uuid> --kind <${FAKE_INBOUND_KINDS.join('|')}>
+      INTEGRATIONS_MODE=fake only. Delivers a test answer to that sent message into its fake
+      SMTP/IMAP mailbox; the next inbox sync (within about 3 minutes) processes it.
 `;
 
 @Module({})
@@ -76,6 +87,7 @@ class CliModule {
         ComplianceModule.forRoot(),
         AdminModule.forRoot(),
       ],
+      providers: [FakeInboundInjector],
     };
   }
 }
@@ -217,10 +229,29 @@ export function parseStandingArgs(argv: readonly string[]): StandingCommand {
   };
 }
 
+export interface InboundCommand {
+  messageId: string;
+  kind: FakeInboundKind;
+}
+
+/** Parses `dev:inbound --message <uuid> --kind <kind>`. */
+export function parseInboundArgs(argv: readonly string[]): InboundCommand {
+  const v = parseOptions(argv, ['--message', '--kind']);
+  const kind = required(v, '--kind');
+  if (!(FAKE_INBOUND_KINDS as readonly string[]).includes(kind)) {
+    throw new Error(`--kind must be one of ${FAKE_INBOUND_KINDS.join(', ')}`);
+  }
+  return {
+    messageId: uuid('--message', required(v, '--message'))!,
+    kind: kind as FakeInboundKind,
+  };
+}
+
 type Parsed =
   | { command: 'compliance:reapply-erasures'; args: ReapplyArgs }
   | { command: 'admin:kill-switch'; args: KillSwitchCommand }
-  | { command: 'admin:standing'; args: StandingCommand };
+  | { command: 'admin:standing'; args: StandingCommand }
+  | { command: 'dev:inbound'; args: InboundCommand };
 
 function parse(command: string | undefined, rest: readonly string[]): Parsed | null {
   switch (command) {
@@ -230,6 +261,8 @@ function parse(command: string | undefined, rest: readonly string[]): Parsed | n
       return { command, args: parseKillSwitchArgs(rest) };
     case 'admin:standing':
       return { command, args: parseStandingArgs(rest) };
+    case 'dev:inbound':
+      return { command, args: parseInboundArgs(rest) };
     default:
       return null;
   }
@@ -292,6 +325,16 @@ async function main(argv: readonly string[]): Promise<number> {
               )
             : await switches.clear(a.id, actor, meta);
       }
+    } else if (parsed.command === 'dev:inbound') {
+      const injected = await app
+        .get(FakeInboundInjector)
+        .inject(parsed.args.messageId, parsed.args.kind);
+      if (!injected.mailboxSynced) {
+        process.stderr.write(
+          'Note: this mailbox has not synced yet; its first sync starts after this message, so it will not be read.\n',
+        );
+      }
+      report = injected;
     } else {
       const a = parsed.args;
       const actor = await superAdmin(app.get(PrismaService), a.actor);

@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { Prisma } from '../../../generated/prisma/client.js';
+import { Prisma } from '../../../generated/prisma/client.js';
 import type { TenantTx } from '../../../tenancy/tenant-client.js';
 import type { ErasureCounts, ErasureParticipant, ErasureSubject } from './erasure.js';
 
@@ -92,6 +92,7 @@ export class OutreachHistoryErasure implements ErasureParticipant {
           snippet: null,
           bodyText: null,
           bodyHtmlSanitized: null,
+          attachments: Prisma.DbNull,
           errorMessage: null,
         },
       }));

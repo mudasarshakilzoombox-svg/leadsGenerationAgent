@@ -482,8 +482,28 @@ export const CampaignDetailSchema = CampaignItemSchema.extend({
       threadMode: z.string(),
       sent: z.number().int(),
       replies: z.number().int(),
+      /** Live leads waiting for this step (SND-08, ADR-0063). */
+      scheduled: z.number().int().optional(),
+      /** Hard bounces only (soft bounces are retried once). */
+      bounced: z.number().int().optional(),
+      unsubscribed: z.number().int().optional(),
     }),
   ),
+  /** Sends due in the next 24 hours, soonest first, at most 50 (SND-08). */
+  upcoming: z
+    .array(
+      z.object({
+        recipientId: id,
+        contactName: z.string().nullable(),
+        company: z.string().nullable(),
+        stepOrder: z.number().int(),
+        sender: z.string().nullable(),
+        at: iso,
+        /** True when no slot is reserved yet: `at` is when the lead becomes due. */
+        estimated: z.boolean(),
+      }),
+    )
+    .optional(),
   recipientStatus: z.record(z.string(), z.number().int()),
   approval: z.object({ status: z.string(), decidedAt: iso.nullable() }).nullable(),
   mailboxes: z.array(z.object({ id, emailAddress: z.string() })),

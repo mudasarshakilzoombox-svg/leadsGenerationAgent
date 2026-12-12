@@ -17,6 +17,7 @@ import {
   type DnsRecordResult,
   dnsFix,
   INBOX_STATUS_LABELS,
+  MAILBOX_ERROR_MESSAGES,
   MAILBOX_LIMITS,
   MAILBOX_OAUTH_RESULT_MESSAGES,
   MAILBOX_PRESET_KEYS,
@@ -117,6 +118,12 @@ const OAUTH_PATH: Record<'MICROSOFT' | 'GOOGLE', MailboxOAuthProvider> = {
 function oauthStartHref(base: string, provider: MailboxOAuthProvider, mailboxId?: string): string {
   const qs = mailboxId ? `?${new URLSearchParams({ mailboxId }).toString()}` : '';
   return `/api/v1${base}/mailboxes/oauth/${provider}/start${qs}`;
+}
+
+/** The reason an inbox sync failed, in words (ADR-0063). */
+function syncErrorText(code: string): string {
+  if (code === 'PROCESSING_FAILED') return 'a new message could not be processed.';
+  return (MAILBOX_ERROR_MESSAGES as Record<string, string>)[code] ?? 'the inbox could not be read.';
 }
 
 function providerLabel(m: Mailbox): string {
@@ -390,6 +397,12 @@ function MailboxRow({
           <p className="text-xs break-words text-muted-foreground" suppressHydrationWarning>
             {details.join(' · ')}
           </p>
+          {m.syncErrorCode && (
+            <p role="status" className="mt-1 text-xs break-words text-warning-text">
+              Inbox sync failed: {syncErrorText(m.syncErrorCode)} We retry automatically
+              {m.lastSyncedAt ? `; last synced ${formatRelative(m.lastSyncedAt)}` : ''}.
+            </p>
+          )}
         </div>
         <div className="flex shrink-0 items-center gap-1">
           <StatusBadge

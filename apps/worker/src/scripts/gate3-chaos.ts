@@ -5,8 +5,14 @@
 //                                      campaign and n pending leads with approved drafts
 //   drop-queues                        obliterate the campaign-scheduler and email-send queues
 //                                      (Valkey loss: PostgreSQL must recover the work)
+//   inject --workspace <id> [--fraction 0.3]
+//                                      answers to sent messages in the fake inboxes: replies,
+//                                      out-of-office, auto-replies, hard and soft DSNs and mailto
+//                                      unsubscribes, in rotation (ADR-0063)
 //   check --workspace <id>             duplicates in the database and in the fake Sent folders,
-//                                      progress, stuck sends; exit 1 on a duplicate
+//                                      progress, stuck sends, inbound effects (no send after a
+//                                      reply, unsubscribe or out-of-office; hard bounces
+//                                      suppressed); exit 1 on a violation
 //   cleanup --workspace <id>           delete the chaos workspace
 import 'reflect-metadata';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -17,7 +23,10 @@ import { NestFactory } from '@nestjs/core';
 import { QUEUE_NAMES } from '@lga/contracts';
 import {
   AppConfigModule,
+  buildFakeInbound,
   createTenantClient,
+  FAKE_INBOUND_KINDS,
+  FileInboxStore,
   DatabaseModule,
   draftContentHash,
   FILE_STORAGE,
@@ -213,10 +222,126 @@ async function seed(app: App, leads: number, mailboxes: number): Promise<void> {
 
 async function dropQueues(app: App): Promise<void> {
   const queues = app.get(QueueRegistry);
-  for (const name of [QUEUE_NAMES.campaignScheduler, QUEUE_NAMES.emailSend]) {
+  for (const name of [QUEUE_NAMES.campaignScheduler, QUEUE_NAMES.emailSend, QUEUE_NAMES.inbox]) {
     await queues.get(name).obliterate({ force: true });
     console.log(`Obliterated queue ${name}`);
   }
+}
+
+/** Delivers answers to a share of the sent step-1 messages, rotating through every kind. */
+async function inject(app: App, workspaceId: string, fraction: number): Promise<void> {
+  const prisma = app.get(PrismaService);
+  const inbox = new FileInboxStore(app.get<FileStorage>(FILE_STORAGE));
+  const mailboxes = await prisma.inboxConnection.findMany({
+    where: { workspaceId },
+    select: { id: true, emailNormalized: true, syncCursor: true },
+  });
+  // A mailbox reads only what arrives after its first sync: skip the ones not synced yet.
+  const synced = new Map(
+    mailboxes
+      .filter((m) => (m.syncCursor as { inbox?: unknown } | null)?.inbox)
+      .map((m) => [m.id, m.emailNormalized]),
+  );
+  const answered = new Set(
+    (
+      await prisma.message.findMany({
+        where: { workspaceId, direction: 'INBOUND', recipientId: { not: null } },
+        select: { recipientId: true },
+      })
+    ).map((m) => m.recipientId),
+  );
+  const sent = await prisma.message.findMany({
+    where: {
+      workspaceId,
+      direction: 'OUTBOUND',
+      status: 'SENT',
+      step: { stepOrder: 1 },
+      inboxConnectionId: { in: [...synced.keys()] },
+    },
+    orderBy: { sentAt: 'asc' },
+    select: {
+      recipientId: true,
+      rfcMessageId: true,
+      subject: true,
+      toEmails: true,
+      inboxConnectionId: true,
+    },
+  });
+  const pool = sent.filter((m) => m.recipientId && !answered.has(m.recipientId) && m.toEmails[0]);
+  const take = pool.slice(0, Math.max(1, Math.floor(pool.length * fraction)));
+  const counts: Record<string, number> = {};
+  for (const [i, m] of take.entries()) {
+    const kind = FAKE_INBOUND_KINDS[i % FAKE_INBOUND_KINDS.length]!;
+    const raw = buildFakeInbound(kind, {
+      rfcMessageId: m.rfcMessageId,
+      subject: m.subject,
+      recipientEmail: m.toEmails[0]!,
+      mailboxEmail: synced.get(m.inboxConnectionId)!,
+    });
+    await inbox.deliver(m.inboxConnectionId, raw);
+    counts[kind] = (counts[kind] ?? 0) + 1;
+  }
+  // The orchestrator reads this line.
+  console.log(`INJECTED ${JSON.stringify({ total: take.length, ...counts })}`);
+}
+
+/** Inbound effects (SND-04, 07 §7): what the stored answers did. */
+async function inboundReport(app: App, workspaceId: string) {
+  const prisma = app.get(PrismaService);
+  const inbound = await prisma.message.findMany({
+    where: { workspaceId, direction: 'INBOUND' },
+    select: {
+      recipientId: true,
+      inboundKind: true,
+      createdAt: true,
+      rfcMessageId: true,
+      inboxConnectionId: true,
+    },
+  });
+  const byKind: Record<string, number> = {};
+  const keys = new Map<string, number>();
+  for (const m of inbound) {
+    byKind[m.inboundKind ?? 'NONE'] = (byKind[m.inboundKind ?? 'NONE'] ?? 0) + 1;
+    const key = `${m.inboxConnectionId}/${m.rfcMessageId}`;
+    keys.set(key, (keys.get(key) ?? 0) + 1);
+  }
+  // A reply, unsubscribe or out-of-office stops or pauses the lead: no send may be claimed after
+  // it was stored (a send already claimed may finish; exactly-once covers it).
+  const stops = inbound.filter(
+    (m) =>
+      m.recipientId &&
+      (m.inboundKind === 'REPLY' ||
+        m.inboundKind === 'UNSUBSCRIBE' ||
+        m.inboundKind === 'OUT_OF_OFFICE'),
+  );
+  let sentAfterStop = 0;
+  for (const m of stops) {
+    sentAfterStop += await prisma.message.count({
+      where: {
+        workspaceId,
+        recipientId: m.recipientId,
+        direction: 'OUTBOUND',
+        status: { not: 'FAILED' },
+        createdAt: { gt: m.createdAt },
+      },
+    });
+  }
+  const hard = await prisma.messageEvent.findMany({
+    where: { workspaceId, type: 'BOUNCED', metadata: { path: ['bounceType'], equals: 'HARD' } },
+    select: { contactId: true },
+  });
+  const hardContacts = new Set(hard.map((h) => h.contactId).filter(Boolean));
+  const hardSuppressed = await prisma.suppression.count({
+    where: { workspaceId, reason: 'HARD_BOUNCE' },
+  });
+  return {
+    total: inbound.length,
+    byKind,
+    duplicates: [...keys.values()].filter((n) => n > 1).length,
+    sentAfterStop,
+    hardBounces: hardContacts.size,
+    hardSuppressed,
+  };
 }
 
 async function sentIds(files: FileStorage, mailboxId: string): Promise<Set<string>> {
@@ -302,8 +427,16 @@ async function check(app: App, workspaceId: string): Promise<boolean> {
     confirmedNotDelivered,
     unconfirmedNotDelivered,
   };
-  console.log(`REPORT ${JSON.stringify(report)}`);
-  return dbDuplicates === 0 && deliveredDuplicates === 0 && confirmedNotDelivered === 0;
+  const inbound = await inboundReport(app, workspaceId);
+  console.log(`REPORT ${JSON.stringify({ ...report, inbound })}`);
+  return (
+    dbDuplicates === 0 &&
+    deliveredDuplicates === 0 &&
+    confirmedNotDelivered === 0 &&
+    inbound.duplicates === 0 &&
+    inbound.sentAfterStop === 0 &&
+    inbound.hardSuppressed >= inbound.hardBounces
+  );
 }
 
 async function cleanup(app: App, workspaceId: string): Promise<void> {
@@ -315,6 +448,7 @@ async function cleanup(app: App, workspaceId: string): Promise<void> {
   if (!ws?.name.startsWith(NAME_PREFIX)) throw new Error('Not a Gate 3 chaos workspace');
   // Messages and events hold NoAction links to recipients; remove them first.
   await prisma.messageEvent.deleteMany({ where: { workspaceId } });
+  await prisma.unsubscribe.deleteMany({ where: { workspaceId } });
   await prisma.message.deleteMany({ where: { workspaceId } });
   await prisma.workspace.delete({ where: { id: workspaceId } });
   await prisma.user.deleteMany({ where: { id: { in: ws.members.map((m) => m.userId) } } });
@@ -329,6 +463,7 @@ async function main(): Promise<number> {
       leads: { type: 'string', default: '60' },
       mailboxes: { type: 'string', default: '3' },
       workspace: { type: 'string' },
+      fraction: { type: 'string', default: '0.3' },
     },
   });
   const env = loadWorkerEnv(process.env);
@@ -336,7 +471,7 @@ async function main(): Promise<number> {
     console.error('The chaos run needs INTEGRATIONS_MODE=fake outside production.');
     return 2;
   }
-  const needsWorkspace = command === 'check' || command === 'cleanup';
+  const needsWorkspace = command === 'check' || command === 'cleanup' || command === 'inject';
   if (needsWorkspace && !UUID.test(values.workspace ?? '')) {
     console.error(`${command} needs --workspace <uuid>`);
     return 2;
@@ -352,13 +487,16 @@ async function main(): Promise<number> {
       case 'drop-queues':
         await dropQueues(app);
         return 0;
+      case 'inject':
+        await inject(app, values.workspace!, Number(values.fraction));
+        return 0;
       case 'check':
         return (await check(app, values.workspace!)) ? 0 : 1;
       case 'cleanup':
         await cleanup(app, values.workspace!);
         return 0;
       default:
-        console.error('Usage: gate3-chaos.js seed|drop-queues|check|cleanup [options]');
+        console.error('Usage: gate3-chaos.js seed|drop-queues|inject|check|cleanup [options]');
         return 2;
     }
   } finally {

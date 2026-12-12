@@ -427,6 +427,8 @@ export const CampaignEnrollmentItemSchema = z.object({
   /** Why the lead ended (`manual_stop`, `unsubscribed`, ...) or what last held it (a SendPolicy code). */
   stopReason: z.string().nullable().optional(),
   lastBlockReason: z.string().nullable().optional(),
+  /** Set while an out-of-office reply pauses the lead: its return date (SND-04, ADR-0063). */
+  pausedUntil: iso.nullable().optional(),
 });
 export type CampaignEnrollmentItem = z.infer<typeof CampaignEnrollmentItemSchema>;
 export const CampaignEnrollmentPageSchema = Page(CampaignEnrollmentItemSchema);

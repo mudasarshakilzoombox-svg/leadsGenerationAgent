@@ -189,6 +189,36 @@ export interface MailboxApiPort {
   sendMime?(http: ProviderHttp, message: OutboundMime): Promise<SentMime>;
   /** Whether a message with this RFC Message-ID (with angle brackets) is in the sent mail. */
   findSent?(http: ProviderHttp, rfcMessageId: string): Promise<boolean>;
+  /**
+   * New inbox messages since a cursor (inbox sync, ADR-0063), oldest first, with the cursor to
+   * store once they are processed. A lost cursor (Graph 410, Gmail 404) restarts from
+   * `resyncSince` and says so; the caller's dedupe makes the replay safe.
+   */
+  inboxChanges?(
+    http: ProviderHttp,
+    cursor: InboxCursor | null,
+    opts: {
+      limit: number;
+      /** Where a lost cursor restarts (now − 3 days, 07 §7.1). */
+      resyncSince: Date;
+      /** Where a missing cursor starts: no old mail is imported. */
+      now: Date;
+    },
+  ): Promise<InboxChanges>;
+  /** One message as raw RFC 5322 bytes; only its headers when it is too large (`truncated`). */
+  rawMessage?(http: ProviderHttp, id: string): Promise<{ raw: Buffer; truncated: boolean }>;
+}
+
+/** A provider's inbox sync position, stored as JSON in `inbox_connections.sync_cursor`. */
+export type InboxCursor = Readonly<Record<string, unknown>>;
+
+export interface InboxChanges {
+  messages: { id: string; threadId: string | null; receivedAt: Date | null }[];
+  cursor: InboxCursor;
+  /** The stored cursor was lost and sync restarted from `resyncSince`. */
+  resynced: boolean;
+  /** More changes wait: sync again right away. */
+  more: boolean;
 }
 
 /** One outbound message for a mail API: the raw RFC 5322 bytes and the provider thread, if any. */

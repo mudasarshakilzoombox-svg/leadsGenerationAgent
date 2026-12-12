@@ -89,6 +89,7 @@ import {
   CampaignScheduler,
   CampaignSendSource,
   CampaignsErasure,
+  CampaignsInbound,
   CampaignsOptOut,
   CampaignSuspension,
   CampaignsService,
@@ -111,6 +112,11 @@ import {
   EmailSendStuckReconciler,
   MimeBuilder,
   OUTBOUND_SOURCE,
+  INBOUND_EFFECTS,
+  InboundProcessor,
+  InboxJobs,
+  InboxSync,
+  InboxSyncLagReconciler,
   BounceProcessor,
   EmailEventsOptOut,
   OutboundSender,
@@ -205,6 +211,7 @@ import {
   DomainDnsChecker,
   FakeMailboxProvider,
   FakeMailDnsResolver,
+  FileInboxStore,
   FileSentStore,
   MAIL_DNS_RESOLVER,
   MAILBOX_PROVIDER,
@@ -216,6 +223,7 @@ import {
   mailboxOAuthSettingsFromEnv,
   MailboxOAuthService,
   MailboxOwnership,
+  MailboxReader,
   MailboxStatusWriter,
   MailboxThrottleResumeReconciler,
   MailboxTokenRefreshDueReconciler,
@@ -459,6 +467,8 @@ export class MaintenanceModule {
       CampaignAutoPauseResumeReconciler,
       // Account standing auto-flag (SA-02, ADR-0062).
       WorkspaceStandingFlagReconciler,
+      // Inbox sync (SND-04, ADR-0063).
+      InboxSyncLagReconciler,
     ];
     const providers = [
       WorkspacePurgeService,
@@ -581,8 +591,29 @@ export class SendingModule {
       OutboundSender,
       SendJobs,
       CampaignScheduler,
+      // Inbox sync's producer, also used by the `inbox-sync-lag` reconciler (ADR-0063).
+      InboxJobs,
     ];
     return { module: SendingModule, global: true, providers, exports: providers };
+  }
+}
+
+/**
+ * Worker-only inbox sync (SND-04, ADR-0063): the dispatcher and per-mailbox sync, the inbound
+ * processor, and campaigns' InboundEffects (stop on reply, out-of-office pause). Requires
+ * MailboxesModule (the reader), SendingModule (the BounceProcessor) and ComplianceModule
+ * (unsubscribes by mailto reply).
+ */
+@Module({})
+export class InboxSyncModule {
+  static forRoot(): DynamicModule {
+    const providers = [
+      CampaignsInbound,
+      { provide: INBOUND_EFFECTS, useExisting: CampaignsInbound },
+      InboundProcessor,
+      InboxSync,
+    ];
+    return { module: InboxSyncModule, global: true, providers, exports: providers };
   }
 }
 
@@ -762,7 +793,11 @@ export class MailboxesModule {
         useFactory: (env: BaseServerEnv, files: FileStorage) =>
           env.INTEGRATIONS_MODE === 'fake'
             ? // The fake's sent mail is a file, so it survives a worker crash (Gate 3 chaos).
-              new FakeMailboxProvider(new FileSentStore(files), env.FAKE_MAILBOX_LATENCY_MS)
+              new FakeMailboxProvider(
+                new FileSentStore(files),
+                env.FAKE_MAILBOX_LATENCY_MS,
+                new FileInboxStore(files),
+              )
             : new SmtpImapProvider({ hostPolicy: publicMailHostPolicy() }),
       },
       {
@@ -784,6 +819,7 @@ export class MailboxesModule {
       OAuthMailboxClient,
       MailboxTokens,
       MailboxOwnership,
+      MailboxReader,
     ];
     return { module: MailboxesModule, global: true, providers, exports: providers };
   }

@@ -242,6 +242,8 @@ async function seedGraph(workspaceId: string) {
       contactId: contacts[1]!.id,
       inboxConnectionId: inbox.id,
       status: 'ACTIVE',
+      // Due in two hours, no slot yet: an estimated upcoming send (SND-08).
+      nextActionAt: new Date(Date.now() + 2 * 3_600_000),
     },
   });
   await p.message.create({
@@ -620,6 +622,17 @@ describe('outreach', () => {
       [2, 1, 1],
     ]);
     expect(detail.recipientStatus).toEqual({ REPLIED: 1, ACTIVE: 1 });
+    // SND-08: the live lead waits for step 1; nothing bounced or unsubscribed.
+    expect(detail.steps.map((s) => [s.stepOrder, s.scheduled, s.bounced, s.unsubscribed])).toEqual([
+      [1, 1, 0, 0],
+      [2, 0, 0, 0],
+    ]);
+    expect(detail.upcoming).toHaveLength(1);
+    expect(detail.upcoming![0]).toMatchObject({
+      stepOrder: 1,
+      estimated: true,
+      sender: expect.any(String) as string,
+    });
     expect(
       ((await owner.client.get(path('campaigns?status=DRAFT'))).body as { data: unknown[] }).data,
     ).toHaveLength(0);

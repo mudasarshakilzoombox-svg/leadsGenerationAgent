@@ -6,7 +6,7 @@ import {
   sanitizeProviderMessage,
 } from '../domain/index.js';
 import { ProviderError } from './provider-error.js';
-import type { ProviderMethod, ProviderTransport } from './transport.js';
+import type { ProviderHttpResponse, ProviderMethod, ProviderTransport } from './transport.js';
 
 export interface ProviderHttpCall<T> {
   method: ProviderMethod;
@@ -23,9 +23,20 @@ export interface ProviderHttpCall<T> {
    * the client authenticates in the form instead).
    */
   auth?: false;
+  /** Extra request headers (e.g. Graph's `Prefer: odata.maxpagesize`). Never credentials. */
+  headers?: Readonly<Record<string, string>>;
   /** Normalises the response (INTEGRATIONS.md §1.2): anything else is INVALID_RESPONSE. */
   schema: ZodType<T>;
 }
+
+/** A call whose successful answer is raw bytes (a mailbox's raw MIME, ADR-0063). */
+export type ProviderBytesCall = Omit<
+  ProviderHttpCall<unknown>,
+  'schema' | 'body' | 'form' | 'text'
+> & {
+  /** Response size cap (default 1 MB). */
+  maxBytes?: number;
+};
 
 export interface ProviderHttpOptions {
   provider: string;
@@ -58,6 +69,30 @@ export class ProviderHttp {
   ) {}
 
   async json<T>(call: ProviderHttpCall<T>): Promise<T> {
+    const res = await this.request(call, false, undefined);
+    const parsed = call.schema.safeParse(res.body);
+    if (!parsed.success) {
+      throw new ProviderError('INVALID_RESPONSE', {
+        provider: this.options.provider,
+        httpStatus: res.status,
+        providerMessage: 'The provider returned an unexpected response.',
+        cause: z.prettifyError(parsed.error),
+      });
+    }
+    return parsed.data;
+  }
+
+  /** The raw body of a successful answer; errors map like `json`. */
+  async bytes(call: ProviderBytesCall): Promise<Buffer> {
+    const res = await this.request({ ...call, schema: z.unknown() }, true, call.maxBytes);
+    return res.bytes ?? Buffer.alloc(0);
+  }
+
+  private async request(
+    call: ProviderHttpCall<unknown>,
+    raw: boolean,
+    maxBytes: number | undefined,
+  ): Promise<ProviderHttpResponse> {
     const url = new URL(call.path, this.options.baseUrl);
     for (const [k, v] of Object.entries(call.query ?? {})) {
       if (v !== undefined) url.searchParams.set(k, String(v));
@@ -70,11 +105,13 @@ export class ProviderHttp {
       method: call.method,
       url: url.href,
       ...(secretParams.length ? { secretParams } : {}),
-      headers: authed ? this.options.authHeaders : {},
+      headers: { ...call.headers, ...(authed ? this.options.authHeaders : {}) },
       ...(call.body === undefined ? {} : { body: call.body }),
       ...(call.form === undefined ? {} : { form: call.form }),
       ...(call.text === undefined ? {} : { text: call.text }),
       timeoutMs: this.options.timeoutMs,
+      ...(raw ? { raw: true } : {}),
+      ...(maxBytes ? { maxBytes } : {}),
     });
     // Form values (client secret, code, refresh token) never reach a stored message either.
     const secrets = [
@@ -101,16 +138,7 @@ export class ProviderHttp {
         ),
       });
     }
-    const parsed = call.schema.safeParse(res.body);
-    if (!parsed.success) {
-      throw new ProviderError('INVALID_RESPONSE', {
-        provider: this.options.provider,
-        httpStatus: res.status,
-        providerMessage: 'The provider returned an unexpected response.',
-        cause: z.prettifyError(parsed.error),
-      });
-    }
-    return parsed.data;
+    return res;
   }
 }
 

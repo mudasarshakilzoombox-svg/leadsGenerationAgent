@@ -3,6 +3,7 @@
 import {
   CAMPAIGN_PAUSE_REASON_LABELS,
   type CampaignDetail,
+  CampaignDetailSchema,
   type CampaignItem,
   CampaignItemSchema,
   type ConversationDetail,
@@ -18,11 +19,11 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@lga/
 import { Textarea } from '@lga/ui/components/input';
 import { Tabs, TabsList, TabsTrigger } from '@lga/ui/components/misc';
 import { cn } from '@lga/ui/lib/utils';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, CalendarDays, ExternalLink, Inbox, Plus, Send, Sparkles } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { z } from 'zod';
 import {
   type Column,
@@ -246,7 +247,32 @@ export function CampaignsView({ initial }: { initial: Initial<CampaignItem> }) {
   );
 }
 
-export function CampaignDetailView({ campaign }: { campaign: CampaignDetail }) {
+/** While a campaign sends, its progress refreshes every 30 s (SND-08, ADR-0028). */
+const PROGRESS_POLL_MS = 30_000;
+
+function useLiveCampaign(initial: CampaignDetail): CampaignDetail {
+  const { base, membership } = useWorkspace();
+  const qc = useQueryClient();
+  const queryKey = ['ws', membership.workspace.id, 'campaign', initial.id, 'detail'] as const;
+  // A server refresh (pause, resume, stop) brings a newer copy: keep the query in step with it.
+  useEffect(() => {
+    qc.setQueryData(queryKey, initial);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the key is derived from `initial`
+  }, [initial, qc]);
+  const query = useQuery({
+    queryKey,
+    queryFn: () => api(`${base}/campaigns/${initial.id}`, CampaignDetailSchema),
+    initialData: initial,
+    refetchInterval: (q) =>
+      q.state.data && ['ACTIVE', 'SCHEDULED'].includes(q.state.data.status)
+        ? PROGRESS_POLL_MS
+        : false,
+  });
+  return query.data;
+}
+
+export function CampaignDetailView({ campaign: initial }: { campaign: CampaignDetail }) {
+  const campaign = useLiveCampaign(initial);
   const { href } = useWorkspace();
   const canDecide = useCan('campaigns.approve_launch');
   const replyRate = campaign.sent ? campaign.replies / Math.max(1, campaign.recipients) : null;
@@ -291,34 +317,10 @@ export function CampaignDetailView({ campaign }: { campaign: CampaignDetail }) {
         ))}
       </section>
       <div className="grid-cols-1 grid gap-6 lg:grid-cols-3">
-        <Card className="lg:col-span-2">
-          <CardHeader>
-            <CardTitle className="text-base">Sequence</CardTitle>
-            <CardDescription>{campaign.steps.length} steps</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <ol className="space-y-3">
-              {campaign.steps.map((s) => (
-                <li key={s.id} className="flex items-center gap-3 rounded-lg border p-3">
-                  <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-brand-soft text-sm font-semibold text-brand">
-                    {s.stepOrder}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium">{humanize(s.intent)}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {s.stepOrder === 1 ? 'Sent first' : `After ${s.delayDays} days`} ·{' '}
-                      {humanize(s.threadMode)}
-                    </p>
-                  </div>
-                  <p className="tabular text-right text-sm">
-                    {s.sent} sent
-                    <span className="block text-xs text-muted-foreground">{s.replies} replies</span>
-                  </p>
-                </li>
-              ))}
-            </ol>
-          </CardContent>
-        </Card>
+        <div className="space-y-6 lg:col-span-2">
+          <SequenceProgress campaign={campaign} />
+          <UpcomingSends campaign={campaign} />
+        </div>
         <div className="space-y-6">
           <Card>
             <CardHeader>
@@ -368,6 +370,114 @@ export function CampaignDetailView({ campaign }: { campaign: CampaignDetail }) {
       </div>
       <CampaignLeads campaign={campaign} />
     </div>
+  );
+}
+
+const STEP_STATS = [
+  ['scheduled', 'Waiting'],
+  ['sent', 'Sent'],
+  ['replies', 'Replied'],
+  ['bounced', 'Bounced'],
+  ['unsubscribed', 'Unsubscribed'],
+] as const;
+
+/** Per-step progress (SND-08): waiting, sent, replied, hard-bounced and unsubscribed. */
+function SequenceProgress({ campaign }: { campaign: CampaignDetail }) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base">Sequence progress</CardTitle>
+        <CardDescription>
+          {campaign.steps.length} steps
+          {['ACTIVE', 'SCHEDULED'].includes(campaign.status) && ' · updates every 30 seconds'}
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <ol className="space-y-3">
+          {campaign.steps.map((s) => (
+            <li key={s.id} className="rounded-lg border p-3">
+              <div className="flex items-center gap-3">
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-brand-soft text-sm font-semibold text-brand">
+                  {s.stepOrder}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium">{humanize(s.intent)}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {s.stepOrder === 1 ? 'Sent first' : `After ${s.delayDays} days`} ·{' '}
+                    {humanize(s.threadMode)}
+                  </p>
+                </div>
+              </div>
+              <dl className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-5">
+                {STEP_STATS.map(([key, label]) => (
+                  <div key={key} className="rounded-md bg-muted/50 px-2 py-1.5">
+                    <dt className="text-xs text-muted-foreground">{label}</dt>
+                    <dd className="tabular text-sm font-semibold">{s[key] ?? 0}</dd>
+                  </div>
+                ))}
+              </dl>
+            </li>
+          ))}
+        </ol>
+      </CardContent>
+    </Card>
+  );
+}
+
+/** The next 24 hours of sends (SND-08); an estimated time has no slot reserved yet. */
+function UpcomingSends({ campaign }: { campaign: CampaignDetail }) {
+  const upcoming = campaign.upcoming ?? [];
+  const live = ['ACTIVE', 'SCHEDULED'].includes(campaign.status);
+  if (!live && upcoming.length === 0) return null;
+  const first = upcoming[0];
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base">Upcoming sends</CardTitle>
+        <CardDescription>Next 24 hours, soonest first</CardDescription>
+      </CardHeader>
+      <CardContent>
+        {campaign.sent === 0 && (
+          <p className="mb-3 text-sm text-muted-foreground">
+            No emails sent yet.
+            {first
+              ? ` First send scheduled ${formatDateTime(first.at)}.`
+              : campaign.status === 'SCHEDULED'
+                ? ' Sending starts at the scheduled start time.'
+                : ''}
+          </p>
+        )}
+        {upcoming.length === 0 ? (
+          <p className="text-sm text-muted-foreground">Nothing is due in the next 24 hours.</p>
+        ) : (
+          <ul className="divide-y">
+            {upcoming.map((u) => (
+              <li
+                key={u.recipientId}
+                className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2.5"
+              >
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium">
+                    {u.contactName ?? 'Unnamed contact'}
+                    {u.company && (
+                      <span className="font-normal text-muted-foreground"> · {u.company}</span>
+                    )}
+                  </p>
+                  <p className="truncate text-xs text-muted-foreground">
+                    Step {u.stepOrder}
+                    {u.sender ? ` · from ${u.sender}` : ''}
+                  </p>
+                </div>
+                <p className="tabular text-sm">
+                  {u.estimated && <span className="text-muted-foreground">About </span>}
+                  {formatDateTime(u.at)}
+                </p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </CardContent>
+    </Card>
   );
 }
 

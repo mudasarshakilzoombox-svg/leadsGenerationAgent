@@ -160,9 +160,16 @@ export class CampaignSendSource implements OutboundSource {
           workspaceId,
           direction: 'INBOUND',
           createdAt: { gte: r.enrolledAt },
-          OR: [
-            { contactId: r.contactId },
-            ...(r.conversationId ? [{ conversationId: r.conversationId }] : []),
+          AND: [
+            {
+              OR: [
+                { contactId: r.contactId },
+                ...(r.conversationId ? [{ conversationId: r.conversationId }] : []),
+              ],
+            },
+            // Bounces, out-of-office and other auto-replies never count as a reply (ADR-0063).
+            // A NULL kind is a row stored before inbox sync and still counts.
+            { OR: [{ inboundKind: { in: ['REPLY', 'UNSUBSCRIBE'] } }, { inboundKind: null }] },
           ],
         },
       })) > 0;

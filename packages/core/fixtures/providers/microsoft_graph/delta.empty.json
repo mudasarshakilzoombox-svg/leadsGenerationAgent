@@ -1,0 +1,10 @@
+{
+  "_fixture": "GET /v1.0/me/mailFolders/inbox/messages/delta. Microsoft identity platform and Graph v1.0; shape from Microsoft's public docs (read 2026-12-12), not recorded from the live API yet. Nothing new; the deltaLink is the next cursor.",
+  "status": 200,
+  "headers": {},
+  "body": {
+    "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection(message)",
+    "value": [],
+    "@odata.deltaLink": "https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages/delta?$deltatoken=fake-empty"
+  }
+}

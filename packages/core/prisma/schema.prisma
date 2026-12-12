@@ -615,6 +615,17 @@ enum MessageStatus {
   @@map("message_status")
 }
 
+/// What an inbound message is (ADR-0063), decided by deterministic rules before any AI.
+enum InboundKind {
+  REPLY
+  AUTO_REPLY
+  OUT_OF_OFFICE
+  BOUNCE
+  UNSUBSCRIBE
+
+  @@map("inbound_kind")
+}
+
 enum BounceType {
   HARD
   SOFT
@@ -2125,6 +2136,10 @@ model InboxConnection {
   smtpSavesSent        Boolean?     @map("smtp_saves_sent")
   syncCursor           Json?        @map("sync_cursor")
   lastSyncedAt         DateTime?    @map("last_synced_at") @db.Timestamptz(3)
+  /// Inbox sync backoff (ADR-0063): failures in a row, the next try, the last error code.
+  syncFailures         Int          @default(0) @map("sync_failures")
+  syncRetryAt          DateTime?    @map("sync_retry_at") @db.Timestamptz(3)
+  syncErrorCode        String?      @map("sync_error_code")
   lastSentAt           DateTime?    @map("last_sent_at") @db.Timestamptz(3)
   nextFreeSlotAt       DateTime?    @map("next_free_slot_at") @db.Timestamptz(3)
   health               Json         @default("{}")
@@ -2424,6 +2439,10 @@ model Message {
   bodyText            String?          @map("body_text")
   bodyHtmlSanitized   String?          @map("body_html_sanitized")
   isBounce            Boolean          @default(false) @map("is_bounce")
+  /// Inbound only (ADR-0063). NULL on outbound and on rows written before P3.6.
+  inboundKind         InboundKind?     @map("inbound_kind")
+  /// Inbound attachments as metadata only: [{name, contentType, size}] (SECURITY §7.3).
+  attachments         Json?
   bounceType          BounceType?      @map("bounce_type")
   deliveryUnconfirmed Boolean          @default(false) @map("delivery_unconfirmed")
   sentAt              DateTime?        @map("sent_at") @db.Timestamptz(3)

@@ -27,7 +27,7 @@ import { type Column, DataTable, LoadMore, StatusBadge } from '@/components/data
 import { ConfirmDialog, EmptyState, ErrorPanel, TableSkeleton } from '@/components/states';
 import { api } from '@/lib/api/client';
 import { ApiError, errorMessage } from '@/lib/api/errors';
-import { formatDateTime, humanize } from '@/lib/format';
+import { formatDate, formatDateTime, humanize } from '@/lib/format';
 import { useCan, useWorkspace } from '@/lib/workspace-context';
 import { failedChecks, LaunchChecklist } from './campaign-launch';
 import { BulkBar, SelectToggle, useSelection } from './records-tools';
@@ -203,9 +203,12 @@ const HOLD_TEXT: Record<string, string> = {
 
 /** A stop reason or a SendPolicy hold in words. */
 export function leadReason(
-  row: Pick<CampaignEnrollmentItem, 'status' | 'stopReason' | 'lastBlockReason'>,
+  row: Pick<CampaignEnrollmentItem, 'status' | 'stopReason' | 'lastBlockReason' | 'pausedUntil'>,
 ): string | null {
   if (!LIVE.has(row.status)) return row.stopReason ? humanize(row.stopReason) : null;
+  if (row.status === 'PAUSED' && row.pausedUntil) {
+    return `Out of office until ${formatDate(row.pausedUntil)}`;
+  }
   const code = row.lastBlockReason;
   if (!code) return null;
   const rule = /^SP-\d{2}/.exec(code)?.[0];

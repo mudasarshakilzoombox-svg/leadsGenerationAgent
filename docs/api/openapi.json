@@ -14021,6 +14021,21 @@
                             "type": "integer",
                             "minimum": -9007199254740991,
                             "maximum": 9007199254740991
+                          },
+                          "scheduled": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "bounced": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "unsubscribed": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
                           }
                         },
                         "required": [
@@ -14031,6 +14046,60 @@
                           "threadMode",
                           "sent",
                           "replies"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "upcoming": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "recipientId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "contactName": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "company": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "stepOrder": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "sender": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "at": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          },
+                          "estimated": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "recipientId",
+                          "contactName",
+                          "company",
+                          "stepOrder",
+                          "sender",
+                          "at",
+                          "estimated"
                         ],
                         "additionalProperties": false
                       }
@@ -16578,6 +16647,18 @@
                             "type": [
                               "string",
                               "null"
+                            ]
+                          },
+                          "pausedUntil": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              {
+                                "type": "null"
+                              }
                             ]
                           }
                         },
@@ -61184,6 +61265,12 @@
                               }
                             ]
                           },
+                          "syncErrorCode": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "smtp": {
                             "anyOf": [
                               {
@@ -61715,6 +61802,12 @@
                         }
                       ]
                     },
+                    "syncErrorCode": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "smtp": {
                       "anyOf": [
                         {
@@ -62108,6 +62201,12 @@
                         {
                           "type": "null"
                         }
+                      ]
+                    },
+                    "syncErrorCode": {
+                      "type": [
+                        "string",
+                        "null"
                       ]
                     },
                     "smtp": {
@@ -62560,6 +62659,12 @@
                         {
                           "type": "null"
                         }
+                      ]
+                    },
+                    "syncErrorCode": {
+                      "type": [
+                        "string",
+                        "null"
                       ]
                     },
                     "smtp": {
@@ -63052,6 +63157,12 @@
                         }
                       ]
                     },
+                    "syncErrorCode": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "smtp": {
                       "anyOf": [
                         {
@@ -63458,6 +63569,12 @@
                         }
                       ]
                     },
+                    "syncErrorCode": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "smtp": {
                       "anyOf": [
                         {
@@ -63862,6 +63979,12 @@
                         {
                           "type": "null"
                         }
+                      ]
+                    },
+                    "syncErrorCode": {
+                      "type": [
+                        "string",
+                        "null"
                       ]
                     },
                     "smtp": {
@@ -64329,6 +64452,12 @@
                             {
                               "type": "null"
                             }
+                          ]
+                        },
+                        "syncErrorCode": {
+                          "type": [
+                            "string",
+                            "null"
                           ]
                         },
                         "smtp": {

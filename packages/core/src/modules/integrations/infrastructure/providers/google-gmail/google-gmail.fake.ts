@@ -8,6 +8,12 @@ const API_ERRORS = {
   unavailable: 'api.unavailable',
 } as const;
 
+/** Inbox history pages tests reach through the stored cursor. */
+const HISTORY_PICKS: Readonly<Record<string, string>> = {
+  '777000': 'history.one',
+  '404000': 'history.expired',
+};
+
 const TOKEN_ERRORS = {
   unauthorized: 'token.invalid-grant',
   'rate-limited': 'token.rate-limited',
@@ -57,6 +63,22 @@ export function createGoogleGmailFake(dir?: string): FixtureTransport {
         method: 'GET',
         path: '/gmail/v1/users/me/messages',
         fixtures: { ok: 'sent-search.empty', ...API_ERRORS },
+        // The resync after an expired historyId lists the inbox (ADR-0063).
+        pick: ({ url }) =>
+          url.searchParams.get('q')?.startsWith('in:inbox') ? 'inbox-list.one' : undefined,
+      },
+      // Inbox sync (ADR-0063): tests pick a page through the stored historyId.
+      {
+        method: 'GET',
+        path: '/gmail/v1/users/me/history',
+        fixtures: { ok: 'history.empty', ...API_ERRORS },
+        pick: ({ url }) => HISTORY_PICKS[url.searchParams.get('startHistoryId') ?? ''],
+      },
+      {
+        method: 'GET',
+        path: '/gmail/v1/users/me/messages/{id}',
+        pathPattern: /^\/gmail\/v1\/users\/me\/messages\/[A-Za-z0-9_-]+$/,
+        fixtures: { ok: 'message-raw.ok', ...API_ERRORS },
       },
     ],
     (headers, _url, form) => fakeOAuthCredential(headers, form),

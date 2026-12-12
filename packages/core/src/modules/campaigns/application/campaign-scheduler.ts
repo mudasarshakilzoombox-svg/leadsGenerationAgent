@@ -43,16 +43,24 @@ const RELEASE = `if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call
 export interface TickReport {
   skipped?: 'SENDING_OFF' | 'LOCKED';
   started: number;
+  resumed: number;
   activated: number;
   scheduled: number;
   completed: number;
 }
 
-const EMPTY: Omit<TickReport, 'skipped'> = { started: 0, activated: 0, scheduled: 0, completed: 0 };
+const EMPTY: Omit<TickReport, 'skipped'> = {
+  started: 0,
+  resumed: 0,
+  activated: 0,
+  scheduled: 0,
+  completed: 0,
+};
 
 /**
  * `campaign.schedule-tick` (SND-01, 06 §2, ADR-0060), every minute on `campaign-scheduler`:
- * 1. Scheduled campaigns whose start has come become Active;
+ * 1. Scheduled campaigns whose start has come become Active; out-of-office leads whose
+ *    return date has come resume (SND-04, ADR-0063);
  * 2. pending leads of Active campaigns are activated with a sticky sender (CAM-07);
  * 3. due leads get a slot on their mailbox (window, caps, spacing) and an `email.send` job,
  *    enqueued after commit;
@@ -88,11 +96,18 @@ export class CampaignScheduler {
     try {
       const report = {
         started: await this.startReached(now),
+        resumed: await this.resumeOutOfOffice(now),
         activated: await this.activate(now),
         scheduled: await this.scheduleDue(now),
         completed: await this.complete(),
       };
-      if (report.started || report.activated || report.scheduled || report.completed) {
+      if (
+        report.started ||
+        report.resumed ||
+        report.activated ||
+        report.scheduled ||
+        report.completed
+      ) {
         this.logger.info(report, 'campaign.schedule_tick');
       }
       return report;
@@ -115,6 +130,40 @@ export class CampaignScheduler {
       const { count } = await db.campaign.updateMany({
         where: { id: c.id, workspaceId: c.workspaceId, status: 'SCHEDULED' },
         data: { status: next, launchedAt: now, rowVersion: { increment: 1 } },
+      });
+      n += count;
+    }
+    return n;
+  }
+
+  /**
+   * 1b. Leads paused by an out-of-office reply (the only pause with `paused_until`) resume once
+   * the return date has passed, in Active campaigns only: a paused campaign resumes them later.
+   * Windows and spacing still apply when they are scheduled.
+   */
+  private async resumeOutOfOffice(now: Date): Promise<number> {
+    const due = await this.prisma.campaignRecipient.findMany({
+      where: {
+        status: 'PAUSED',
+        pausedUntil: { lte: now },
+        campaign: { status: 'ACTIVE', deletedAt: null },
+      },
+      orderBy: { pausedUntil: 'asc' },
+      take: ACTIVATE_BATCH,
+      select: { id: true, workspaceId: true },
+    });
+    const status = enrollmentTransition('PAUSED', { type: 'RESUME' })!;
+    let n = 0;
+    for (const r of due) {
+      const db = createTenantClient(this.prisma, r.workspaceId);
+      const { count } = await db.campaignRecipient.updateMany({
+        where: {
+          id: r.id,
+          workspaceId: r.workspaceId,
+          status: 'PAUSED',
+          pausedUntil: { lte: now },
+        },
+        data: { status, pausedUntil: null, nextActionAt: now, scheduledSendAt: null },
       });
       n += count;
     }

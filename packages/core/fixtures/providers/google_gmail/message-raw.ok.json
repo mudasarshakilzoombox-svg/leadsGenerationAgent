@@ -1,0 +1,12 @@
+{
+  "_fixture": "GET /gmail/v1/users/me/messages/{id}?format=raw. Google OAuth 2.0 and Gmail API v1; shape from Google's public docs (read 2026-12-12), not recorded from the live API yet. An out-of-office reply that matches none of our messages; `raw` is base64url MIME.",
+  "status": 200,
+  "headers": {},
+  "body": {
+    "id": "gm-inbound-1",
+    "threadId": "gt-inbound-1",
+    "labelIds": ["INBOX"],
+    "internalDate": "1797069600000",
+    "raw": "RnJvbTogUGF0IEV4YW1wbGUgPHBhdEBpbmJvdW5kLWZpeHR1cmUuZXhhbXBsZT4NClRvOiBzZW5kZXJAbWFpbGJveC1maXh0dXJlLmV4YW1wbGUNClN1YmplY3Q6IEF1dG9tYXRpYyByZXBseTogUXVpY2sgcXVlc3Rpb24NCkRhdGU6IFNhdCwgMTIgRGVjIDIwMjYgMTA6MDA6MDAgKzAwMDANCk1lc3NhZ2UtSUQ6IDxmaXh0dXJlLW9vby0xQGluYm91bmQtZml4dHVyZS5leGFtcGxlPg0KSW4tUmVwbHktVG86IDx1bmtub3duLTFAbWFpbGJveC1maXh0dXJlLmV4YW1wbGU-DQpBdXRvLVN1Ym1pdHRlZDogYXV0by1yZXBsaWVkDQpNSU1FLVZlcnNpb246IDEuMA0KQ29udGVudC1UeXBlOiB0ZXh0L3BsYWluOyBjaGFyc2V0PXV0Zi04DQoNCkkgYW0gb3V0IG9mIHRoZSBvZmZpY2UgdW50aWwgNCBKYW51YXJ5IDIwMjcgd2l0aCBsaW1pdGVkIGFjY2VzcyB0byBlbWFpbC4NCg"
+  }
+}

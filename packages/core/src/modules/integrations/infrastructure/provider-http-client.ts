@@ -96,25 +96,31 @@ export class ProviderHttpClient implements ProviderTransport {
         providerMessage: 'The provider answered with a redirect.',
       });
     }
-    const text = await this.readCapped(res);
+    const bytes = await this.readCapped(res, request.maxBytes ?? this.maxBodyBytes);
     let parsed: unknown = null;
-    if (text) {
+    // Raw answers (MIME) are not JSON when they succeed; an error answer still is.
+    if (bytes.length && (!request.raw || res.status >= 300)) {
       try {
-        parsed = JSON.parse(text);
+        parsed = JSON.parse(bytes.toString('utf8'));
       } catch {
         parsed = null;
       }
     }
-    return { status: res.status, header: (name) => res.headers.get(name), body: parsed };
+    return {
+      status: res.status,
+      header: (name) => res.headers.get(name),
+      body: parsed,
+      ...(request.raw ? { bytes } : {}),
+    };
   }
 
-  private async readCapped(res: Response): Promise<string> {
+  private async readCapped(res: Response, max: number): Promise<Buffer> {
     const declared = Number(res.headers.get('content-length') ?? '0');
-    if (declared > this.maxBodyBytes) {
+    if (declared > max) {
       await res.body?.cancel().catch(() => undefined);
       throw this.tooLarge();
     }
-    if (!res.body) return '';
+    if (!res.body) return Buffer.alloc(0);
     const reader: ReadableStreamDefaultReader<Uint8Array> = res.body.getReader();
     const chunks: Uint8Array[] = [];
     let size = 0;
@@ -122,13 +128,13 @@ export class ProviderHttpClient implements ProviderTransport {
       const { done, value } = await reader.read();
       if (done) break;
       size += value.byteLength;
-      if (size > this.maxBodyBytes) {
+      if (size > max) {
         await reader.cancel().catch(() => undefined);
         throw this.tooLarge();
       }
       chunks.push(value);
     }
-    return Buffer.concat(chunks).toString('utf8');
+    return Buffer.concat(chunks);
   }
 
   private refused(reason: string): ProviderError {

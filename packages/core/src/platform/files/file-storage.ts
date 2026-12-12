@@ -45,10 +45,11 @@ const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const KEY = new RegExp(`^ws/${UUID}/(imports|reports)/${UUID}\\.csv$`);
 /**
  * System files outside every workspace prefix: the erasure journal (ADR-0059), one file per
- * month, and the fake mailboxes' "Sent folders" (INTEGRATIONS_MODE=fake only, ADR-0060).
+ * month, and the fake mailboxes' "Sent folders" and inboxes (INTEGRATIONS_MODE=fake only,
+ * ADR-0060, ADR-0063).
  */
 const SYSTEM_KEY = new RegExp(
-  `^system/(erasure-journal/\\d{4}-(0[1-9]|1[0-2])|fake-mail/${UUID})\\.jsonl$`,
+  `^system/(erasure-journal/\\d{4}-(0[1-9]|1[0-2])|fake-mail/${UUID}(\\.inbox)?)\\.jsonl$`,
 );
 const PREFIX = new RegExp(`^ws/${UUID}/$`);
 
@@ -71,6 +72,13 @@ export function assertFileKey(key: string): void {
  */
 export function erasureJournalKey(month: string): string {
   const key = `system/erasure-journal/${month}.jsonl`;
+  assertFileKey(key);
+  return key;
+}
+
+/** The inbox of one fake mailbox: raw test messages, numbered like IMAP UIDs (ADR-0063). */
+export function fakeMailInboxKey(mailboxId: string): string {
+  const key = `system/fake-mail/${mailboxId}.inbox.jsonl`;
   assertFileKey(key);
   return key;
 }

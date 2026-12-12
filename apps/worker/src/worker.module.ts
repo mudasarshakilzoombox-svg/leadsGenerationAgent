@@ -27,12 +27,14 @@ import {
   ScoringWorkerModule,
   MailboxesModule,
   SendingModule,
+  InboxSyncModule,
 } from '@lga/core';
 import { HealthServer } from './health/health-server.js';
 import { WorkerHealthService } from './health/worker-health.service.js';
 import { AiSelftestProcessor } from './processors/ai-selftest.processor.js';
 import { CampaignSchedulerProcessor } from './processors/campaign-scheduler.processor.js';
 import { EmailSendProcessor } from './processors/email-send.processor.js';
+import { InboxProcessor } from './processors/inbox.processor.js';
 import { HeartbeatProcessor } from './processors/heartbeat.processor.js';
 import { MaintenanceProcessor } from './processors/maintenance.processor.js';
 import { DiscoveryProcessor } from './processors/discovery.processor.js';
@@ -75,6 +77,7 @@ export class WorkerModule {
         AdminModule.forRoot(),
         CampaignsWorkerModule.forRoot(),
         SendingModule.forRoot(),
+        InboxSyncModule.forRoot(),
         MaintenanceModule.forRoot(),
       ],
       providers: [
@@ -90,6 +93,7 @@ export class WorkerModule {
         ScoringProcessor,
         CampaignSchedulerProcessor,
         EmailSendProcessor,
+        InboxProcessor,
         WorkerRuntime,
         WorkerHealthService,
         ...(options.healthServer === false ? [] : [HealthServer]),

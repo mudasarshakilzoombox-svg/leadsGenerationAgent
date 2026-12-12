@@ -8,6 +8,9 @@ const API_ERRORS = {
   unavailable: 'api.unavailable',
 } as const;
 
+/** Inbox delta pages tests reach through the stored delta token. */
+const DELTA_PICKS: Readonly<Record<string, string>> = { one: 'delta.one', gone: 'delta.gone' };
+
 /**
  * Fake Microsoft identity platform and Graph (ADR-0054). Codes and tokens come from
  * `fakeOAuthToken` (the fake consent page): their prefix picks the scenario, their payload the
@@ -44,6 +47,19 @@ export function createMicrosoftGraphFake(dir?: string): FixtureTransport {
         method: 'GET',
         path: '/v1.0/me/mailFolders/sentitems/messages',
         fixtures: { ok: 'sent-search.empty', ...API_ERRORS },
+      },
+      // Inbox sync (ADR-0063): tests pick a page through the stored delta token.
+      {
+        method: 'GET',
+        path: '/v1.0/me/mailFolders/inbox/messages/delta',
+        fixtures: { ok: 'delta.empty', ...API_ERRORS },
+        pick: ({ url }) => DELTA_PICKS[url.searchParams.get('$deltatoken') ?? ''],
+      },
+      {
+        method: 'GET',
+        path: '/v1.0/me/messages/{id}/$value',
+        pathPattern: /^\/v1\.0\/me\/messages\/[^/]+\/\$value$/,
+        fixtures: { ok: 'message-mime.ok', ...API_ERRORS },
       },
     ],
     (headers, _url, form) => fakeOAuthCredential(headers, form),

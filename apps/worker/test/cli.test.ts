@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { parseKillSwitchArgs, parseReapplyArgs, parseStandingArgs } from '../src/cli.js';
+import {
+  parseInboundArgs,
+  parseKillSwitchArgs,
+  parseReapplyArgs,
+  parseStandingArgs,
+} from '../src/cli.js';
 
 describe('compliance:reapply-erasures options', () => {
   it('parses --since, --until and --workspace', () => {
@@ -93,5 +98,20 @@ describe('admin:standing arguments (SA-02)', () => {
     expect(() =>
       parseStandingArgs(['--workspace', WS, '--standing', 'BAD', '--reason', 'x', '--actor', 'a']),
     ).toThrow(/--standing/);
+  });
+});
+
+describe('dev:inbound arguments (ADR-0063)', () => {
+  const id = '0193f1c2-7a1b-7c3d-8e4f-123456789abc';
+  it('takes a message uuid and a kind', () => {
+    expect(parseInboundArgs(['--message', id, '--kind', 'ooo'])).toEqual({
+      messageId: id,
+      kind: 'ooo',
+    });
+  });
+  it('rejects an unknown kind, a bad uuid and missing options', () => {
+    expect(() => parseInboundArgs(['--message', id, '--kind', 'spam'])).toThrow(/--kind must be/);
+    expect(() => parseInboundArgs(['--message', 'x', '--kind', 'reply'])).toThrow(/uuid/);
+    expect(() => parseInboundArgs(['--kind', 'reply'])).toThrow(/--message is required/);
   });
 });
