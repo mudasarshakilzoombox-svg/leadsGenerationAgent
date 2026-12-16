@@ -3,6 +3,7 @@
 import { z } from 'zod';
 import { TimezoneSchema } from './auth.js';
 import { CAMPAIGN_STATUSES, Page } from './dashboard.js';
+import { LeadRefillViewSchema } from './lead-runs.js';
 import { TIERS } from './scoring.js';
 import { SendWindowSchema } from './workspaces.js';
 
@@ -225,6 +226,15 @@ export const EnrollmentSourceSchema = z.discriminatedUnion('kind', [
       .min(1, 'Pick at least one tier.')
       .refine((t) => new Set(t).size === t.length, 'Each tier once.'),
   }),
+  /** The leads one discovery run added (Quick start and lead refill, ADR-0064). */
+  z.strictObject({
+    kind: z.literal('discoveryRun'),
+    discoveryRunId: id,
+    tiers: z
+      .array(z.enum(ENROLLMENT_TIERS))
+      .min(1, 'Pick at least one tier.')
+      .refine((t) => new Set(t).size === t.length, 'Each tier once.'),
+  }),
   z.strictObject({
     kind: z.literal('contacts'),
     contactIds: z
@@ -395,6 +405,8 @@ export const CampaignSetupSchema = z.object({
   generationPaused: z.object({ reason: z.literal('OUT_OF_CREDITS'), since: iso }).nullable(),
   /** Why a Paused campaign is paused (SND-06/07, ADR-0062); null otherwise. */
   pausedReason: z.enum(CAMPAIGN_PAUSE_REASONS).nullable().optional(),
+  /** Lead refill setting and its last run (CAM-14, ADR-0064). */
+  leadRefill: LeadRefillViewSchema.optional(),
   launchedAt: iso.nullable(),
   approvedAt: iso.nullable(),
   createdByUserId: id.nullable(),

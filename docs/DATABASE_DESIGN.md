@@ -527,6 +527,19 @@ Partial UQ(`workspace_id`,`contact_id`) WHERE `status IN ('PENDING','ACTIVE','PA
 
 **`message_drafts`**: `enrollment_id` FK, `step_id` FK, `version`, `subject`, `body_text`, `body_html` NULL, `status` enum(`PENDING_GENERATION`,`NEEDS_REVIEW`,`APPROVED`,`REJECTED`,`SUPERSEDED`,`SENT`), `lint_warnings jsonb`, `fact_ids uuid[]`, `ai_run_id`, `edited_by_user_id`, `approved_by_user_id`, `approved_at`. Partial UQ(`enrollment_id`,`step_id`) WHERE `status IN ('PENDING_GENERATION','NEEDS_REVIEW','APPROVED')`. IDX(`workspace_id`,`status`) for the review queue. Since P3.3 (ADR-0058 §6): status `GENERATION_FAILED` (not in the live key, so a retry can create the next version), `origin` enum(`AI`,`TEMPLATE`), `has_blocking_issues bool`, `instructions text NULL` (the regenerate instruction, ≤ 500), `credit_reservation_id uuid NULL`, `failure_code text NULL`, `edited_at timestamptz NULL`; `lint_warnings` holds every lint issue `[{code, severity BLOCK|WARN, message, excerpt?}]`. `campaigns` gains `generation_paused_reason campaign_pause_reason NULL` and `generation_paused_at` (draft generation paused for lack of credits, even on a Draft).
 
+Since P3.7 (ADR-0064): `message_drafts.injection_suspected bool NOT NULL DEFAULT false`. The AIC-OUT prompt-injection flag is copied from the pipeline result, and *Approve all that pass* leaves those drafts out.
+
+**`campaign_lead_runs`** (owner `campaigns`, P3.7, ADR-0064): one Quick start or lead refill run of a campaign. Columns:
+- `campaign_id` and `discovery_run_id`: composite FKs, both `Cascade`;
+- `kind` enum(`QUICK_START`,`REFILL`);
+- `status` enum(`FINDING`,`PREPARING`,`ENROLLING`,`DRAFTING`,`DONE`,`FAILED`,`CANCELED`);
+- `actor_user_id`: the user the run acts as; no FK, access is re-checked per stage;
+- `tiers text[]`;
+- `credit_budget int NULL`: refill only; a calendar month's sum is held under `campaigns.settings.leadRefill.monthlyCreditCap`;
+- `preparing_since`, `found`, `enrolled`, `drafts_queued`, `failure_code`, `finished_at`.
+
+Indexes: partial UQ(`campaign_id`) WHERE `status IN ('FINDING','PREPARING','ENROLLING','DRAFTING')` (one open run per campaign, hand-written SQL), and IDX(`workspace_id`,`discovery_run_id`). The table holds ids and counters only: it has no personal data and is listed so in `ERASURE_COVERAGE`. The refill setting lives in the existing `campaigns.settings` JSON (`leadRefill`), with no column of its own.
+
 ### 5.5 Messaging and inbox
 
 **`email_threads`**: `mailbox_id` FK, `contact_id` NULL, `enrollment_id` NULL, `provider_thread_id`, `subject`, `last_message_at`, `last_inbound_at`, `status` enum(`OPEN`,`AWAITING_REPLY`,`CLOSED`), `assigned_user_id`, `is_unread`. IDX(`workspace_id`,`last_message_at DESC`).

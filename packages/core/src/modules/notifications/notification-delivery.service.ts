@@ -2,6 +2,10 @@ import { Inject, Injectable } from '@nestjs/common';
 import {
   CAMPAIGN_PAUSE_REASON_LABELS,
   CAMPAIGN_PAUSE_REASON_TEXT,
+  LEAD_REFILL_STOP_LABELS,
+  LeadRefillSettingSchema,
+  LEAD_RUN_FAILURE_LABELS,
+  type LeadRunFailureCode,
   type EmailTemplate,
   INBOX_STATUS_LABELS,
   type SendingStanding,
@@ -67,7 +71,9 @@ export class NotificationDeliveryService {
   }
 
   async deliver(envelope: JobEnvelope): Promise<DeliveryOutcome> {
-    const { template, mailboxId, campaignId } = NotifyEmailArgsSchema.parse(envelope.args);
+    const { template, mailboxId, campaignId, leadRunId } = NotifyEmailArgsSchema.parse(
+      envelope.args,
+    );
     const outcome =
       envelope.entity.type === 'invitation'
         ? await this.deliverInvitation(template, envelope.entity.id)
@@ -78,7 +84,12 @@ export class NotificationDeliveryService {
             : template === 'workspace.standing_changed' || template === 'admin.workspace_flagged'
               ? await this.deliverStandingNotice(template, envelope.entity.id, envelope.workspaceId)
               : template.startsWith('campaign.')
-                ? await this.deliverCampaignNotice(template, envelope.entity.id, campaignId)
+                ? await this.deliverCampaignNotice(
+                    template,
+                    envelope.entity.id,
+                    campaignId,
+                    leadRunId,
+                  )
                 : await this.deliverToUser(template, envelope.entity.id);
     this.logger.info(
       { template, entityType: envelope.entity.type, entityId: envelope.entity.id, outcome },
@@ -147,6 +158,9 @@ export class NotificationDeliveryService {
       case 'campaign.launch_decided':
       case 'campaign.drafts_out_of_credits':
       case 'campaign.auto_paused':
+      case 'campaign.lead_run_done':
+      case 'campaign.lead_run_failed':
+      case 'campaign.lead_refill_stopped':
       case 'workspace.standing_changed':
       case 'admin.workspace_flagged':
       case 'auth.email_change_verify':
@@ -276,6 +290,7 @@ export class NotificationDeliveryService {
     template: EmailTemplate,
     userId: string,
     campaignId: string | undefined,
+    leadRunId?: string,
   ): Promise<DeliveryOutcome> {
     if (!campaignId) return 'skipped';
     const campaign = await this.prisma.campaign.findUnique({
@@ -288,6 +303,7 @@ export class NotificationDeliveryService {
         deletedAt: true,
         generationPausedReason: true,
         pausedReason: true,
+        settings: true,
         workspace: { select: { name: true, slug: true, deletedAt: true } },
         approvals: {
           orderBy: { createdAt: 'desc' },
@@ -348,6 +364,47 @@ export class NotificationDeliveryService {
         data.statusLabel = CAMPAIGN_PAUSE_REASON_LABELS[reason];
         data.reasonText = CAMPAIGN_PAUSE_REASON_TEXT[reason];
         data.link = this.link(`/${slug}/campaigns/${campaign.id}`);
+        break;
+      }
+      case 'campaign.lead_refill_stopped': {
+        const settings = campaign.settings as Record<string, unknown> | null;
+        const refill = LeadRefillSettingSchema.safeParse(settings?.leadRefill);
+        if (!refill.success || !refill.data.stoppedReason) return 'skipped';
+        data.reasonText = LEAD_REFILL_STOP_LABELS[refill.data.stoppedReason];
+        data.link = this.link(`/${slug}/campaigns/${campaign.id}`);
+        break;
+      }
+      case 'campaign.lead_run_done':
+      case 'campaign.lead_run_failed': {
+        if (!leadRunId) return 'skipped';
+        const run = await this.prisma.campaignLeadRun.findFirst({
+          where: { id: leadRunId, campaignId: campaign.id },
+          select: {
+            kind: true,
+            status: true,
+            found: true,
+            enrolled: true,
+            draftsQueued: true,
+            failureCode: true,
+          },
+        });
+        const done = template === 'campaign.lead_run_done';
+        if (!run || run.status !== (done ? 'DONE' : 'FAILED')) return 'skipped';
+        data.refill = run.kind === 'REFILL';
+        data.summaryLines = [
+          `New leads found: ${run.found}. Added to the campaign: ${run.enrolled}.`,
+          ...(run.draftsQueued > 0
+            ? [`First emails being written: ${run.draftsQueued}. They wait for your review.`]
+            : []),
+        ];
+        if (!done && run.failureCode) {
+          data.reasonText = LEAD_RUN_FAILURE_LABELS[run.failureCode as LeadRunFailureCode] ?? null;
+        }
+        data.link = this.link(
+          done && run.draftsQueued > 0
+            ? `/${slug}/campaigns/${campaign.id}/review`
+            : `/${slug}/campaigns/${campaign.id}`,
+        );
         break;
       }
       default:

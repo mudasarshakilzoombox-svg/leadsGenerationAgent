@@ -58,6 +58,7 @@ export const MODEL_OWNERS = {
   CampaignStep: ['campaigns'],
   CampaignMailbox: ['campaigns'],
   CampaignApproval: ['campaigns'],
+  CampaignLeadRun: ['campaigns'],
   CampaignRecipient: ['campaigns'],
   MessageDraft: ['campaigns'],
   Conversation: ['email-engine', 'inbox'],

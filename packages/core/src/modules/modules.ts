@@ -101,6 +101,15 @@ import {
   DraftGenerationStuckReconciler,
   DraftJobs,
   DraftsService,
+  CampaignLeadRefillReconciler,
+  CampaignLeadRunsReconciler,
+  LeadRefillService,
+  LeadRefillStopper,
+  LeadRunAdvancer,
+  LeadRunJobs,
+  LeadRunListener,
+  LeadRunQueries,
+  QuickStartService,
   EmailSendOrphansReconciler,
   EnrollmentsService,
   LaunchService,
@@ -324,9 +333,8 @@ export class IdentityModule {
       OutreachQueries,
       AccountQueries,
       CreditQueries,
-      // Prospect discovery, API side (DISC-02/03, ADR-0047).
-      DiscoveryQueries,
-      DiscoveryService,
+      // Prospect discovery, API side (DISC-02/03, ADR-0047): DiscoveryQueries and
+      // DiscoveryService moved to ProspectingModule (lead refill starts runs in the worker).
       // CSV import, API side (DISC-04, ADR-0048).
       ImportQueries,
       ImportService,
@@ -335,15 +343,17 @@ export class IdentityModule {
       LeadListsService,
       ContactExportService,
       // Campaign model: setup, sequence and enrollment (CAM-01/02/03/06/07, ADR-0057).
-      CampaignsService,
+      // CampaignsService, EnrollmentsService and DraftGenerationService are in CampaignsModule.
       CampaignStepsService,
-      EnrollmentsService,
       CampaignQueries,
       // Copywriter drafts, review queue and launch approval, API side (CAM-04/05, APR-01 to
       // APR-04, ADR-0058).
-      DraftGenerationService,
       DraftsService,
       LaunchService,
+      // Quick start and lead refill settings, API side (CAM-13, CAM-14, ADR-0064).
+      LeadRunQueries,
+      QuickStartService,
+      LeadRefillService,
       // Enrichment requests and homepage facts, API side (ENR-01/03/04, ADR-0050).
       EnrichmentService,
       // Suppression list and country policy, API side (CMP-01/02, ADR-0051).
@@ -469,6 +479,9 @@ export class MaintenanceModule {
       WorkspaceStandingFlagReconciler,
       // Inbox sync (SND-04, ADR-0063).
       InboxSyncLagReconciler,
+      // Quick start and lead refill (CAM-13, CAM-14, ADR-0064).
+      CampaignLeadRunsReconciler,
+      CampaignLeadRefillReconciler,
     ];
     const providers = [
       WorkspacePurgeService,
@@ -551,12 +564,24 @@ export class IcpModule {
 }
 
 /**
- * Campaign drafts (CAM-04, ADR-0058): the `draft.generate` enqueuer, shared by api and worker.
+ * Campaigns, shared by api and worker: the `draft.generate` enqueuer (CAM-04, ADR-0058), and
+ * what campaign lead runs need on both sides (CAM-13, CAM-14, ADR-0064): campaign creation,
+ * enrollment, draft generation, the `campaign.lead-run` enqueuer, its advancer and listener.
+ * Requires ProspectingModule, IntegrationsModule and BusinessProfileModule.
  */
 @Module({})
 export class CampaignsModule {
   static forRoot(): DynamicModule {
-    const providers = [DraftJobs];
+    const providers = [
+      DraftJobs,
+      CampaignsService,
+      EnrollmentsService,
+      DraftGenerationService,
+      LeadRunJobs,
+      LeadRefillStopper,
+      LeadRunAdvancer,
+      LeadRunListener,
+    ];
     return { module: CampaignsModule, global: true, providers, exports: providers };
   }
 }
@@ -671,7 +696,15 @@ export class IntegrationsModule {
 @Module({})
 export class ProspectingModule {
   static forRoot(): DynamicModule {
-    const providers = [DiscoveryJobs, ImportJobs, SuppressionChecker, SuppressionWriter];
+    const providers = [
+      DiscoveryJobs,
+      ImportJobs,
+      SuppressionChecker,
+      SuppressionWriter,
+      // Shared since lead refill (ADR-0064) starts discovery runs from the worker.
+      DiscoveryQueries,
+      DiscoveryService,
+    ];
     return { module: ProspectingModule, global: true, providers, exports: providers };
   }
 }

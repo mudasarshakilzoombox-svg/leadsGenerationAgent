@@ -89,6 +89,10 @@ export const DraftSummarySchema = z.object({
   /** Drafts needing review that have a blocking issue / only warnings. */
   blocking: z.number().int(),
   withWarnings: z.number().int(),
+  /** Drafts needing review that pass the quality bar: no issues at all (APR-01 AC5, ADR-0064). */
+  passing: z.number().int().optional(),
+  /** Drafts needing review held back because the injection check fired on their inputs. */
+  suspected: z.number().int().optional(),
   /** First-step drafts still to write: enrolled leads with no live step-1 draft. */
   toGenerate: z.number().int(),
   creditsPerDraft: z.number(),
@@ -197,6 +201,30 @@ export const BulkApproveResultSchema = z.object({
   skipped: z.array(z.object({ id, reason: z.enum(DRAFT_BULK_SKIP_REASONS) })),
 });
 export type BulkApproveResult = z.infer<typeof BulkApproveResultSchema>;
+
+/** "Approve all that pass" (APR-01 AC5, ADR-0064): at most this many drafts per request. */
+export const MAX_APPROVE_PASSING = 5000;
+
+export const ApprovePassingRequestSchema = z.strictObject({
+  /** Only this step's drafts; all steps when omitted. */
+  stepId: id.optional(),
+  /** The count the user saw and confirmed; a much larger count now asks again (409). */
+  expectedCount: z.number().int().min(1).max(MAX_APPROVE_PASSING),
+});
+export type ApprovePassingRequest = z.infer<typeof ApprovePassingRequestSchema>;
+
+export const ApprovePassingResultSchema = z.object({
+  approved: z.number().int(),
+  /** Passing drafts left after the per-request limit. */
+  remaining: z.number().int(),
+  /** Drafts needing review that stay for a person to check. */
+  excluded: z.object({
+    warnings: z.number().int(),
+    blocking: z.number().int(),
+    suspected: z.number().int(),
+  }),
+});
+export type ApprovePassingResult = z.infer<typeof ApprovePassingResultSchema>;
 
 // ------------------------------------------------------------------ launch checks (APR-03)
 
@@ -320,4 +348,5 @@ export const DRAFT_ERROR_REASONS = [
   'APPROVAL_STALE',
   'SELF_APPROVAL',
   'APPROVAL_NOT_PENDING',
+  'PASSING_COUNT_CHANGED',
 ] as const;

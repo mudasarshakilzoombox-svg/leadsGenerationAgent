@@ -13,6 +13,9 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import {
+  type ApprovePassingRequest,
+  ApprovePassingRequestSchema,
+  type ApprovePassingResult,
   type BulkApproveRequest,
   BulkApproveRequestSchema,
   type BulkApproveResult,
@@ -105,6 +108,22 @@ export class DraftsController {
     @Meta() meta: RequestMeta,
   ): Promise<BulkApproveResult> {
     return this.drafts.bulkApprove(access, body, meta);
+  }
+
+  /**
+   * APR-01 AC5 "Approve all that pass" (ADR-0064): every draft of the campaign with no lint issue
+   * and no injection suspicion, a person's one click. 409 when far more pass than they confirmed.
+   */
+  @Post('campaigns/:campaignId/drafts/approve-passing')
+  @RequirePermission('drafts.approve')
+  @HttpCode(200)
+  approvePassing(
+    @Param('campaignId', UuidParamPipe) campaignId: string,
+    @Body(new ZodValidationPipe(ApprovePassingRequestSchema)) body: ApprovePassingRequest,
+    @CurrentAccess() access: WorkspaceAccess,
+    @Meta() meta: RequestMeta,
+  ): Promise<ApprovePassingResult> {
+    return this.drafts.approvePassing(access, campaignId, body, meta);
   }
 
   @Get('drafts/:draftId')

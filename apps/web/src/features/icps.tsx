@@ -453,6 +453,7 @@ export function IcpEditorView({
 }) {
   const { base, href } = useWorkspace();
   const canEdit = useCan('icp.edit');
+  const canStartCampaign = useCan('campaigns.edit');
   const router = useRouter();
   const [icp, setIcp] = useState(initial);
   const [compareOpen, setCompareOpen] = useState(false);
@@ -553,6 +554,13 @@ export function IcpEditorView({
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <StatusBadge status={icp.status} />
+            {icp.status === 'ACTIVE' && canStartCampaign && (
+              <Button asChild className="min-h-11 sm:min-h-9">
+                <Link href={href('campaigns/new')}>
+                  <Sparkles aria-hidden /> Start a campaign
+                </Link>
+              </Button>
+            )}
             {canEdit && icp.status !== 'ACTIVE' && (
               <Button
                 className="min-h-11 sm:min-h-9"

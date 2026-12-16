@@ -3,6 +3,7 @@
 // (ADR-0047); P2.4 CSV import (ADR-0048); P2.5 records management (ADR-0049).
 export * from './application/data-source-recorder.js';
 export * from './application/discovery-mapper.js';
+export * from './application/discovery-readiness.js';
 export * from './application/discovery.queries.js';
 export * from './application/discovery.service.js';
 export * from './application/discovery.runner.js';

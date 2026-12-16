@@ -63,6 +63,7 @@ export const MODEL_SCOPES = {
   CampaignStep: 'tenant',
   CampaignMailbox: 'tenant',
   CampaignApproval: 'tenant',
+  CampaignLeadRun: 'tenant',
   CampaignRecipient: 'tenant',
   MessageDraft: 'tenant',
   Conversation: 'tenant',

@@ -129,7 +129,11 @@ const json = (status: number, body: unknown) =>
     },
   });
 
-function routes(rows: DraftListItem[], details: Record<string, DraftDetail>) {
+function routes(
+  rows: DraftListItem[],
+  details: Record<string, DraftDetail>,
+  summary: Record<string, unknown> = {},
+) {
   fetchMock.mockImplementation(async (input, init) => {
     const url = String(input);
     const method = init?.method ?? 'GET';
@@ -146,6 +150,14 @@ function routes(rows: DraftListItem[], details: Record<string, DraftDetail>) {
         firstDayVolume: 10,
         step1Approved: 0,
         generationPaused: null,
+        ...summary,
+      });
+    }
+    if (url.endsWith('/drafts/approve-passing') && method === 'POST') {
+      return json(200, {
+        approved: 2,
+        remaining: 0,
+        excluded: { warnings: 1, blocking: 0, suspected: 1 },
       });
     }
     if (url.includes(`/campaigns/${CAMPAIGN}/drafts?`))
@@ -207,6 +219,37 @@ describe('review queue helpers', () => {
     expect(mark).toBeTruthy();
     expect(parts[0]).toBe('We cut costs by ');
     expect(parts[2]).toBe(' fast');
+  });
+});
+
+describe('Approve all that pass (APR-01 AC5, ADR-0064)', () => {
+  it('confirms the passing count and sends it as expectedCount', async () => {
+    routes(
+      [item(1), item(2), item(3, { warningCount: 1 })],
+      {
+        [draftId(1)]: detail(1),
+        [draftId(2)]: detail(2),
+        [draftId(3)]: detail(3),
+      },
+      { passing: 2, suspected: 1, withWarnings: 1 },
+    );
+    withWorkspace(<DraftReviewView campaign={campaign} />, ['drafts.generate', 'drafts.approve']);
+    fireEvent.click(await screen.findByRole('button', { name: /Approve all that pass \(2\)/ }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(/1 with warnings, 0 blocked and 1 flagged/)).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Approve 2' }));
+    await waitFor(() =>
+      expect(posts().some(([url]) => String(url).endsWith('/drafts/approve-passing'))).toBe(true),
+    );
+    const [, init] = posts().find(([url]) => String(url).endsWith('/drafts/approve-passing'))!;
+    expect(JSON.parse(String(init?.body))).toEqual({ expectedCount: 2 });
+  });
+
+  it('is hidden without drafts.approve', async () => {
+    routes([item(1)], { [draftId(1)]: detail(1) }, { passing: 1 });
+    withWorkspace(<DraftReviewView campaign={campaign} />, ['drafts.generate']);
+    await screen.findByRole('article', { name: 'Draft' });
+    expect(screen.queryByRole('button', { name: /Approve all that pass/ })).toBeNull();
   });
 });
 

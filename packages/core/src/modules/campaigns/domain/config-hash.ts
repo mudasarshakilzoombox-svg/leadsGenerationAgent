@@ -17,6 +17,11 @@ export type ConfigHashInput = {
     bodyTemplate: string | null;
   }>;
   senders: ReadonlyArray<{ mailboxId: string; weight: number }>;
+  /**
+   * Lead refill (ADR-0064): an approver approves the automatic spend too. Only an enabled
+   * refill enters the hash, so campaigns without refill keep the hash they had.
+   */
+  leadRefill?: { enabled: boolean; monthlyCreditCap: number; tiers: readonly string[] } | null;
 };
 
 export function campaignConfigHash(input: ConfigHashInput): string {
@@ -36,6 +41,9 @@ export function campaignConfigHash(input: ConfigHashInput): string {
     senders: [...input.senders]
       .sort((a, b) => a.mailboxId.localeCompare(b.mailboxId))
       .map((s) => [s.mailboxId, s.weight]),
+    ...(input.leadRefill?.enabled
+      ? { leadRefill: [input.leadRefill.monthlyCreditCap, [...input.leadRefill.tiers].sort()] }
+      : {}),
   };
   return createHash('sha256').update(JSON.stringify(canonical)).digest('hex');
 }

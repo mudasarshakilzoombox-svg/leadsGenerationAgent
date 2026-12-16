@@ -6,6 +6,7 @@ import {
   Fairness,
   fairnessDelayMs,
   ImportRunner,
+  LeadRunAdvancer,
 } from '@lga/core';
 import { DelayedError, type Job, UnrecoverableError } from 'bullmq';
 
@@ -13,8 +14,9 @@ import { DelayedError, type Job, UnrecoverableError } from 'bullmq';
 const LEASE_MS = 15 * 60 * 1000;
 
 /**
- * `discovery` queue (06-background-jobs §2, ADR-0047, ADR-0048): `discovery.run` and
- * `import.process`, at most one of them running per workspace (one shared lease). Idempotent per run (it resumes from `companies_processed`). A provider rate limit
+ * `discovery` queue (06-background-jobs §2, ADR-0047, ADR-0048, ADR-0064): `discovery.run` and
+ * `import.process`, at most one of them running per workspace (one shared lease), and the short
+ * `campaign.lead-run` advances. Idempotent per run (it resumes from `companies_processed`). A provider rate limit
  * delays the job without using an attempt; when the last attempt fails on an outage, the run is
  * marked FAILED with its partial results kept.
  */
@@ -24,10 +26,12 @@ export class DiscoveryProcessor {
     private readonly runner: DiscoveryRunner,
     private readonly imports: ImportRunner,
     private readonly fairness: Fairness,
+    private readonly leadRuns: LeadRunAdvancer,
   ) {}
 
   async handle(job: Job, token?: string): Promise<unknown> {
     if (job.name === JOB_NAMES.importProcess) return this.handleImport(job, token);
+    if (job.name === JOB_NAMES.campaignLeadRun) return this.handleLeadRun(job);
     if (job.name !== JOB_NAMES.discoveryRun)
       throw new UnrecoverableError(`Unknown job "${job.name}" on queue ${QUEUE_NAMES.discovery}`);
     const envelope = JobEnvelopeSchema.parse(job.data);
@@ -60,6 +64,25 @@ export class DiscoveryProcessor {
     } finally {
       await this.fairness.release(QUEUE_NAMES.discovery, ref.workspaceId, holder);
     }
+  }
+
+  /**
+   * `campaign.lead-run` (CAM-13, CAM-14, ADR-0064): advances one campaign lead run. Short and
+   * idempotent; it takes no fairness lease (it never calls a provider itself).
+   */
+  private async handleLeadRun(job: Job): Promise<unknown> {
+    const envelope = JobEnvelopeSchema.parse(job.data);
+    if (envelope.entity.type !== 'campaign_lead_run' || !envelope.workspaceId)
+      throw new UnrecoverableError(
+        'campaign.lead-run needs a workspace and a campaign_lead_run entity',
+      );
+    return {
+      outcome: await this.leadRuns.advance(
+        envelope.workspaceId,
+        envelope.entity.id,
+        envelope.requestId,
+      ),
+    };
   }
 
   /**

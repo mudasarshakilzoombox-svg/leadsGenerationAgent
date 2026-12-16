@@ -8,6 +8,7 @@ import type { WorkspaceAccess } from '../../../tenancy/workspace-access.service.
 import { effectiveDailyLimit, parseRampUp } from '../../mailboxes/index.js';
 import { combinedDailyCapacity, editableIn, sendWindowOf } from '../domain/index.js';
 import { campaignNotFound } from './campaign-guards.js';
+import { LeadRunQueries } from './lead-run.queries.js';
 import { allowedAutonomy } from './campaigns.service.js';
 import { personOf, userNames } from './people.js';
 
@@ -17,6 +18,7 @@ export class CampaignQueries {
   constructor(
     @Inject(APP_CONFIG) private readonly env: ApiEnv,
     private readonly prisma: PrismaService,
+    private readonly leadRuns: LeadRunQueries,
   ) {}
 
   async setup(access: WorkspaceAccess, campaignId: string): Promise<CampaignSetup> {
@@ -40,6 +42,7 @@ export class CampaignQueries {
         generationPausedReason: true,
         generationPausedAt: true,
         pausedReason: true,
+        settings: true,
         rowVersion: true,
         createdAt: true,
         updatedAt: true,
@@ -95,7 +98,7 @@ export class CampaignQueries {
       },
     });
     if (!row) throw campaignNotFound();
-    const [counts, workspace] = await Promise.all([
+    const [counts, workspace, leadRefill] = await Promise.all([
       access.db.campaignRecipient.groupBy({
         by: ['status'],
         where: { workspaceId, campaignId },
@@ -106,6 +109,7 @@ export class CampaignQueries {
         where: { id: workspaceId },
         select: { defaultTimezone: true },
       }),
+      this.leadRuns.refillView(access, campaignId, row),
     ]);
     const approval = row.approvals[0];
     const names = await userNames(this.prisma, [
@@ -184,6 +188,7 @@ export class CampaignQueries {
       launchedAt: row.launchedAt?.toISOString() ?? null,
       approvedAt: row.approvedAt?.toISOString() ?? null,
       createdByUserId: row.createdByUserId,
+      leadRefill,
       rowVersion: row.rowVersion,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),

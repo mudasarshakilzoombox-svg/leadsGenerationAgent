@@ -26,6 +26,22 @@ export function creditsPerDraft(autonomyLevel: string): number {
 }
 
 /**
+ * Drafts that pass the quality bar of "Approve all that pass" (APR-01 AC5, ADR-0064): needing
+ * review, no lint issue at all and no injection suspicion. Mirrors `passesQualityBar`.
+ */
+export function passingDraftsWhere(workspaceId: string, campaignId: string, stepId?: string) {
+  return {
+    workspaceId,
+    recipient: { campaignId },
+    ...(stepId ? { stepId } : {}),
+    status: 'NEEDS_REVIEW' as const,
+    hasBlockingIssues: false,
+    injectionSuspected: false,
+    lintWarnings: { equals: [] },
+  };
+}
+
+/**
  * "Generate drafts" and the draft summary (CAM-04, ADR-0058). The API creates one
  * PENDING_GENERATION row per enrolled lead without a live draft for the step and enqueues
  * `draft.generate` after commit; the worker charges 1 credit per stored clean draft.
@@ -77,6 +93,7 @@ export class DraftGenerationService {
                 workspaceId,
                 campaignId,
                 status: { in: ['PENDING', 'ACTIVE'] },
+                currentStepOrder: 0,
                 drafts: { some: { stepId: first.id, status: { in: [...LIVE_DRAFT_STATUSES] } } },
               },
             })
@@ -94,10 +111,27 @@ export class DraftGenerationService {
         campaignSenders(access.db, workspaceId, campaignId),
         this.credits.balance(workspaceId),
       ]);
+    // Leads still before their first email: the ones a step-1 draft is for.
     const live = await access.db.campaignRecipient.count({
-      where: { workspaceId, campaignId, status: { in: ['PENDING', 'ACTIVE'] } },
+      where: {
+        workspaceId,
+        campaignId,
+        status: { in: ['PENDING', 'ACTIVE'] },
+        currentStepOrder: 0,
+      },
     });
     const warnings = await this.withWarnings(access.db, workspaceId, campaignId);
+    const [passing, suspected] = await Promise.all([
+      access.db.messageDraft.count({ where: passingDraftsWhere(workspaceId, campaignId) }),
+      access.db.messageDraft.count({
+        where: {
+          workspaceId,
+          recipient: { campaignId },
+          status: 'NEEDS_REVIEW',
+          injectionSuspected: true,
+        },
+      }),
+    ]);
 
     const byStatus: Partial<Record<DraftStatus, number>> = {};
     const perStep = new Map<string, Partial<Record<DraftStatus, number>>>();
@@ -121,6 +155,8 @@ export class DraftGenerationService {
       })),
       blocking: issueGroups.find((g) => g.hasBlockingIssues)?._count._all ?? 0,
       withWarnings: warnings,
+      passing,
+      suspected,
       toGenerate: Math.max(0, live - step1Live),
       creditsPerDraft: creditsPerDraft(campaign.autonomyLevel),
       creditsAvailable: Number(balance.availableMillicredits) / MILLI,
@@ -159,6 +195,8 @@ export class DraftGenerationService {
     campaignId: string,
     body: GenerateDraftsRequest,
     meta: RequestMeta,
+    /** A lead run drafts only the leads its discovery run found (CAM-13, CAM-14; ADR-0064). */
+    scope?: { discoveryRunId: string },
   ): Promise<GenerateDraftsResult> {
     const workspaceId = access.workspaceId;
     const campaign = await access.db.campaign.findFirst({
@@ -205,8 +243,15 @@ export class DraftGenerationService {
 
     const { created, alreadyLive } = await access.db.$transaction(async (raw) => {
       const tx = raw as unknown as TenantClient;
+      // Only leads that have not reached this step yet: a lead past it has its sent draft.
       const recipients = await tx.campaignRecipient.findMany({
-        where: { workspaceId, campaignId, status: { in: ['PENDING', 'ACTIVE'] } },
+        where: {
+          workspaceId,
+          campaignId,
+          status: { in: ['PENDING', 'ACTIVE'] },
+          currentStepOrder: { lt: step.stepOrder },
+          ...(scope ? { lead: { discoveryRunId: scope.discoveryRunId } } : {}),
+        },
         select: {
           id: true,
           drafts: {
@@ -258,7 +303,12 @@ export class DraftGenerationService {
           actorUserId: access.userId,
           targetType: 'campaign',
           targetId: campaignId,
-          metadata: { stepId: step.id, queued: ids.length, origin: template ? 'TEMPLATE' : 'AI' },
+          metadata: {
+            stepId: step.id,
+            queued: ids.length,
+            origin: template ? 'TEMPLATE' : 'AI',
+            ...(scope ? { discoveryRunId: scope.discoveryRunId } : {}),
+          },
         },
         meta,
         tx,

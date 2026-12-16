@@ -626,6 +626,27 @@ enum InboundKind {
   @@map("inbound_kind")
 }
 
+/// Why a campaign lead run exists (ADR-0064): Quick start or an automatic lead refill.
+enum LeadRunKind {
+  QUICK_START
+  REFILL
+
+  @@map("lead_run_kind")
+}
+
+/// Stages of a campaign lead run (ADR-0064).
+enum LeadRunStatus {
+  FINDING
+  PREPARING
+  ENROLLING
+  DRAFTING
+  DONE
+  FAILED
+  CANCELED
+
+  @@map("lead_run_status")
+}
+
 enum BounceType {
   HARD
   SOFT
@@ -1026,6 +1047,7 @@ model Workspace {
   campaignSteps        CampaignStep[]
   campaignMailboxes    CampaignMailbox[]
   campaignApprovals    CampaignApproval[]
+  campaignLeadRuns     CampaignLeadRun[]
   campaignRecipients   CampaignRecipient[]
   messageDrafts        MessageDraft[]
   conversations        Conversation[]
@@ -1816,10 +1838,11 @@ model DiscoveryRun {
   createdAt            DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt            DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  workspace       Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  businessProfile BusinessProfile @relation(fields: [workspaceId, businessProfileId], references: [workspaceId, id], onDelete: Cascade)
-  icp             Icp             @relation(fields: [workspaceId, icpId], references: [workspaceId, id], onDelete: NoAction)
-  leads           Lead[]
+  workspace        Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  businessProfile  BusinessProfile   @relation(fields: [workspaceId, businessProfileId], references: [workspaceId, id], onDelete: Cascade)
+  icp              Icp               @relation(fields: [workspaceId, icpId], references: [workspaceId, id], onDelete: NoAction)
+  leads            Lead[]
+  campaignLeadRuns CampaignLeadRun[]
 
   @@unique([workspaceId, id])
   @@index([workspaceId, createdAt(sort: Desc)])
@@ -2207,6 +2230,7 @@ model Campaign {
   steps         CampaignStep[]
   mailboxes     CampaignMailbox[]
   approvals     CampaignApproval[]
+  leadRuns      CampaignLeadRun[]
   recipients    CampaignRecipient[]
   messageEvents MessageEvent[]
   unsubscribes  Unsubscribe[]
@@ -2288,6 +2312,43 @@ model CampaignApproval {
   @@map("campaign_approvals")
 }
 
+/// One pass of find leads → verify and score → enroll → write step-1 drafts for a campaign
+/// (CAM-13 Quick start, CAM-14 lead refill, ADR-0064). Ids and counters only, no personal data.
+model CampaignLeadRun {
+  id             String        @id @default(uuid(7)) @db.Uuid
+  workspaceId    String        @map("workspace_id") @db.Uuid
+  campaignId     String        @map("campaign_id") @db.Uuid
+  kind           LeadRunKind
+  status         LeadRunStatus @default(FINDING)
+  discoveryRunId String        @map("discovery_run_id") @db.Uuid
+  /// The user the run acts as; access is re-checked at every stage.
+  actorUserId    String        @map("actor_user_id") @db.Uuid
+  /// Lead tiers to enroll (A, B, C, UNSCORED).
+  tiers          String[]
+  /// Refill only: credits this run may use at most; the monthly cap sums these (ADR-0064).
+  creditBudget   Int?          @map("credit_budget")
+  preparingSince DateTime?     @map("preparing_since") @db.Timestamptz(3)
+  found          Int           @default(0)
+  enrolled       Int           @default(0)
+  draftsQueued   Int           @default(0) @map("drafts_queued")
+  failureCode    String?       @map("failure_code")
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  finishedAt     DateTime?     @map("finished_at") @db.Timestamptz(3)
+
+  workspace    Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  campaign     Campaign     @relation(fields: [workspaceId, campaignId], references: [workspaceId, id], onDelete: Cascade)
+  discoveryRun DiscoveryRun @relation(fields: [workspaceId, discoveryRunId], references: [workspaceId, id], onDelete: Cascade)
+
+  @@unique([workspaceId, id])
+  /// One open run per campaign.
+  @@unique([campaignId], map: "campaign_lead_runs_one_open_key", where: raw("status IN ('FINDING', 'PREPARING', 'ENROLLING', 'DRAFTING')"))
+  @@index([workspaceId, campaignId, createdAt(sort: Desc)])
+  @@index([status, updatedAt])
+  @@index([workspaceId, discoveryRunId])
+  @@map("campaign_lead_runs")
+}
+
 /// A lead enrolled in a campaign sequence (enrollment).
 model CampaignRecipient {
   id                String          @id @default(uuid(7)) @db.Uuid
@@ -2356,6 +2417,8 @@ model MessageDraft {
   editedAt            DateTime?   @map("edited_at") @db.Timestamptz(3)
   factIds             String[]    @map("fact_ids") @db.Uuid
   aiRunId             String?     @map("ai_run_id") @db.Uuid
+  /// AIC-PRE injection heuristic fired on the run's inputs; such drafts never pass "Approve all that pass" (ADR-0064).
+  injectionSuspected  Boolean     @default(false) @map("injection_suspected")
   contentHash         String?     @map("content_hash")
   editedByUserId      String?     @map("edited_by_user_id") @db.Uuid
   approvedByUserId    String?     @map("approved_by_user_id") @db.Uuid

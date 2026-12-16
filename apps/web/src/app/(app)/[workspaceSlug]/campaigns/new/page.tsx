@@ -1,9 +1,14 @@
 import type { Metadata } from 'next';
-import { NewCampaignView } from '@/features/campaign-wizard';
+import { Suspense } from 'react';
+import { NewCampaignTabs } from '@/features/campaign-quick-start';
 
 export const metadata: Metadata = { title: 'New campaign' };
 
-/** CAM-01 step 1: the basics; the first save creates the Draft and opens the editor. */
+/** CAM-13 Quick start (default) or CAM-01 step 1, the basics (`?mode=step`). */
 export default function NewCampaignPage() {
-  return <NewCampaignView />;
+  return (
+    <Suspense>
+      <NewCampaignTabs />
+    </Suspense>
+  );
 }

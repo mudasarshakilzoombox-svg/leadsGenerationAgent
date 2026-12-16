@@ -195,6 +195,8 @@ export class DraftGenerationRunner {
       hasBlockingIssues: blocking,
       factIds,
       aiRunId: result.aiRunId,
+      // Kept on the draft so "Approve all that pass" leaves it for a person (ADR-0064).
+      injectionSuspected: result.injectionSuspected,
       contentHash: draftContentHash(text.subject, text.body),
       failureCode: null,
     });

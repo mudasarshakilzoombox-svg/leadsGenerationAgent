@@ -420,7 +420,8 @@ export class InsightsQueries {
           key: 'launch_campaign',
           label: 'Launch your first campaign',
           done: launched > 0,
-          href: 'campaigns',
+          // Quick start (CAM-13, ADR-0064) is the shortest path to a first campaign.
+          href: 'campaigns/new',
         },
       ],
     };

@@ -73,6 +73,7 @@ export const ERASURE_COVERAGE = {
   CampaignStep: 'none',
   CampaignMailbox: 'none',
   CampaignApproval: 'none',
+  CampaignLeadRun: 'none',
   CampaignRecipient: 'erased',
   MessageDraft: 'cascade',
   Conversation: 'redacted',

@@ -27,6 +27,7 @@ import {
   campaignTransition,
   evaluateLaunchChecks,
   evaluateResumeChecks,
+  parseLeadRefill,
   type LaunchCheckInput,
   type LaunchCheckResult,
   sequenceProblems,
@@ -677,7 +678,7 @@ export class LaunchService {
 
   /** The config hash of what an approver approves: live leads, steps, senders (ADR-0017). */
   async configHash(db: TenantClient, workspaceId: string, campaignId: string): Promise<string> {
-    const [enrollments, steps, senders] = await Promise.all([
+    const [enrollments, steps, senders, campaign] = await Promise.all([
       db.campaignRecipient.findMany({
         where: { workspaceId, campaignId, status: { in: ['PENDING', 'ACTIVE', 'PAUSED'] } },
         select: { id: true },
@@ -698,11 +699,13 @@ export class LaunchService {
         where: { workspaceId, campaignId },
         select: { inboxConnectionId: true, weight: true },
       }),
+      db.campaign.findFirst({ where: { id: campaignId, workspaceId }, select: { settings: true } }),
     ]);
     return campaignConfigHash({
       enrollmentIds: enrollments.map((e) => e.id),
       steps: steps.map((s) => ({ ...s, instructions: s.aiInstructions })),
       senders: senders.map((s) => ({ mailboxId: s.inboxConnectionId, weight: s.weight })),
+      leadRefill: parseLeadRefill(campaign?.settings),
     });
   }
 

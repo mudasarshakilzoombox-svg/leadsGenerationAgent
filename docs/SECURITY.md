@@ -121,6 +121,11 @@ Rules:
 - Role changes take effect on the next request (permissions are resolved per request from `memberships`) and are audited.
 - Removing a member revokes access immediately. Their mailboxes are paused and reassigned to the Owner (PRD WS-04).
 - Resource-level ownership rules (for example, Members disconnect only their own mailbox) are enforced in services. Mailboxes (ADR-0053): `mailboxes.connect_own` connects and manages one's own mailboxes (test, reconnect, settings, pause/resume, disconnect, re-check its domain); `mailboxes.manage_all` does this for any mailbox; `sending_domains.manage` edits DKIM selectors. Responses carry `canManage`/`canCheck`.
+- Quick start and lead refill (ADR-0064) use the permissions of the steps they chain:
+  - Quick start needs `campaigns.edit`, `prospects.discover` and `drafts.generate`, and a verified email.
+  - Turning lead refill on needs the same three permissions, and a verified email.
+  - A lead run acts as the user who started it, or who turned refill on. It re-checks that user's membership and permissions at every stage; when they no longer hold, the run fails and refill turns itself off.
+  - *Approve all that pass* is `drafts.approve`, with the Member rule of footnote ².
 - Future Viewer/Client role: read-only analytics, optionally restricted to specific business profiles.
 
 ### 3.3 Tenant isolation [MVP]

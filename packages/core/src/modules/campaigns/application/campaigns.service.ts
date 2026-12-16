@@ -51,6 +51,8 @@ export class CampaignsService {
     access: WorkspaceAccess,
     body: CreateCampaignRequest,
     meta: RequestMeta,
+    /** Runs inside the creating transaction (Quick start adds senders and its lead run). */
+    extra?: (tx: TenantClient, campaignId: string) => Promise<void>,
   ): Promise<{ id: string }> {
     const workspaceId = access.workspaceId;
     await this.assertBasics(
@@ -101,6 +103,7 @@ export class CampaignsService {
         meta,
         tx,
       );
+      if (extra) await extra(tx, campaign.id);
       return campaign;
     });
   }

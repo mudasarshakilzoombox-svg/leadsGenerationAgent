@@ -581,7 +581,11 @@ function DoneStep({ state }: { state: OnboardingState }) {
             text="Edit industries, sizes, countries and personas."
           />
         )}
-        <NextLink href={href()} title="Dashboard" text="Your progress and what comes next." />
+        <NextLink
+          href={href('campaigns/new')}
+          title="Start your first campaign"
+          text="Quick start finds leads and drafts emails for you to review."
+        />
       </div>
     </section>
   );

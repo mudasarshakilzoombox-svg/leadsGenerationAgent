@@ -374,7 +374,8 @@ export class EnrollmentsService {
         ids = [...new Set(members.map((m) => m.lead.contactId))];
         break;
       }
-      case 'tiers': {
+      case 'tiers':
+      case 'discoveryRun': {
         const tiers = source.tiers.filter((t) => t !== 'UNSCORED');
         const or: Prisma.LeadWhereInput[] = [];
         if (tiers.length > 0) or.push({ tier: { in: tiers } });
@@ -383,6 +384,8 @@ export class EnrollmentsService {
           where: {
             workspaceId,
             icp: { lineageId: target.lineageId },
+            // Quick start and lead refill enroll only the leads their own run added (ADR-0064).
+            ...(source.kind === 'discoveryRun' ? { discoveryRunId: source.discoveryRunId } : {}),
             contact: { deletedAt: null },
             OR: or,
           },

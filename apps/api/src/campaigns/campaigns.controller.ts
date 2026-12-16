@@ -15,6 +15,12 @@ import {
 } from '@nestjs/common';
 import {
   type CampaignEnrollmentPage,
+  type CampaignLeadRunState,
+  type QuickStartRequest,
+  QuickStartRequestSchema,
+  type QuickStartResult,
+  type UpdateLeadRefillRequest,
+  UpdateLeadRefillRequestSchema,
   CampaignEnrollmentQuerySchema,
   type CampaignSetup,
   type CreateCampaignRequest,
@@ -39,6 +45,9 @@ import {
   CampaignStepsService,
   EnrollmentsService,
   formatEtag,
+  LeadRefillService,
+  LeadRunQueries,
+  QuickStartService,
   parseIfMatch,
   type RequestMeta,
   type WorkspaceAccess,
@@ -47,7 +56,13 @@ import {
 import type { Response } from 'express';
 import type { z } from 'zod';
 import { API_PREFIX } from '../api-prefix.js';
-import { CurrentAccess, Meta, RequirePermission, UuidParamPipe } from '../auth/request-context.js';
+import {
+  CurrentAccess,
+  Meta,
+  RequirePermission,
+  RequireVerifiedEmail,
+  UuidParamPipe,
+} from '../auth/request-context.js';
 import { TenantGuard } from '../auth/tenant.guard.js';
 import { IdempotencyInterceptor } from '../common/idempotency.interceptor.js';
 
@@ -64,7 +79,61 @@ export class CampaignsController {
     private readonly steps: CampaignStepsService,
     private readonly enrollments: EnrollmentsService,
     private readonly queries: CampaignQueries,
+    private readonly quickStart: QuickStartService,
+    private readonly leadRuns: LeadRunQueries,
+    private readonly leadRefill: LeadRefillService,
   ) {}
+
+  /**
+   * CAM-13 Quick start (ADR-0064): a Draft campaign whose leads are found, checked, enrolled and
+   * given step-1 drafts by a lead run. Needs `prospects.discover` and `drafts.generate` too
+   * (checked by the service); spends credits, so a verified email and an Idempotency-Key.
+   */
+  @Post('quick-start')
+  @RequirePermission('campaigns.edit')
+  @RequireVerifiedEmail()
+  @UseInterceptors(IdempotencyInterceptor)
+  @HttpCode(201)
+  async quickStartCampaign(
+    @Body(new ZodValidationPipe(QuickStartRequestSchema)) body: QuickStartRequest,
+    @CurrentAccess() access: WorkspaceAccess,
+    @Meta() meta: RequestMeta,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<QuickStartResult> {
+    const result = await this.quickStart.start(access, body, meta);
+    res.location(`/${API_PREFIX}/workspaces/${access.workspaceId}/campaigns/${result.campaignId}`);
+    return result;
+  }
+
+  /** The campaign's latest lead run (Quick start or refill), polled while it is open. */
+  @Get(':campaignId/lead-run')
+  async leadRun(
+    @Param('campaignId', UuidParamPipe) campaignId: string,
+    @CurrentAccess() access: WorkspaceAccess,
+  ): Promise<CampaignLeadRunState> {
+    return { run: await this.leadRuns.latest(access, campaignId) };
+  }
+
+  /**
+   * CAM-14 lead refill on or off, monthly credit cap and tiers (If-Match on the campaign).
+   * Turning it on lets refills spend credits as the caller: verified email, and the service checks
+   * `prospects.discover` and `drafts.generate`.
+   */
+  @Put(':campaignId/lead-refill')
+  @RequirePermission('campaigns.edit')
+  @RequireVerifiedEmail()
+  async updateLeadRefill(
+    @Param('campaignId', UuidParamPipe) campaignId: string,
+    @Headers('if-match') ifMatch: string | undefined,
+    @Body(new ZodValidationPipe(UpdateLeadRefillRequestSchema)) body: UpdateLeadRefillRequest,
+    @CurrentAccess() access: WorkspaceAccess,
+    @Meta() meta: RequestMeta,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<CampaignSetup> {
+    const expected = parseIfMatch(ifMatch);
+    await this.leadRefill.update(access, campaignId, expected, body, meta);
+    return withEtag(res, await this.queries.setup(access, campaignId));
+  }
 
   /** CAM-01: a Draft campaign with the workspace's send window and the default sequence. */
   @Post()

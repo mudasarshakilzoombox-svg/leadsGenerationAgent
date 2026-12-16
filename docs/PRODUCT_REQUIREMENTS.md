@@ -484,6 +484,20 @@ Acceptance criteria (AC) are written to be testable. "User" means any role allow
 **CAM-07 Mailbox rotation** (MVP)
 - AC1: When multiple mailboxes are selected, new leads are distributed by available capacity. Each lead keeps the same sender for all steps.
 
+**CAM-13 Quick start** (MVP, added 2026-12-12, ADR-0064)
+- AC1: From an active ICP, one form (business profile, ICP, name, size of 25, 50 or 100 companies, lead tiers with A and B checked by default) shows an estimate of contacts and credits by item (discovery on our key, verification, step-1 drafts) before anything is created. Above the discovery confirmation threshold the user must confirm.
+- AC2: **Create and prepare** creates a Draft campaign with the default send window and sequence, the user's own connected mailboxes as senders, and starts the lead search. It then finds leads, waits for verification and scoring (at most 30 minutes, then goes on with what is ready), enrolls the chosen tiers under the usual enrollment rules, and writes step-1 drafts for them. The drafts wait for approval.
+- AC3: The campaign page shows each stage while it runs and, when done, "Review N drafts" or the reason it stopped (search failed, out of credits, access lost, campaign archived) with what to do next. The user who started it gets an email at the end.
+- AC4: Quick start needs `campaigns.edit`, `prospects.discover`, `drafts.generate` and a verified email. Every stage acts as that user and re-checks their access.
+- Note (owner decision 2026-12-12): writing step-1 drafts without a further click is allowed here because the Quick start form is the click; it is the default tab of New campaign, and the step-by-step wizard stays.
+
+**CAM-14 Lead refill** (MVP, added 2026-12-12, ADR-0064)
+- AC1: A campaign can turn on lead refill with a monthly credit cap (default 300) and the tiers to add. Turning it on needs `campaigns.edit`, `prospects.discover`, `drafts.generate` and a verified email; the change is audited and part of the launch approval.
+- AC2: While the campaign is Active, refill starts on its own when fewer leads wait for their first email than 2 days of sending capacity. Each refill finds, checks and enrolls new leads of the ICP's active version and writes their step-1 drafts, which wait for approval.
+- AC3: A refill's budget is its worst case (1 credit per contact on our key, 1 per verification, 1 per draft; 0 on the customer's own key and for L0 templates). The budgets of a calendar month's refills never exceed the cap.
+- AC4: Refill turns itself off, with an email to the user who turned it on and the Owner, when a refill adds fewer than 5 leads, the user loses access, the ICP has no active version, our key replaces the customer's, or a refill fails. A person turns it on again.
+- Note (owner decisions 2026-12-12): refill is automatic within the cap and writes drafts automatically; the 2026-12-09 rule (step-1 drafts only on a person's click) stays for every other case.
+
 **CAM-08 A/B testing** (V1) · **CAM-09 Manual task steps (call, social touch)** (V1) · **CAM-10 Open/click tracking toggle** (V1) · **CAM-11 Multi-language campaigns** (V1) · **CAM-12 Campaign templates library** (Future)
 
 ### 6.10 Campaign approval (`APR`)
@@ -494,6 +508,7 @@ Acceptance criteria (AC) are written to be testable. "User" means any role allow
 - AC3: Edits are saved as the approved version and recorded as "edited by [user]".
 - AC4: Keyboard shortcuts on desktop: A approve, E edit, R regenerate, J/K next/previous.
 - Note (ADR-0058 §3, owner decision 2026-12-07): rejecting a draft means "don't email this lead": the lead leaves the campaign. Members approve drafts only in campaigns they created.
+- AC5 (added 2026-12-12, ADR-0064): **Approve all that pass** approves, in one click after a confirmation that states the count, every draft of the campaign that needs review and has no blocking issue, no warning and no suspected prompt injection. Drafts with warnings or blocks stay in the queue. If the count grew by more than 10% since the user confirmed, nothing is approved and the new count is shown. It is a person's action at L1 (L2 auto-approval stays V1).
 
 **APR-02 Autonomy levels** (MVP: L0, L1 · V1: L2)
 - AC1: L0 "Manual": the user writes each step template, and AI only suggests improvements.
@@ -723,7 +738,7 @@ Acceptance criteria (AC) are written to be testable. "User" means any role allow
 | Business understanding | BIZ-01–06, ICP-01–03 |
 | Prospecting | DISC-01–06, ENR-01–03, ENR-04 (homepage facts), SCO-01–05 |
 | Mailboxes | MBX-01, MBX-02, MBX-03 (test users), MBX-04–06 |
-| Campaigns | CAM-01–07, APR-01, APR-02 (L0/L1), APR-03, APR-04 |
+| Campaigns | CAM-01–07, CAM-13, CAM-14, APR-01, APR-02 (L0/L1), APR-03, APR-04 |
 | Sending | SND-01–08 |
 | Inbox and meetings | INB-01–05, MTG-01, MTG-02 |
 | Analytics | ANA-01–04, ANA-08 |

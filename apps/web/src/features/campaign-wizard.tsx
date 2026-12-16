@@ -100,6 +100,7 @@ import { timeZones } from '@/lib/timezones';
 import { useUnsavedGuard } from '@/lib/use-unsaved-guard';
 import { useCan, useWorkspace } from '@/lib/workspace-context';
 import { LaunchPanel } from './campaign-launch';
+import { LeadRefillSection } from './lead-refill';
 
 // ------------------------------------------------------------------ shared
 
@@ -148,7 +149,7 @@ const toggleClass = (on: boolean) =>
   );
 
 /** Active ICPs grouped by business profile (the campaign's basics). */
-function useActiveIcps() {
+export function useActiveIcps() {
   const { base, membership } = useWorkspace();
   const query = useQuery({
     queryKey: ['ws', membership.workspace.id, 'icps'],
@@ -178,7 +179,7 @@ function useOfferings(profileId: string | null) {
 
 const NO_OFFERING = '__none__';
 
-function BasicsFields({
+export function BasicsFields({
   name,
   onName,
   nameError,
@@ -297,7 +298,7 @@ function BasicsFields({
   );
 }
 
-function DesktopHint() {
+export function DesktopHint() {
   return (
     <p className="flex items-center gap-2 rounded-md border bg-muted/40 px-3 py-2 text-xs text-muted-foreground md:hidden">
       <Monitor className="size-4 shrink-0" aria-hidden />
@@ -309,7 +310,7 @@ function DesktopHint() {
 // ------------------------------------------------------------------ new campaign
 
 /** `campaigns/new`: Basics only; the first save creates the Draft and opens the editor. */
-export function NewCampaignView() {
+export function NewCampaignView({ embedded = false }: { embedded?: boolean } = {}) {
   const { base, href, project } = useWorkspace();
   const router = useRouter();
   const canEdit = useCan('campaigns.edit');
@@ -344,18 +345,22 @@ export function NewCampaignView() {
   if (!canEdit) {
     return (
       <div className="space-y-6">
-        <PageHeader title="New campaign" back={{ href: href('campaigns'), label: 'Campaigns' }} />
+        {!embedded && (
+          <PageHeader title="New campaign" back={{ href: href('campaigns'), label: 'Campaigns' }} />
+        )}
         <PermissionPanel what="creating campaigns" />
       </div>
     );
   }
   return (
     <div className="mx-auto max-w-3xl space-y-6">
-      <PageHeader
-        title="New campaign"
-        description="Pick who to target. Leads, senders, schedule and the sequence come next."
-        back={{ href: href('campaigns'), label: 'Campaigns' }}
-      />
+      {!embedded && (
+        <PageHeader
+          title="New campaign"
+          description="Pick who to target. Leads, senders, schedule and the sequence come next."
+          back={{ href: href('campaigns'), label: 'Campaigns' }}
+        />
+      )}
       <DesktopHint />
       <WizardStepper current={0} />
       <Card>
@@ -1023,6 +1028,7 @@ function LeadsStep({ auto }: { auto: Autosave }) {
         )}
       </StepCard>
       <EnrolledLeads setup={setup} onChanged={refresh} queryKey={enrollmentsKey} />
+      <LeadRefillSection setup={setup} onSaved={replace} onStale={() => void refresh()} />
     </>
   );
 }

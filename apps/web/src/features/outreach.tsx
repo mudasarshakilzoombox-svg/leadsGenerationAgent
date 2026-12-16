@@ -57,7 +57,9 @@ import { useWorkspaceList } from '@/lib/use-list';
 import { useCan, useWorkspace } from '@/lib/workspace-context';
 import { CampaignLeads, PausedBanner, PauseResumeAction, pauseReason } from './campaign-controls';
 import { OutOfCreditsBanner, useDraftSummary } from './campaign-launch';
+import { LeadRunCard } from './campaign-quick-start';
 import { EditCampaignLink } from './campaign-wizard';
+import { LeadRefillCard } from './lead-refill';
 
 type Initial<T> = { data: T[]; nextCursor: string | null };
 
@@ -299,6 +301,10 @@ export function CampaignDetailView({ campaign: initial }: { campaign: CampaignDe
         }
       />
       <PausedBanner campaign={campaign} refused={refused} />
+      <LeadRunCard
+        campaignId={campaign.id}
+        editHref={href(`campaigns/${campaign.id}/edit?step=leads`)}
+      />
       <CampaignDraftsStrip campaignId={campaign.id} />
       <section aria-label="Campaign totals" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {[
@@ -322,6 +328,9 @@ export function CampaignDetailView({ campaign: initial }: { campaign: CampaignDe
           <UpcomingSends campaign={campaign} />
         </div>
         <div className="space-y-6">
+          {campaign.status !== 'COMPLETED' && campaign.status !== 'ARCHIVED' && (
+            <LeadRefillCard campaignId={campaign.id} />
+          )}
           <Card>
             <CardHeader>
               <CardTitle className="text-base">Recipients</CardTitle>

@@ -18,6 +18,8 @@ export interface NotifyContext {
   mailboxId?: string | undefined;
   /** `campaign.*`: the campaign the email is about (ADR-0058). */
   campaignId?: string | undefined;
+  /** `campaign.lead_run_*`: the lead run the email is about (ADR-0064). */
+  leadRunId?: string | undefined;
 }
 
 /**
@@ -46,6 +48,7 @@ export class NotificationDispatcher {
         template,
         ...(ctx.mailboxId ? { mailboxId: ctx.mailboxId } : {}),
         ...(ctx.campaignId ? { campaignId: ctx.campaignId } : {}),
+        ...(ctx.leadRunId ? { leadRunId: ctx.leadRunId } : {}),
       },
     });
     try {

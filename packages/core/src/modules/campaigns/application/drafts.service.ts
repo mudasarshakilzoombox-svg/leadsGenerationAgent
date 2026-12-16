@@ -1,15 +1,19 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type {
-  BulkApproveRequest,
-  BulkApproveResult,
-  DraftDetail,
-  DraftListItem,
-  DraftPage,
-  DraftQuery,
-  DraftStatus,
-  EditDraftRequest,
-  LintIssue,
-  RegenerateDraftRequest,
+import {
+  MAX_APPROVE_PASSING,
+  MAX_BULK_APPROVE,
+  type ApprovePassingRequest,
+  type ApprovePassingResult,
+  type BulkApproveRequest,
+  type BulkApproveResult,
+  type DraftDetail,
+  type DraftListItem,
+  type DraftPage,
+  type DraftQuery,
+  type DraftStatus,
+  type EditDraftRequest,
+  type LintIssue,
+  type RegenerateDraftRequest,
 } from '@lga/contracts';
 import { APP_CONFIG } from '../../../config/config.module.js';
 import type { ApiEnv } from '../../../config/env.js';
@@ -29,12 +33,12 @@ import type { WorkspaceAccess } from '../../../tenancy/workspace-access.service.
 import { AuditService, type RequestMeta } from '../../audit/index.js';
 import { CreditsService } from '../../billing/index.js';
 import { launchReadiness } from '../../workspaces/index.js';
-import { draftTransition, enrollmentTransition } from '../domain/index.js';
+import { draftTransition, enrollmentTransition, passingCountChanged } from '../domain/index.js';
 import { DraftJobs } from '../infrastructure/draft-jobs.js';
-import { guardedUpdate, returnToDraftOnConfigChange } from './campaign-guards.js';
+import { campaignNotFound, guardedUpdate, returnToDraftOnConfigChange } from './campaign-guards.js';
 import { loadDraftContext } from './draft-context.js';
 import { draftContentHash } from './draft-generation.runner.js';
-import { creditsPerDraft } from './draft-generation.service.js';
+import { creditsPerDraft, passingDraftsWhere } from './draft-generation.service.js';
 import { personOf, userNames } from './people.js';
 
 const draftNotFound = () => new DomainError('NOT_FOUND', 'Draft not found.');
@@ -434,6 +438,106 @@ export class DraftsService {
       return count;
     });
     return { approved, skipped };
+  }
+
+  /**
+   * "Approve all that pass" (APR-01 AC5, ADR-0064): a reviewer approves, in one action, every
+   * draft of the campaign that needs review and has no lint issue at all and no injection
+   * suspicion. Drafts with warnings or blocks stay for a person to read. Each batch re-checks the
+   * bar in its `where`, so a draft edited meanwhile is never approved on the old reading.
+   */
+  async approvePassing(
+    access: WorkspaceAccess,
+    campaignId: string,
+    body: ApprovePassingRequest,
+    meta: RequestMeta,
+  ): Promise<ApprovePassingResult> {
+    const workspaceId = access.workspaceId;
+    const campaign = await access.db.campaign.findFirst({
+      where: { id: campaignId, workspaceId, deletedAt: null },
+      select: { id: true, createdByUserId: true },
+    });
+    if (!campaign) throw campaignNotFound();
+    if (!this.mayReview(access, campaign.createdByUserId)) {
+      throw new DomainError(
+        'PERMISSION_DENIED',
+        'Only the person who created this campaign, an Admin or the Owner can approve its drafts.',
+        { extensions: { reason: 'NOT_CAMPAIGN_OWNER' } },
+      );
+    }
+    const where = passingDraftsWhere(workspaceId, campaignId, body.stepId);
+    const total = await access.db.messageDraft.count({ where });
+    if (passingCountChanged(body.expectedCount, total)) {
+      throw new DomainError(
+        'CONFLICT',
+        `${total} drafts pass now, more than the ${body.expectedCount} you confirmed. Check the number and confirm again.`,
+        { extensions: { reason: 'PASSING_COUNT_CHANGED', passing: total } },
+      );
+    }
+    if (total > 0) await this.assertFooter(workspaceId);
+
+    let approved = 0;
+    while (approved < MAX_APPROVE_PASSING) {
+      const batch = await access.db.messageDraft.findMany({
+        where,
+        select: { id: true },
+        orderBy: { id: 'asc' },
+        take: Math.min(MAX_BULK_APPROVE, MAX_APPROVE_PASSING - approved),
+      });
+      if (batch.length === 0) break;
+      const { count } = await access.db.messageDraft.updateMany({
+        where: { ...where, id: { in: batch.map((d) => d.id) } },
+        data: {
+          status: 'APPROVED',
+          approvedByUserId: access.userId,
+          approvedAt: new Date(),
+          rowVersion: { increment: 1 },
+        },
+      });
+      approved += count;
+      if (count === 0) break;
+    }
+
+    const stillNeeding = {
+      workspaceId,
+      recipient: { campaignId },
+      status: 'NEEDS_REVIEW' as const,
+    };
+    const [remaining, warnings, blocking, suspected] = await Promise.all([
+      access.db.messageDraft.count({ where }),
+      access.db.messageDraft.count({
+        where: {
+          ...stillNeeding,
+          hasBlockingIssues: false,
+          injectionSuspected: false,
+          NOT: { lintWarnings: { equals: [] } },
+        },
+      }),
+      access.db.messageDraft.count({ where: { ...stillNeeding, hasBlockingIssues: true } }),
+      access.db.messageDraft.count({
+        where: { ...stillNeeding, hasBlockingIssues: false, injectionSuspected: true },
+      }),
+    ]);
+    await this.audit.record(
+      {
+        action: 'draft.bulk_approved',
+        workspaceId,
+        actorUserId: access.userId,
+        targetType: 'campaign',
+        targetId: campaignId,
+        metadata: {
+          mode: 'passing',
+          approved,
+          remaining,
+          warnings,
+          blocking,
+          suspected,
+          ...(body.stepId ? { stepId: body.stepId } : {}),
+        },
+      },
+      meta,
+    );
+    return { approved, remaining, excluded: { warnings, blocking, suspected } };
   }
 
   async regenerate(

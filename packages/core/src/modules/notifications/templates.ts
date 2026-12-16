@@ -20,6 +20,9 @@ export interface TemplateData {
   personName?: string | null;
   approved?: boolean;
   comment?: string | null;
+  /** `campaign.lead_run_*`: Quick start or refill, and what the run did (ADR-0064). */
+  refill?: boolean;
+  summaryLines?: string[];
 }
 
 export interface RenderedEmail {
@@ -191,6 +194,47 @@ function content(template: EmailTemplate, d: TemplateData): Content {
           `The campaign "${d.campaignName ?? ''}" in ${d.workspaceName ?? 'your workspace'} was paused automatically: ${d.statusLabel ?? 'it needs attention'}.`,
           ...(d.reasonText ? [d.reasonText] : []),
           'No emails are sent from this campaign while it is paused.',
+        ],
+        action: { label: 'Open campaign', link: d.link! },
+      };
+    case 'campaign.lead_run_done':
+      return {
+        subject: d.refill
+          ? `New leads added: ${d.campaignName ?? 'your campaign'}`
+          : `Your campaign is ready for review: ${d.campaignName ?? ''}`,
+        paragraphs: [
+          hello,
+          d.refill
+            ? `Lead refill found new leads for the campaign "${d.campaignName ?? ''}" in ${d.workspaceName ?? 'your workspace'}.`
+            : `Quick start finished preparing the campaign "${d.campaignName ?? ''}" in ${d.workspaceName ?? 'your workspace'}.`,
+          ...(d.summaryLines ?? []),
+          'Nothing is sent until the drafts are approved.',
+        ],
+        action: { label: 'Review drafts', link: d.link! },
+      };
+    case 'campaign.lead_run_failed':
+      return {
+        subject: d.refill
+          ? `Lead refill stopped: ${d.campaignName ?? 'your campaign'}`
+          : `Quick start didn't finish: ${d.campaignName ?? ''}`,
+        paragraphs: [
+          hello,
+          d.refill
+            ? `Lead refill for the campaign "${d.campaignName ?? ''}" in ${d.workspaceName ?? 'your workspace'} didn't finish.`
+            : `Preparing the campaign "${d.campaignName ?? ''}" in ${d.workspaceName ?? 'your workspace'} didn't finish.`,
+          ...(d.reasonText ? [d.reasonText] : []),
+          ...(d.summaryLines ?? []),
+        ],
+        action: { label: 'Open campaign', link: d.link! },
+      };
+    case 'campaign.lead_refill_stopped':
+      return {
+        subject: `Lead refill turned off: ${d.campaignName ?? 'your campaign'}`,
+        paragraphs: [
+          hello,
+          `Lead refill for the campaign "${d.campaignName ?? ''}" in ${d.workspaceName ?? 'your workspace'} turned itself off.`,
+          ...(d.reasonText ? [d.reasonText] : []),
+          'The campaign keeps sending to the leads it has. Turn refill on again from the campaign page.',
         ],
         action: { label: 'Open campaign', link: d.link! },
       };

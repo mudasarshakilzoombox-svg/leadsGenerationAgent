@@ -3,6 +3,12 @@
 // table, not from here. test/openapi.test.ts fails when a route is missing from this map or
 // an entry no longer matches a route.
 import {
+  ApprovePassingRequestSchema,
+  ApprovePassingResultSchema,
+  CampaignLeadRunStateSchema,
+  QuickStartRequestSchema,
+  QuickStartResultSchema,
+  UpdateLeadRefillRequestSchema,
   ConfirmDsarIdentitySchema,
   CreateDsarRequestSchema,
   DsarDetailSchema,
@@ -1217,6 +1223,24 @@ export const ROUTE_DOCS: Record<string, RouteDoc> = {
     body: CreateCampaignRequestSchema,
     response: CampaignSetupSchema,
   },
+  'POST workspaces/:workspaceId/campaigns/quick-start': {
+    tag: 'Campaigns',
+    summary: 'Quick start: a draft campaign whose leads are found, checked, enrolled and drafted',
+    body: QuickStartRequestSchema,
+    response: QuickStartResultSchema,
+  },
+  'GET workspaces/:workspaceId/campaigns/:campaignId/lead-run': {
+    tag: 'Campaigns',
+    summary: "The campaign's latest lead run (Quick start or lead refill)",
+    response: CampaignLeadRunStateSchema,
+  },
+  'PUT workspaces/:workspaceId/campaigns/:campaignId/lead-refill': {
+    tag: 'Campaigns',
+    summary: 'Turn lead refill on or off, with its monthly credit cap and tiers',
+    body: UpdateLeadRefillRequestSchema,
+    response: CampaignSetupSchema,
+    ifMatch: true,
+  },
   'GET workspaces/:workspaceId/campaigns/:campaignId/setup': {
     tag: 'Campaigns',
     summary: 'Everything the campaign wizard edits (with an ETag)',
@@ -1290,6 +1314,12 @@ export const ROUTE_DOCS: Record<string, RouteDoc> = {
     summary: 'The review queue',
     query: DraftQuerySchema,
     response: DraftPageSchema,
+  },
+  'POST workspaces/:workspaceId/campaigns/:campaignId/drafts/approve-passing': {
+    tag: 'Drafts',
+    summary: 'Approve every draft with no lint issue and no injection suspicion',
+    body: ApprovePassingRequestSchema,
+    response: ApprovePassingResultSchema,
   },
   'POST workspaces/:workspaceId/drafts/bulk-approve': {
     tag: 'Drafts',

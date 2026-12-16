@@ -10,6 +10,8 @@
 
 
 > **As implemented (2026-11-30, P1.3, [ADR-0042](adr/ADR-0042-icp-strategist.md)):** `icp.generate` applies AIC-PRE-12 (hint notes ≤ 500 characters, acceptable-use terms; also checked at the API with a 422), AIC-OUT-03 (offering ids, BLOCK) and AIC-OUT-16 as vocabulary normalisation (unknown values dropped, WARN). **Owner decision:** ICP countries are any country the client chooses; the country-policy part of AIC-OUT-16 does not apply to ICPs (recipient-country rules apply at send time, SendPolicy). AIC-ACT-ICP: the only effect is creating DRAFT ICPs.
+
+> **As implemented (2026-12-12, P3.7, [ADR-0064](adr/ADR-0064-quick-start-lead-refill.md)):** AIC-ACT-DRAFT is unchanged: drafts written by Quick start and lead refill are stored as `NEEDS_REVIEW` and wait for a person. `draft.generate` now stores the AIC-PRE-09 / Stage 4 `injectionSuspected` flag on `message_drafts.injection_suspected`. *Approve all that pass* is a person's click (L1). It approves only drafts with no blocking issue, no warning and no suspected injection; the others stay for one-by-one review.
 ## 1. Principle
 
 > **An LLM may propose. Only deterministic code may decide and act.**

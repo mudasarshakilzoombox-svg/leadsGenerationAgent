@@ -13,6 +13,7 @@ import {
   type DraftListItem,
   DraftListItemSchema,
   type DraftStatus,
+  ApprovePassingResultSchema,
   BulkApproveResultSchema,
   EditDraftRequestSchema,
   type LintIssue,
@@ -217,7 +218,41 @@ export function DraftReviewView({ campaign }: { campaign: CampaignSetup }) {
     onError: (e) => toast.error(errorMessage(e)),
   });
 
+  const [passingOpen, setPassingOpen] = useState(false);
+  const passing = useMutation({
+    mutationFn: (expectedCount: number) =>
+      api(`${base}/campaigns/${campaign.id}/drafts/approve-passing`, ApprovePassingResultSchema, {
+        method: 'POST',
+        body: { expectedCount },
+      }),
+    onSuccess: (r) => {
+      setPassingOpen(false);
+      setSelected(new Set());
+      setCurrentId(null);
+      const left =
+        r.excluded.warnings + r.excluded.blocking + r.excluded.suspected > 0
+          ? ` ${r.excluded.warnings + r.excluded.blocking + r.excluded.suspected} stay for you to check.`
+          : '';
+      toast.success(
+        `Approved ${r.approved} draft${r.approved === 1 ? '' : 's'}.${left}${r.remaining > 0 ? ` ${r.remaining} more pass: run it again.` : ''}`,
+      );
+      refresh();
+    },
+    onError: (e) => {
+      if (e instanceof ApiError && e.extensions.reason === 'PASSING_COUNT_CHANGED') {
+        // More drafts pass than the number confirmed: show the new count and ask again.
+        toast.error(e.message);
+        refresh();
+        return;
+      }
+      setPassingOpen(false);
+      toast.error(errorMessage(e));
+    },
+  });
+
   const s = summary.data;
+  const passingCount = s?.passing ?? 0;
+  const otherToReview = Math.max(0, (s?.byStatus.NEEDS_REVIEW ?? 0) - passingCount);
   const allStep1Approved =
     s !== undefined && s.firstDayVolume > 0 && s.step1Approved >= s.firstDayVolume;
   const approvable = approvableIds(rows, selected);
@@ -268,6 +303,32 @@ export function DraftReviewView({ campaign }: { campaign: CampaignSetup }) {
           </Button>
         </div>
       )}
+      {canApprove && passingCount > 0 && (
+        <div className="flex flex-col gap-3 rounded-lg border bg-card p-3 text-sm sm:flex-row sm:items-center sm:justify-between">
+          <p>
+            <span className="font-medium">{passingCount}</span> draft
+            {passingCount === 1 ? ' has' : 's have'} no issues at all.
+            {otherToReview > 0 && ` ${otherToReview} others need a look.`}
+          </p>
+          <Button
+            className="h-11 w-full sm:h-9 sm:w-auto"
+            onClick={() => setPassingOpen(true)}
+            disabled={passing.isPending}
+          >
+            <CheckCircle2 aria-hidden /> Approve all that pass ({passingCount})
+          </Button>
+        </div>
+      )}
+      <ConfirmDialog
+        open={passingOpen}
+        onOpenChange={setPassingOpen}
+        title={`Approve ${passingCount} draft${passingCount === 1 ? '' : 's'}?`}
+        consequence={`Approves every draft with no warnings, no blocking issue and nothing suspicious in its inputs. ${s?.withWarnings ?? 0} with warnings, ${s?.blocking ?? 0} blocked and ${s?.suspected ?? 0} flagged drafts stay for you to check. Approved drafts are sent on the campaign's schedule.`}
+        confirmLabel={`Approve ${passingCount}`}
+        destructive={false}
+        pending={passing.isPending}
+        onConfirm={() => passing.mutate(passingCount)}
+      />
       {!canApprove && canApproveAny && (
         <FormMessage>
           Only the person who created this campaign, an Admin or the Owner can approve its drafts.

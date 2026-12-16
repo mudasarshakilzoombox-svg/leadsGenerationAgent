@@ -83,8 +83,8 @@ const NEXT_STEP: Record<string, { text: string; action: string }> = {
     action: 'Check DNS',
   },
   launch_campaign: {
-    text: 'Everything is ready. Launch your first campaign.',
-    action: 'Open campaigns',
+    text: 'Everything is ready. Quick start finds leads and drafts your first emails for review.',
+    action: 'Start a campaign',
   },
 };
 

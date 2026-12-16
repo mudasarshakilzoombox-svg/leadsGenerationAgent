@@ -15,7 +15,7 @@
 |-------|------|-------------|----------------------|-------------------|
 | `website` | `website.crawl`, `website.extract` | 2 | `standard` | 1 |
 | `ai` | `icp.generate`, `draft.generate`, `reply.suggest`, `research.extract`, `ai.batch-poll` | 6 | `ai` | 2 |
-| `discovery` | `discovery.run`, `import.process` (as implemented: 4 attempts from 15 s; resumes from `rows_processed`; reconcilers `import-stuck` and `import-files-purge`, ADR-0048) | 2 | `provider` | 1 |
+| `discovery` | `discovery.run`, `import.process`, `campaign.lead-run` (ADR-0064) (as implemented: 4 attempts from 15 s; resumes from `rows_processed`; reconcilers `import-stuck` and `import-files-purge`, ADR-0048) | 2 | `provider` | 1 |
 | `enrichment` | `enrich.contact`, `enrich.company`, `research.company` (as implemented: concurrency 2, one job per workspace per kind; `research.company` runs `research.extract` inline through `AiActionPipeline`, ADR-0050) | 4 | `provider` | 2 |
 | `verification` | `verify.email`, `verify.batch`, `verify.batch-poll` (as implemented: `verify.batch` only, single checks, concurrency 2, one job per workspace; `verify.email` and `verify.batch-poll` deferred, ADR-0050) | 4 | `provider` | 2 |
 | `scoring` | `score.lead`, `score.rescore-icp` (as implemented: `score.lead` only, concurrency 2, one job per workspace through the Fairness lease; it drains leads with a `score_requested_at` marker or inputs newer than `scored_at`; a rescore only marks leads pending; reconciler `scoring-pending`, ADR-0052) | 4 | `standard` | 2 |
@@ -183,6 +183,16 @@ BullMQ OSS has no per-group concurrency, so fairness uses two mechanisms:
 **As implemented (P3.5, ADR-0062):** `campaign-auto-pause-resume` replaces `campaign-email-limit-resume`: it resumes campaigns paused for `EMAIL_LIMIT_REACHED` (when the allowance has room) and `WORKSPACE_SUSPENDED` (when standing is no longer SUSPENDED), never `BOUNCE_THRESHOLD` or `MANUAL`, with an audit `campaign.auto_resumed`. `workspace-standing-flag` runs once a day (a 24 h Valkey gate): over 7 days with at least 50 sends, hard bounces above 5% of sends or unsubscribes above 1% move standing GOOD → WARNING, skipping workspaces a person changed in the last 7 days, and email the Owner (`workspace.standing_changed`) and Super Admins (`admin.workspace_flagged`). The scheduler tick skips everything while a global sending kill switch is on.
 
 **As built (P3.6, ADR-0063):** `inbox-sync-lag` (maintenance, every 5 min): `CONNECTED` mailboxes not synced for 15 minutes are logged (`inbox_sync_lag`, mailbox ids and lag seconds) and their `inbox.sync` is enqueued. A message that fails on every attempt holds its mailbox's sync (the cursor stays before it); it shows up here and on the Channels card.
+
+**As built (P3.7, ADR-0064):**
+- **`campaign.lead-run`** runs on the `discovery` queue (3 attempts from 15 s). It advances one campaign lead run by one or more stages.
+  - Its job id is `leadrun_{id}_{trigger}_{minute}`, where the trigger is `start`, `discovery`, `poll` or `sweep`. Repeats of one trigger within a minute collapse into one job, and one trigger never swallows another.
+  - The `discovery_run.finished` listener enqueues it.
+  - While PREPARING waits for verification and scoring, the job re-enqueues itself 60 s later.
+- **`campaign-lead-runs`** (maintenance, every 5 min) re-enqueues open runs untouched for 5 minutes.
+- **`campaign-lead-refill`** (maintenance, every 5 min) starts a refill for Active campaigns with refill on, no open run and fewer waiting leads than 2 days of capacity, budgeted within the monthly cap.
+  - It starts at most 20 refills per sweep.
+  - It skips an ICP that has a search queued or running.
 
 **As implemented (P2.6, ADR-0050):** queues `verification` (`verify.batch`) and `enrichment` (`enrich.contact`, `enrich.company`, `research.company`), concurrency 2 each, provider retry policy (6 attempts, exponential from 60 s). A job processes one batch of pending contacts or companies for its workspace (pending markers `verification_requested_at`, `email_search_requested_at`, `enrichment_requested_at`, `research_requested_at`) and enqueues the next batch while more are pending. One job per workspace (per kind for enrichment) runs at a time through the Valkey lease; a final failed attempt clears the markers and releases reserved credits. Reconcilers: `verification-auto` (UNVERIFIED contacts with an email older than 30 min, auto-verify on, capped by the balance), `verification-requests-stale` and `enrichment-requests-stale` (re-enqueue after 30 min, clear markers after 6 h), `email-verifications-retention` (12 months) and `research-facts-expired` (facts past `expires_at`).
 

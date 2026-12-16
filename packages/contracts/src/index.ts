@@ -16,6 +16,7 @@ export * from './icps.js';
 export * from './imports.js';
 export * from './integrations.js';
 export * from './jobs.js';
+export * from './lead-runs.js';
 export * from './mailboxes.js';
 export * from './metrics.js';
 export * from './onboarding.js';

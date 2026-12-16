@@ -72,6 +72,8 @@ export const JOB_NAMES = {
   inboxSyncDispatch: 'inbox.sync-dispatch',
   /** Reads one mailbox's new inbox mail: replies, out-of-office, bounces (entity: inbox_connection; SND-04). */
   inboxSync: 'inbox.sync',
+  /** Advances one campaign lead run: Quick start or lead refill (entity: campaign_lead_run; ADR-0064). */
+  campaignLeadRun: 'campaign.lead-run',
 } as const;
 export type JobName = (typeof JOB_NAMES)[keyof typeof JOB_NAMES];
 
@@ -120,6 +122,12 @@ export const EMAIL_TEMPLATES = [
   'campaign.drafts_out_of_credits',
   // Sent to a `user` with `args.campaignId`: the campaign paused itself (SND-06, ADR-0062).
   'campaign.auto_paused',
+  // Sent to a `user` with `args.campaignId` and `args.leadRunId`: Quick start or a lead refill
+  // finished or failed (CAM-13, CAM-14, ADR-0064).
+  'campaign.lead_run_done',
+  'campaign.lead_run_failed',
+  // Sent to a `user` with `args.campaignId`: lead refill switched itself off (CAM-14, ADR-0064).
+  'campaign.lead_refill_stopped',
   // Sent to a `user` (the Owner); the job envelope carries the workspace (SA-02, ADR-0062).
   'workspace.standing_changed',
   // Sent to a Super Admin; the job envelope carries the workspace (SA-02 auto-flag, ADR-0062).
@@ -135,4 +143,6 @@ export const NotifyEmailArgsSchema = z.strictObject({
   mailboxId: z.uuid().optional(),
   /** `campaign.*` only: the campaign the email is about. */
   campaignId: z.uuid().optional(),
+  /** `campaign.lead_run_*` only: the lead run the email is about. */
+  leadRunId: z.uuid().optional(),
 });
