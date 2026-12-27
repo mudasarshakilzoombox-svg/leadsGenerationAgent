@@ -1,0 +1,6 @@
+{
+  "_fixture": "MillionVerifier GET /api/v3/, the service is down. Shape from MillionVerifier's public API v3 docs (read 2026-12-04); not recorded from the live API yet. Re-record with `pnpm --filter @lga/core provider:check millionverifier --record`.",
+  "status": 503,
+  "headers": {},
+  "body": null
+}

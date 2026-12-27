@@ -87,6 +87,7 @@ Permissions are checked in code with `@RequirePermission(...)`. Roles map to per
 | `platform.impersonate` (read-only, time-boxed, audited) | ✅ | — | — | — | — |
 | `workspace.delete`, `workspace.transfer_ownership` | — | ✅ | — | — | — |
 | `billing.manage` (plan, payment method, invoices, credit packs) | — | ✅ | — | — | — |
+| `onboarding.dismiss` (hide the setup checklist for the whole workspace, PRD WS-08 AC2, ADR-0043) | — | ✅ | — | — | — |
 | `members.manage` (invite, role change among Admin/Member/Read-only, remove. Never the Owner) | — | ✅ | ✅ | — | — |
 | `workspace.settings` (address, privacy notice, defaults, launch-approval toggle) | — | ✅ | ✅ | — | — |
 | `integrations.manage` (BYOK data keys, calendars, booking tools) | — | ✅ | ✅ | — | — |
@@ -94,10 +95,12 @@ Permissions are checked in code with `@RequirePermission(...)`. Roles map to per
 | `mailboxes.manage_all`, `sending_domains.manage` | — | ✅ | ✅ | — | — |
 | `compliance.manage` (suppressions, country policy, DSAR) | — | ✅ | ✅ | — | — |
 | `audit.view` | — | ✅ | ✅ | — | — |
-| `contacts.export` (CSV exports of leads, results, meetings) | — | ✅ | ✅ | — | — |
+| `contacts.export` (CSV exports of contacts, leads, results, meetings; re-auth) | — | ✅ | ✅ | — | — |
+| `contacts.delete` (soft delete and restore companies and contacts, ADR-0049) | — | ✅ | ✅ | — | — |
+| `contacts.edit` (add and edit companies and contacts, exclude/include, lead lists, ADR-0049; tier override, disqualify/requalify and rescore, ADR-0052) | — | ✅ | ✅ | ✅ | — |
 | `business.edit`, `icp.edit` | — | ✅ | ✅ | ✅ | — |
 | `prospects.discover`, `prospects.import`, `contacts.enrich`, `contacts.verify` (spend credits) | — | ✅ | ✅ | ✅ | — |
-| `campaigns.edit`, `drafts.generate` | — | ✅ | ✅ | ✅ | — |
+| `campaigns.edit`, `drafts.generate` | — | ✅ | ✅ | ✅⁵ | — |
 | `drafts.approve` | — | ✅ | ✅ | ✅² | — |
 | `campaigns.launch` | — | ✅ | ✅ | ✅³ | — |
 | `campaigns.submit_for_approval` | — | ✅ | ✅ | ✅ | — |
@@ -107,16 +110,22 @@ Permissions are checked in code with `@RequirePermission(...)`. Roles map to per
 | `analytics.view` | — | ✅ | ✅ | ✅ | ✅ |
 
 ¹ Super Admin is a platform role, not a workspace role. It reaches customer data **only** through audited impersonation, never through ordinary membership.
-² Members approve drafts only in campaigns they created or are assigned to.
+² Members approve drafts only in campaigns they created or are assigned to. There is no assignment yet (P3.3, ADR-0058 §3): a Member approves drafts only in campaigns they created (`campaigns.created_by_user_id`), otherwise 403 `NOT_CAMPAIGN_OWNER`.
 ³ Only when the workspace setting `launchRequiresApproval` is OFF. It defaults to ON (PRD WS-06), in which case Members use `campaigns.submit_for_approval`.
 ⁴ `READ_ONLY` (ADR-0034): membership already allows reading workspace data. Its only permission is `analytics.view`, so it can never change data, spend credits, export or read the audit log, and new write permissions are denied to it by default.
+⁵ A Member adds only their own mailboxes as campaign senders (`inbox_connections.owner_user_id`; owner decision 2026-12-07, ADR-0057 §7). Senders already on the campaign may stay. `mailboxes.manage_all` (Owner, Admin) may add any mailbox of the workspace.
 
 Rules:
 - **Exactly one Owner per workspace**, enforced by a partial unique index. Ownership transfer requires re-authentication and swaps roles atomically, so the old Owner becomes Admin.
 - Admins cannot remove or demote the Owner.
 - Role changes take effect on the next request (permissions are resolved per request from `memberships`) and are audited.
 - Removing a member revokes access immediately. Their mailboxes are paused and reassigned to the Owner (PRD WS-04).
-- Resource-level ownership rules (for example, Members disconnect only their own mailbox) are enforced in services.
+- Resource-level ownership rules (for example, Members disconnect only their own mailbox) are enforced in services. Mailboxes (ADR-0053): `mailboxes.connect_own` connects and manages one's own mailboxes (test, reconnect, settings, pause/resume, disconnect, re-check its domain); `mailboxes.manage_all` does this for any mailbox; `sending_domains.manage` edits DKIM selectors. Responses carry `canManage`/`canCheck`.
+- Quick start and lead refill (ADR-0064) use the permissions of the steps they chain:
+  - Quick start needs `campaigns.edit`, `prospects.discover` and `drafts.generate`, and a verified email.
+  - Turning lead refill on needs the same three permissions, and a verified email.
+  - A lead run acts as the user who started it, or who turned refill on. It re-checks that user's membership and permissions at every stage; when they no longer hold, the run fails and refill turns itself off.
+  - *Approve all that pass* is `drafts.approve`, with the Member rule of footnote ².
 - Future Viewer/Client role: read-only analytics, optionally restricted to specific business profiles.
 
 ### 3.3 Tenant isolation [MVP]
@@ -137,6 +146,7 @@ See [DATABASE_DESIGN.md §7](DATABASE_DESIGN.md). Mandatory controls:
 - `SUPER_ADMIN` is a separate platform role, granted only via CLI/DB by an operator. MFA is required, and `/admin` routes are IP-allowlisted at nginx.
 - **Impersonation** is read-only by default, time-boxed (30 min), requires a stated reason, is visible to the customer in their audit log, and write actions need an explicit second confirmation.
 - Bull Board and other operational UIs are available only behind super-admin auth and the IP allowlist.
+  - *As implemented (P0.4, ADR-0038):* a placeholder guard (`apps/api/src/admin/bull-board.ts`) allows `SUPER_ADMIN` from an IP in `ADMIN_IP_ALLOWLIST` only. It always denies in staging and production until MFA (P6.1), and answers 404 to everyone else. State-changing requests must be same-origin.
 
 ---
 
@@ -179,6 +189,10 @@ TLS 1.2+ (prefer 1.3) at nginx with Let's Encrypt certificates. Internal contain
 | Database volume | Hostinger VPS disks are not assumed to be encrypted. Sensitive fields are protected by app-level encryption. [GA] evaluate LUKS on a data volume |
 | Backups | Encrypted with `age` (public key on the server, private key offline) before upload. Object storage bucket is private, versioned and access-keyed per environment [MVP] |
 
+**As implemented (P0.1):** `FieldCrypto` in `packages/core/src/security/field-crypto.ts`, provided by `PlatformServicesModule`. The AAD is `lga-fc-v1|w:{workspaceId or -}|r:{rowId}|f:{column}`: besides the workspace and row it binds the column name, so a ciphertext cannot be moved between columns of one row either. User-level rows (TOTP factors) use `workspaceId: null`. Values are stored as the UTF-8 bytes of the `v{n}:...` string in the existing `bytea` columns, with the version mirrored into `key_version`. Both key rings are validated at boot (exact 32-byte AES keys, HMAC keys ≥ 32 bytes, active id present) and generated by `pnpm run setup`.
+
+**Mailbox OAuth tokens (P3.1b, ADR-0054):** sealed as one `{v: 1, accessToken, refreshToken}` value through `CredentialVault` in `provider_connections`, the same way as SMTP passwords and BYOK keys; refresh and revocation are in §6.
+
 ### 5.4 Logging hygiene [MVP]
 
 - pino redaction paths include `req.headers.cookie`, `authorization`, `*.password`, `*.token`, `*.accessToken`, `*.refreshToken`, `*.apiKey`, `*.email`, `*.body`, `*.bodyText` and `*.content`.
@@ -191,14 +205,20 @@ TLS 1.2+ (prefer 1.3) at nginx with Let's Encrypt certificates. Internal contain
 
 | Credential | Scopes / least privilege | Storage | Lifecycle |
 |-----------|-------------------------|---------|-----------|
-| Google mailbox (Gmail API) | `gmail.send` (sensitive) + `gmail.readonly` or `gmail.modify` (restricted) for reply sync. No Drive or Contacts | `integration_connections` encrypted | Refresh token. Detect `invalid_grant`, then mark the mailbox DISCONNECTED and notify the owner |
-| Microsoft mailbox (Graph) | `Mail.Send`, `Mail.ReadWrite` (or `Mail.Read`), `offline_access`, `User.Read` | encrypted | Same |
-| SMTP/IMAP | App password or provider-issued credentials | encrypted | Test on connect. Mark ERROR on auth failure |
+| Google mailbox (Gmail API) | `gmail.send` (sensitive) + `gmail.readonly` (restricted) for reply sync; least privilege, no `gmail.modify` (ADR-0053), no `openid email` (ADR-0054). No Drive or Contacts | `provider_connections` encrypted | Refresh token. Detect `invalid_grant`, then mark the mailbox DISCONNECTED and notify the owner. **Implemented (ADR-0054):** see below; Google's revoke endpoint is called once after commit on disconnect (best effort) |
+| Microsoft mailbox (Graph) | `Mail.Send`, `Mail.Read`, `offline_access`, `User.Read`; least privilege, no `Mail.ReadWrite` (ADR-0053) | encrypted | Same. **Implemented (ADR-0054):** see below; no per-app revoke for delegated tokens, so the disconnect confirmation points the user to myapps.microsoft.com or account.microsoft.com |
+| SMTP/IMAP | App password or provider-issued credentials | `provider_connections` encrypted (sealed JSON, no hint shown) | Tested before storing and daily. An auth failure marks the mailbox `DISCONNECTED` ("Reconnect needed") and notifies the mailbox owner and the workspace Owner; an unreachable server marks it `ERROR` (ADR-0053) |
 | Calendars | Free/busy and event create only (`calendar.events` / `Calendars.ReadWrite`, minimal) | encrypted | |
-| Data and verification provider keys (BYOK) | Customer-provided | encrypted | Validated on save. Masked in UI (last 4 chars) |
+| Data and verification provider keys (BYOK) | Customer-provided | encrypted | Validated on save. Masked in UI (last 4 chars). **Implemented (ADR-0044):** `CredentialVault` (AAD = workspace ‖ connection ‖ column), tested before storing, rotation needs recent auth and keeps the old key if the new one fails, revoke deletes the ciphertext, re-encrypt reconciler for key rotation |
 | Platform AI and verification keys | Platform-owned | env | Spend limits configured at the provider |
 
 OAuth flows use PKCE and `state` bound to session and workspace. Redirect URIs are exact-match. Tokens are never sent to the browser.
+
+**As implemented for mailboxes (P3.1b, [ADR-0054](architecture/adr/ADR-0054-oauth-mailboxes.md)):**
+- **State.** A signed `__Host-lga_mbx_oauth` cookie (HttpOnly, Secure, SameSite=Lax, 10 minutes; its own `SignedTokens` key, separate from sign-in) carries the state, the PKCE S256 verifier, the workspace, the user and an HMAC of the session id. The callback needs a session, rejects another user, session, provider or a mismatched `state` (`STATE_INVALID`), checks membership and permission again and always clears the cookie.
+- **Storage.** Access and refresh tokens are sealed together with `CredentialVault` (`FieldCrypto`) in `provider_connections`. They never appear in responses, job payloads, logs or audit rows (the `mailbox.connected` audit carries the provider and granted scopes only; tested). Form values (client secret, codes, tokens) are scrubbed from provider error messages.
+- **Refresh.** Tokens are refreshed 15 minutes before expiry under a per-connection lock with an optimistic write. A refused refresh (`invalid_grant`) marks the connection `EXPIRED` (`PROVIDER_INVALID_GRANT`) and the mailbox `DISCONNECTED` ("Reconnect needed"), and emails the mailbox owner and the workspace Owner. An `EXPIRED` connection is not refreshed again until the user reconnects with the same account.
+- **Revocation.** Disconnect crypto-shreds the tokens; for Gmail it also calls Google's revoke endpoint.
 
 ---
 
@@ -221,23 +241,37 @@ All server-side fetches of user-influenced URLs (website analysis, research, lin
 5. Respect `robots.txt` with an identifiable User-Agent (`LeadGenAgentBot/1.0 (+https://<domain>/bot)`). Rate limit to 1 request/second per target host.
 6. Never forward cookies or auth headers. Never fetch Docker service hostnames (`api`, `postgres`, `valkey`, ...).
 
+**As implemented (P0.1):** `packages/core/src/security/address-policy.ts` (IP and host policy, also for SMTP/IMAP host checks) and `safe-fetch.ts`. Details beyond the list above:
+- Only IPv6 global unicast (`2000::/3`) is allowed, minus Teredo, 6to4, documentation and other special-purpose blocks. IPv4-mapped, IPv4-compatible and NAT64 forms are refused outright. A DNS answer is refused if **any** address in it is non-public.
+- Single-label hostnames (Docker service names, `localhost`) and `.localhost`, `.local`, `.internal`, `.home.arpa`, `.lan`, `.test` are refused before DNS.
+- Connections use `node:http` with a dialer pinned to the validated IP (TLS SNI and certificate checks use the hostname). The 2 MB cap applies to **decoded** bytes (gzip/deflate/br), so compression bombs are cut off. Non-2xx responses return their status without a body. Callers cannot pass headers. `text/xml` is accepted as an alias of `application/xml` for sitemaps.
+- Rule 5: the 1 request/second per host spacing is enforced in-process (`IntervalHostThrottle`; the worker is one process). robots.txt is evaluated by the website crawler (Phase 1), which fetches it through SafeFetch, because robots rules apply to crawling, not to every egress call.
+- Policy refusals are logged as `safe_fetch_blocked` with the reason and workspace id only, never the URL (TM-06 detective control).
+- Global `fetch` and the `undici`, `axios`, `got` and `node-fetch` imports are lint errors in backend packages.
+
 ### 7.3 Email and HTML content [MVP]
 
 - Inbound HTML is sanitized server-side (DOMPurify with a strict allowlist, no `<script>`, `<style>`, `<form>`, `on*` handlers or `javascript:` URLs). It is rendered in a sandboxed iframe (`sandbox=""`) with remote images blocked by default (tracking pixels) and a "load images" toggle.
 - Outbound AI-generated content is treated as untrusted text. It is rendered via React escaping in the UI, and links in it are validated against the campaign's allowed domains.
 - Attachments: inbound attachments are not stored in MVP (only metadata). Outbound attachments are not supported for cold steps.
+- **As built (P3.6, ADR-0063):** inbox sync sanitizes inbound HTML server-side with `sanitize-html` (not DOMPurify, which would need jsdom at runtime) and the allowlist in [architecture/07](architecture/07-email-infrastructure.md) §7.4, before it is stored: images are moved to `data-lga-src`, only `https:` and `mailto:` links are kept (with `rel="noopener noreferrer nofollow"`), four style properties survive, and bodies over 512 KB are truncated with a note. Attachments are never stored; `messages.attachments` keeps name, type and size only. Raw MIME is never stored. The sandboxed iframe renderer arrives with the inbox UI in Phase 4.
 
 ### 7.4 File uploads and exports [MVP]
 
 - CSV imports only: 20 MB max, MIME and extension check, parsed with a streaming parser, and stored in private object storage with random keys. Imports are processed in the worker.
+  *As implemented (P2.4, ADR-0048):* busboy stream (one file, 20 MB) to a private server volume (`FILE_STORAGE_DIR`, api and worker only) under `ws/{id}/imports/{uuid}.csv`; a 4 KB sniff (no NUL or binary signatures; UTF-8 or windows-1252); one `csv-parse` pass with the TM-08 limits (50,000 rows, 200 columns, 1 MB per row, 10,000 characters per field). The original is deleted when the import ends. The error report (row number and reason only) is a same-origin GET with `attachment`, `text/csv`, `nosniff`, every cell formula-escaped, after a tenant-scoped lookup (`prospects.import`).
 - A lawful-basis attestation is required on import (stored on `imports`).
 - Exports: `contacts.export` permission plus re-auth plus an audit log entry. Cells starting with `= + - @ \t \r` are prefixed with `'`. Download via a signed URL that expires after 15 minutes. The export file is deleted after 24 hours.
+  *As implemented for contacts (P2.5, ADR-0049):* `POST /contacts/export` with the grid filters, `contacts.export` plus a recent sign-in, 10 per workspace per hour. The CSV is streamed in the response (UTF-8 BOM, every cell formula-escaped, `attachment`, `no-store`, `nosniff`), so no file is written and nothing needs a signed URL or deletion. Audit `contacts.exported` records the row count, the filter names (not values) and the sort. Lead, result and meeting exports (ANA-08, Phase 5) use the job and signed-URL design above.
 
 ### 7.5 Unsubscribe endpoint [MVP]
 
 - The token is HMAC-SHA256 signed (`workspaceId, contactId, campaignId, issuedAt`) with no DB lookup needed to validate it. No expiry (CAN-SPAM requires links to work for at least 30 days, and we never expire them).
 - `GET /u/:token` shows a confirmation page with a one-click button. `POST /u/:token` (RFC 8058 `List-Unsubscribe=One-Click`) applies the suppression immediately and idempotently. Neither path requires cookies or JavaScript.
 - Mailto unsubscribe replies are detected by the reply classifier (`UNSUBSCRIBE`) and auto-suppressed.
+- **As implemented (P0.1):** `UnsubscribeTokens` in `packages/core/src/security/signed-token.ts` (on top of the generic `SignedTokens`). Keys: `UNSUBSCRIBE_TOKEN_KEYS` (JSON key ring) plus `UNSUBSCRIBE_TOKEN_ACTIVE_KEY_ID`, which picks the signing key so a rotation can be rolled back without deleting a key that already signed links. The MAC input is `purpose.payload`, so tokens minted for another purpose never verify as unsubscribe tokens. The endpoint itself ships in Phase 3.
+- **As implemented (P3.5, ADR-0062):** the API serves `/u/:token` (outside `/api/v1`, CSRF-exempt, `@Public()`). `GET` never changes state (mail scanners follow links), so the footer link shows the one-button page and its form POST applies the unsubscribe; the header one-click POST applies it directly. Strict CSP with no scripts, `no-store`, `noindex`, `no-referrer`. The token is masked as `/u/[token]` in API and nginx logs. The suppression (`UNSUBSCRIBED`) is protected: it upgrades a weaker entry and can't be removed.
+- **As built (P3.6, ADR-0063):** mailto unsubscribe replies are detected deterministically, not by the reply classifier: an inbound message whose subject is "unsubscribe" (our `List-Unsubscribe` mailto) is typed `UNSUBSCRIBE` and applied through `UnsubscribeService` with method `MAILTO`, with the same protected suppression, opt-out participants and audit as the link.
 
 ### 7.6 Webhooks [MVP]
 
@@ -290,9 +324,9 @@ Website text, search results, provider data and **every inbound email** are untr
 | Control | Detail |
 |---------|--------|
 | Trial limits | No card required, but: verified email, 1 mailbox, **25 emails/day and 100 in total**, 150 credits, 1 active campaign (PRD §8.2) |
-| Account standing | `GOOD` / `WARNING` / `RESTRICTED` / `SUSPENDED` on `workspaces.sending_standing`. Workspaces exceeding **5% hard bounces or 1% unsubscribes over 7 days** are auto-flagged to Super Admins and set to `WARNING`. Super Admins can restrict (lower caps) or suspend (no sending or credit spend). The Owner is notified with the reason (PRD SA-02) |
+| Account standing | `GOOD` / `WARNING` / `RESTRICTED` / `SUSPENDED` on `workspaces.sending_standing`. Workspaces exceeding **5% hard bounces or 1% unsubscribes over 7 days** are auto-flagged to Super Admins and set to `WARNING`. Super Admins can restrict (lower caps) or suspend (no sending or credit spend). The Owner is notified with the reason (PRD SA-02). As implemented (P3.5, ADR-0062): the daily `workspace-standing-flag` reconciler sets GOOD → WARNING from 50 sends in 7 days and emails the Owner and Super Admins; RESTRICTED blocks launch and resume and halves every mailbox's effective daily cap (at least 1); SUSPENDED pauses Active campaigns (`WORKSPACE_SUSPENDED`, auto-resumed when lifted), blocks SP-01, credit reservations and AI except `reply.classify`. Unsubscribes, bounces, reply sync and classification are never blocked. Standing is set with the worker CLI `admin:standing` (audited, reason required) |
 | Domain and mailbox verification | Only mailboxes the user has authenticated via OAuth or a working SMTP login. Sending domain must pass SPF, DKIM and DMARC checks before launch |
-| Volume caps | Per-mailbox daily caps (default 30, above 50 needs acknowledgement, hard max 100), ramp-up for new mailboxes (5/day, +3/day), minimum spacing with jitter, monthly email allowance per plan |
+| Volume caps | Per-mailbox daily caps (default 30, above 50 needs acknowledgement, hard max 100), ramp-up for new mailboxes (5/day, +3/day), minimum spacing with jitter, monthly email allowance per plan. As implemented (P3.4, ADR-0060): enforced by the scheduler and again by SendPolicy SP-10 to SP-12 under the mailbox row lock and the allowance advisory lock; `OUTREACH_SENDING` is the global kill switch (off in real mode until P3.5; P3.5 adds the `kill_switches` table, ADR-0062) |
 | Bounce protection | Only send to `VALID` emails (with `CATCH_ALL` opt-in capped at 10% of daily volume). Re-verify emails older than 60 days. Auto-pause a campaign above 3% hard bounces (rolling 100). Auto-pause a mailbox above 5% hard bounces over 7 days |
 | Launch approval | Workspace setting (default ON) requires Owner/Admin approval before a Member's campaign can send. Approvals are audited and invalidated by changes to leads, sequence or mailboxes |
 | Complaint and negative-signal protection | Auto-pause on spikes in `UNSUBSCRIBE`, `NOT_INTERESTED` or angry replies. Mailbox provider throttling codes pause the mailbox |
@@ -325,10 +359,10 @@ Mailbox-provider sender requirements (Gmail/Yahoo since 2024 and Outlook.com sin
 | **UK PECR** | B2B email to corporate subscribers is permitted with identification and opt-out. Sole traders and some partnerships are treated as individuals (consent required) | Country policy for GB with a warning about sole traders. Opt-out always present |
 | **US CAN-SPAM** | No deceptive headers or subjects, physical postal address, clear opt-out honored within 10 business days, opt-out works for 30+ days | Required workspace physical address, subject lint, permanent unsubscribe links, immediate suppression |
 | **US state privacy laws (e.g., CCPA/CPRA)** | B2B contact data is in scope. Rights to know, delete and opt out | DSAR workflow, deletion, service-provider terms in the DPA |
-| **Canada CASL** | Consent (express or implied) required. Implied consent can include conspicuously published business addresses relevant to the recipient's role. Identification and unsubscribe required | Country policy CA = `ALLOW_WITH_WARNING` with attestation. Unsubscribe and identification enforced |
-| **Australia Spam Act** and others | Consent-based (inferred consent possible) | Country policy defaults to warn or block until reviewed |
+| **Canada CASL** | Consent (express or implied) required. Implied consent can include conspicuously published business addresses relevant to the recipient's role. Identification and unsubscribe required | Country policy CA = `ALLOW` after the one-time implied-consent attestation (see the launch defaults below; ADR-0051). Unsubscribe and identification enforced |
+| **Australia Spam Act** and others | Consent-based (inferred consent possible) | AU = `ALLOW` after the same attestation as CA. Other countries default to warn or block until reviewed |
 
-The country policy table is maintained in config (`platform/compliance/country-policies.ts`), reviewed by counsel, and versioned. Recipient country comes from contact data.
+The country policy table is maintained in config (`platform/compliance/country-policies.ts`, version `2026-12-04.1`), reviewed by counsel, and versioned. Recipient country comes from contact data. The pure evaluator `evaluateCountryPolicy` (`modules/compliance/domain`) decides per contact; enrollment and SendPolicy SP-07 call it (Phase 3), and contact screens show its status now (ADR-0051).
 
 **Launch defaults (PRD D14, §12):**
 
@@ -339,15 +373,21 @@ The country policy table is maintained in config (`platform/compliance/country-p
 | IE | `ALLOW` | GDPR + ePrivacy: business contacts, opt-out, Art. 14 notice |
 | CA | `ALLOW` | CASL: one-time workspace attestation that addresses are conspicuously published and relevant to the recipient's role (implied consent). Identification + unsubscribe |
 | AU | `ALLOW` | Spam Act: same inferred-consent attestation as CA. Identification + unsubscribe |
-| Strict-consent countries (e.g. DE, AT and others flagged by counsel) | `BLOCK_WITHOUT_CONSENT` | Only contacts with `lawful_basis = CONSENT` can be enrolled |
+| Strict-consent countries: DE and AT at launch (owner decision 2026-12-04); counsel extends the list | `BLOCK_WITHOUT_CONSENT` | Only contacts with `lawful_basis = CONSENT` can be enrolled. Contacts are still admitted and flagged |
 | All other countries | `ALLOW_WITH_WARNING` | Admin attestation per workspace before enrollment (audited) |
 | **Unknown country** | `ALLOW_WITH_WARNING` | Shown as "Country unknown". Enrollment needs the same Admin attestation. Users are prompted to enrich the country first |
+
+**Attestations and overrides (CMP-02 AC2, ADR-0051).** Owners and Admins (`compliance.manage`) accept two workspace attestations: implied consent for CA/AU, and one for all warning and unknown countries. A per-country override (stricter or looser than the default) needs its own attestation. Each acceptance stores who, when and the text version in `workspaces.settings`; a changed text must be accepted again. Every change writes an audit row: `compliance.attestation_accepted`, `compliance.attestation_revoked`, `country_policy.override_set`, `country_policy.override_cleared`.
+
+**Suppression list (CMP-01, ADR-0051).** Address entries are stored as an HMAC hash (`EMAIL_HASH_PEPPER`) plus the normalized address for display; domain entries cover subdomains. Owners and Admins add entries one at a time or by CSV (≤ 1 MB, ≤ 10,000 rows, 10 uploads per hour) and remove them, except `UNSUBSCRIBED`, `COMPLAINT`, `ERASURE_REQUEST` and `OBJECTION` (409). INVALID and DISPOSABLE verification results are added as `INVALID_ADDRESS`. The list is checked at discovery, import, manual add and edit, find-email and company enrichment (before any provider call), verification and research (before any credit is reserved), adding to a lead list and restoring a deleted contact, and at enrollment and before every send (Phase 3). Contacts of a company marked `EXCLUDED` or `DO_NOT_CONTACT` are never verified, enriched or added to lists, and an existing contact that is not ACTIVE gets no new lead (Gate 2 fixes F1 to F4). Audit rows (`suppression.added`, `suppression.removed`, `suppressions.imported`) carry the kind, reason and counts, never the address.
 
 ### 10.3 Data-subject rights [MVP]
 
 - A public request form or email address for prospects routes to the right workspace (matched by `email_hash` across tenants, notifying each controller workspace) and to platform support.
 - Customer Admins handle `dsar_requests` in-app: **access** (export JSON/CSV of all data about the email), **erasure** (procedure in DATABASE_DESIGN.md §8.3), **objection** (suppress).
 - SLA: acknowledge within 72 h, complete within 30 days (tracked by `due_at`).
+
+> **As implemented (CMP-04, ADR-0059, owner decisions 2026-12-08).** In-app only for now: the public request form and cross-tenant hash matching are deferred. Owners and Admins (`compliance.manage`) log a request (received now or up to 30 days back), mark it waiting for identity or confirm the identity, then run the action: **access** downloads one JSON document (no CSV; streamed, never stored; recent re-auth; 10 per hour per workspace) and must be downloaded before the request can be completed; **erasure** runs the DATABASE_DESIGN §8.3 procedure in one transaction and journals a hash-only line for restores; **objection** suppresses (`OBJECTION`) and stops running enrollments. Running an action needs a recent re-auth. The requester's address is stored as a hash plus a `FieldCrypto` copy; the copy is cleared by an erasure at once and 30 days after an access or objection request closes. Audit rows (`dsar.received`, `dsar.updated`, `dsar.status_changed`, `dsar.exported`, `dsar.completed`, `dsar.rejected`, `dsar.erasure_reapplied`) carry ids, types and counts, never the address. Due reminders by email are not built; the list sorts open requests by due date with due-soon and overdue badges.
 
 ### 10.4 Data collection rules [MVP]
 
@@ -371,6 +411,8 @@ Terms of Service (including subscription, credits, refunds and trial terms), Acc
 - Be aware that **Docker bypasses ufw for published ports**. Only nginx publishes ports. Postgres and Valkey have **no** `ports:` mapping.
 - Time sync (chrony). Disk usage alerts. 4 GB swap. Log rotation (Docker `local` driver with max-size).
 
+*As implemented (P0.6, ADR-0040):* `infra/scripts/bootstrap-server.sh` (idempotent, `--dry-run`) applies this list. Docker uses the `local` log driver and `no-new-privileges`. Only nginx publishes ports, and staging binds to 127.0.0.1.
+
 ### 11.2 Containers [MVP]
 
 - Minimal base images (`node:24-*-slim` or distroless for runtime), multi-stage builds and no build tools in runtime images.
@@ -388,7 +430,7 @@ Terms of Service (including subscription, credits, refunds and trial terms), Acc
 
 ## 12. Logging, Audit and Monitoring
 
-- **Audit events [MVP]:** login (success and failure), MFA changes, session revocation, member and role changes, integration connect/disconnect, mailbox connect/disconnect, campaign launch/pause, autonomy level changes, country policy overrides, exports, imports (with attestation), suppression changes, DSAR actions, impersonation, billing changes, API key lifecycle.
+- **Audit events [MVP]:** login (success and failure), MFA changes, session revocation, member and role changes, integration connect/disconnect, mailbox connect/disconnect, campaign launch/pause, autonomy level changes, country policy overrides, exports, imports (with attestation), record changes (`contact.created`/`updated`, `company.created`/`updated` with field names only, `contacts.bulk_*`/`companies.bulk_*` for exclude, include, delete and restore, `lead_list.*`), enrichment requests (`contacts.verification_requested`, `contacts.email_search_requested`, `companies.enrichment_requested`, `companies.research_requested` with counts only, and `research_fact.added`/`removed`, ADR-0050), suppression changes, DSAR actions, impersonation, billing changes, API key lifecycle.
 - Audit logs are visible to workspace Owners and Admins in-app, append-only at the DB permission level, and retained for 24 months.
 - **Security alerts:** login-failure spikes, new super-admin sessions, impersonation start, mass export, unusual send volume, provider-key errors, WAF/rate-limit spikes, backup failures.
 
@@ -409,6 +451,7 @@ Terms of Service (including subscription, credits, refunds and trial terms), Acc
 
 - **Severity levels:** SEV1 (data breach, cross-tenant leak, mass unsolicited send, full outage), SEV2 (partial outage, sending halted), SEV3 (degraded).
 - **Kill switches** (super-admin, instant): pause all sending platform-wide, pause one workspace's sending, disable AI generation, disable one provider integration.
+  As implemented (P3.5, ADR-0062): rows in `kill_switches` (scopes `SENDING_GLOBAL`, `SENDING_WORKSPACE`, `SENDING_MAILBOX`, `AI_GLOBAL`, `AI_WORKSPACE`, `AI_TASK`, `PROVIDER`), each with a required reason and audit rows `killswitch.set|cleared`. Sending switches are read fresh in the send claim (SP-02) and by the scheduler tick; AI switches in `AiActionPipeline`; provider switches in `ProviderCaller`; a cached read lags at most 5 s. Set and cleared with the worker CLI `admin:kill-switch` over SSH (runbook `infra/runbooks/kill-switches.md`). The HTTP routes under `/api/v1/admin` are denied in staging and production until Super Admin MFA (P6.1).
 - **Breach process:** contain → assess → notify affected controllers (customers) without undue delay so they can meet their GDPR 72-hour regulator deadline. Notify the regulator directly for platform-controlled data. Notify users where required. Post-mortem within 5 business days.
 - **Backups:** see ARCHITECTURE.md §17.6. Monthly restore drill with recorded results.
 - **Runbooks** (in `infra/runbooks/`, written in Phase 0–6): deploy and rollback, restore from backup, rotate encryption key, revoke compromised provider key, respond to mailbox-provider abuse report, handle DSAR, mass-pause sending.

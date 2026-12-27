@@ -1,0 +1,155 @@
+{
+  "slug": "vantage-security",
+  "name": "Vantage Security",
+  "sitemap": true,
+  "pages": [
+    {
+      "path": "/",
+      "title": "Vantage Security | Managed detection and response for mid-size companies",
+      "description": "Vantage Security is a managed security provider offering 24/7 threat detection, response and penetration testing for mid-size companies.",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Managed detection and response for mid-size companies",
+          "paragraphs": [
+            "Vantage Security watches your systems around the clock and stops attacks before they spread. Our analysts investigate every alert."
+          ]
+        },
+        {
+          "level": 2,
+          "heading": "Industries we serve",
+          "bullets": ["Financial services", "Healthcare", "Manufacturing", "Legal"]
+        },
+        {
+          "level": 2,
+          "heading": "Who we serve",
+          "bullets": [
+            "Mid-size companies with 100 to 2,000 employees",
+            "IT directors",
+            "Security leaders without a SOC"
+          ]
+        },
+        {
+          "level": 2,
+          "heading": "Why choose Vantage Security",
+          "bullets": [
+            "24/7 security operations centre",
+            "Average response time of 12 minutes",
+            "Certified analysts"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/services",
+      "nav": "Services",
+      "title": "Services | Vantage Security",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Services",
+          "paragraphs": ["Vantage Security services at a glance."]
+        },
+        {
+          "level": 2,
+          "heading": "Managed Detection and Response",
+          "paragraphs": ["Round-the-clock monitoring, investigation and containment of threats."],
+          "bullets": ["24/7 SOC", "Endpoint containment"]
+        },
+        {
+          "level": 2,
+          "heading": "Penetration Testing",
+          "paragraphs": ["Tests of networks, web applications and cloud by certified testers."],
+          "bullets": ["Web application tests", "Cloud configuration reviews"]
+        },
+        {
+          "level": 2,
+          "heading": "Incident Response",
+          "paragraphs": ["Emergency help when you are under attack."],
+          "bullets": ["One hour call back", "Forensics"]
+        }
+      ]
+    },
+    {
+      "path": "/about",
+      "nav": "About",
+      "title": "About | Vantage Security",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "About Vantage Security",
+          "paragraphs": [
+            "Vantage was founded in Austin in 2014 by former incident responders.",
+            "Our security operations centre has 70 analysts."
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/customers",
+      "nav": "Customers",
+      "title": "Customers | Vantage Security",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Customer results",
+          "paragraphs": ["What teams achieve with Vantage Security."]
+        },
+        {
+          "level": 2,
+          "heading": "Results",
+          "bullets": [
+            "Protecting 180 organisations",
+            "Ransomware stopped within 15 minutes at a regional bank",
+            "SOC 2 Type II certified"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/pricing",
+      "nav": "Pricing",
+      "title": "Pricing | Vantage Security",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Pricing",
+          "paragraphs": ["Contact us for a quote. Pricing depends on the number of endpoints."]
+        }
+      ]
+    },
+    {
+      "path": "/contact",
+      "nav": "Contact",
+      "title": "Contact | Vantage Security",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Contact us",
+          "paragraphs": ["Talk to the Vantage Security team. We reply within one business day."]
+        }
+      ]
+    }
+  ],
+  "expected": {
+    "summaryKeywords": ["security", "threat", "response"],
+    "valuePropositionKeywords": ["attacks"],
+    "offerings": ["Managed Detection and Response", "Penetration Testing", "Incident Response"],
+    "industriesServed": ["Financial services", "Healthcare", "Manufacturing", "Legal"],
+    "targetMarkets": [
+      "Mid-size companies with 100 to 2,000 employees",
+      "IT directors",
+      "Security leaders without a SOC"
+    ],
+    "differentiators": [
+      "24/7 security operations centre",
+      "Average response time of 12 minutes",
+      "Certified analysts"
+    ],
+    "proofPoints": [
+      "Protecting 180 organisations",
+      "Ransomware stopped within 15 minutes at a regional bank",
+      "SOC 2 Type II certified"
+    ]
+  }
+}

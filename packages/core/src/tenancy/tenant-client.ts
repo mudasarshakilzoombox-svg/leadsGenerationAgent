@@ -169,3 +169,5 @@ export function createTenantClient(prisma: PrismaClient, workspaceId: string) {
 }
 
 export type TenantClient = ReturnType<typeof createTenantClient>;
+/** The client inside `TenantClient.$transaction(async (tx) => …)`; a TenantClient fits it too. */
+export type TenantTx = Parameters<Parameters<TenantClient['$transaction']>[0]>[0];

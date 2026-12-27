@@ -1,8 +1,16 @@
 // Nest wiring for the identity, workspace and notification modules (shared by api and worker).
 import { type DynamicModule, Module } from '@nestjs/common';
+import { PinoLogger } from 'nestjs-pino';
 import { APP_CONFIG } from '../config/config.module.js';
 import type { ApiEnv, BaseServerEnv, WorkerEnv } from '../config/env.js';
 import { RateLimiter } from '../platform/rate-limit/rate-limiter.js';
+import { KillSwitches } from '../platform/kill-switches/kill-switches.js';
+import { valkeyKey } from '../queue/jobs.js';
+import { REDIS } from '../redis/redis.module.js';
+import type { Redis } from 'ioredis';
+import { FieldCrypto } from '../security/field-crypto.js';
+import { SafeFetch } from '../security/safe-fetch.js';
+import { UnsubscribeTokens } from '../security/signed-token.js';
 import { AccountQueries } from './account/account.queries.js';
 import { AuditService } from './audit/audit.service.js';
 import { AuthService } from './identity/application/auth.service.js';
@@ -18,7 +26,16 @@ import {
   TurnstileHumanVerifier,
 } from './identity/infrastructure/human-verifier.js';
 import { PasswordHasher } from './identity/infrastructure/password-hasher.js';
+import {
+  FakeOidcProvider,
+  OIDC_PROVIDERS,
+  type OidcProviderMap,
+  OpenIdClientProvider,
+} from './identity/infrastructure/oidc-provider.js';
+import { OAuthService } from './identity/application/oauth.service.js';
+import { ProfileService } from './identity/application/profile.service.js';
 import { InsightsQueries } from './insights/insights.queries.js';
+import { OnboardingQueries, OnboardingService } from './onboarding/index.js';
 import { NotificationDeliveryService } from './notifications/notification-delivery.service.js';
 import { NotificationDispatcher } from './notifications/notification-dispatcher.js';
 import {
@@ -32,15 +49,223 @@ import { InvitationsService } from './workspaces/application/invitations.service
 import { MembersService } from './workspaces/application/members.service.js';
 import { SeatPolicy } from './workspaces/application/seat-policy.js';
 import { WorkspaceService } from './workspaces/application/workspace.service.js';
+import { AiRunPayloadReconciler } from '../platform/ai/ai-run-payload.reconciler.js';
+import { RECONCILERS, type Reconciler, ReconcilerRunner } from '../platform/jobs/reconciler.js';
+import {
+  NoopWorkspaceLifecycleHooks,
+  WORKSPACE_LIFECYCLE_HOOKS,
+} from './workspaces/application/workspace-lifecycle-hooks.js';
+import { WorkspaceLifecycleService } from './workspaces/application/workspace-lifecycle.service.js';
+import { WorkspacePurgeDueReconciler } from './workspaces/application/workspace-purge-due.reconciler.js';
+import { WorkspacePurgeService } from './workspaces/application/workspace-purge.service.js';
+import { WorkspaceSettingsService } from './workspaces/application/workspace-settings.service.js';
+import { WorkspaceStandingWriter } from './workspaces/application/workspace-standing.js';
+import { AgentRunRecorder } from '../platform/ai/agent-runs.js';
+import { Fairness } from '../platform/jobs/fairness.js';
+import {
+  CreditReservationsStaleReconciler,
+  CreditTrialGrantMissingReconciler,
+} from './billing/application/credit-reconcilers.js';
+import { CreditQueries } from './billing/application/credit.queries.js';
+import { CreditsService } from './billing/application/credits.service.js';
+import { PlanLimitPolicy } from './billing/plan-limits.js';
+import { BusinessProfileQueries } from './business-profile/application/business-profile.queries.js';
+import { BusinessProfilesService } from './business-profile/application/business-profiles.service.js';
+import { OfferingsService } from './business-profile/application/offerings.service.js';
+import {
+  CrawledPageContentPurgeReconciler,
+  WebsiteAnalysisStuckReconciler,
+} from './business-profile/application/analysis-reconcilers.js';
+import { AnalysisRunner, PAGE_FETCHER } from './business-profile/application/analysis-runner.js';
+import { AnalysisJobs } from './business-profile/infrastructure/analysis-jobs.js';
+import type { PageFetcher } from './business-profile/infrastructure/crawler.js';
+import { FixtureSiteFetcher } from './business-profile/infrastructure/fixture-sites.js';
+import { EventEmitterModule } from '@nestjs/event-emitter';
+import { IcpGenerationStuckReconciler } from './icp/application/icp-generation.reconciler.js';
+import { IcpGenerationRunner } from './icp/application/icp-generation.runner.js';
+import {
+  CampaignAutoPauseResumeReconciler,
+  CampaignQueries,
+  CampaignScheduler,
+  CampaignSendSource,
+  CampaignsErasure,
+  CampaignsInbound,
+  CampaignsOptOut,
+  CampaignSuspension,
+  CampaignsService,
+  CampaignStepsService,
+  DraftGenerationDueReconciler,
+  DraftGenerationResumeReconciler,
+  DraftGenerationRunner,
+  DraftGenerationService,
+  DraftGenerationStuckReconciler,
+  DraftJobs,
+  DraftsService,
+  CampaignLeadRefillReconciler,
+  CampaignLeadRunsReconciler,
+  LeadRefillService,
+  LeadRefillStopper,
+  LeadRunAdvancer,
+  LeadRunJobs,
+  LeadRunListener,
+  LeadRunQueries,
+  QuickStartService,
+  EmailSendOrphansReconciler,
+  EnrollmentsService,
+  LaunchService,
+  SendJobs,
+} from './campaigns/index.js';
+import { EmailAllowance } from './billing/index.js';
+import { KillSwitchAdmin, StandingAdmin, WorkspaceStandingFlagReconciler } from './admin/index.js';
+import {
+  EmailSendStuckReconciler,
+  MimeBuilder,
+  OUTBOUND_SOURCE,
+  INBOUND_EFFECTS,
+  InboundProcessor,
+  InboxJobs,
+  InboxSync,
+  InboxSyncLagReconciler,
+  BounceProcessor,
+  EmailEventsOptOut,
+  OutboundSender,
+} from './email-engine/index.js';
+import { MailboxSender } from './mailboxes/sending.js';
+import { IcpGenerationService } from './icp/application/icp-generation.service.js';
+import { IcpQueries } from './icp/application/icp.queries.js';
+import { IcpsService } from './icp/application/icps.service.js';
+import { IcpJobs } from './icp/infrastructure/icp-jobs.js';
+import {
+  ConnectionsService,
+  createProviderTransports,
+  CredentialVault,
+  MailboxCredentials,
+  DataProviderAccess,
+  PLATFORM_CREDENTIALS,
+  platformCredentialsFromEnv,
+  PROVENANCE_SINK,
+  PROVIDER_TRANSPORTS,
+  ProviderCallRecorder,
+  ProviderCaller,
+  ProviderCallsPurgeReconciler,
+  ProviderCredentialReencryptReconciler,
+  SharedCircuitBreaker,
+} from './integrations/index.js';
+import {
+  ComplianceErasure,
+  CountryPolicyService,
+  DsarAddressPurgeReconciler,
+  DsarExportQueries,
+  DsarService,
+  ERASURE_PARTICIPANTS,
+  ErasureJournal,
+  OPT_OUT_PARTICIPANTS,
+  type OptOutParticipant,
+  UnsubscribeService,
+  ErasureJournalPendingReconciler,
+  type ErasureParticipant,
+  ErasureReapplyService,
+  ErasureService,
+  OutreachHistoryErasure,
+  SuppressionChecker,
+  SuppressionService,
+  SuppressionWriter,
+} from './compliance/index.js';
+import {
+  DataSourceRecorder,
+  DiscoveryJobs,
+  DiscoveryQueries,
+  DiscoveryRunner,
+  DiscoveryRunStuckReconciler,
+  DiscoveryService,
+  ImportFilesPurgeReconciler,
+  ImportJobs,
+  ImportQueries,
+  ImportRunner,
+  ImportService,
+  ImportStuckReconciler,
+  ContactExportService,
+  LeadListsService,
+  ProspectingErasure,
+  RecordsDeletedPurgeReconciler,
+  RecordsService,
+} from './prospecting/index.js';
+import {
+  EmailVerificationsRetentionReconciler,
+  VerificationAutoReconciler,
+  VerificationErasure,
+  VerificationJobs,
+  VerificationRequestsStaleReconciler,
+  VerificationRunner,
+  EmailStatusWriter,
+  VerificationService,
+} from './verification/index.js';
+import {
+  LeadScoreCards,
+  LeadScoringService,
+  ScoringJobs,
+  ScoringPendingReconciler,
+  ScoringRunner,
+  ScoringTriggers,
+} from './scoring/index.js';
+import {
+  AutoResearch,
+  EnrichmentJobs,
+  EnrichmentRequestsStaleReconciler,
+  EnrichmentRunner,
+  EnrichmentService,
+  ResearchFactsExpiredReconciler,
+} from './enrichment/index.js';
+import {
+  DomainDnsChecker,
+  FakeMailboxProvider,
+  FakeMailDnsResolver,
+  FileInboxStore,
+  FileSentStore,
+  MAIL_DNS_RESOLVER,
+  MAILBOX_PROVIDER,
+  MAILBOX_OAUTH_SETTINGS,
+  MailboxesService,
+  MailboxHealthDueReconciler,
+  MailboxHealthService,
+  MailboxJobs,
+  mailboxOAuthSettingsFromEnv,
+  MailboxOAuthService,
+  MailboxOwnership,
+  MailboxReader,
+  MailboxStatusWriter,
+  MailboxThrottleResumeReconciler,
+  MailboxTokenRefreshDueReconciler,
+  MailboxTokens,
+  OAuthMailboxClient,
+  NodeMailDnsResolver,
+  publicMailHostPolicy,
+  SendingDomainDnsDueReconciler,
+  SendingDomainsService,
+  SmtpImapProvider,
+} from './mailboxes/index.js';
+import {
+  DEFAULT_FILE_STORAGE_DIR,
+  FILE_STORAGE,
+  type FileStorage,
+  LocalFileStorage,
+} from '../platform/files/index.js';
 
-/** Audit, rate limits and the email dispatcher/deliverer. Requires QueueModule. */
+/**
+ * Audit, rate limits, the email dispatcher/deliverer and the security utilities (FieldCrypto,
+ * UnsubscribeTokens, SafeFetch). Requires QueueModule.
+ */
 @Module({})
 export class PlatformServicesModule {
   static forRoot(): DynamicModule {
     const providers = [
       AuditService,
       RateLimiter,
+      // Super Admin kill switches, read by sending, AI and providers (PRD SA-03, ADR-0062).
+      KillSwitches,
       NotificationDispatcher,
+      // Phase 5 billing replaces this (cancel at period end, archive financial records).
+      { provide: WORKSPACE_LIFECYCLE_HOOKS, useClass: NoopWorkspaceLifecycleHooks },
       NotificationDeliveryService,
       {
         provide: SYSTEM_MAILER,
@@ -52,6 +277,34 @@ export class PlatformServicesModule {
                 env.MAIL_FROM ?? 'Lead Generation Agent <no-reply@localhost>',
               )
             : new CaptureSystemMailer(),
+      },
+      {
+        provide: FieldCrypto,
+        inject: [APP_CONFIG],
+        useFactory: (env: BaseServerEnv) => FieldCrypto.fromEnv(env),
+      },
+      {
+        provide: UnsubscribeTokens,
+        inject: [APP_CONFIG],
+        useFactory: (env: BaseServerEnv) => UnsubscribeTokens.fromEnv(env),
+      },
+      {
+        // Private files (CSV imports, error reports; ADR-0048): the volume shared by api and worker.
+        provide: FILE_STORAGE,
+        inject: [APP_CONFIG],
+        useFactory: (env: BaseServerEnv) =>
+          new LocalFileStorage(env.FILE_STORAGE_DIR ?? DEFAULT_FILE_STORAGE_DIR),
+      },
+      {
+        provide: SafeFetch,
+        inject: [APP_CONFIG, PinoLogger],
+        useFactory: (env: BaseServerEnv, logger: PinoLogger) => {
+          logger.setContext(SafeFetch.name);
+          return new SafeFetch({
+            userAgent: `LeadGenAgentBot/1.0 (+${new URL('/bot', env.APP_ORIGIN).href})`,
+            logger,
+          });
+        },
       },
     ];
     return { module: PlatformServicesModule, global: true, providers, exports: providers };
@@ -67,14 +320,55 @@ export class IdentityModule {
       SessionService,
       AuthService,
       WorkspaceService,
+      WorkspaceSettingsService,
+      WorkspaceLifecycleService,
       MembersService,
       InvitationsService,
       SeatPolicy,
       // Read models for the dashboard (ADR-0035).
       InsightsQueries,
+      OnboardingQueries,
+      OnboardingService,
       ProspectsQueries,
       OutreachQueries,
       AccountQueries,
+      CreditQueries,
+      // Prospect discovery, API side (DISC-02/03, ADR-0047): DiscoveryQueries and
+      // DiscoveryService moved to ProspectingModule (lead refill starts runs in the worker).
+      // CSV import, API side (DISC-04, ADR-0048).
+      ImportQueries,
+      ImportService,
+      // Records management (DISC-05/06, ADR-0049).
+      RecordsService,
+      LeadListsService,
+      ContactExportService,
+      // Campaign model: setup, sequence and enrollment (CAM-01/02/03/06/07, ADR-0057).
+      // CampaignsService, EnrollmentsService and DraftGenerationService are in CampaignsModule.
+      CampaignStepsService,
+      CampaignQueries,
+      // Copywriter drafts, review queue and launch approval, API side (CAM-04/05, APR-01 to
+      // APR-04, ADR-0058).
+      DraftsService,
+      LaunchService,
+      // Quick start and lead refill settings, API side (CAM-13, CAM-14, ADR-0064).
+      LeadRunQueries,
+      QuickStartService,
+      LeadRefillService,
+      // Enrichment requests and homepage facts, API side (ENR-01/03/04, ADR-0050).
+      EnrichmentService,
+      // Suppression list and country policy, API side (CMP-01/02, ADR-0051).
+      SuppressionService,
+      CountryPolicyService,
+      // Data subject requests, API side (CMP-04, ADR-0059).
+      DsarService,
+      // Lead scoring, API side (SCO-02 to SCO-04, ADR-0052).
+      LeadScoreCards,
+      LeadScoringService,
+      // Mailboxes and sending domains, API side (MBX-02, MBX-04 to MBX-06, ADR-0053).
+      MailboxesService,
+      SendingDomainsService,
+      // Microsoft 365 and Gmail mailboxes through OAuth, API side (MBX-01, MBX-03, ADR-0054).
+      MailboxOAuthService,
       {
         provide: BREACHED_PASSWORD_CHECKER,
         inject: [APP_CONFIG],
@@ -91,7 +385,475 @@ export class IdentityModule {
             ? new TurnstileHumanVerifier(env.TURNSTILE_SECRET_KEY)
             : new FakeHumanVerifier(),
       },
+      OAuthService,
+      ProfileService,
+      {
+        provide: OIDC_PROVIDERS,
+        inject: [APP_CONFIG, REDIS],
+        useFactory: (env: ApiEnv, redis: Redis): OidcProviderMap => {
+          if (env.INTEGRATIONS_MODE === 'fake') {
+            const prefix = valkeyKey(env, 'oauth-fake');
+            return {
+              google: new FakeOidcProvider('google', env.APP_ORIGIN, redis, prefix),
+              microsoft: new FakeOidcProvider('microsoft', env.APP_ORIGIN, redis, prefix),
+            };
+          }
+          const map: OidcProviderMap = {};
+          if (env.GOOGLE_OAUTH_CLIENT_ID && env.GOOGLE_OAUTH_CLIENT_SECRET) {
+            map.google = new OpenIdClientProvider(
+              'google',
+              env.GOOGLE_OAUTH_CLIENT_ID,
+              env.GOOGLE_OAUTH_CLIENT_SECRET,
+            );
+          }
+          if (env.MS_OAUTH_CLIENT_ID && env.MS_OAUTH_CLIENT_SECRET) {
+            map.microsoft = new OpenIdClientProvider(
+              'microsoft',
+              env.MS_OAUTH_CLIENT_ID,
+              env.MS_OAUTH_CLIENT_SECRET,
+            );
+          }
+          return map;
+        },
+      },
     ];
     return { module: IdentityModule, global: true, providers, exports: providers };
+  }
+}
+
+/**
+ * Worker-only upkeep (06-background-jobs §9, ADR-0038): the reconciler framework, its
+ * reconcilers and the workspace purge. Requires RedisModule, QueueModule and
+ * PlatformServicesModule.
+ */
+/**
+ * Super Admin tools, shared by api and worker (PRD SA-02, SA-03; ADR-0062): kill switch writes and
+ * account standing changes with their effects. Requires PlatformServicesModule.
+ */
+@Module({})
+export class AdminModule {
+  static forRoot(): DynamicModule {
+    const providers = [WorkspaceStandingWriter, CampaignSuspension, StandingAdmin, KillSwitchAdmin];
+    return { module: AdminModule, global: true, providers, exports: providers };
+  }
+}
+
+@Module({})
+export class MaintenanceModule {
+  static forRoot(): DynamicModule {
+    const reconcilers = [
+      WorkspacePurgeDueReconciler,
+      AiRunPayloadReconciler,
+      WebsiteAnalysisStuckReconciler,
+      CrawledPageContentPurgeReconciler,
+      IcpGenerationStuckReconciler,
+      ProviderCredentialReencryptReconciler,
+      ProviderCallsPurgeReconciler,
+      CreditReservationsStaleReconciler,
+      CreditTrialGrantMissingReconciler,
+      DiscoveryRunStuckReconciler,
+      ImportStuckReconciler,
+      ImportFilesPurgeReconciler,
+      RecordsDeletedPurgeReconciler,
+      VerificationAutoReconciler,
+      VerificationRequestsStaleReconciler,
+      EmailVerificationsRetentionReconciler,
+      EnrichmentRequestsStaleReconciler,
+      ResearchFactsExpiredReconciler,
+      ScoringPendingReconciler,
+      MailboxHealthDueReconciler,
+      SendingDomainDnsDueReconciler,
+      MailboxThrottleResumeReconciler,
+      MailboxTokenRefreshDueReconciler,
+      DraftGenerationStuckReconciler,
+      DraftGenerationDueReconciler,
+      DraftGenerationResumeReconciler,
+      // Data subject requests (CMP-04, ADR-0059).
+      ErasureJournalPendingReconciler,
+      DsarAddressPurgeReconciler,
+      // Send engine (SND-01 to SND-03, ADR-0023, ADR-0060).
+      EmailSendStuckReconciler,
+      EmailSendOrphansReconciler,
+      CampaignAutoPauseResumeReconciler,
+      // Account standing auto-flag (SA-02, ADR-0062).
+      WorkspaceStandingFlagReconciler,
+      // Inbox sync (SND-04, ADR-0063).
+      InboxSyncLagReconciler,
+      // Quick start and lead refill (CAM-13, CAM-14, ADR-0064).
+      CampaignLeadRunsReconciler,
+      CampaignLeadRefillReconciler,
+    ];
+    const providers = [
+      WorkspacePurgeService,
+      MailboxHealthService,
+      ...reconcilers,
+      {
+        provide: RECONCILERS,
+        inject: reconcilers,
+        useFactory: (...list: Reconciler[]): Reconciler[] => list,
+      },
+      ReconcilerRunner,
+    ];
+    return { module: MaintenanceModule, global: true, providers, exports: providers };
+  }
+}
+
+/**
+ * Business profiles and the credit ledger (BIZ-01 to BIZ-03, ADR-0041, ADR-0046): the API's create, analyze,
+ * review and confirm, and the job producer. Shared by api and worker. Requires QueueModule and
+ * PlatformServicesModule.
+ */
+@Module({})
+export class BusinessProfileModule {
+  static forRoot(): DynamicModule {
+    const providers = [
+      CreditsService,
+      PlanLimitPolicy,
+      AgentRunRecorder,
+      AnalysisJobs,
+      BusinessProfileQueries,
+      BusinessProfilesService,
+      OfferingsService,
+    ];
+    return { module: BusinessProfileModule, global: true, providers, exports: providers };
+  }
+}
+
+/**
+ * Worker side of the Website Analyst: the crawler's page fetcher (SafeFetch; the built-in
+ * fixture sites in front of it in fake mode), the runner and the fairness lease. Requires
+ * AiModule and BusinessProfileModule.
+ */
+@Module({})
+export class WebsiteAnalystModule {
+  static forRoot(): DynamicModule {
+    const providers = [
+      {
+        provide: PAGE_FETCHER,
+        inject: [APP_CONFIG, SafeFetch],
+        useFactory: (env: BaseServerEnv, safeFetch: SafeFetch): PageFetcher =>
+          env.INTEGRATIONS_MODE === 'fake' ? new FixtureSiteFetcher(safeFetch) : safeFetch,
+      },
+      AnalysisRunner,
+      Fairness,
+    ];
+    return { module: WebsiteAnalystModule, global: true, providers, exports: providers };
+  }
+}
+
+/**
+ * In-process domain events (AGENTS.md rule 4). Import once per app (api and worker).
+ */
+@Module({})
+export class DomainEventsModule {
+  static forRoot(): DynamicModule {
+    return { module: DomainEventsModule, imports: [EventEmitterModule.forRoot()], global: true };
+  }
+}
+
+/**
+ * ICP Strategist (ICP-01 to ICP-03, ADR-0042): queries, versioning, generation requests (and the
+ * "profile confirmed" listener). Shared by api and worker; requires BusinessProfileModule.
+ */
+@Module({})
+export class IcpModule {
+  static forRoot(): DynamicModule {
+    const providers = [IcpJobs, IcpQueries, IcpsService, IcpGenerationService];
+    return { module: IcpModule, global: true, providers, exports: providers };
+  }
+}
+
+/**
+ * Campaigns, shared by api and worker: the `draft.generate` enqueuer (CAM-04, ADR-0058), and
+ * what campaign lead runs need on both sides (CAM-13, CAM-14, ADR-0064): campaign creation,
+ * enrollment, draft generation, the `campaign.lead-run` enqueuer, its advancer and listener.
+ * Requires ProspectingModule, IntegrationsModule and BusinessProfileModule.
+ */
+@Module({})
+export class CampaignsModule {
+  static forRoot(): DynamicModule {
+    const providers = [
+      DraftJobs,
+      CampaignsService,
+      EnrollmentsService,
+      DraftGenerationService,
+      LeadRunJobs,
+      LeadRefillStopper,
+      LeadRunAdvancer,
+      LeadRunListener,
+    ];
+    return { module: CampaignsModule, global: true, providers, exports: providers };
+  }
+}
+
+/** Worker side of the Copywriter. Requires AiModule and CampaignsModule. */
+@Module({})
+export class CampaignsWorkerModule {
+  static forRoot(): DynamicModule {
+    const providers = [DraftGenerationRunner];
+    return { module: CampaignsWorkerModule, global: true, providers, exports: providers };
+  }
+}
+
+/**
+ * Worker-only send engine (SND-01 to SND-03, ADR-0023, ADR-0060): the scheduler tick, the
+ * OutboundSender (SendPolicy, MIME, exactly-once) with the campaign send source, the mailbox
+ * sender (only the OutboundSender may use it, AGENTS.md rule 11) and the email allowance.
+ * Requires MailboxesModule, ProspectingModule (suppression), EnrichmentModule (re-verify) and
+ * PlatformServicesModule.
+ */
+@Module({})
+export class SendingModule {
+  static forRoot(): DynamicModule {
+    const providers = [
+      EmailAllowance,
+      MailboxSender,
+      MimeBuilder,
+      CampaignSendSource,
+      { provide: OUTBOUND_SOURCE, useExisting: CampaignSendSource },
+      EmailStatusWriter,
+      BounceProcessor,
+      OutboundSender,
+      SendJobs,
+      CampaignScheduler,
+      // Inbox sync's producer, also used by the `inbox-sync-lag` reconciler (ADR-0063).
+      InboxJobs,
+    ];
+    return { module: SendingModule, global: true, providers, exports: providers };
+  }
+}
+
+/**
+ * Worker-only inbox sync (SND-04, ADR-0063): the dispatcher and per-mailbox sync, the inbound
+ * processor, and campaigns' InboundEffects (stop on reply, out-of-office pause). Requires
+ * MailboxesModule (the reader), SendingModule (the BounceProcessor) and ComplianceModule
+ * (unsubscribes by mailto reply).
+ */
+@Module({})
+export class InboxSyncModule {
+  static forRoot(): DynamicModule {
+    const providers = [
+      CampaignsInbound,
+      { provide: INBOUND_EFFECTS, useExisting: CampaignsInbound },
+      InboundProcessor,
+      InboxSync,
+    ];
+    return { module: InboxSyncModule, global: true, providers, exports: providers };
+  }
+}
+
+/** Worker side of the ICP Strategist. Requires AiModule and IcpModule. */
+@Module({})
+export class IcpWorkerModule {
+  static forRoot(): DynamicModule {
+    const providers = [IcpGenerationRunner];
+    return { module: IcpWorkerModule, global: true, providers, exports: providers };
+  }
+}
+
+/**
+ * Provider framework and BYOK connections (ADR-0044): the ProviderCaller wrapper, the credential
+ * vault, the shared breaker, metering, provenance (prospecting's DataSourceRecorder behind the
+ * PROVENANCE_SINK port) and the connection lifecycle. Shared by api and worker; requires
+ * RedisModule and PlatformServicesModule.
+ */
+@Module({})
+export class IntegrationsModule {
+  static forRoot(): DynamicModule {
+    const providers = [
+      CredentialVault,
+      SharedCircuitBreaker,
+      ProviderCallRecorder,
+      {
+        provide: PROVIDER_TRANSPORTS,
+        inject: [APP_CONFIG],
+        useFactory: (env: BaseServerEnv) =>
+          createProviderTransports(
+            env.INTEGRATIONS_MODE,
+            `LeadGenAgent/1.0 (+${new URL('/bot', env.APP_ORIGIN).href})`,
+          ),
+      },
+      { provide: PROVENANCE_SINK, useClass: DataSourceRecorder },
+      {
+        provide: PLATFORM_CREDENTIALS,
+        inject: [APP_CONFIG],
+        useFactory: (env: BaseServerEnv) => platformCredentialsFromEnv(env),
+      },
+      ProviderCaller,
+      ConnectionsService,
+      MailboxCredentials,
+      DataProviderAccess,
+    ];
+    return { module: IntegrationsModule, global: true, providers, exports: providers };
+  }
+}
+
+/**
+ * Prospecting, shared by api and worker (ADR-0047): the discovery job producer, the
+ * suppression check used at admission and the suppression writer (ADR-0051). Requires
+ * QueueModule.
+ */
+@Module({})
+export class ProspectingModule {
+  static forRoot(): DynamicModule {
+    const providers = [
+      DiscoveryJobs,
+      ImportJobs,
+      SuppressionChecker,
+      SuppressionWriter,
+      // Shared since lead refill (ADR-0064) starts discovery runs from the worker.
+      DiscoveryQueries,
+      DiscoveryService,
+    ];
+    return { module: ProspectingModule, global: true, providers, exports: providers };
+  }
+}
+
+/**
+ * Erasure and data subject requests, shared by api and worker (CMP-04, ADR-0059): the
+ * participants each owning module contributes, assembled in a fixed order, the erasure
+ * service, the hash-only erasure journal and the access-export read model. Requires
+ * PlatformServicesModule and ProspectingModule (the suppression writer).
+ */
+@Module({})
+export class ComplianceModule {
+  static forRoot(): DynamicModule {
+    const participants = [
+      OutreachHistoryErasure,
+      ComplianceErasure,
+      CampaignsErasure,
+      VerificationErasure,
+      ProspectingErasure,
+    ];
+    const providers = [
+      ...participants,
+      {
+        provide: ERASURE_PARTICIPANTS,
+        inject: participants,
+        useFactory: (...list: ErasureParticipant[]): ErasureParticipant[] => list,
+      },
+      ErasureService,
+      ErasureJournal,
+      ErasureReapplyService,
+      DsarExportQueries,
+      // Unsubscribe (SND-05, ADR-0062): the participants of each owning module, in this order.
+      CampaignsOptOut,
+      EmailEventsOptOut,
+      {
+        provide: OPT_OUT_PARTICIPANTS,
+        inject: [CampaignsOptOut, EmailEventsOptOut],
+        useFactory: (...list: OptOutParticipant[]): OptOutParticipant[] => list,
+      },
+      UnsubscribeService,
+    ];
+    return { module: ComplianceModule, global: true, providers, exports: providers };
+  }
+}
+
+/**
+ * Worker side of discovery (DISC-03): the runner. Requires IntegrationsModule,
+ * ProspectingModule and BusinessProfileModule (plan limits).
+ */
+@Module({})
+export class DiscoveryWorkerModule {
+  static forRoot(): DynamicModule {
+    const providers = [DiscoveryRunner, ImportRunner];
+    return { module: DiscoveryWorkerModule, global: true, providers, exports: providers };
+  }
+}
+
+/**
+ * Verification and enrichment, shared by api and worker (ENR-01 to ENR-04 basic, ADR-0050): the
+ * verification requests and auto-verify listeners, and the job producers. EnrichmentService
+ * (API only: it answers with the dashboard read model) is in IdentityModule. Requires
+ * ProspectingModule and BusinessProfileModule (credits).
+ */
+@Module({})
+export class EnrichmentModule {
+  static forRoot(): DynamicModule {
+    const providers = [VerificationJobs, VerificationService, EnrichmentJobs, AutoResearch];
+    return { module: EnrichmentModule, global: true, providers, exports: providers };
+  }
+}
+
+/**
+ * Worker side of verification and enrichment: the batch runners. Requires AiModule,
+ * WebsiteAnalystModule (the page fetcher) and EnrichmentModule.
+ */
+@Module({})
+export class EnrichmentWorkerModule {
+  static forRoot(): DynamicModule {
+    const providers = [VerificationRunner, EnrichmentRunner];
+    return { module: EnrichmentWorkerModule, global: true, providers, exports: providers };
+  }
+}
+
+/**
+ * Lead scoring, shared by api and worker (SCO-01, ADR-0052): the `score.lead` producer and the
+ * listeners that queue it. Requires QueueModule and DomainEventsModule.
+ */
+@Module({})
+export class ScoringModule {
+  static forRoot(): DynamicModule {
+    const providers = [ScoringJobs, ScoringTriggers];
+    return { module: ScoringModule, global: true, providers, exports: providers };
+  }
+}
+
+/** Worker side of lead scoring: the batch runner. Requires ScoringModule. */
+@Module({})
+export class ScoringWorkerModule {
+  static forRoot(): DynamicModule {
+    const providers = [ScoringRunner];
+    return { module: ScoringWorkerModule, global: true, providers, exports: providers };
+  }
+}
+
+/**
+ * Mailboxes, shared by api and worker (MBX-01 to MBX-06, ADR-0053, ADR-0054): the mailbox provider
+ * (SMTP/IMAP, or the fake in fake mode), the DNS resolver (Valkey-cached), the DNS checker, the
+ * status writer, the job producer, the OAuth client and token refresh, and member-removal
+ * ownership. Requires RedisModule, QueueModule, PlatformServicesModule
+ * and IntegrationsModule (MailboxCredentials).
+ */
+@Module({})
+export class MailboxesModule {
+  static forRoot(): DynamicModule {
+    const providers = [
+      {
+        provide: MAILBOX_PROVIDER,
+        inject: [APP_CONFIG, FILE_STORAGE],
+        useFactory: (env: BaseServerEnv, files: FileStorage) =>
+          env.INTEGRATIONS_MODE === 'fake'
+            ? // The fake's sent mail is a file, so it survives a worker crash (Gate 3 chaos).
+              new FakeMailboxProvider(
+                new FileSentStore(files),
+                env.FAKE_MAILBOX_LATENCY_MS,
+                new FileInboxStore(files),
+              )
+            : new SmtpImapProvider({ hostPolicy: publicMailHostPolicy() }),
+      },
+      {
+        provide: MAIL_DNS_RESOLVER,
+        inject: [APP_CONFIG, REDIS],
+        useFactory: (env: BaseServerEnv, redis: Redis) =>
+          env.INTEGRATIONS_MODE === 'fake'
+            ? new FakeMailDnsResolver()
+            : new NodeMailDnsResolver(redis, valkeyKey(env, 'dns'), env.MAIL_DNS_SERVERS),
+      },
+      {
+        provide: MAILBOX_OAUTH_SETTINGS,
+        inject: [APP_CONFIG],
+        useFactory: (env: BaseServerEnv) => mailboxOAuthSettingsFromEnv(env),
+      },
+      MailboxJobs,
+      MailboxStatusWriter,
+      DomainDnsChecker,
+      OAuthMailboxClient,
+      MailboxTokens,
+      MailboxOwnership,
+      MailboxReader,
+    ];
+    return { module: MailboxesModule, global: true, providers, exports: providers };
   }
 }

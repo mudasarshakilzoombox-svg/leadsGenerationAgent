@@ -1,0 +1,11 @@
+{
+  "_fixture": "POST /common/oauth2/v2.0/token, too many requests. Microsoft identity platform and Graph v1.0; shape from Microsoft's public docs (read 2026-12-05), not recorded from the live API yet. Tokens are fake: `{{acct}}` is the hex-encoded test address the fake consent page chose.",
+  "status": 429,
+  "headers": {
+    "retry-after": "1"
+  },
+  "body": {
+    "error": "temporarily_unavailable",
+    "error_description": "Too many requests."
+  }
+}

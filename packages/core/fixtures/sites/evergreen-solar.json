@@ -1,0 +1,135 @@
+{
+  "slug": "evergreen-solar",
+  "name": "Evergreen Solar",
+  "sitemap": true,
+  "pages": [
+    {
+      "path": "/",
+      "title": "Evergreen Solar | Commercial solar for businesses",
+      "description": "Evergreen Solar designs and installs commercial solar and battery systems for warehouses, farms and factories.",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Commercial solar for businesses",
+          "paragraphs": [
+            "Evergreen Solar designs, installs and maintains solar panels and batteries on commercial roofs and land. Most systems pay back in under six years."
+          ]
+        },
+        {
+          "level": 2,
+          "heading": "Industries we serve",
+          "bullets": ["Warehousing", "Agriculture", "Manufacturing", "Cold storage"]
+        },
+        {
+          "level": 2,
+          "heading": "Who we serve",
+          "bullets": ["Businesses with large roofs", "Farm owners", "Energy managers"]
+        },
+        {
+          "level": 2,
+          "heading": "Why choose Evergreen Solar",
+          "bullets": [
+            "Payback in under six years",
+            "25 year performance warranty",
+            "Monitoring included"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/solutions",
+      "nav": "Solutions",
+      "title": "Solutions | Evergreen Solar",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Solutions",
+          "paragraphs": ["Evergreen Solar services at a glance."]
+        },
+        {
+          "level": 2,
+          "heading": "Rooftop Solar",
+          "paragraphs": ["Solar systems on warehouse and factory roofs."],
+          "bullets": ["System design", "Grid connection"]
+        },
+        {
+          "level": 2,
+          "heading": "Battery Storage",
+          "paragraphs": ["Batteries that store solar power for use at peak times."],
+          "bullets": ["Peak shaving"]
+        },
+        {
+          "level": 2,
+          "heading": "Solar Maintenance",
+          "paragraphs": ["Cleaning, inspections and repairs for existing systems."],
+          "bullets": ["Annual inspections"]
+        }
+      ]
+    },
+    {
+      "path": "/about",
+      "nav": "About",
+      "title": "About | Evergreen Solar",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "About Evergreen Solar",
+          "paragraphs": [
+            "Founded in Adelaide in 2010.",
+            "Clean Energy Council accredited installers."
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/customers",
+      "nav": "Customers",
+      "title": "Customers | Evergreen Solar",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Customer results",
+          "paragraphs": ["What teams achieve with Evergreen Solar."]
+        },
+        {
+          "level": 2,
+          "heading": "Results",
+          "bullets": [
+            "Over 350 commercial systems installed",
+            "Saving clients 60 GWh of grid electricity a year",
+            "Energy bills cut by 45% at Hollow Creek Farms"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/contact",
+      "nav": "Contact",
+      "title": "Contact | Evergreen Solar",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Contact us",
+          "paragraphs": ["Book a free roof assessment."]
+        }
+      ]
+    }
+  ],
+  "expected": {
+    "summaryKeywords": ["solar", "commercial", "batteries"],
+    "valuePropositionKeywords": ["payback"],
+    "offerings": ["Rooftop Solar", "Battery Storage", "Solar Maintenance"],
+    "industriesServed": ["Warehousing", "Agriculture", "Manufacturing", "Cold storage"],
+    "targetMarkets": ["Businesses with large roofs", "Farm owners", "Energy managers"],
+    "differentiators": [
+      "Payback in under six years",
+      "25 year performance warranty",
+      "Monitoring included"
+    ],
+    "proofPoints": [
+      "Over 350 commercial systems installed",
+      "Saving clients 60 GWh of grid electricity a year",
+      "Energy bills cut by 45% at Hollow Creek Farms"
+    ]
+  }
+}

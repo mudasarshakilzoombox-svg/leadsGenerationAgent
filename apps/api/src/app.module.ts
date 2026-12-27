@@ -6,9 +6,14 @@ import {
 } from '@nestjs/common';
 import { APP_FILTER } from '@nestjs/core';
 import {
+  AdminModule,
   type ApiEnv,
   AppConfigModule,
   DatabaseModule,
+  BusinessProfileModule,
+  DomainEventsModule,
+  CampaignsModule,
+  IcpModule,
   IdentityModule,
   LoggingModule,
   OriginCheckMiddleware,
@@ -16,6 +21,12 @@ import {
   ProblemDetailsFilter,
   QueueModule,
   RedisModule,
+  IntegrationsModule,
+  ComplianceModule,
+  ProspectingModule,
+  EnrichmentModule,
+  ScoringModule,
+  MailboxesModule,
 } from '@lga/core';
 import { AuthApiModule } from './auth/auth.module.js';
 import { HealthModule } from './health/health.module.js';
@@ -34,6 +45,17 @@ export class AppModule implements NestModule {
         QueueModule.forRoot(),
         PlatformServicesModule.forRoot(),
         IdentityModule.forRoot(),
+        BusinessProfileModule.forRoot(),
+        DomainEventsModule.forRoot(),
+        IcpModule.forRoot(),
+        IntegrationsModule.forRoot(),
+        ProspectingModule.forRoot(),
+        ComplianceModule.forRoot(),
+        EnrichmentModule.forRoot(),
+        ScoringModule.forRoot(),
+        MailboxesModule.forRoot(),
+        CampaignsModule.forRoot(),
+        AdminModule.forRoot(),
         HealthModule,
         SystemModule,
         AuthApiModule,

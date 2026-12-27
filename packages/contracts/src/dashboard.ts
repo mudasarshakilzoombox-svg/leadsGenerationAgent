@@ -1,6 +1,13 @@
 // Read-only dashboard contracts (ADR-0035). The API returns these and the web parses them.
 import { z } from 'zod';
+import { ProviderCatalogEntrySchema, ProviderConnectionSchema } from './integrations.js';
 import { METRIC_KEYS, RangeKeySchema } from './metrics.js';
+import { LAWFUL_BASES } from './imports.js';
+import { CountryPolicyEvaluationSchema } from './compliance.js';
+import { CompanyFactsSchema } from './enrichment.js';
+import { LeadScoreCardSchema, ScoreReasonSchema, TierSchema } from './scoring.js';
+import { MilestoneSchema } from './onboarding.js';
+import { COUNTRY_CODES, EMPLOYEE_RANGES, INDUSTRIES, SENIORITIES } from './taxonomy.js';
 
 const id = z.uuid();
 const iso = z.iso.datetime();
@@ -23,8 +30,6 @@ export const ListQuerySchema = z.object({
 });
 export type ListQuery = z.infer<typeof ListQuerySchema>;
 
-export const TIERS = ['A', 'B', 'C', 'D'] as const;
-export const TierSchema = z.enum(TIERS);
 export const LEAD_STAGES = [
   'NEW',
   'QUALIFIED',
@@ -60,6 +65,34 @@ export const CAMPAIGN_STATUSES = [
 // ------------------------------------------------------------------------------ overview
 
 export const RangeQuerySchema = z.object({ range: RangeKeySchema });
+
+/**
+ * Dashboard filters (ADR-0036). `project` is a business profile id and `campaign` a campaign id;
+ * the API re-checks both inside the tenant and answers 404 for anything else.
+ */
+export const OverviewQuerySchema = RangeQuerySchema.extend({
+  project: id.optional(),
+  campaign: id.optional(),
+});
+export type OverviewQuery = z.infer<typeof OverviewQuerySchema>;
+
+export const PERFORMANCE_KEYS = ['sent', 'delivered', 'hotLeads', 'creditsUsed'] as const;
+export type PerformanceKey = (typeof PERFORMANCE_KEYS)[number];
+
+/** One dashboard performance card: total, previous period, change and a daily series. */
+export const PerformanceMetricSchema = z.object({
+  key: z.enum(PERFORMANCE_KEYS),
+  label: z.string(),
+  format: z.enum(['count', 'credits']),
+  higherIsBetter: z.boolean(),
+  /** `workspace` when the metric cannot be narrowed to the selected project or campaign. */
+  scope: z.enum(['filtered', 'workspace']),
+  value: z.number().nullable(),
+  previous: z.number().nullable(),
+  change: z.number().nullable(),
+  series: z.array(z.object({ date: day, value: z.number() })),
+});
+export type PerformanceMetric = z.infer<typeof PerformanceMetricSchema>;
 
 export const KpiSchema = z.object({
   key: z.enum(METRIC_KEYS),
@@ -101,8 +134,36 @@ export const OverviewSchema = z.object({
   checklist: z.array(
     z.object({ key: z.string(), label: z.string(), done: z.boolean(), href: z.string() }),
   ),
+  /** PRD WS-08 AC2: the Owner dismissed the checklist. */
+  checklistDismissed: z.boolean(),
+  /** Milestones the caller has not seen yet (shown once, ADR-0043). */
+  milestones: z.array(MilestoneSchema),
+  /** Applied filters, echoed back (null = all). */
+  projectId: id.nullable(),
+  campaignId: id.nullable(),
+  performance: z.array(PerformanceMetricSchema),
 });
 export type Overview = z.infer<typeof OverviewSchema>;
+
+// ------------------------------------------------------------------------------ projects
+
+/** A project is a business profile (one website) with its campaigns (ADR-0036). */
+export const ProjectSchema = z.object({
+  id,
+  name: z.string(),
+  domain: z.string(),
+  status: z.string(),
+  campaigns: z.array(z.object({ id, name: z.string(), status: z.enum(CAMPAIGN_STATUSES) })),
+});
+export type Project = z.infer<typeof ProjectSchema>;
+export const ProjectsSchema = z.object({
+  data: z.array(ProjectSchema),
+  /** Workspace-wide unread inbox threads, for the sidebar badge. */
+  unreadReplies: z.number().int(),
+});
+export type Projects = z.infer<typeof ProjectsSchema>;
+
+export const ProjectFilterSchema = z.object({ project: id.optional() });
 
 export const CampaignStatsSchema = z.object({
   id,
@@ -151,10 +212,17 @@ const ContactRefSchema = z.object({
   email: z.string().nullable(),
 });
 
+/** Find Leads sorts (SCO-01): newest first, or the highest score first (unscored last). */
+export const LEAD_SORTS = ['newest', 'score'] as const;
 export const LeadQuerySchema = ListQuerySchema.extend({
+  sort: z.enum(LEAD_SORTS).default('newest'),
   tier: TierSchema.optional(),
   stage: z.enum(LEAD_STAGES).optional(),
   icpId: id.optional(),
+  /** Leads a discovery run added or matched (DISC-03 "View leads"). */
+  discoveryRunId: id.optional(),
+  /** Leads a CSV import added or matched ("View leads"). */
+  importBatchId: id.optional(),
 });
 export const LeadItemSchema = z.object({
   id,
@@ -162,6 +230,12 @@ export const LeadItemSchema = z.object({
   tier: TierSchema.nullable(),
   score: z.number().int().nullable(),
   scoredAt: iso.nullable(),
+  /** The tier was set by a person (SCO-03). */
+  tierOverridden: z.boolean(),
+  /** The scoring job has not caught up with a change yet (ADR-0052). */
+  scoringPending: z.boolean(),
+  /** The first reasons of the latest score, for the grid tooltip (SCO-02). */
+  topReasons: z.array(ScoreReasonSchema),
   createdAt: iso,
   contact: ContactRefSchema.extend({
     title: z.string().nullable(),
@@ -181,6 +255,11 @@ export const ProvenanceSchema = z.object({
   observedAt: iso,
 });
 
+export const COMPANY_STATUSES = ['ACTIVE', 'EXCLUDED', 'DO_NOT_CONTACT'] as const;
+export const CONTACT_STATUSES = ['ACTIVE', 'DO_NOT_CONTACT'] as const;
+export const RECORD_SOURCES = ['DISCOVERY', 'IMPORT', 'MANUAL', 'ENRICHMENT'] as const;
+export type RecordSource = (typeof RECORD_SOURCES)[number];
+
 export const CompanyItemSchema = z.object({
   id,
   name: z.string(),
@@ -188,9 +267,14 @@ export const CompanyItemSchema = z.object({
   industry: z.string().nullable(),
   employeeRange: z.string().nullable(),
   hqCountry: z.string().nullable(),
-  status: z.string(),
+  status: z.enum(COMPANY_STATUSES),
   contactsCount: z.number().int(),
+  /** Company enrichment or homepage research is in progress (ADR-0050). */
+  enrichmentPending: z.boolean(),
+  researchPending: z.boolean(),
   createdAt: iso,
+  /** Set in the "Recently deleted" view (restorable for 30 days, ADR-0049). */
+  deletedAt: iso.nullable(),
 });
 export type CompanyItem = z.infer<typeof CompanyItemSchema>;
 
@@ -201,42 +285,118 @@ export const ContactItemSchema = z.object({
   seniority: z.string(),
   email: z.string().nullable(),
   emailStatus: z.enum(EMAIL_STATUSES),
+  emailVerifiedAt: iso.nullable(),
+  /** Verification or email search is in progress (ADR-0050). */
+  verificationPending: z.boolean(),
+  emailSearchPending: z.boolean(),
   country: z.string().nullable(),
-  status: z.string(),
+  /** What the recipient country policy means for this contact (CMP-02, ADR-0051). */
+  countryPolicy: CountryPolicyEvaluationSchema.pick({ policy: true, status: true, reason: true }),
+  status: z.enum(CONTACT_STATUSES),
+  source: z.enum(RECORD_SOURCES),
   company: z.object({ id, name: z.string() }).nullable(),
   createdAt: iso,
+  deletedAt: iso.nullable(),
 });
 export type ContactItem = z.infer<typeof ContactItemSchema>;
-export const ContactQuerySchema = ListQuerySchema.extend({
-  emailStatus: z.enum(EMAIL_STATUSES).optional(),
+
+/**
+ * A multi-value filter as flat query params (`?country=DE&country=FR` or `?country=DE,FR`;
+ * ADR-0049). Values are allowlisted by the item schema.
+ */
+const multi = <T extends z.ZodType>(item: T) =>
+  z.preprocess((v: unknown) => {
+    if (v === undefined || v === '') return undefined;
+    // Non-string values are passed through so the item schema rejects them.
+    const raw: unknown[] = Array.isArray(v)
+      ? (v as unknown[])
+      : typeof v === 'string'
+        ? v.split(',')
+        : [v];
+    const list = raw.map((x) => (typeof x === 'string' ? x.trim() : x)).filter((x) => x !== '');
+    return list.length ? [...new Set(list)] : undefined;
+  }, z.array(item).max(50).optional());
+const dateBound = z.iso.date().optional();
+/** `?deleted=true`: the "Recently deleted" view. */
+const deletedFlag = z
+  .enum(['true', 'false'])
+  .optional()
+  .transform((v) => v === 'true');
+
+/** Allowlisted sorts (ADR-0049): newest first by default. */
+export const RECORD_SORTS = ['-createdAt', 'createdAt', 'name', '-name'] as const;
+export type RecordSort = (typeof RECORD_SORTS)[number];
+
+export const ContactListQuerySchema = ListQuerySchema.extend({
+  sort: z.enum(RECORD_SORTS).default('-createdAt'),
+  emailStatus: multi(z.enum(EMAIL_STATUSES)),
+  status: z.enum(CONTACT_STATUSES).optional(),
+  source: multi(z.enum(RECORD_SOURCES)),
+  country: multi(z.enum(COUNTRY_CODES)),
+  seniority: multi(z.enum(SENIORITIES)),
+  /** The contact's company industry and size (PRD DISC-05 AC1). */
+  industry: multi(z.enum(INDUSTRIES)),
+  employeeRange: multi(z.enum(EMPLOYEE_RANGES)),
+  companyId: id.optional(),
+  /** Contacts with a lead for this ICP (and, with `tier`, in these tiers). */
+  icpId: id.optional(),
+  tier: multi(TierSchema),
+  createdFrom: dateBound,
+  createdTo: dateBound,
+  deleted: deletedFlag,
 });
+export type ContactListQuery = z.infer<typeof ContactListQuerySchema>;
+
+export const CompanyListQuerySchema = ListQuerySchema.extend({
+  sort: z.enum(RECORD_SORTS).default('-createdAt'),
+  industry: multi(z.enum(INDUSTRIES)),
+  employeeRange: multi(z.enum(EMPLOYEE_RANGES)),
+  hqCountry: multi(z.enum(COUNTRY_CODES)),
+  status: z.enum(COMPANY_STATUSES).optional(),
+  createdFrom: dateBound,
+  createdTo: dateBound,
+  deleted: deletedFlag,
+});
+export type CompanyListQuery = z.infer<typeof CompanyListQuerySchema>;
 
 export const CompanyDetailSchema = CompanyItemSchema.extend({
+  rowVersion: z.number().int(),
+  excludedReason: z.string().nullable(),
   websiteUrl: z.string().nullable(),
   description: z.string().nullable(),
   technologies: z.array(z.string()),
   fundingStage: z.string().nullable(),
   employeeCount: z.number().int().nullable(),
+  hqRegion: z.string().nullable(),
+  hqCity: z.string().nullable(),
+  enrichedAt: iso.nullable(),
   contacts: z.array(ContactItemSchema),
   provenance: z.array(ProvenanceSchema),
+  /** Homepage facts (ENR-04). */
+  research: CompanyFactsSchema,
 });
 export type CompanyDetail = z.infer<typeof CompanyDetailSchema>;
 
 export const ContactDetailSchema = ContactItemSchema.extend({
+  rowVersion: z.number().int(),
+  firstName: z.string().nullable(),
+  lastName: z.string().nullable(),
+  doNotContactReason: z.string().nullable(),
   linkedinUrl: z.string().nullable(),
   timezone: z.string().nullable(),
-  lawfulBasis: z.string(),
-  source: z.string(),
-  leads: z.array(
-    z.object({
-      id,
-      icpName: z.string(),
-      stage: z.enum(LEAD_STAGES),
-      tier: TierSchema.nullable(),
-      score: z.number().int().nullable(),
-      reasons: z.array(z.string()),
-    }),
-  ),
+  lawfulBasis: z.enum(LAWFUL_BASES),
+  /** With the country's note and whether the country is unknown. */
+  countryPolicy: CountryPolicyEvaluationSchema,
+  /** The address or its domain is on the suppression list (CMP-01): never emailed. */
+  suppressed: z.boolean(),
+  /** The finder's confidence 0-100 when the email was found by a provider (ENR-01). */
+  emailConfidence: z.number().int().nullable(),
+  /** The latest verifier check (ENR-02 AC2). */
+  verification: z
+    .object({ provider: z.string(), checkedAt: iso, subStatus: z.string().nullable() })
+    .nullable(),
+  /** One score card per ICP the contact is a lead for (SCO-02, SCO-03). */
+  leads: z.array(LeadScoreCardSchema),
   provenance: z.array(ProvenanceSchema),
   activity: z.array(z.object({ id, type: z.string(), occurredAt: iso })),
 });
@@ -249,6 +409,7 @@ export const LeadListItemSchema = z.object({
   membersCount: z.number().int(),
   createdAt: iso,
 });
+export type LeadListItem = z.infer<typeof LeadListItemSchema>;
 export const LeadListDetailSchema = LeadListItemSchema.extend({ leads: z.array(LeadItemSchema) });
 export type LeadListDetail = z.infer<typeof LeadListDetailSchema>;
 
@@ -289,6 +450,7 @@ export type IcpOverview = z.infer<typeof IcpOverviewSchema>;
 
 export const CampaignQuerySchema = ListQuerySchema.extend({
   status: z.enum(CAMPAIGN_STATUSES).optional(),
+  project: id.optional(),
 });
 export const CampaignItemSchema = z.object({
   id,
@@ -301,6 +463,11 @@ export const CampaignItemSchema = z.object({
   sent: z.number().int(),
   replies: z.number().int(),
   meetings: z.number().int(),
+  /** Why a Paused campaign is paused (a `CAMPAIGN_PAUSE_REASONS` value; SND-07, ADR-0062). */
+  pausedReason: z.string().nullable().optional(),
+  /** For If-Match on pause and resume (03-api §6). */
+  rowVersion: z.number().int().optional(),
+  createdByUserId: id.nullable().optional(),
   launchedAt: iso.nullable(),
   createdAt: iso,
 });
@@ -315,8 +482,28 @@ export const CampaignDetailSchema = CampaignItemSchema.extend({
       threadMode: z.string(),
       sent: z.number().int(),
       replies: z.number().int(),
+      /** Live leads waiting for this step (SND-08, ADR-0063). */
+      scheduled: z.number().int().optional(),
+      /** Hard bounces only (soft bounces are retried once). */
+      bounced: z.number().int().optional(),
+      unsubscribed: z.number().int().optional(),
     }),
   ),
+  /** Sends due in the next 24 hours, soonest first, at most 50 (SND-08). */
+  upcoming: z
+    .array(
+      z.object({
+        recipientId: id,
+        contactName: z.string().nullable(),
+        company: z.string().nullable(),
+        stepOrder: z.number().int(),
+        sender: z.string().nullable(),
+        at: iso,
+        /** True when no slot is reserved yet: `at` is when the lead becomes due. */
+        estimated: z.boolean(),
+      }),
+    )
+    .optional(),
   recipientStatus: z.record(z.string(), z.number().int()),
   approval: z.object({ status: z.string(), decidedAt: iso.nullable() }).nullable(),
   mailboxes: z.array(z.object({ id, emailAddress: z.string() })),
@@ -344,7 +531,8 @@ export const ConversationDetailSchema = ConversationItemSchema.extend({
     z.object({
       id,
       direction: z.enum(['OUTBOUND', 'INBOUND']),
-      fromEmail: z.string(),
+      /** Null once the message was redacted by an erasure (CMP-04). */
+      fromEmail: z.string().nullable(),
       toEmails: z.array(z.string()),
       subject: z.string().nullable(),
       /** Plain text only: rendered escaped, never as HTML. */
@@ -362,6 +550,48 @@ export const ConversationDetailSchema = ConversationItemSchema.extend({
     .nullable(),
 });
 export type ConversationDetail = z.infer<typeof ConversationDetailSchema>;
+
+export const SentQuerySchema = ListQuerySchema.extend({
+  project: id.optional(),
+  campaign: id.optional(),
+});
+export const SentItemSchema = z.object({
+  id,
+  conversationId: id,
+  subject: z.string().nullable(),
+  toEmails: z.array(z.string()),
+  contact: ContactRefSchema.nullable(),
+  campaign: z.object({ id, name: z.string() }).nullable(),
+  stepOrder: z.number().int().nullable(),
+  mailbox: z.object({ id, emailAddress: z.string() }),
+  sentAt: iso,
+  /**
+   * Recorded as sent after a crash although the provider could not confirm delivery: never
+   * resent (ADR-0023, ADR-0060).
+   */
+  deliveryUnconfirmed: z.boolean(),
+});
+export type SentItem = z.infer<typeof SentItemSchema>;
+
+/** Email sequences of a project's campaigns. Step bodies are not part of this read model. */
+export const SequencesSchema = z.object({
+  data: z.array(
+    z.object({
+      campaign: z.object({ id, name: z.string(), status: z.enum(CAMPAIGN_STATUSES) }),
+      steps: z.array(
+        z.object({
+          id,
+          stepOrder: z.number().int(),
+          type: z.string(),
+          delayDays: z.number().int(),
+          intent: z.string(),
+          subject: z.string().nullable(),
+        }),
+      ),
+    }),
+  ),
+});
+export type Sequences = z.infer<typeof SequencesSchema>;
 
 export const MeetingQuerySchema = z.object({
   when: z.enum(['upcoming', 'past']).default('upcoming'),
@@ -384,16 +614,10 @@ export type MeetingItem = z.infer<typeof MeetingItemSchema>;
 // ------------------------------------------------------------------------------ account
 
 export const IntegrationsSchema = z.object({
-  providers: z.array(
-    z.object({
-      id,
-      provider: z.string(),
-      category: z.string(),
-      status: z.string(),
-      lastUsedAt: iso.nullable(),
-      lastErrorAt: iso.nullable(),
-    }),
-  ),
+  /** BYOK and other provider connections; never credentials (ADR-0044). */
+  providers: z.array(ProviderConnectionSchema),
+  /** Providers that can be connected in this environment. */
+  catalog: z.array(ProviderCatalogEntrySchema),
   mailboxes: z.array(
     z.object({
       id,

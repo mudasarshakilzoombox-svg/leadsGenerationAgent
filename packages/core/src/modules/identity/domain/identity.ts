@@ -117,6 +117,33 @@ export function maskEmail(email: string): string {
   return `${local.slice(0, 1)}***@${domain}`;
 }
 
+/**
+ * First path segments the web app serves itself (auth, public site, app entry, unsubscribe links).
+ * A workspace slug equal to one of them would be shadowed by that page, so slugify suffixes it.
+ */
+export const RESERVED_WORKSPACE_SLUGS: ReadonlySet<string> = new Set([
+  'about',
+  'admin',
+  'api',
+  'app',
+  'contact',
+  'dev',
+  'email',
+  'forgot-password',
+  'healthz',
+  'invitations',
+  'login',
+  'pricing',
+  'privacy',
+  'reset-password',
+  'security',
+  'signup',
+  'terms',
+  'u',
+  'verify-email',
+  'workspaces',
+]);
+
 /** URL-safe workspace slug base from a name. Uniqueness suffixes are added by the service. */
 export function slugify(name: string): string {
   const base = name
@@ -127,5 +154,6 @@ export function slugify(name: string): string {
     .replace(/^-+|-+$/g, '')
     .slice(0, 40)
     .replace(/-+$/g, '');
-  return base || 'workspace';
+  if (!base) return 'workspace';
+  return RESERVED_WORKSPACE_SLUGS.has(base) ? `${base}-workspace` : base;
 }

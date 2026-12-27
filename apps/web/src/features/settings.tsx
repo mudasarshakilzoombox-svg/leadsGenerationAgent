@@ -11,7 +11,7 @@ import {
   MemberSummarySchema,
   type SessionSummary,
   SessionSummarySchema,
-  type WorkspaceSummary,
+  type WorkspaceDetail,
 } from '@lga/contracts';
 import { Button } from '@lga/ui/components/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@lga/ui/components/card';
@@ -54,18 +54,22 @@ import {
   Mail,
   MoreHorizontal,
   RefreshCw,
+  ShieldCheck,
   Trash2,
   UserPlus,
 } from 'lucide-react';
+import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { toast } from 'sonner';
 import { z } from 'zod';
-import { DetailList, PageHeader, StatusBadge } from '@/components/data';
+import { PageHeader, StatusBadge } from '@/components/data';
 import { applyApiError, Field, SubmitButton } from '@/components/forms';
+import { ReauthDialog } from '@/components/reauth-dialog';
+import { ProfileTab } from './profile';
+import { WorkspaceSettings } from './workspace-settings';
 import {
-  ComingSoon,
   ConfirmDialog,
   ErrorPanel,
   LimitReachedPanel,
@@ -75,8 +79,7 @@ import {
 import { api, idempotencyKey } from '@/lib/api/client';
 import { ApiError, errorMessage } from '@/lib/api/errors';
 import { formatDate, formatRelative, humanize, initials } from '@/lib/format';
-import { PHASE } from '@/lib/navigation';
-import { useCan, useWorkspace } from '@/lib/workspace-context';
+import { Can, useCan, useWorkspace } from '@/lib/workspace-context';
 import { hardNavigate } from '@/lib/navigate';
 
 const list = <T extends z.ZodType>(item: T) => z.object({ data: z.array(item) });
@@ -196,71 +199,6 @@ function InviteDialog({
             </DialogFooter>
           </form>
         )}
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-/** Step-up (08-authentication §7): asks for the password, then retries the action. */
-function ReauthDialog({
-  open,
-  onOpenChange,
-  onDone,
-}: {
-  open: boolean;
-  onOpenChange: (o: boolean) => void;
-  onDone: () => void;
-}) {
-  const form = useForm<{ password: string }>({
-    resolver: zodResolver(z.object({ password: z.string().min(1, 'Enter your password.') })),
-    defaultValues: { password: '' },
-  });
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Confirm your password</DialogTitle>
-          <DialogDescription>
-            For your security, confirm your password to continue.
-          </DialogDescription>
-        </DialogHeader>
-        <form
-          method="post"
-          noValidate
-          className="space-y-4"
-          onSubmit={form.handleSubmit(async ({ password }) => {
-            try {
-              await api('/auth/reauthenticate', null, { method: 'POST', body: { password } });
-              form.reset();
-              onOpenChange(false);
-              onDone();
-            } catch (error) {
-              if (error instanceof ApiError && error.status === 401)
-                form.setError('password', { message: error.message });
-              else applyApiError(error);
-            }
-          })}
-        >
-          <Field label="Password" error={form.formState.errors.password?.message}>
-            {(p) => (
-              <Input
-                {...p}
-                type="password"
-                autoComplete="current-password"
-                autoFocus
-                {...form.register('password')}
-              />
-            )}
-          </Field>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-              Cancel
-            </Button>
-            <SubmitButton pending={form.formState.isSubmitting} pendingLabel="Checking…">
-              Confirm
-            </SubmitButton>
-          </DialogFooter>
-        </form>
       </DialogContent>
     </Dialog>
   );
@@ -641,23 +579,42 @@ function describeAgent(ua: string | null): string {
   return `${browser} on ${os}`;
 }
 
+// ------------------------------------------------------------------ compliance link
+
+/** CMP-01/02: the suppression list and country policy live on their own page (ADR-0051). */
+function ComplianceCard() {
+  const { href } = useWorkspace();
+  return (
+    <Card className="mb-6">
+      <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-start gap-3">
+          <ShieldCheck className="mt-0.5 size-5 text-brand" aria-hidden />
+          <div className="space-y-1">
+            <CardTitle className="text-base">Compliance</CardTitle>
+            <CardDescription>
+              Suppression list, and the countries your outreach is allowed to reach.
+            </CardDescription>
+          </div>
+        </div>
+        <Button asChild variant="outline" className="min-h-11 sm:min-h-9">
+          <Link href={href('settings/compliance')}>Open compliance</Link>
+        </Button>
+      </CardHeader>
+    </Card>
+  );
+}
+
 // ------------------------------------------------------------------ page
 
 const TABS = ['workspace', 'team', 'sessions', 'profile'] as const;
 type Tab = (typeof TABS)[number];
 
-export function SettingsView({
-  workspace,
-}: {
-  workspace: WorkspaceSummary & { roleKey: string; permissions: string[] };
-}) {
-  const { user } = useWorkspace();
+export function SettingsView({ workspace }: { workspace: WorkspaceDetail }) {
   const pathname = usePathname();
   const search = useSearchParams();
   const tab = (TABS as readonly string[]).includes(search.get('tab') ?? '')
     ? (search.get('tab') as Tab)
     : 'workspace';
-  const canEdit = workspace.permissions.includes('workspace.settings');
   return (
     <div className="space-y-6">
       <PageHeader title="Settings" description="Workspace details, your team and your account." />
@@ -672,33 +629,10 @@ export function SettingsView({
           <TabsTrigger value="profile">Profile</TabsTrigger>
         </TabsList>
         <TabsContent value="workspace">
-          <Card className="gap-4">
-            <CardHeader className="flex flex-row items-start justify-between gap-2">
-              <div className="space-y-1">
-                <CardTitle className="text-base">{workspace.name}</CardTitle>
-                <CardDescription>Your role: {humanize(workspace.roleKey)}</CardDescription>
-              </div>
-              {canEdit && (
-                <ComingSoon
-                  phase={PHASE.workspaceSettings}
-                  label="Edit settings"
-                  reason="Address, privacy notice, defaults and launch approval."
-                />
-              )}
-            </CardHeader>
-            <CardContent>
-              <DetailList
-                items={[
-                  { label: 'URL', value: `/${workspace.slug}` },
-                  { label: 'Plan', value: humanize(workspace.planKey) },
-                  { label: 'Status', value: <StatusBadge status={workspace.status} /> },
-                  { label: 'Trial ends', value: formatDate(workspace.trialEndsAt) },
-                  { label: 'Default time zone', value: workspace.defaultTimezone },
-                  { label: 'Created', value: formatDate(workspace.createdAt) },
-                ]}
-              />
-            </CardContent>
-          </Card>
+          <Can permission="compliance.manage">
+            <ComplianceCard />
+          </Can>
+          <WorkspaceSettings initial={workspace} />
         </TabsContent>
         <TabsContent value="team">
           <TeamTab />
@@ -707,31 +641,7 @@ export function SettingsView({
           <SessionsTab />
         </TabsContent>
         <TabsContent value="profile">
-          <Card className="gap-4">
-            <CardHeader className="flex flex-row items-start justify-between gap-2">
-              <div className="space-y-1">
-                <CardTitle className="text-base">Your profile</CardTitle>
-                <CardDescription>
-                  {user.emailVerified ? 'Email verified' : 'Email not verified yet'}
-                </CardDescription>
-              </div>
-              <ComingSoon
-                phase={PHASE.profile}
-                label="Edit profile"
-                reason="Name, time zone, password and email change."
-              />
-            </CardHeader>
-            <CardContent>
-              <DetailList
-                items={[
-                  { label: 'Name', value: user.name },
-                  { label: 'Email', value: <span className="break-all">{user.email}</span> },
-                  { label: 'Time zone', value: user.timezone },
-                  { label: 'Language', value: user.locale },
-                ]}
-              />
-            </CardContent>
-          </Card>
+          <ProfileTab />
         </TabsContent>
       </Tabs>
     </div>

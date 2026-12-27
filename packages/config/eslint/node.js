@@ -22,7 +22,36 @@ export function node(tsconfigRootDir) {
               message: 'Use SafeFetch or the provider HTTP client (ADR-0022).',
             },
             { name: 'got', message: 'Use SafeFetch or the provider HTTP client (ADR-0022).' },
+            { name: 'undici', message: 'Use SafeFetch or the provider HTTP client (ADR-0022).' },
+            {
+              name: '@anthropic-ai/sdk',
+              message:
+                'LLM SDKs are imported only by the AiGateway provider adapters (AGENTS.md rule 7).',
+            },
+            {
+              name: 'nodemailer',
+              message:
+                'Mail sockets are opened only by the system mailer and the mailbox adapters (ADR-0053).',
+            },
+            {
+              name: 'imapflow',
+              message:
+                'Mail sockets are opened only by the system mailer and the mailbox adapters (ADR-0053).',
+            },
+            {
+              name: 'openai',
+              message:
+                'LLM SDKs are imported only by the AiGateway provider adapters (AGENTS.md rule 7).',
+            },
           ],
+        },
+      ],
+      'no-restricted-globals': [
+        'error',
+        {
+          name: 'fetch',
+          message:
+            'Use SafeFetch for user-influenced URLs or the provider HTTP client for fixed provider hosts (ADR-0022).',
         },
       ],
     },

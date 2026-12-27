@@ -174,6 +174,8 @@ flowchart LR
 
 **Residual risk:** sanitizer bypasses (mXSS). This is contained by the iframe sandbox (no script execution even if markup slips through).
 
+**As built (P3.6, ADR-0063):** inbound HTML is sanitised server-side with `sanitize-html` and the 07 §7.4 allowlist before it is stored (images moved to `data-lga-src`, only `https:`/`mailto:` links, 512 KB cap); attachments and raw MIME are never stored. Nothing renders inbound HTML yet: the sandboxed `SafeEmailFrame` arrives with the inbox UI in Phase 4.
+
 ---
 
 ### TM-05: Cross-site request forgery (CSRF)
@@ -234,6 +236,8 @@ flowchart LR
 **Verification:** adversarial corpus with a **fake hostile model** in CI (proves the controls hold even if the model fully obeys the attacker) · nightly real-model runs · property tests on action gates (doc 15 §9).
 
 **Residual risk:** subtle persuasion in draft wording that passes lint. Accepted, because a human approves every draft at L1 and L2 requires zero warnings plus sampling.
+
+**As built (P3.6, ADR-0063), scenario 3:** inbound typing is deterministic, with no AI. A message is a bounce only from DSN structure (`multipart/report; report-type=delivery-status`) or a MAILER-DAEMON/postmaster sender; bounce wording in a person's message stays a reply. A heuristic DSN without RFC 3464 structure counts only for a `5.x.x` status without delay wording, and only as a soft bounce, so it never suppresses. An out-of-office pause is clamped to [tomorrow, +30 days] (default +7 days), so a forged "back in 2099" silences a lead for at most 30 days.
 
 ---
 

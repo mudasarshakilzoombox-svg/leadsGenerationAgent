@@ -7,6 +7,12 @@
 - **REST over HTTPS, JSON** (`application/json; charset=utf-8`). Resource-oriented paths, kebab-case (`/campaign-approvals`), camelCase fields.
 - **Base:** `https://app.<domain>/api/v1`. Tenant resources: `/api/v1/workspaces/:workspaceId/...`. Platform admin: `/api/v1/admin/...`. Public: `/u/:token`, `/webhooks/:provider`, `/health/*` (not versioned).
 - **Contracts:** Zod schemas in `packages/contracts/<domain>.ts` define every request body, query, params and response. OpenAPI 3.1 is generated from them (non-production only, at `/api/docs`). The web app imports the same schemas, so no code generation is needed.
+  - *As implemented (P0.5, ADR-0039):* `apps/api/src/openapi/`:
+    - `route-table.ts` reads routes and security facts from the Nest metadata;
+    - `registry.ts` maps each route to its contract schemas;
+    - `document.ts` builds the document with Zod 4's `z.toJSONSchema`.
+    - It is served at `/api/docs` (a Scalar page) and `/api/docs/openapi.json`, and exported to `docs/api/openapi.json`.
+    - A unit test fails when a route is undocumented, and CI fails when the exported file is stale.
 
 ## 2. Data conventions
 
@@ -79,6 +85,8 @@
 - **Filters:** `?filter[status]=ACTIVE&filter[tier]=A,B&filter[createdAt][gte]=…`. Each endpoint declares an allowlisted filter schema. Unknown filters are rejected.
 - **Sort:** `?sort=-score,createdAt`, allowlisted per endpoint and mapped to indexed columns. Values are never interpolated into SQL ([04-database.md](04-database.md) §6).
 - **Search:** `?q=` (max 100 chars) runs trigram search on allowlisted columns with escaped `%`/`_`.
+- *As implemented for the records grids (P2.5, ADR-0049):* filters are flat allowlisted params (`?country=DE&country=FR` or `?country=DE,FR`, at most 50 values each), like the other list endpoints, rather than `filter[x]`. `sort` takes one allowlisted key (`-createdAt`, `createdAt`, `name`, `-name`). The signed cursor carries `{s, k, id}`; a cursor used with another sort returns 400.
+- **Bulk actions (ADR-0049):** `POST …/bulk` with `{action, ids (≤ 500), reason?}` and an `Idempotency-Key`, run synchronously, returning `{action, updated, skipped: [{id, reason}]}`. Ids from another workspace are skipped as `NOT_FOUND`, never revealed. One audit row per call. Selections larger than 500 will need a job with a DB status.
 
 ## 6. Idempotency
 
@@ -89,7 +97,7 @@
 | `POST …/discovery-runs` | Spends provider quota and credits |
 | `POST …/imports` | Creates many records |
 | `POST …/verifications` | Spends credits |
-| `POST …/contacts/:id/enrich`, `POST …/companies/:id/research` | Spends credits |
+| `POST …/contacts/:id/enrich`, `POST …/companies/:id/research` | Spends credits (as implemented, ADR-0050: every enrichment POST, single and bulk, for contacts and companies, requires the key) |
 | `POST …/campaigns/:id/launch`, `…/submit-for-approval`, `POST …/campaign-approvals/:id/approve` | External effects |
 | `POST …/drafts/:id/regenerate`, `POST …/threads/:id/suggest-reply` | Spends credits |
 | `POST …/threads/:id/reply` | Sends an email |
@@ -107,6 +115,9 @@
 
 - Editable aggregates (`business_profiles`, `icps`, `campaigns`, `campaign_steps`, `message_drafts`, `workspaces.settings`) have `row_version int`. GET returns `ETag: W/"<row_version>"`.
 - `PATCH`/`PUT` on them **require** `If-Match` (428 if missing, 412 on mismatch). The update is `UPDATE … SET row_version = row_version + 1 WHERE id = $1 AND workspace_id = $2 AND row_version = $3`.
+- *As implemented for workspaces (P0.4):* `GET`/`PATCH /workspaces/:workspaceId` send the ETag. `PATCH` parses `If-Match` with `parseIfMatch` (`packages/core/src/platform/http/etag.ts`) and updates with `WHERE id = $1 AND row_version = $2`; `workspaces` has no `workspace_id` column.
+- *As implemented for business profiles (P1.1, P1.2):* `GET`/`PATCH /business-profiles/:id` and the `archive`/`unarchive` commands use `If-Match`. Offerings (`/business-profiles/:id/offerings`) are not an aggregate of their own: edits are last-write-wins, and `PUT …/offerings/order` must list every active offering exactly once (422 otherwise).
+- *As implemented for companies and contacts (P2.5, ADR-0049):* `GET /companies/:id` and `/contacts/:id` send the ETag; `PATCH` requires `If-Match` and only writes changed fields.
 - State commands (`launch`, `approve`, `pause`) also accept `If-Match`. A campaign approval stores the `config_hash` (DATABASE_DESIGN.md `campaign_approvals`), so edits after approval are detected.
 
 ## 8. Rate limits
@@ -118,7 +129,7 @@ Enforced by nginx (per IP, coarse) and `ThrottlerGuard` (Valkey, fine-grained). 
 | Auth: login, signup, reset, verify-resend | IP + account | 10/min per IP, 5 failed logins per 15 min per account (progressive delay, [08-authentication.md](08-authentication.md) §5) |
 | General authenticated | user | 300/min |
 | Expensive reads (analytics, search) | workspace | 60/min |
-| Credit-spending commands | workspace | 30/min |
+| Credit-spending commands | workspace | 30/min (as implemented for verification and enrichment requests, scope `enrichment:request`, ADR-0050) |
 | AI preview and regenerate | user | 20/min |
 | Exports | workspace | 10/hour |
 | Webhooks | provider IP | 600/min (nginx) |
@@ -164,6 +175,11 @@ Details and threats are in [14-threat-model.md](14-threat-model.md) TM-08. The o
 | `POST /u/:token` | HMAC token | RFC 8058 one-click. Body `List-Unsubscribe=One-Click` or form button. Idempotent. Always 200 for valid tokens |
 | `GET /health/live` | none | Process up |
 | `GET /health/ready` | none (no details) | DB, Valkey and migrations OK. Details only on the internal port |
+
+**As implemented (P3.5, ADR-0062):**
+- `/u/:token`: `GET` returns the confirmation page (200) or the invalid-link page (400) and changes nothing; `POST` with `List-Unsubscribe=One-Click` (or multipart) records `ONE_CLICK`, the form records `LINK`; a server error returns a 500 page that asks the recipient to reply "unsubscribe". Both are excluded from the `/api/v1` prefix and from the Origin check. Responses carry a script-free CSP, `no-store`, `noindex` and `no-referrer`.
+- Campaign controls (tenant routes): `POST .../campaigns/:id/pause` and `POST .../campaigns/:id/resume` (`campaigns.edit`, If-Match, ETag; resume needs a verified email, returns 422 `LAUNCH_CHECKS_FAILED` with `checks` when the resume checks fail, and 403 for a Member on a `BOUNCE_THRESHOLD` pause), `GET .../campaigns/:id/resume-checks`, `POST .../campaigns/:id/enrollments/stop` (`{enrollmentIds ≤ 500}` → `{updated, skipped}`). Members control only campaigns they created.
+- Admin (`/api/v1/admin`, `PlatformAdminGuard`: Super Admin on an allow-listed IP, denied in staging and production until MFA; anything else is a 404): `GET kill-switches?includeCleared=`, `POST kill-switches` and `DELETE kill-switches/:id` (recent auth), `PATCH workspaces/:id/standing` (recent auth). Every write needs a reason and is audited.
 
 ## 12. Versioning and deprecation
 

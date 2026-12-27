@@ -1,16 +1,49 @@
 import { type DynamicModule, Module } from '@nestjs/common';
 import {
+  AdminModule,
+  AiModule,
   AppConfigModule,
+  BusinessProfileModule,
+  DomainEventsModule,
+  CampaignsModule,
+  CampaignsWorkerModule,
+  IcpModule,
+  IcpWorkerModule,
   DatabaseModule,
   LoggingModule,
+  MaintenanceModule,
   PlatformServicesModule,
   QueueModule,
   RedisModule,
+  WebsiteAnalystModule,
   type WorkerEnv,
+  IntegrationsModule,
+  ComplianceModule,
+  ProspectingModule,
+  DiscoveryWorkerModule,
+  EnrichmentModule,
+  EnrichmentWorkerModule,
+  ScoringModule,
+  ScoringWorkerModule,
+  MailboxesModule,
+  SendingModule,
+  InboxSyncModule,
 } from '@lga/core';
 import { HealthServer } from './health/health-server.js';
 import { WorkerHealthService } from './health/worker-health.service.js';
+import { AiSelftestProcessor } from './processors/ai-selftest.processor.js';
+import { CampaignSchedulerProcessor } from './processors/campaign-scheduler.processor.js';
+import { EmailSendProcessor } from './processors/email-send.processor.js';
+import { InboxProcessor } from './processors/inbox.processor.js';
 import { HeartbeatProcessor } from './processors/heartbeat.processor.js';
+import { MaintenanceProcessor } from './processors/maintenance.processor.js';
+import { DiscoveryProcessor } from './processors/discovery.processor.js';
+import { EnrichmentProcessor } from './processors/enrichment.processor.js';
+import { DraftProcessor } from './processors/draft.processor.js';
+import { IcpProcessor } from './processors/icp.processor.js';
+import { ScoringProcessor } from './processors/scoring.processor.js';
+import { VerificationProcessor } from './processors/verification.processor.js';
+import { WebsiteProcessor } from './processors/website.processor.js';
 import { WorkerRuntime } from './runtime/worker-runtime.js';
 
 @Module({})
@@ -25,9 +58,42 @@ export class WorkerModule {
         RedisModule.forRoot(),
         QueueModule.forRoot(),
         PlatformServicesModule.forRoot(),
+        AiModule.forRoot(),
+        BusinessProfileModule.forRoot(),
+        WebsiteAnalystModule.forRoot(),
+        DomainEventsModule.forRoot(),
+        IcpModule.forRoot(),
+        IntegrationsModule.forRoot(),
+        ProspectingModule.forRoot(),
+        ComplianceModule.forRoot(),
+        IcpWorkerModule.forRoot(),
+        DiscoveryWorkerModule.forRoot(),
+        EnrichmentModule.forRoot(),
+        EnrichmentWorkerModule.forRoot(),
+        ScoringModule.forRoot(),
+        ScoringWorkerModule.forRoot(),
+        MailboxesModule.forRoot(),
+        CampaignsModule.forRoot(),
+        AdminModule.forRoot(),
+        CampaignsWorkerModule.forRoot(),
+        SendingModule.forRoot(),
+        InboxSyncModule.forRoot(),
+        MaintenanceModule.forRoot(),
       ],
       providers: [
         HeartbeatProcessor,
+        AiSelftestProcessor,
+        MaintenanceProcessor,
+        WebsiteProcessor,
+        IcpProcessor,
+        DraftProcessor,
+        DiscoveryProcessor,
+        VerificationProcessor,
+        EnrichmentProcessor,
+        ScoringProcessor,
+        CampaignSchedulerProcessor,
+        EmailSendProcessor,
+        InboxProcessor,
         WorkerRuntime,
         WorkerHealthService,
         ...(options.healthServer === false ? [] : [HealthServer]),

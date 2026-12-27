@@ -2,6 +2,16 @@
 
 > Status: Draft for review · Related: [ADR-0010](adr/ADR-0010-bounded-ai-workflows.md), [05-ai-orchestration.md](05-ai-orchestration.md), threat TM-07 in [14-threat-model.md](14-threat-model.md)
 
+> **As implemented (2026-11-27, [ADR-0037](adr/ADR-0037-ai-gateway-implementation.md)):** `AiActionPipeline` applies PRE-03, PRE-05 (interactive calls), PRE-06, PRE-07, PRE-08 (centrally, to every untrusted block), PRE-09, PRE-10, PRE-11, OUT-01/02 and OUT-12, then the task's `ActionGate` (effects outside its declared set are dropped and recorded as `AIC-ACT` WARN). PRE-04 goes through a `CreditPort`: until the Phase 2 ledger exists, priced tasks are refused. Task-specific checks (PRE-01/02/12/13, OUT-03 to OUT-11, OUT-13 to OUT-16) ship with the tasks that need them. Checks live in `platform/ai/checks/` with unit tests.
+>
+> **P3.5 ([ADR-0062](adr/ADR-0062-compliance-sending.md)):** PRE-03 reads the `kill_switches` table through `KillSwitches.aiBlocked(workspaceId, task)` (scopes `AI_GLOBAL`, `AI_WORKSPACE`, `AI_TASK`; a 5 s cache), next to `AI_DISABLED` and the routing `disabled` flag. The same call blocks a SUSPENDED workspace's tasks except `reply.classify` (the standing part of PRE-02).
+
+> **As implemented (2026-11-29, P1.1, [ADR-0041](adr/ADR-0041-website-analyst.md)):** `website.extract` adds AIC-OUT-03 (cited page ids must be ones we sent: BLOCK) and AIC-OUT-15 (offering names and proof points must appear in the cited page, token overlap ≥ 0.8: WARN and mark unverified) through `PromptModule.outputChecks`, and the AIC-ACT-WEB gate (one effect: write the review state; suspected injection marks everything unverified). The crawler strips hidden text before it reaches the prompt and records `hidden_text_found`. Credits for the analysis are handled by the business-profile module (PRE-04 recorded as "billed by caller").
+
+
+> **As implemented (2026-11-30, P1.3, [ADR-0042](adr/ADR-0042-icp-strategist.md)):** `icp.generate` applies AIC-PRE-12 (hint notes ≤ 500 characters, acceptable-use terms; also checked at the API with a 422), AIC-OUT-03 (offering ids, BLOCK) and AIC-OUT-16 as vocabulary normalisation (unknown values dropped, WARN). **Owner decision:** ICP countries are any country the client chooses; the country-policy part of AIC-OUT-16 does not apply to ICPs (recipient-country rules apply at send time, SendPolicy). AIC-ACT-ICP: the only effect is creating DRAFT ICPs.
+
+> **As implemented (2026-12-12, P3.7, [ADR-0064](adr/ADR-0064-quick-start-lead-refill.md)):** AIC-ACT-DRAFT is unchanged: drafts written by Quick start and lead refill are stored as `NEEDS_REVIEW` and wait for a person. `draft.generate` now stores the AIC-PRE-09 / Stage 4 `injectionSuspected` flag on `message_drafts.injection_suspected`. *Approve all that pass* is a person's click (L1). It approves only drafts with no blocking issue, no warning and no suspected injection; the others stay for one-by-one review.
 ## 1. Principle
 
 > **An LLM may propose. Only deterministic code may decide and act.**
@@ -72,7 +82,7 @@ interface AiCheck<I, O = unknown> {
 |----|-------|-----------|-----------|
 | AIC-OUT-01 | **Schema:** strict Zod parse (unknown keys rejected). One repair attempt allowed (05 §8) | ALL | BLOCK after repair |
 | AIC-OUT-02 | **Enums and ranges:** categories in the allowed enum, confidence 0–1, score adjustment ∈ [−15, +15], counts within limits (≤ 3 ICPs, ≤ 3 facts) | ALL | BLOCK |
-| AIC-OUT-03 | **Referential integrity:** every id in the output (`factIds`, `offeringIds`, `proofPointIds`, `personaIds`) is in the set provided in the input context. No invented ids | `draft.generate`, `reply.suggest`, `icp.generate`, `website.extract` (page ids) | BLOCK |
+| AIC-OUT-03 | **Referential integrity:** every id in the output (`factIds`, `offeringIds`, `proofPointIds`, `personaIds`) is in the set provided in the input context. No invented ids | `draft.generate`, `reply.suggest`, `icp.generate`, `website.extract` (page ids) | BLOCK (`website.extract`: BLOCK after one repair, [ADR-0045](adr/ADR-0045-output-check-repair.md)) |
 | AIC-OUT-04 | **Length limits:** subject ≤ 60 chars (CAM-05). Cold body ≤ 150 words (configurable, max 250). Suggested reply ≤ 200 words. Fact statement ≤ 280 chars. Summary fields per schema | Copy tasks, facts | BLOCK (draft-blocking lint) |
 | AIC-OUT-05 | **Placeholders:** no `{{…}}`, `[Name]`, `<company>`, `INSERT`, `TODO` or unresolved variables remain | Copy tasks | BLOCK |
 | AIC-OUT-06 | **URL allowlist:** every URL in output text must be on the allowlist: the business profile's website domain(s), the workspace or user booking link, and URLs present in the cited facts' `source_url` (only when the step explicitly allows citing). Any other URL, IP literal, shortener or `data:`/`javascript:` scheme is rejected | Copy tasks, facts | BLOCK |
@@ -98,7 +108,7 @@ The action gate is the **only** code that applies effects. Each task has a fixed
 | AIC-ACT-PLAN | `search.plan` | Produce a query plan. The credit and volume **estimate is computed deterministically** from provider counts, not by the model | Running discovery | Required confirmation above the threshold (DISC-02 AC3) |
 | AIC-ACT-RES | `research.extract` | Store facts that passed AIC-OUT-13/14, with `expires_at` | Storing facts without a fetched source. Contact-level personal facts | None (data only). Facts are visible and removable (ENR-04 AC3) |
 | AIC-ACT-SCORE | `score.adjust` (V1) | Adjust score within ±15 (clamped), with a reason shown | Changing disqualification, enrollment or stage | User can override |
-| AIC-ACT-DRAFT | `draft.generate` | Store the draft as **`NEEDS_REVIEW`** (L0/L1). Under L2 (V1), auto-approval only if **all** OUT checks pass with **zero warnings**, `injectionSuspected=false`, the workspace standing is `GOOD`, and the draft isn't in the human sample (first 10 per step + random 10%) | Approving under L0/L1. Sending (sending is only ever done by `SendPolicy` on an `APPROVED` draft) | Approval (APR-01/02) |
+| AIC-ACT-DRAFT | `draft.generate` | Store the draft as **`NEEDS_REVIEW`** (L0/L1); since P3.3 a draft whose only failures are lint-class BLOCKs (OUT-04 to OUT-09) is stored with `has_blocking_issues` and can't be approved until a human edit passes the same lint ([ADR-0058](adr/ADR-0058-copywriter-approval.md) §2). Under L2 (V1), auto-approval only if **all** OUT checks pass with **zero warnings**, `injectionSuspected=false`, the workspace standing is `GOOD`, and the draft isn't in the human sample (first 10 per step + random 10%) | Approving under L0/L1. Sending (sending is only ever done by `SendPolicy` on an `APPROVED` draft) | Approval (APR-01/02) |
 | AIC-ACT-CLS | `reply.classify` | See the table below | Sending anything. Creating contacts. Changing other enrollments | Low confidence (< 0.7) → "Needs review" |
 | AIC-ACT-SUGGEST | `reply.suggest` | Store the suggestion text on the thread | **Sending** (INB-05 AC2). Scheduling meetings | User edits and clicks Send. That send goes through the reduced `SendPolicy` |
 | AIC-ACT-SLOTS | `meeting.suggest-slots` (V1) | AI only **phrases** the message. Slots are computed deterministically from free/busy intervals, working hours and prospect timezone | Choosing times. Creating calendar events | User confirms. Then a deterministic `createEvent` |
@@ -115,6 +125,8 @@ The action gate is the **only** code that applies effects. Each task has a fixed
 | `INTERESTED`, `MEETING_REQUEST`, `QUESTION` | Create a `RESPOND_TO_REPLY` task + offer a suggested reply | Any confidence | Human sends |
 | `REFERRAL` | Extract the name and email into a task. **No contact creation** | — | INB-06 (V1) requires a user action and a lawful-basis prompt |
 | `WRONG_PERSON`, `NOT_NOW`, `AUTO_REPLY`, `OTHER` | Task or label only | — | |
+
+**As built in P3.6 ([ADR-0063](adr/ADR-0063-inbox-sync.md), owner decisions 2026-12-12):** the stop, the out-of-office pause and the unsubscribe happen in inbox sync, deterministically, before any classifier exists. A human reply stops **every live enrollment of the contact** (not only the matched one), even on a new thread. `OUT_OF_OFFICE` is rule-based (auto-reply headers plus phrases in five languages; the same clamp). The deterministic unsubscribe is a reply whose subject is "unsubscribe" (the `List-Unsubscribe` mailto); body phrases such as "remove me" are left to the Phase 4 classifier with the confidence rule above. The classifier may add categories and tasks; it never undoes a stop.
 | `injectionSuspected=true` | Only the deterministic stop + `UNSUBSCRIBE` (fail-safe) are applied. Everything else becomes "Needs review" | — | |
 
 ## 7. Stage 5: audit and telemetry

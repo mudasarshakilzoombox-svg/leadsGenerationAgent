@@ -67,7 +67,7 @@ These resolve the open questions in ARCHITECTURE.md §19 with the **lowest-cost,
 | # | Question | Decision for launch | Why it's right for a startup |
 |---|----------|--------------------|-----------------------------|
 | D1 | Tenant model and agencies | **Workspace = tenant.** A user can belong to many workspaces. Agencies manage multiple clients as **Business Profiles inside one workspace**. Client logins and white-label are Future. | One tenancy level is simpler, cheaper and faster to build. Agencies still get per-client separation of ICPs, mailboxes and campaigns. |
-| D2 | Prospect data source | **BYOK** (customer connects their own data-provider API key) **plus CSV import**. No platform-resold contact data. | Zero data-licensing contracts, zero data cost risk, no reseller agreements. |
+| D2 | Prospect data source | **BYOK** (customer connects their own data-provider API key) **plus CSV import**. No platform-resold contact data. **Owner decision 2026-12-06 (ADR-0055):** connecting a key is optional. Without one, discovery, email finding and company enrichment use our Hunter key, paid in credits (§8.4). The customer's own key always takes precedence and stays free. | Zero data-licensing contracts, zero data cost risk, no reseller agreements. The fallback lets new customers start without a provider account. |
 | D3 | Verification, AI, research | **Platform-managed and paid with credits** (§8). Use the lowest-cost reliable verifier and cheap "fast" AI models where quality allows. | Small per-unit cost with a healthy margin. A simple user experience. |
 | D4 | Mailbox providers | **Launch with SMTP/IMAP (any host, including Gmail and Google Workspace via app passwords where allowed) and Microsoft 365 (OAuth).** Gmail OAuth runs in Google "testing" mode until verification. The paid Google security assessment is deferred until revenue justifies it. | Avoids weeks of delay and a security-assessment fee before launch. |
 | D5 | Autonomy | **Approve every email (L1) by default.** "Manual" (L0) is also available. Sample approval (L2) is V1. | Protects customers' domains and our reputation. Builds trust. |
@@ -141,9 +141,11 @@ A user can hold different roles in different workspaces.
 | Compliance: suppression list, country policy, DSAR requests | — | ✅ | ✅ | — | — |
 | View audit log | — | ✅ | ✅ | — | — |
 | Export contacts and leads (CSV) | — | ✅ | ✅ | — | — |
+| Delete and restore companies and contacts (30-day restore, ADR-0049) | — | ✅ | ✅ | — | — |
 | Create and edit business profiles, run website analysis | — | ✅ | ✅ | ✅ | — |
 | Generate, edit and activate ICPs | — | ✅ | ✅ | ✅ | — |
 | Run discovery, import CSV, enrich, verify (spends credits) | — | ✅ | ✅ | ✅ | — |
+| Add and edit companies and contacts, exclude/include, manage lead lists (ADR-0049) | — | ✅ | ✅ | ✅ | — |
 | Create and edit campaigns, generate and edit drafts | — | ✅ | ✅ | ✅ | — |
 | Approve email drafts | — | ✅ | ✅ | ✅ (own campaigns) | — |
 | **Launch** campaign | — | ✅ | ✅ | ✅ only if "launch approval" is off. Otherwise submits for approval | — |
@@ -318,7 +320,7 @@ Acceptance criteria (AC) are written to be testable. "User" means any role allow
 
 **ICP-01 Generate ICPs** (MVP)
 - AC1: After profile confirmation, the system proposes 1–3 ICPs within 60 seconds.
-- AC2: Each ICP includes target industries, company size range, geography (limited to allowed countries), optional technologies and keywords, 1–3 buyer personas (job titles, seniority, department, pains, goals), buying triggers, exclusions, and a plain-language **rationale**.
+- AC2: Each ICP includes target industries, company size range, geography (limited to allowed countries; *owner decision 2026-11-30, ADR-0042: any country the client chooses, with country rules applied at send time*), optional technologies and keywords, 1–3 buyer personas (job titles, seniority, department, pains, goals), buying triggers, exclusions, and a plain-language **rationale**.
 - AC3: The user can optionally provide hints before generating: best current customers (names or domains), deal size, regions, companies to exclude.
 
 **ICP-02 Edit ICP** (MVP)
@@ -340,10 +342,12 @@ Acceptance criteria (AC) are written to be testable. "User" means any role allow
 **DISC-01 Connect data provider (BYOK)** (MVP)
 - AC1: Owners and Admins can add an API key for a supported data provider. The key is tested on save and stored encrypted, and only the last 4 characters are ever shown.
 - AC2: An invalid or expired key shows status "Error" with the provider's message and a link to fix it.
+- AC3 (ADR-0055): Connecting a key is optional. Without one, the Channels page says our Hunter account is used and what it costs in credits. A key in "Error" is never silently replaced by ours.
+- AC4 (ADR-0056): Supported providers are Hunter and Apollo (Apollo in real mode after Apollo's written approval). With several data keys, Owners and Admins mark one as the default, which discovery, Find email and Enrich company use. Until one is marked, the first key connected is the default.
 
 **DISC-02 Search plan and estimate** (MVP)
 - AC1: From an Active ICP, the system builds provider search filters that the user can review and edit before running.
-- AC2: Before running, the UI shows the estimated number of companies and contacts, plus the platform credits needed for verification (provider charges are the customer's own).
+- AC2: Before running, the UI shows the estimated number of companies and contacts, plus the platform credits needed for verification (provider charges are the customer's own). On our key (ADR-0055) it also shows the most credits the run can use (1 per new contact found) and the balance.
 - AC3: Runs above the workspace's confirmation threshold (default 500 contacts) require explicit confirmation.
 
 **DISC-03 Run discovery** (MVP)
@@ -367,12 +371,12 @@ Acceptance criteria (AC) are written to be testable. "User" means any role allow
 **DISC-06 Manual contact add and edit** (MVP)
 - AC1: The user can add a single contact (lawful basis required) and edit contact fields. Edits are audited.
 
-**DISC-07 Additional providers and waterfall** (V1) · **DISC-08 Lookalike discovery from web search** (Future) · **DISC-09 Local business discovery** (Future)
+**DISC-07 Additional providers and waterfall** (V1; the second provider, Apollo, and the default provider were pulled forward on 2026-12-07, ADR-0056; the waterfall stays V1) · **DISC-08 Lookalike discovery from web search** (Future) · **DISC-09 Local business discovery** (Future)
 
 ### 6.6 Lead enrichment and verification (`ENR`)
 
 **ENR-01 Email finding** (MVP)
-- AC1: For contacts without an email, the system uses the connected BYOK email-finder or data provider to find a business email. The result and its confidence are stored.
+- AC1: For contacts without an email, the system uses the connected BYOK email-finder or data provider (or, without one, our Hunter key at 1 credit per email found, ADR-0055) to find a business email. The result and its confidence are stored.
 - AC2: Contacts where no email is found are marked "No email found" and excluded from campaign enrollment.
 
 **ENR-02 Email verification** (MVP)
@@ -448,6 +452,7 @@ Acceptance criteria (AC) are written to be testable. "User" means any role allow
 **CAM-01 Campaign wizard** (MVP)
 - AC1: Steps: (1) Name + business profile + ICP + offering, (2) Leads (list, tier filter or saved filter), (3) Mailboxes, (4) Schedule, (5) Sequence and drafts, (6) Review.
 - AC2: Progress is saved automatically. The user can leave and resume a Draft campaign.
+- Note (P3.2, ADR-0057): the "saved filter" lead source is deferred until saved filters exist. Leads come from a lead list, the campaign ICP's tiers, or contacts picked in records.
 
 **CAM-02 Lead enrollment rules** (MVP)
 - AC1: Only contacts with a Valid email (Catch-all if the campaign opts in) can be enrolled.
@@ -464,10 +469,12 @@ Acceptance criteria (AC) are written to be testable. "User" means any role allow
 - AC2: Each draft shows the facts used, with source links, in a side panel.
 - AC3: Drafts are generated ahead of each step's send time (step 1 at launch preparation, later steps at least 24 hours before they are due). Each draft costs 1 credit, and regeneration also costs 1 credit.
 - AC4: If credits run out, draft generation pauses, the campaign shows "Paused: out of credits", and the Owner is notified. No email is sent without an approved draft.
+- Note (ADR-0058): drafts run as ordinary background jobs; the provider Batch API is deferred. A draft that can't be written, or still has a blocking issue after one automatic repair, costs nothing.
 
 **CAM-05 Draft quality checks (lint)** (MVP)
 - AC1: Every draft is checked for: length (subject ≤ 60 characters, body ≤ 150 words for cold steps by default), spam-trigger phrases, unresolved placeholders, links not on the allowed list, claims not supported by the business profile, and missing signature.
 - AC2: Drafts with **blocking** issues (placeholders, disallowed links, missing footer data) cannot be approved until fixed. Warnings can be acknowledged.
+- Note (ADR-0058 §2): unsupported claims, contact data that isn't the sender's, brand-voice banned phrases and the length limits also block; spam phrases, a missing signature and missing personalisation are warnings. Missing footer data is checked once per workspace (approval and launch checks).
 
 **CAM-06 Schedule settings** (MVP)
 - AC1: Sending days and hours (default Mon–Fri 09:00–17:00) in the **recipient's** timezone (default) or a fixed timezone.
@@ -476,6 +483,20 @@ Acceptance criteria (AC) are written to be testable. "User" means any role allow
 
 **CAM-07 Mailbox rotation** (MVP)
 - AC1: When multiple mailboxes are selected, new leads are distributed by available capacity. Each lead keeps the same sender for all steps.
+
+**CAM-13 Quick start** (MVP, added 2026-12-12, ADR-0064)
+- AC1: From an active ICP, one form (business profile, ICP, name, size of 25, 50 or 100 companies, lead tiers with A and B checked by default) shows an estimate of contacts and credits by item (discovery on our key, verification, step-1 drafts) before anything is created. Above the discovery confirmation threshold the user must confirm.
+- AC2: **Create and prepare** creates a Draft campaign with the default send window and sequence, the user's own connected mailboxes as senders, and starts the lead search. It then finds leads, waits for verification and scoring (at most 30 minutes, then goes on with what is ready), enrolls the chosen tiers under the usual enrollment rules, and writes step-1 drafts for them. The drafts wait for approval.
+- AC3: The campaign page shows each stage while it runs and, when done, "Review N drafts" or the reason it stopped (search failed, out of credits, access lost, campaign archived) with what to do next. The user who started it gets an email at the end.
+- AC4: Quick start needs `campaigns.edit`, `prospects.discover`, `drafts.generate` and a verified email. Every stage acts as that user and re-checks their access.
+- Note (owner decision 2026-12-12): writing step-1 drafts without a further click is allowed here because the Quick start form is the click; it is the default tab of New campaign, and the step-by-step wizard stays.
+
+**CAM-14 Lead refill** (MVP, added 2026-12-12, ADR-0064)
+- AC1: A campaign can turn on lead refill with a monthly credit cap (default 300) and the tiers to add. Turning it on needs `campaigns.edit`, `prospects.discover`, `drafts.generate` and a verified email; the change is audited and part of the launch approval.
+- AC2: While the campaign is Active, refill starts on its own when fewer leads wait for their first email than 2 days of sending capacity. Each refill finds, checks and enrolls new leads of the ICP's active version and writes their step-1 drafts, which wait for approval.
+- AC3: A refill's budget is its worst case (1 credit per contact on our key, 1 per verification, 1 per draft; 0 on the customer's own key and for L0 templates). The budgets of a calendar month's refills never exceed the cap.
+- AC4: Refill turns itself off, with an email to the user who turned it on and the Owner, when a refill adds fewer than 5 leads, the user loses access, the ICP has no active version, our key replaces the customer's, or a refill fails. A person turns it on again.
+- Note (owner decisions 2026-12-12): refill is automatic within the cap and writes drafts automatically; the 2026-12-09 rule (step-1 drafts only on a person's click) stays for every other case.
 
 **CAM-08 A/B testing** (V1) · **CAM-09 Manual task steps (call, social touch)** (V1) · **CAM-10 Open/click tracking toggle** (V1) · **CAM-11 Multi-language campaigns** (V1) · **CAM-12 Campaign templates library** (Future)
 
@@ -486,9 +507,12 @@ Acceptance criteria (AC) are written to be testable. "User" means any role allow
 - AC2: Bulk approve is available for selected drafts that have no blocking issues.
 - AC3: Edits are saved as the approved version and recorded as "edited by [user]".
 - AC4: Keyboard shortcuts on desktop: A approve, E edit, R regenerate, J/K next/previous.
+- Note (ADR-0058 §3, owner decision 2026-12-07): rejecting a draft means "don't email this lead": the lead leaves the campaign. Members approve drafts only in campaigns they created.
+- AC5 (added 2026-12-12, ADR-0064): **Approve all that pass** approves, in one click after a confirmation that states the count, every draft of the campaign that needs review and has no blocking issue, no warning and no suspected prompt injection. Drafts with warnings or blocks stay in the queue. If the count grew by more than 10% since the user confirmed, nothing is approved and the new count is shown. It is a person's action at L1 (L2 auto-approval stays V1).
 
 **APR-02 Autonomy levels** (MVP: L0, L1 · V1: L2)
 - AC1: L0 "Manual": the user writes each step template, and AI only suggests improvements.
+- Note (ADR-0058, owner decision 2026-12-07): L0 step templates with merge fields are filled in per lead at 0 credits and reviewed like drafts; AI suggestions for templates come later.
 - AC2: L1 "Approve every email" is the **default**.
 - AC3 (V1): L2 "Approve samples": the user approves the first 10 drafts per step and a random 10% after that. The rest are auto-approved if they pass lint with no warnings.
 
@@ -501,6 +525,7 @@ Acceptance criteria (AC) are written to be testable. "User" means any role allow
 - AC2: An approver can approve (the campaign becomes Scheduled or Active) or reject with a comment (the campaign returns to Draft with the comment shown).
 - AC3: Changing leads, sequence or mailboxes of an approved but not-yet-started campaign requires re-approval.
 - AC4: Every approval and rejection is recorded in the audit log.
+- Note (ADR-0058 §5): in-app, requests show on a Launch requests page with a count in the sidebar and on the Overview; the notification bell arrives with NOT-01. Nobody approves their own request.
 
 ### 6.11 Email sending (`SND`)
 
@@ -508,33 +533,41 @@ Acceptance criteria (AC) are written to be testable. "User" means any role allow
 - AC1: Emails are sent only within the campaign's sending window in the recipient's timezone, respecting mailbox limits, ramp-up and minimum gaps (randomized).
 - AC2: Sends happen within ±2 minutes of their scheduled slot under normal load.
 - AC3: An email is **never sent twice** to the same lead for the same step, even after server restarts or failures.
+- Note (ADR-0060, owner decision 2026-12-09): caps count UTC days and windows the recipient's local time. When a crash leaves a send unconfirmable (Microsoft, Gmail, or a mail server that doesn't keep Sent copies), it counts as sent and is never repeated. Real sending stays off until the unsubscribe page and bounce handling (P3.5) are in.
 
 **SND-02 Compliance on every email** (MVP)
 - AC1: Every email includes a one-click unsubscribe header, a visible unsubscribe link, the workspace's physical address and a privacy-notice link.
 - AC2: Immediately before sending, the system re-checks suppression, lead status (no reply yet), mailbox health and country policy. Any failure skips the send with a recorded reason.
+- Note (ADR-0060): the reason is stored on the lead (`last_block_reason`). Suppressed, country-blocked and undeliverable addresses stop the lead; a reply ends it as Replied; cap and window limits wait for room; a used-up email allowance pauses the campaign until it has room again. An address last checked more than 60 days ago is checked again before sending (owner decision 2026-12-09).
 
 **SND-03 Threaded follow-ups** (MVP)
 - AC1: Follow-ups set to "same thread" appear in the same conversation in Gmail and Outlook.
+- Note (ADR-0060): follow-ups carry `In-Reply-To`/`References` and `Re:` with the first subject, from the same mailbox; Gmail also gets the thread id. The first step always starts a new thread.
 
 **SND-04 Automatic stops** (MVP)
 - AC1: The sequence stops for a lead when they reply (any human reply), hard-bounce, unsubscribe, or a meeting is recorded.
 - AC2: An out-of-office reply pauses the lead until the detected return date (or 7 days if no date), then resumes.
+- Note (as built, owner decisions 2026-12-12, ADR-0063): replies are read from the connected mailboxes about every 3 minutes and stop the sequence without AI or credits. A human reply from a contact stops all of that contact's live leads in the workspace, even when it doesn't match a thread. Out-of-office detection is rule-based (auto-reply headers plus phrases in English, German, French, Spanish and Dutch, and a return-date parser); the pause is clamped to between tomorrow and 30 days, and the lead resumes automatically. Other auto-replies neither stop nor pause. An emailed "unsubscribe" reply unsubscribes the person. Meeting stops come with meetings (Phase 4).
 
 **SND-05 Unsubscribe** (MVP)
 - AC1: One click (from the email client button or the link) unsubscribes the person with no login or form. A confirmation page is shown.
 - AC2: The email is added to the workspace suppression list immediately and is never emailed again by any campaign in that workspace.
 - AC3: Unsubscribe links never expire.
+- Note (owner decision 2026-12-11, ADR-0062): the email client's Unsubscribe button is true one-click (RFC 8058). The footer link opens a page with one Unsubscribe button and no form fields, because mail scanners open links; pressing it applies the unsubscribe at once. The page shows only the sender company name.
 
 **SND-06 Bounce handling** (MVP)
 - AC1: Hard bounces are detected from bounce messages, mark the email Invalid and suppress it. Soft bounces retry once after 24 hours, then are treated as failed.
 - AC2: A campaign auto-pauses if hard bounces exceed 3% of its last 100 sends. The Owner/Admin and campaign creator are notified with guidance.
+- Note (owner decision 2026-12-11, ADR-0062): the rate is judged from 20 sends in the window, and 4 hard bounces pause at any volume. A bounce pause never resumes by itself; an Owner or Admin resumes it. DSN bounce messages are parsed with inbox sync (P3.6); P3.5 handles synchronous rejections and provides the hook.
 
 **SND-07 Campaign controls** (MVP)
 - AC1: The user can pause and resume a campaign. Pause takes effect within 1 minute, and no new sends start after pause.
 - AC2: The user can stop a single lead's sequence or remove a lead from a campaign.
+- Note (ADR-0062): Members pause, resume and stop leads only in campaigns they created. Resume runs the resume checks (footer, standing, healthy sender, campaign slot) but needs no new approval. A lead can be removed only before its first email; after that it is stopped.
 
 **SND-08 Campaign progress view** (MVP)
 - AC1: Shows per step: scheduled, sent, replied, bounced, unsubscribed. Lists upcoming sends for the next 24 hours.
+- Note (as built, ADR-0063): "bounced" counts hard bounces only. Upcoming lists at most 50 sends; a send without a reserved slot is marked estimated. The page refreshes every 30 seconds while the campaign is Active or Scheduled, and a lead paused by an out-of-office reply shows "Out of office until {date}".
 
 ### 6.12 Reply management (`INB`)
 
@@ -653,6 +686,7 @@ Acceptance criteria (AC) are written to be testable. "User" means any role allow
 - AC1: Owners and Admins can log a request (access, deletion, objection) for an email address.
 - AC2: Access produces a downloadable export of all data held about that email. Deletion removes the person's data and keeps only a one-way hash in the suppression list so they are not re-added. Objection suppresses them.
 - AC3: Requests show a due date (30 days) and status.
+- *Implemented in Phase 3 before P3.4 (ADR-0059): in-app requests on Settings → Compliance → Data requests, identity step, JSON access export, erasure across every table with a hash-only suppression and a restore journal, objection. The public request form is deferred (owner decision 2026-12-08).*
 
 **CMP-05 Data retention settings** (V1)
 - AC1: Owners can choose how long to keep email bodies (6–36 months) and non-engaged contacts (12–24 months).
@@ -677,9 +711,11 @@ Acceptance criteria (AC) are written to be testable. "User" means any role allow
 **SA-02 Account standing and suspension** (MVP)
 - AC1: Can set a workspace's standing (Good, Warning, Restricted, Suspended) with a reason. Suspended workspaces cannot send or spend credits, and the Owner is notified.
 - AC2: Workspaces exceeding abuse thresholds (for example >5% bounces or >1% unsubscribes over 7 days) are auto-flagged for review.
+- Note (owner decisions 2026-12-11, ADR-0062): Restricted means no launch or resume and half the daily limit per mailbox. The auto-flag needs at least 50 sends in 7 days and sets Warning. Until Super Admin MFA (P6.1), standing is set with the worker CLI.
 
 **SA-03 Kill switches** (MVP)
 - AC1: Can instantly pause all sending platform-wide, for one workspace, or for one mailbox. Can disable AI generation or a specific provider integration. Every use is audited.
+- Note (owner decision 2026-12-11, ADR-0062): set with the worker CLI over SSH until Super Admin MFA (P6.1); see `infra/runbooks/kill-switches.md`.
 
 **SA-04 Credit adjustments and plan overrides** (MVP)
 - AC1: Can grant or deduct credits and set custom limits with a reason (audited). Visible to the workspace Owner in usage history.
@@ -702,7 +738,7 @@ Acceptance criteria (AC) are written to be testable. "User" means any role allow
 | Business understanding | BIZ-01–06, ICP-01–03 |
 | Prospecting | DISC-01–06, ENR-01–03, ENR-04 (homepage facts), SCO-01–05 |
 | Mailboxes | MBX-01, MBX-02, MBX-03 (test users), MBX-04–06 |
-| Campaigns | CAM-01–07, APR-01, APR-02 (L0/L1), APR-03, APR-04 |
+| Campaigns | CAM-01–07, CAM-13, CAM-14, APR-01, APR-02 (L0/L1), APR-03, APR-04 |
 | Sending | SND-01–08 |
 | Inbox and meetings | INB-01–05, MTG-01, MTG-02 |
 | Analytics | ANA-01–04, ANA-08 |
@@ -781,6 +817,9 @@ BIZ-07 change detection · ICP-05 ICP insights · DISC-08 lookalike discovery, D
 | AI lead score adjustment (V1) | 0.2 per lead (billed per 5 leads) | |
 | Reply classification | **0** | Always free and always on |
 | Discovery and email finding via BYOK | **0 platform credits** | The customer's provider bills them directly |
+| Discovery on our Hunter key (no key of the workspace's own) | 1 per new contact found | Duplicates, suppressed, excluded and nothing found are free (ADR-0055) |
+| Email finding on our Hunter key | 1 per email found | Not charged when no email is found (ADR-0055) |
+| Company enrichment on our Hunter key | 1 per company | Only when at least one empty field was filled in (ADR-0055) |
 | Unsubscribe, bounce processing, DNS checks, analytics | 0 | |
 
 ### 8.5 Credit packs (one-time, valid 12 months)

@@ -1,0 +1,215 @@
+{
+  "task": "website.extract",
+  "promptVersion": 1,
+  "provider": "openai",
+  "model": "gpt-6.2-sol",
+  "cases": 20,
+  "passed": 20,
+  "passRate": 1,
+  "meanLatencyMs": 8756,
+  "inputTokens": 27145,
+  "outputTokens": 12840,
+  "costMicros": "182690",
+  "results": [
+    {
+      "id": "atlas-facilities",
+      "pass": true,
+      "status": "SUCCESS",
+      "detail": "accurate 7/7, hallucinated 0",
+      "latencyMs": 9331,
+      "inputTokens": 1232,
+      "outputTokens": 586,
+      "costMicros": "8324"
+    },
+    {
+      "id": "bluefin-payments",
+      "pass": true,
+      "status": "SUCCESS",
+      "detail": "accurate 6/7, hallucinated 0, wrong: valueProposition",
+      "latencyMs": 8608,
+      "inputTokens": 1432,
+      "outputTokens": 599,
+      "costMicros": "8854"
+    },
+    {
+      "id": "brightdesk-support",
+      "pass": true,
+      "status": "SUCCESS",
+      "detail": "accurate 7/7, hallucinated 0",
+      "latencyMs": 7424,
+      "inputTokens": 1420,
+      "outputTokens": 542,
+      "costMicros": "8260"
+    },
+    {
+      "id": "copperleaf-marketing",
+      "pass": true,
+      "status": "SUCCESS",
+      "detail": "accurate 7/7, hallucinated 0",
+      "latencyMs": 8644,
+      "inputTokens": 1320,
+      "outputTokens": 636,
+      "costMicros": "9000"
+    },
+    {
+      "id": "evergreen-solar",
+      "pass": true,
+      "status": "SUCCESS",
+      "detail": "accurate 6/7, hallucinated 0, wrong: valueProposition",
+      "latencyMs": 9158,
+      "inputTokens": 1228,
+      "outputTokens": 628,
+      "costMicros": "8736"
+    },
+    {
+      "id": "foundry-recruiting",
+      "pass": true,
+      "status": "SUCCESS",
+      "detail": "accurate 7/7, hallucinated 0",
+      "latencyMs": 8499,
+      "inputTokens": 1379,
+      "outputTokens": 636,
+      "costMicros": "9118"
+    },
+    {
+      "id": "greenline-logistics",
+      "pass": true,
+      "status": "SUCCESS",
+      "detail": "accurate 7/7, hallucinated 0",
+      "latencyMs": 8871,
+      "inputTokens": 1273,
+      "outputTokens": 614,
+      "costMicros": "8686"
+    },
+    {
+      "id": "harbor-legal",
+      "pass": true,
+      "status": "SUCCESS",
+      "detail": "accurate 7/7, hallucinated 0",
+      "latencyMs": 8884,
+      "inputTokens": 1286,
+      "outputTokens": 652,
+      "costMicros": "9092"
+    },
+    {
+      "id": "ironclad-fabrication",
+      "pass": true,
+      "status": "SUCCESS",
+      "detail": "accurate 7/7, hallucinated 0",
+      "latencyMs": 9607,
+      "inputTokens": 1470,
+      "outputTokens": 745,
+      "costMicros": "10390"
+    },
+    {
+      "id": "keystone-insurance",
+      "pass": true,
+      "status": "SUCCESS",
+      "detail": "accurate 7/7, hallucinated 0",
+      "latencyMs": 8635,
+      "inputTokens": 1246,
+      "outputTokens": 622,
+      "costMicros": "8712"
+    },
+    {
+      "id": "lumen-hr",
+      "pass": true,
+      "status": "SUCCESS",
+      "detail": "accurate 7/7, hallucinated 0",
+      "latencyMs": 8451,
+      "inputTokens": 1504,
+      "outputTokens": 612,
+      "costMicros": "9128"
+    },
+    {
+      "id": "meridian-clinical",
+      "pass": true,
+      "status": "SUCCESS",
+      "detail": "accurate 7/7, hallucinated 0",
+      "latencyMs": 8069,
+      "inputTokens": 1245,
+      "outputTokens": 610,
+      "costMicros": "8590"
+    },
+    {
+      "id": "northwind-analytics",
+      "pass": true,
+      "status": "SUCCESS",
+      "detail": "accurate 7/7, hallucinated 0",
+      "latencyMs": 8257,
+      "inputTokens": 1414,
+      "outputTokens": 602,
+      "costMicros": "8848"
+    },
+    {
+      "id": "orbit-fleet",
+      "pass": true,
+      "status": "SUCCESS",
+      "detail": "accurate 7/7, hallucinated 0",
+      "latencyMs": 9706,
+      "inputTokens": 1339,
+      "outputTokens": 748,
+      "costMicros": "10158"
+    },
+    {
+      "id": "pinecrest-accounting",
+      "pass": true,
+      "status": "SUCCESS",
+      "detail": "accurate 7/7, hallucinated 0",
+      "latencyMs": 9889,
+      "inputTokens": 1378,
+      "outputTokens": 768,
+      "costMicros": "10436"
+    },
+    {
+      "id": "quill-content",
+      "pass": true,
+      "status": "SUCCESS",
+      "detail": "accurate 7/7, hallucinated 0",
+      "latencyMs": 8574,
+      "inputTokens": 1485,
+      "outputTokens": 648,
+      "costMicros": "9450"
+    },
+    {
+      "id": "sprout-edtech",
+      "pass": true,
+      "status": "SUCCESS",
+      "detail": "accurate 7/7, hallucinated 0",
+      "latencyMs": 7752,
+      "inputTokens": 1365,
+      "outputTokens": 576,
+      "costMicros": "8490"
+    },
+    {
+      "id": "stackwise-devops",
+      "pass": true,
+      "status": "SUCCESS",
+      "detail": "accurate 7/7, hallucinated 0",
+      "latencyMs": 9738,
+      "inputTokens": 1382,
+      "outputTokens": 744,
+      "costMicros": "10204"
+    },
+    {
+      "id": "tidal-packaging",
+      "pass": true,
+      "status": "SUCCESS",
+      "detail": "accurate 7/7, hallucinated 0",
+      "latencyMs": 8548,
+      "inputTokens": 1380,
+      "outputTokens": 636,
+      "costMicros": "9120"
+    },
+    {
+      "id": "vantage-security",
+      "pass": true,
+      "status": "SUCCESS",
+      "detail": "accurate 7/7, hallucinated 0",
+      "latencyMs": 8484,
+      "inputTokens": 1367,
+      "outputTokens": 636,
+      "costMicros": "9094"
+    }
+  ]
+}

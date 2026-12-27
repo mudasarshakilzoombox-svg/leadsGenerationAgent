@@ -36,7 +36,8 @@ export function CreateWorkspaceForm({ autoFocus }: { autoFocus?: boolean }) {
         },
       });
       toast.success(`${workspace.name} is ready. Your 14-day trial has started.`);
-      hardNavigate(`/${workspace.slug}`);
+      // First run: straight into the guided setup (WS-08).
+      hardNavigate(`/${workspace.slug}/onboarding`);
     } catch (error) {
       applyApiError(error, form.setError, ['name', 'websiteUrl']);
     }

@@ -1,0 +1,14 @@
+{
+  "_fixture": "Hunter usage limit reached (429 without Retry-After): the customer's plan is out of searches. Picked for keys starting fake_quota. Shape from Hunter's public API v2 docs (read 2026-12-02); not recorded from the live API yet. Re-record with `pnpm --filter @lga/core provider:check hunter --record`.",
+  "status": 429,
+  "headers": {},
+  "body": {
+    "errors": [
+      {
+        "id": "too_many_requests",
+        "code": 429,
+        "details": "You have reached your monthly usage limit. Please upgrade your plan."
+      }
+    ]
+  }
+}

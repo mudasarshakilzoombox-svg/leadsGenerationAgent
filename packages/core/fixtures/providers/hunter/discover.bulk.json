@@ -1,0 +1,916 @@
+{
+  "_fixture": "Hunter POST /v2/discover, 200: 100 companies with many named addresses (drives the >500-contacts confirmation). Picked when the plan's keywords include 'bulk'. Shape from Hunter's public API v2 docs (read 2026-12-02); not recorded from the live API yet. Re-record with `pnpm --filter @lga/core provider:check hunter --record`.",
+  "status": 200,
+  "headers": {},
+  "body": {
+    "data": [
+      {
+        "domain": "bulk-001.test",
+        "organization": "Bulk Company 001",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-002.test",
+        "organization": "Bulk Company 002",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-003.test",
+        "organization": "Bulk Company 003",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-004.test",
+        "organization": "Bulk Company 004",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-005.test",
+        "organization": "Bulk Company 005",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-006.test",
+        "organization": "Bulk Company 006",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-007.test",
+        "organization": "Bulk Company 007",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-008.test",
+        "organization": "Bulk Company 008",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-009.test",
+        "organization": "Bulk Company 009",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-010.test",
+        "organization": "Bulk Company 010",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-011.test",
+        "organization": "Bulk Company 011",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-012.test",
+        "organization": "Bulk Company 012",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-013.test",
+        "organization": "Bulk Company 013",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-014.test",
+        "organization": "Bulk Company 014",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-015.test",
+        "organization": "Bulk Company 015",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-016.test",
+        "organization": "Bulk Company 016",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-017.test",
+        "organization": "Bulk Company 017",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-018.test",
+        "organization": "Bulk Company 018",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-019.test",
+        "organization": "Bulk Company 019",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-020.test",
+        "organization": "Bulk Company 020",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-021.test",
+        "organization": "Bulk Company 021",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-022.test",
+        "organization": "Bulk Company 022",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-023.test",
+        "organization": "Bulk Company 023",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-024.test",
+        "organization": "Bulk Company 024",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-025.test",
+        "organization": "Bulk Company 025",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-026.test",
+        "organization": "Bulk Company 026",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-027.test",
+        "organization": "Bulk Company 027",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-028.test",
+        "organization": "Bulk Company 028",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-029.test",
+        "organization": "Bulk Company 029",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-030.test",
+        "organization": "Bulk Company 030",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-031.test",
+        "organization": "Bulk Company 031",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-032.test",
+        "organization": "Bulk Company 032",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-033.test",
+        "organization": "Bulk Company 033",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-034.test",
+        "organization": "Bulk Company 034",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-035.test",
+        "organization": "Bulk Company 035",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-036.test",
+        "organization": "Bulk Company 036",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-037.test",
+        "organization": "Bulk Company 037",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-038.test",
+        "organization": "Bulk Company 038",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-039.test",
+        "organization": "Bulk Company 039",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-040.test",
+        "organization": "Bulk Company 040",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-041.test",
+        "organization": "Bulk Company 041",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-042.test",
+        "organization": "Bulk Company 042",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-043.test",
+        "organization": "Bulk Company 043",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-044.test",
+        "organization": "Bulk Company 044",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-045.test",
+        "organization": "Bulk Company 045",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-046.test",
+        "organization": "Bulk Company 046",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-047.test",
+        "organization": "Bulk Company 047",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-048.test",
+        "organization": "Bulk Company 048",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-049.test",
+        "organization": "Bulk Company 049",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-050.test",
+        "organization": "Bulk Company 050",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-051.test",
+        "organization": "Bulk Company 051",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-052.test",
+        "organization": "Bulk Company 052",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-053.test",
+        "organization": "Bulk Company 053",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-054.test",
+        "organization": "Bulk Company 054",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-055.test",
+        "organization": "Bulk Company 055",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-056.test",
+        "organization": "Bulk Company 056",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-057.test",
+        "organization": "Bulk Company 057",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-058.test",
+        "organization": "Bulk Company 058",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-059.test",
+        "organization": "Bulk Company 059",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-060.test",
+        "organization": "Bulk Company 060",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-061.test",
+        "organization": "Bulk Company 061",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-062.test",
+        "organization": "Bulk Company 062",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-063.test",
+        "organization": "Bulk Company 063",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-064.test",
+        "organization": "Bulk Company 064",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-065.test",
+        "organization": "Bulk Company 065",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-066.test",
+        "organization": "Bulk Company 066",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-067.test",
+        "organization": "Bulk Company 067",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-068.test",
+        "organization": "Bulk Company 068",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-069.test",
+        "organization": "Bulk Company 069",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-070.test",
+        "organization": "Bulk Company 070",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-071.test",
+        "organization": "Bulk Company 071",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-072.test",
+        "organization": "Bulk Company 072",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-073.test",
+        "organization": "Bulk Company 073",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-074.test",
+        "organization": "Bulk Company 074",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-075.test",
+        "organization": "Bulk Company 075",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-076.test",
+        "organization": "Bulk Company 076",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-077.test",
+        "organization": "Bulk Company 077",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-078.test",
+        "organization": "Bulk Company 078",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-079.test",
+        "organization": "Bulk Company 079",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-080.test",
+        "organization": "Bulk Company 080",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-081.test",
+        "organization": "Bulk Company 081",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-082.test",
+        "organization": "Bulk Company 082",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-083.test",
+        "organization": "Bulk Company 083",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-084.test",
+        "organization": "Bulk Company 084",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-085.test",
+        "organization": "Bulk Company 085",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-086.test",
+        "organization": "Bulk Company 086",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-087.test",
+        "organization": "Bulk Company 087",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-088.test",
+        "organization": "Bulk Company 088",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-089.test",
+        "organization": "Bulk Company 089",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-090.test",
+        "organization": "Bulk Company 090",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-091.test",
+        "organization": "Bulk Company 091",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-092.test",
+        "organization": "Bulk Company 092",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-093.test",
+        "organization": "Bulk Company 093",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-094.test",
+        "organization": "Bulk Company 094",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-095.test",
+        "organization": "Bulk Company 095",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-096.test",
+        "organization": "Bulk Company 096",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-097.test",
+        "organization": "Bulk Company 097",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-098.test",
+        "organization": "Bulk Company 098",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-099.test",
+        "organization": "Bulk Company 099",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      },
+      {
+        "domain": "bulk-100.test",
+        "organization": "Bulk Company 100",
+        "emails_count": {
+          "personal": 25,
+          "generic": 3,
+          "total": 28
+        }
+      }
+    ],
+    "meta": {
+      "results": 5400,
+      "limit": 100,
+      "offset": 0,
+      "params": {},
+      "filters": {}
+    }
+  }
+}

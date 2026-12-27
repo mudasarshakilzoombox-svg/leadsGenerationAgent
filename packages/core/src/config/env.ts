@@ -1,5 +1,7 @@
+import { isIP } from 'node:net';
 import { envBoolean, envPort, parseEnv } from '@lga/shared';
 import { z } from 'zod';
+import { parseActiveKeyring } from '../security/keyring.js';
 
 export const APP_ENVS = ['local', 'test', 'staging', 'production'] as const;
 export type AppEnv = (typeof APP_ENVS)[number];
@@ -24,15 +26,137 @@ const baseShape = {
   DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(50).default(10),
   VALKEY_URL: valkeyUrl,
   INTEGRATIONS_MODE: z.enum(['real', 'fake']).default('fake'),
+  /** AES-256-GCM key ring for credential fields (ADR-0021): JSON `{"1":"<base64 32 bytes>"}`. */
+  APP_ENCRYPTION_KEYS: z.string().min(2).max(8192),
+  APP_ENCRYPTION_ACTIVE_VERSION: z.coerce.number().int().min(1).max(999_999),
+  /** HMAC key ring for unsubscribe links (ADR-0024): JSON `{"1":"<base64 >= 32 bytes>"}`. */
+  UNSUBSCRIBE_TOKEN_KEYS: z.string().min(2).max(8192),
+  UNSUBSCRIBE_TOKEN_ACTIVE_KEY_ID: z.coerce.number().int().min(1).max(999_999),
+  /**
+   * HMAC key for email hashes: suppression checks (api and worker, ADR-0047) and email-keyed
+   * rate limits. Never rotated without a rehash migration (SECURITY.md §6).
+   */
+  EMAIL_HASH_PEPPER: pepper,
+  /**
+   * Private file storage for CSV imports and error reports (ADR-0048): a directory shared by the
+   * api and the worker (the `files` volume in compose). Unset locally = `<repo>/.data/files`.
+   */
+  FILE_STORAGE_DIR: z.string().min(1).optional(),
+  /** AI routing and pricing config files (ADR-0037); default: packages/core/config/*.yaml. */
+  AI_ROUTING_FILE: z.string().min(1).optional(),
+  AI_PRICING_FILE: z.string().min(1).optional(),
+  /** Global AI kill switch (AIC-PRE-03): every AI call fails fast before reaching a provider. */
+  AI_DISABLED: envBoolean.default(false),
+  /** Provider keys. Required in real mode for every provider the routing config names. */
+  ANTHROPIC_API_KEY: z.string().min(1).optional(),
+  OPENAI_API_KEY: z.string().min(1).optional(),
+  /**
+   * Platform email-verifier key (MillionVerifier, ADR-0050), real mode only. Unset = verification
+   * is unavailable in real mode; fake mode never needs it.
+   */
+  VERIFIER_API_KEY: z.string().min(1).optional(),
+  /**
+   * Our own Hunter key (ADR-0055), real mode only: discovery, Find email and Enrich company use it
+   * when a workspace has not connected its own key, and charge credits per result found. Unset =
+   * those features need the workspace's own key, as before.
+   */
+  HUNTER_API_KEY: z.string().min(1).optional(),
+  /**
+   * Microsoft Entra app (api and worker): sign-in with Microsoft (AUTH-03) and Microsoft 365
+   * mailboxes through Graph (MBX-01, ADR-0054). The worker refreshes mailbox tokens with it.
+   * Enabled in real mode when both values are set.
+   */
+  MS_OAUTH_CLIENT_ID: z.string().min(1).optional(),
+  MS_OAUTH_CLIENT_SECRET: z.string().min(1).optional(),
+  /**
+   * Gmail mailboxes (MBX-03, ADR-0054): a Google client separate from sign-in, in testing mode
+   * until Google verification (V1). Enabled in real mode when both values are set.
+   */
+  GMAIL_OAUTH_CLIENT_ID: z.string().min(1).optional(),
+  GMAIL_OAUTH_CLIENT_SECRET: z.string().min(1).optional(),
+  /**
+   * The Google testing-mode test users, comma-separated emails. Only these may connect Gmail
+   * through OAuth; everyone else gets the app-password path (MBX-03 AC1). Empty in fake mode =
+   * everyone.
+   */
+  GMAIL_OAUTH_TEST_USERS: z
+    .string()
+    .max(4000)
+    .default('')
+    .transform((v) =>
+      v
+        .split(',')
+        .map((e) => e.trim().toLowerCase())
+        .filter(Boolean),
+    ),
+  /**
+   * Global outreach-sending switch (SendPolicy SP-02, ADR-0060): `off` stops the scheduler and
+   * blocks every outreach send. Unset = `on` in fake mode and `off` in real mode, so real mail
+   * leaves only after the owner turns it on (owner decision 2026-12-09: after P3.5).
+   */
+  OUTREACH_SENDING: z.enum(['on', 'off']).optional(),
+  /**
+   * Origin of the links domain for unsubscribe links (07 §2, ADR-0015), e.g.
+   * `https://links.example.com`. Unset = APP_ORIGIN (local development).
+   */
+  LINKS_ORIGIN: z.url().optional(),
+  /**
+   * Recursive DNS servers for the sending-domain checks (07 §9), comma-separated IPs. Empty =
+   * the system resolver. Set it when the local resolver drops large UDP answers (some home
+   * routers lose a 2048-bit DKIM key behind a CNAME), e.g. `1.1.1.1,8.8.8.8`.
+   */
+  MAIL_DNS_SERVERS: z
+    .string()
+    .max(500)
+    .default('')
+    .transform((v) =>
+      v
+        .split(',')
+        .map((ip) => ip.trim())
+        .filter(Boolean),
+    )
+    .refine((ips) => ips.every((ip) => isIP(ip) !== 0), 'must be comma-separated IP addresses'),
+  /**
+   * Fake mode only: how long a fake mailbox takes to "submit" a message, half before and half
+   * after it keeps the message in Sent. Widens the crash window for the Gate 3 chaos run
+   * (`infra/scripts/gate3-chaos.mjs`). Ignored in real mode.
+   */
+  FAKE_MAILBOX_LATENCY_MS: z.coerce.number().int().min(0).max(10_000).default(0),
+  /** Error tracking (12-observability §4). Unset = Sentry off. */
+  SENTRY_DSN: z.url().optional(),
+  SENTRY_TRACES_SAMPLE_RATE: z.coerce.number().min(0).max(1).default(0.1),
 };
 
 export const baseServerEnvSchema = z.object(baseShape);
 export type BaseServerEnv = z.output<typeof baseServerEnvSchema>;
 
-function refineServerEnv(
-  env: Pick<BaseServerEnv, 'APP_ENV' | 'INTEGRATIONS_MODE' | 'APP_ORIGIN' | 'LOG_PRETTY'>,
-  ctx: z.RefinementCtx,
-): void {
+/** Key rings must parse, hold valid keys and contain the active id. Messages never echo keys. */
+function refineKeyrings(env: BaseServerEnv, ctx: z.RefinementCtx): void {
+  const rings = [
+    [
+      'APP_ENCRYPTION_KEYS',
+      env.APP_ENCRYPTION_KEYS,
+      env.APP_ENCRYPTION_ACTIVE_VERSION,
+      { exactBytes: 32 },
+    ],
+    [
+      'UNSUBSCRIBE_TOKEN_KEYS',
+      env.UNSUBSCRIBE_TOKEN_KEYS,
+      env.UNSUBSCRIBE_TOKEN_ACTIVE_KEY_ID,
+      { minBytes: 32 },
+    ],
+  ] as const;
+  for (const [name, json, activeId, rules] of rings) {
+    try {
+      parseActiveKeyring(json, activeId, rules);
+    } catch (error) {
+      ctx.addIssue({ code: 'custom', path: [name], message: (error as Error).message });
+    }
+  }
+}
+
+function refineServerEnv(env: BaseServerEnv, ctx: z.RefinementCtx): void {
+  refineKeyrings(env, ctx);
   if (env.APP_ENV !== 'production') return;
   if (env.INTEGRATIONS_MODE === 'fake') {
     ctx.addIssue({
@@ -55,6 +179,20 @@ function refineServerEnv(
       message: 'pretty logs are not allowed when APP_ENV=production (logs must be JSON)',
     });
   }
+  if (env.LINKS_ORIGIN && !env.LINKS_ORIGIN.startsWith('https://')) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['LINKS_ORIGIN'],
+      message: 'must use https:// when APP_ENV=production',
+    });
+  }
+  if (!env.FILE_STORAGE_DIR) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['FILE_STORAGE_DIR'],
+      message: 'is required when APP_ENV=production (the shared files volume, e.g. /data/files)',
+    });
+  }
 }
 
 export const apiEnvSchema = z
@@ -66,10 +204,29 @@ export const apiEnvSchema = z
     TRUST_PROXY: z.string().min(1).default('loopback, linklocal, uniquelocal'),
     /** Session token hash pepper (ADR-0007). Rotating it signs everyone out. */
     SESSION_PEPPER: pepper,
-    /** HMAC key for email-keyed rate limits and suppression hashes. */
-    EMAIL_HASH_PEPPER: pepper,
     /** Cloudflare Turnstile server secret. Required with INTEGRATIONS_MODE=real. */
     TURNSTILE_SECRET_KEY: z.string().min(1).optional(),
+    /**
+     * Sign-in with Google (AUTH-03): OIDC client credentials. Enabled in real mode when both values
+     * are set; fake mode always enables a built-in fake provider. Microsoft's app is shared with
+     * mailboxes, so `MS_OAUTH_*` is in the shared shape.
+     */
+    GOOGLE_OAUTH_CLIENT_ID: z.string().min(1).optional(),
+    GOOGLE_OAUTH_CLIENT_SECRET: z.string().min(1).optional(),
+    /**
+     * Client IPs allowed to open /admin/queues (Bull Board), comma-separated (08-authentication
+     * §10). Empty means nobody: the dashboard is denied by default.
+     */
+    ADMIN_IP_ALLOWLIST: z
+      .string()
+      .max(2000)
+      .default('')
+      .transform((v) =>
+        v
+          .split(',')
+          .map((ip) => ip.trim())
+          .filter(Boolean),
+      ),
   })
   .superRefine((env, ctx) => {
     refineServerEnv(env, ctx);
@@ -121,6 +278,18 @@ export function loadWorkerEnv(source: Record<string, string | undefined> = proce
 }
 
 /** Whether error details (e.g. failed health-check reasons) may be shown to clients. */
+/** Whether outreach email may be sent at all (SP-02 global switch, ADR-0060). */
+export function outreachSendingEnabled(
+  env: Pick<BaseServerEnv, 'OUTREACH_SENDING' | 'INTEGRATIONS_MODE'>,
+): boolean {
+  return (env.OUTREACH_SENDING ?? (env.INTEGRATIONS_MODE === 'fake' ? 'on' : 'off')) === 'on';
+}
+
+/** The origin unsubscribe links point at: the links domain, or the app origin locally. */
+export function linksOrigin(env: Pick<BaseServerEnv, 'LINKS_ORIGIN' | 'APP_ORIGIN'>): string {
+  return (env.LINKS_ORIGIN ?? env.APP_ORIGIN).replace(/\/+$/, '');
+}
+
 export function exposeErrorDetails(env: Pick<BaseServerEnv, 'APP_ENV'>): boolean {
   return env.APP_ENV !== 'production';
 }

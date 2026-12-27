@@ -39,6 +39,7 @@ Rules:
 - Guards are registered **globally** in that order. `SessionGuard` is default-deny: a route without `@Public()` requires a valid session. CI fails if a controller method has neither `@Public()` nor a permission decorator (custom lint rule `lga/require-authz-decorator`).
 - `TenantGuard` runs only on routes whose path contains `:workspaceId`. For those routes `@RequirePermission()` is **mandatory**.
 - Body limits: JSON 1 MB globally. CSV uploads stream through `/files` (20 MB hard limit, see [03-api.md](03-api.md) §9).
+- Keep-alive: the API's HTTP server keeps idle connections for 65 s (`headersTimeout` 66 s), longer than nginx's upstream keep-alive (60 s) and the local Next.js rewrite proxy. With Node's 5 s default, a request reused on a socket the API was closing failed with ECONNRESET before reaching the API (`apps/api/src/main.ts`).
 
 ## 3. RequestContext
 
@@ -156,9 +157,9 @@ class DomainError extends Error {
 |-------|---------------------|
 | Runtime | `NODE_ENV`, `APP_ENV` (`local`/`staging`/`production`), `APP_ORIGIN`, `LINKS_ORIGIN`, `RELEASE` |
 | Data | `DATABASE_URL` (app role), `DATABASE_MIGRATOR_URL` (migrate container only), `VALKEY_URL` |
-| Crypto | `APP_ENCRYPTION_KEYS` (JSON `{version: base64}`), `APP_ENCRYPTION_ACTIVE_VERSION`, `EMAIL_HASH_PEPPER`, `UNSUBSCRIBE_TOKEN_KEYS`, `SESSION_PEPPER` |
-| AI | `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `AI_ROUTING_FILE` |
-| Providers | `VERIFIER_API_KEY`, `SEARCH_API_KEY`, `MS_OAUTH_CLIENT_ID/SECRET`, `GOOGLE_OAUTH_CLIENT_ID/SECRET`, `PAYMENT_PROVIDER`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `SES_*` or `RESEND_API_KEY` |
+| Crypto | `APP_ENCRYPTION_KEYS` (JSON `{version: base64}`), `APP_ENCRYPTION_ACTIVE_VERSION`, `EMAIL_HASH_PEPPER`, `UNSUBSCRIBE_TOKEN_KEYS`, `UNSUBSCRIBE_TOKEN_ACTIVE_KEY_ID`, `SESSION_PEPPER` |
+| AI | `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` (required in real mode for every routed provider), `AI_ROUTING_FILE`, `AI_PRICING_FILE` (default `packages/core/config/*.yaml`), `AI_DISABLED` (global kill switch) |
+| Providers | `VERIFIER_API_KEY` (platform MillionVerifier key, worker; optional, unset in fake mode, ADR-0050), `SEARCH_API_KEY`, `GOOGLE_OAUTH_CLIENT_ID/SECRET` (sign-in, API only; a provider is enabled when both are set), `MS_OAUTH_CLIENT_ID/SECRET` (sign-in and, since P3.1b, Microsoft 365 mailboxes through the same Entra app; read by api and worker, which refreshes tokens, ADR-0054), `GMAIL_OAUTH_CLIENT_ID`, `GMAIL_OAUTH_CLIENT_SECRET` (the separate Gmail mailbox client, api and worker) and `GMAIL_OAUTH_TEST_USERS` (comma-separated, lowercased allowlist; empty allows everyone, ADR-0054 §1), `PAYMENT_PROVIDER`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `SES_*` or `RESEND_API_KEY` |
 | Storage | `S3_ENDPOINT`, `S3_BUCKET_FILES`, `S3_ACCESS_KEY_ID/SECRET` |
 | Observability | `SENTRY_DSN`, `LOG_LEVEL` |
 | Modes | `INTEGRATIONS_MODE` (`real`/`fake`), `ADMIN_IP_ALLOWLIST` |

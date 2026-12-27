@@ -1,0 +1,88 @@
+{
+  "_fixture": "Apollo POST /api/v1/mixed_people/api_search, 200 (free, no emails). {{domain}} is the searched domain, so ids are distinct per company. One person without an email must not be revealed. Shape from Apollo's public API docs (read 2026-12-07); not recorded from the live API yet. Re-record with `pnpm --filter @lga/core provider:check apollo --record` once real mode is approved (ADR-0056).",
+  "status": 200,
+  "headers": {},
+  "body": {
+    "total_entries": 6,
+    "people": [
+      {
+        "id": "{{domain}}#1",
+        "first_name": "Maya",
+        "last_name_obfuscated": "C***",
+        "title": "VP of Sales",
+        "seniority": "vp",
+        "departments": ["master_sales"],
+        "has_email": true,
+        "organization": {
+          "name": "Fixture Org",
+          "has_industry": true
+        }
+      },
+      {
+        "id": "{{domain}}#2",
+        "first_name": "Daniel",
+        "last_name_obfuscated": "O***",
+        "title": "Head of Customer Support",
+        "seniority": "head",
+        "departments": ["master_support"],
+        "has_email": true,
+        "organization": {
+          "name": "Fixture Org",
+          "has_industry": true
+        }
+      },
+      {
+        "id": "{{domain}}#3",
+        "first_name": "Priya",
+        "last_name_obfuscated": "N***",
+        "title": "Marketing Manager",
+        "seniority": "manager",
+        "departments": ["master_marketing"],
+        "has_email": true,
+        "organization": {
+          "name": "Fixture Org",
+          "has_industry": true
+        }
+      },
+      {
+        "id": "{{domain}}#4",
+        "first_name": "Tom",
+        "last_name_obfuscated": "B***",
+        "title": "Office Coordinator",
+        "seniority": "entry",
+        "departments": ["master_operations"],
+        "has_email": false,
+        "organization": {
+          "name": "Fixture Org",
+          "has_industry": true
+        }
+      },
+      {
+        "id": "{{domain}}#5",
+        "first_name": "Lena",
+        "last_name_obfuscated": "V***",
+        "title": "Chief Financial Officer",
+        "seniority": "c_suite",
+        "departments": ["master_finance"],
+        "has_email": true,
+        "organization": {
+          "name": "Fixture Org",
+          "has_industry": true
+        }
+      },
+      {
+        "id": "{{domain}}#6",
+        "first_name": "Sam",
+        "last_name_obfuscated": "O***",
+        "title": "Engineer",
+        "seniority": "senior",
+        "departments": ["master_engineering_technical"],
+        "has_email": true,
+        "organization": {
+          "name": "Fixture Org",
+          "has_industry": true
+        }
+      }
+    ]
+  }
+}

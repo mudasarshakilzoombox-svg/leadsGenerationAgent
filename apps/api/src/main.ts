@@ -14,6 +14,13 @@ async function bootstrap(): Promise<void> {
     bodyParser: false,
   });
   configureApp(app, env);
+  // nginx keeps idle upstream connections for 60 s (and the local Next.js rewrite proxy reuses
+  // them too), but Node closes an idle socket after 5 s. A request written to a socket the API is
+  // closing fails with ECONNRESET (a 502 or 500 the API never sees), so stay open longer than any
+  // proxy in front of us. headersTimeout must exceed keepAliveTimeout.
+  const server = app.getHttpServer();
+  server.keepAliveTimeout = 65_000;
+  server.headersTimeout = 66_000;
   await app.listen(env.API_PORT, env.API_HOST);
   app.get(Logger).log(`API listening on http://${env.API_HOST}:${env.API_PORT}`, 'Bootstrap');
 }

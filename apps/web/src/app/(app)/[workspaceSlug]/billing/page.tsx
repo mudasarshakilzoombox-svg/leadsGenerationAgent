@@ -1,4 +1,4 @@
-import { BillingSchema } from '@lga/contracts';
+import { BillingSchema, CreditBalanceSchema, CreditHistoryPageSchema } from '@lga/contracts';
 import type { Metadata } from 'next';
 import { BillingView } from '@/features/account';
 import { serverApi, wsPath } from '@/lib/api/server';
@@ -12,6 +12,11 @@ export default async function BillingPage({
   params: Promise<{ workspaceSlug: string }>;
 }) {
   const { membership } = await loadWorkspace(params);
-  const data = await serverApi(wsPath(membership.workspace.id, 'billing'), BillingSchema);
-  return <BillingView data={data} />;
+  const id = membership.workspace.id;
+  const [data, credits, history] = await Promise.all([
+    serverApi(wsPath(id, 'billing'), BillingSchema),
+    serverApi(wsPath(id, 'billing/credits'), CreditBalanceSchema),
+    serverApi(wsPath(id, 'billing/credits/history?limit=25'), CreditHistoryPageSchema),
+  ]);
+  return <BillingView data={data} credits={credits} history={history} />;
 }

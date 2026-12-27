@@ -1,0 +1,22 @@
+{
+  "_fixture": "GET /gmail/v1/users/me/history (startHistoryId 777000 in tests). Google OAuth 2.0 and Gmail API v1; shape from Google's public docs (read 2026-12-12), not recorded from the live API yet. One message added to the inbox.",
+  "status": 200,
+  "headers": {},
+  "body": {
+    "history": [
+      {
+        "id": "777001",
+        "messagesAdded": [
+          {
+            "message": {
+              "id": "gm-inbound-1",
+              "threadId": "gt-inbound-1",
+              "labelIds": ["INBOX", "UNREAD"]
+            }
+          }
+        ]
+      }
+    ],
+    "historyId": "777010"
+  }
+}

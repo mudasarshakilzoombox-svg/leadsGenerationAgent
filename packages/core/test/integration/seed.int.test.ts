@@ -54,17 +54,26 @@ describe('development seed', () => {
     // Northwind turned launch approval off, so its Members could launch; Mia is an Admin there anyway.
     expect(acme.can('campaigns.launch')).toBe(false);
 
-    const acmeContacts = await acme.db.contact.findMany({
-      where: { deletedAt: null },
-      select: { id: true },
-    });
-    expect(acmeContacts.map((c) => c.id).sort()).toEqual(
-      [SEED.contacts.jane, SEED.contacts.john, SEED.contacts.ana].sort(),
+    // The dev database also holds contacts added by using the app (discovery, imports, e2e runs),
+    // so check the seeded ones: each workspace sees its own and never the other's.
+    const acmeIds = new Set(
+      (await acme.db.contact.findMany({ where: { deletedAt: null }, select: { id: true } })).map(
+        (c) => c.id,
+      ),
     );
-    const northwindContacts = await northwind.db.contact.findMany({ select: { id: true } });
-    expect(northwindContacts.map((c) => c.id).sort()).toEqual(
-      [SEED.contacts.sam, SEED.contacts.janeNorthwind].sort(),
+    const northwindIds = new Set(
+      (await northwind.db.contact.findMany({ select: { id: true } })).map((c) => c.id),
     );
+    const acmeSeeded = [SEED.contacts.jane, SEED.contacts.john, SEED.contacts.ana];
+    const northwindSeeded = [SEED.contacts.sam, SEED.contacts.janeNorthwind];
+    for (const id of acmeSeeded) {
+      expect(acmeIds.has(id)).toBe(true);
+      expect(northwindIds.has(id)).toBe(false);
+    }
+    for (const id of northwindSeeded) {
+      expect(northwindIds.has(id)).toBe(true);
+      expect(acmeIds.has(id)).toBe(false);
+    }
 
     // The same email exists in both workspaces as two separate contacts.
     expect(await northwind.db.contact.findUnique({ where: { id: SEED.contacts.jane } })).toBeNull();

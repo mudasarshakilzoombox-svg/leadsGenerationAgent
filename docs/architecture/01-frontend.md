@@ -2,6 +2,12 @@
 
 
 > **Implemented (2026-11-27, ADR-0035):** app shell, auth pages, 13 workspace sections (flat routes matching the sidebar), the admin shell and shared state, data, form and chart components. shadcn primitives live in `packages/ui`; composites in `apps/web/src/components`. `next-intl` and TanStack Table are deferred.
+
+> **Public site (2026-12-10, ADR-0061):** a `(marketing)` route group (`/`, `/pricing`, `/about`, `/contact`, `/privacy`, `/terms`, `/security`) with its own header and footer in `src/components/site/`, indexed only when `APP_ENV=production`. `/app` is the entry after sign-in (`homePath` or `/login`). Motion is CSS keyframes in `components/site/site.css` (start-only keyframes, all off under reduced motion, pause controls on the timed demos). The auth pages use a split layout with an animated product panel on wide screens.
+>
+> **Navigation (2026-11-27, ADR-0036):** project-scoped, Explee-style shell. A project switcher (business profile, `lga_project_<workspaceId>` cookie), the project's campaigns in the sidebar, Leads / Mailbox (Inbox, Sent, Meetings) / Setup (Project docs, Channels, Email sequences) groups, a collapsible icon rail, a project dashboard with Performance cards and a floating "Get started" checklist. Routes are unchanged except the new `/sent` and `/sequences`.
+
+> **Guided setup (P1.4, ADR-0043):** `/[workspace]/onboarding` walks a new user from the website to an active ICP in four steps (website, review the business, review ICPs, activate). The step comes from `GET /workspaces/:id/onboarding` (derived, so it resumes). New workspaces, the WS-08 checklist, the next-step banner, the empty project switcher and the empty Project docs / Businesses states all lead into it.
 > Status: Draft for review · Related: [ADR-0003](adr/ADR-0003-nextjs-presentation-layer.md), [ADR-0028](adr/ADR-0028-polling-first-realtime.md), PRD §9–10
 
 ## 1. Goals and constraints
@@ -154,7 +160,7 @@ sequenceDiagram
 | `ErrorPanel` | `title, message, requestId, onRetry` | Page and widget failures (widget-isolated via error boundaries) |
 | `PermissionPanel` | `admins[]` | 403 |
 | `LimitReachedPanel` | `limitKey, used, limit, isOwner` | Plan and credit limits |
-| `Milestone` | `kind` | First ICP, first launch, first meeting (shown once, tracked server-side) |
+| `Milestone` | `kind` | First ICP, first launch, first meeting (shown once, tracked server-side). As implemented (P1.4, ADR-0043): `MilestoneCard`/`Milestones` in `components/milestone.tsx`; the card POSTs `milestones/:key/seen` when shown |
 | `ConfirmDialog` | `consequence, typedConfirmation?` | Destructive actions. Default focus on Cancel |
 
 A Storybook-free approach saves setup time: each component has a `*.test.tsx` rendering every state, and a `/dev/states` page (development builds only) shows all states for visual review.
@@ -211,4 +217,5 @@ Checked in CI with `@next/bundle-analyzer` size thresholds and a Lighthouse CI r
 - **Unit/component:** Vitest + Testing Library, rendering every state per component.
 - **Accessibility:** `@axe-core/playwright` on each main page, failing on serious or critical issues.
 - **E2E:** Playwright journeys J1/J2 (PRD §5) on `Desktop Chrome` and `Pixel 7` / `iPhone 14` viewports, against the API with fake providers.
+- *As implemented (P0.5, ADR-0039):* `apps/web/e2e/` with `apps/web/playwright.config.ts`. A setup project signs the seeded Owner in once (the API limits sign-ins to 10 per minute per IP). The auth, dashboard and a11y specs run on `desktop-chrome`, `pixel-7` and `iphone-14`; all three use Chromium, and iPhone 14 is a viewport and touch emulation. Every test fails on console errors (unless it lists an expected one) and on horizontal overflow. axe uses WCAG 2.1 A/AA tags. Status-badge text uses the `--*-text` tokens for AA contrast.
 - **Visual sanity:** screenshots of `/dev/states` at 360, 768 and 1280 px, attached to the PR (no paid visual-diff service).

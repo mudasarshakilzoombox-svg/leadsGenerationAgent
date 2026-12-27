@@ -1,0 +1,8 @@
+{
+  "_fixture": "Provider outage (503). Shape from Apollo's public API docs (read 2026-12-07); not recorded from the live API yet. Re-record with `pnpm --filter @lga/core provider:check apollo --record` once real mode is approved (ADR-0056).",
+  "status": 503,
+  "headers": {},
+  "body": {
+    "error": "Service temporarily unavailable. Please try again later."
+  }
+}

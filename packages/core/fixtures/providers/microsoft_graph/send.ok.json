@@ -1,0 +1,6 @@
+{
+  "_fixture": "POST /v1.0/me/sendMail with a base64 MIME body (Content-Type text/plain). Microsoft identity platform and Graph v1.0; shape from Microsoft's public docs (read 2026-12-10), not recorded from the live API yet. Graph answers 202 Accepted with an empty body.",
+  "status": 202,
+  "headers": {},
+  "body": null
+}

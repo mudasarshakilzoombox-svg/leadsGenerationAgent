@@ -12,6 +12,7 @@ export const WORKSPACE_PERMISSIONS = [
   'workspace.delete',
   'workspace.transfer_ownership',
   'billing.manage',
+  'onboarding.dismiss',
   'members.manage',
   'workspace.settings',
   'integrations.manage',
@@ -21,6 +22,8 @@ export const WORKSPACE_PERMISSIONS = [
   'compliance.manage',
   'audit.view',
   'contacts.export',
+  'contacts.delete',
+  'contacts.edit',
   'business.edit',
   'icp.edit',
   'prospects.discover',
@@ -48,6 +51,8 @@ const OWNER_ONLY: readonly WorkspacePermission[] = [
   'workspace.delete',
   'workspace.transfer_ownership',
   'billing.manage',
+  // PRD WS-08 AC2: only the Owner dismisses the setup checklist for everyone.
+  'onboarding.dismiss',
 ];
 
 /** Granted to Members only when the workspace's `launchRequiresApproval` is OFF. */
@@ -62,6 +67,8 @@ const ADMIN_ONLY: readonly WorkspacePermission[] = [
   'compliance.manage',
   'audit.view',
   'contacts.export',
+  // Owner decision 2026-12-03 (ADR-0049): Members add and edit records; Admins delete them.
+  'contacts.delete',
   'campaigns.approve_launch',
 ];
 

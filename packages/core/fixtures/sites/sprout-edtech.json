@@ -1,0 +1,152 @@
+{
+  "slug": "sprout-edtech",
+  "name": "Sprout Learning",
+  "sitemap": true,
+  "pages": [
+    {
+      "path": "/",
+      "title": "Sprout Learning | The learning platform for primary schools",
+      "description": "Sprout Learning is a learning platform for primary schools with lessons, assessments and progress reports for teachers.",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "The learning platform for primary schools",
+          "paragraphs": [
+            "Sprout Learning gives primary school teachers ready-made lessons, quick assessments and progress reports for every pupil."
+          ]
+        },
+        {
+          "level": 2,
+          "heading": "Sectors we serve",
+          "bullets": ["Primary schools", "School districts", "Academy trusts"]
+        },
+        {
+          "level": 2,
+          "heading": "Who we serve",
+          "bullets": ["Primary school teachers", "Head teachers", "School district leaders"]
+        },
+        {
+          "level": 2,
+          "heading": "Why choose Sprout Learning",
+          "bullets": [
+            "Curriculum-aligned lessons",
+            "Marks assessments automatically",
+            "Progress reports parents understand"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/platform",
+      "nav": "Platform",
+      "title": "Platform | Sprout Learning",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Platform",
+          "paragraphs": ["Sprout Learning products at a glance."]
+        },
+        {
+          "level": 2,
+          "heading": "Lesson Library",
+          "paragraphs": ["3,000 curriculum-aligned lessons in maths, reading and science."],
+          "bullets": ["Maths, reading and science", "Printable worksheets"]
+        },
+        {
+          "level": 2,
+          "heading": "Quick Assessments",
+          "paragraphs": ["Five minute quizzes marked automatically."],
+          "bullets": ["Automatic marking"]
+        },
+        {
+          "level": 2,
+          "heading": "Progress Reports",
+          "paragraphs": ["Pupil and class reports for teachers and parents."],
+          "bullets": ["Parent reports", "Class heatmaps"]
+        }
+      ]
+    },
+    {
+      "path": "/about",
+      "nav": "About",
+      "title": "About | Sprout Learning",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "About Sprout Learning",
+          "paragraphs": [
+            "Founded by two teachers in 2017.",
+            "Based in Melbourne with schools in Australia and the UK."
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/customers",
+      "nav": "Customers",
+      "title": "Customers | Sprout Learning",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Customer results",
+          "paragraphs": ["What teams achieve with Sprout Learning."]
+        },
+        {
+          "level": 2,
+          "heading": "Results",
+          "bullets": [
+            "Used in 4,200 schools",
+            "Teachers save 3 hours of marking per week",
+            "Reading scores up 12% in a 2025 district trial"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/pricing",
+      "nav": "Pricing",
+      "title": "Pricing | Sprout Learning",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Pricing",
+          "paragraphs": ["Annual licence per school, priced by the number of pupils."],
+          "bullets": [
+            "Small school: up to 200 pupils",
+            "Large school: over 200 pupils",
+            "District plans on request"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/contact",
+      "nav": "Contact",
+      "title": "Contact | Sprout Learning",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Contact us",
+          "paragraphs": ["Talk to the Sprout Learning team. We reply within one business day."]
+        }
+      ]
+    }
+  ],
+  "expected": {
+    "summaryKeywords": ["learning", "primary schools", "teachers"],
+    "valuePropositionKeywords": ["lessons"],
+    "offerings": ["Lesson Library", "Quick Assessments", "Progress Reports"],
+    "industriesServed": ["Primary schools", "School districts", "Academy trusts"],
+    "targetMarkets": ["Primary school teachers", "Head teachers", "School district leaders"],
+    "differentiators": [
+      "Curriculum-aligned lessons",
+      "Marks assessments automatically",
+      "Progress reports parents understand"
+    ],
+    "proofPoints": [
+      "Used in 4,200 schools",
+      "Teachers save 3 hours of marking per week",
+      "Reading scores up 12% in a 2025 district trial"
+    ]
+  }
+}

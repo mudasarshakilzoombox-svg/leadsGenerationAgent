@@ -10,6 +10,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@lga/ui/components/dialog';
+import { Input } from '@lga/ui/components/input';
+import { Label } from '@lga/ui/components/label';
 import { Skeleton, Tooltip, TooltipContent, TooltipTrigger } from '@lga/ui/components/misc';
 import { cn } from '@lga/ui/lib/utils';
 import {
@@ -22,7 +24,7 @@ import {
   ShieldAlert,
   WifiOff,
 } from 'lucide-react';
-import { type ComponentProps, type ReactNode, useState, useSyncExternalStore } from 'react';
+import { type ComponentProps, type ReactNode, useId, useState, useSyncExternalStore } from 'react';
 
 // ------------------------------------------------------------------ empty
 
@@ -88,7 +90,8 @@ export function ErrorPanel({
         className,
       )}
     >
-      <div className="flex items-center gap-2 font-medium text-destructive">
+      {/* text-destructive-text: 4.5:1 on the tinted background (text-destructive is 4.2:1). */}
+      <div className="flex items-center gap-2 font-medium text-destructive-text">
         <AlertTriangle className="size-4" aria-hidden />
         {title}
       </div>
@@ -234,7 +237,12 @@ export function LockedBanner({ title, children }: { title: string; children: Rea
 
 export function TableSkeleton({ rows = 8, columns = 5 }: { rows?: number; columns?: number }) {
   return (
-    <div className="overflow-hidden rounded-lg border" aria-busy="true" aria-label="Loading">
+    <div
+      className="overflow-hidden rounded-lg border"
+      role="status"
+      aria-busy="true"
+      aria-label="Loading"
+    >
       <div className="flex gap-4 border-b bg-muted/40 px-3 py-3">
         {Array.from({ length: columns }, (_, i) => (
           <Skeleton key={i} className="h-3 flex-1" />
@@ -253,7 +261,12 @@ export function TableSkeleton({ rows = 8, columns = 5 }: { rows?: number; column
 
 export function KpiSkeleton({ count = 4 }: { count?: number }) {
   return (
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-busy="true" aria-label="Loading">
+    <div
+      className="grid grid-cols-2 gap-3 lg:grid-cols-4"
+      role="status"
+      aria-busy="true"
+      aria-label="Loading"
+    >
       {Array.from({ length: count }, (_, i) => (
         <div key={i} className="space-y-3 rounded-lg border p-4">
           <Skeleton className="h-3 w-24" />
@@ -269,6 +282,7 @@ export function CardSkeleton({ className }: { className?: string }) {
   return (
     <div
       className={cn('space-y-3 rounded-lg border p-5', className)}
+      role="status"
       aria-busy="true"
       aria-label="Loading"
     >
@@ -282,7 +296,11 @@ export function CardSkeleton({ className }: { className?: string }) {
 
 export function ChartSkeleton({ className }: { className?: string }) {
   return (
-    <Skeleton className={cn('h-64 w-full rounded-lg', className)} aria-label="Loading chart" />
+    <Skeleton
+      className={cn('h-64 w-full rounded-lg', className)}
+      role="status"
+      aria-label="Loading chart"
+    />
   );
 }
 
@@ -380,6 +398,94 @@ export function ConfirmDialog({
             {confirmLabel}
           </Button>
         </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/**
+ * Typed confirmation for irreversible actions (PRD §9.1, e.g. delete workspace): the confirm
+ * button stays disabled until `confirmText` is typed exactly. Default focus is Cancel.
+ */
+export function TypedConfirmDialog({
+  open,
+  onOpenChange,
+  title,
+  consequence,
+  confirmText,
+  confirmLabel,
+  onConfirm,
+  pending,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  title: string;
+  consequence: ReactNode;
+  confirmText: string;
+  confirmLabel: string;
+  onConfirm: (typed: string) => void;
+  pending?: boolean;
+}) {
+  const [cancelRef, setCancelRef] = useState<HTMLButtonElement | null>(null);
+  const [typed, setTyped] = useState('');
+  const id = useId();
+  const matches = typed.trim() === confirmText.trim();
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) setTyped('');
+        onOpenChange(next);
+      }}
+    >
+      <DialogContent
+        onOpenAutoFocus={(e) => {
+          e.preventDefault();
+          cancelRef?.focus();
+        }}
+      >
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription asChild>
+            <div className="space-y-2">{consequence}</div>
+          </DialogDescription>
+        </DialogHeader>
+        <form
+          method="post"
+          noValidate
+          className="space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (matches && !pending) onConfirm(typed);
+          }}
+        >
+          <div className="space-y-2">
+            <Label htmlFor={id}>
+              Type <span className="font-semibold">{confirmText}</span> to confirm
+            </Label>
+            <Input
+              id={id}
+              value={typed}
+              autoComplete="off"
+              spellCheck={false}
+              onChange={(e) => setTyped(e.target.value)}
+            />
+          </div>
+          <DialogFooter>
+            <Button
+              ref={setCancelRef}
+              type="button"
+              variant="outline"
+              onClick={() => onOpenChange(false)}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" variant="destructive" disabled={!matches || pending}>
+              {pending && <Loader2 className="animate-spin" aria-hidden />}
+              {confirmLabel}
+            </Button>
+          </DialogFooter>
+        </form>
       </DialogContent>
     </Dialog>
   );

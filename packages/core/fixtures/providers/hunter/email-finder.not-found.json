@@ -1,0 +1,26 @@
+{
+  "_fixture": "Hunter GET /v2/email-finder, 200 with no address found (no search used). Shape from Hunter's public API v2 docs (read 2026-12-04); not recorded from the live API yet. Re-record with `pnpm --filter @lga/core provider:check hunter --record`.",
+  "status": 200,
+  "headers": {},
+  "body": {
+    "data": {
+      "first_name": "{{first_name}}",
+      "last_name": "{{last_name}}",
+      "email": null,
+      "score": null,
+      "domain": "{{domain}}",
+      "accept_all": false,
+      "position": null,
+      "sources": [],
+      "verification": {
+        "date": null,
+        "status": null
+      }
+    },
+    "meta": {
+      "params": {
+        "domain": "{{domain}}"
+      }
+    }
+  }
+}

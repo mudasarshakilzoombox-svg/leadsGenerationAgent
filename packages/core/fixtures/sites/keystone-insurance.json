@@ -1,0 +1,135 @@
+{
+  "slug": "keystone-insurance",
+  "name": "Keystone Insurance Brokers",
+  "sitemap": true,
+  "pages": [
+    {
+      "path": "/",
+      "title": "Keystone Insurance Brokers | Commercial insurance brokers",
+      "description": "Keystone Insurance Brokers arranges commercial insurance for construction, transport and manufacturing businesses.",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Commercial insurance brokers",
+          "paragraphs": [
+            "Keystone Insurance Brokers finds the right cover for businesses that carry real risk. We compare more than 40 insurers and handle claims for you."
+          ]
+        },
+        {
+          "level": 2,
+          "heading": "Industries we serve",
+          "bullets": ["Construction", "Transport and haulage", "Manufacturing", "Property"]
+        },
+        {
+          "level": 2,
+          "heading": "Who we serve",
+          "bullets": ["Small and mid-size businesses", "Contractors", "Fleet operators"]
+        },
+        {
+          "level": 2,
+          "heading": "Why choose Keystone Insurance Brokers",
+          "bullets": [
+            "Access to more than 40 insurers",
+            "Claims handled by our own team",
+            "Annual risk review included"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/insurance",
+      "nav": "Insurance",
+      "title": "Insurance | Keystone Insurance Brokers",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Insurance",
+          "paragraphs": ["Keystone Insurance Brokers services at a glance."]
+        },
+        {
+          "level": 2,
+          "heading": "Liability Insurance",
+          "paragraphs": ["Public, employers and product liability cover."],
+          "bullets": ["Public liability", "Employers liability"]
+        },
+        {
+          "level": 2,
+          "heading": "Fleet Insurance",
+          "paragraphs": ["Cover for vans, trucks and company cars."],
+          "bullets": ["Any driver cover"]
+        },
+        {
+          "level": 2,
+          "heading": "Property Insurance",
+          "paragraphs": ["Buildings, stock and business interruption cover."],
+          "bullets": ["Business interruption"]
+        }
+      ]
+    },
+    {
+      "path": "/about",
+      "nav": "About",
+      "title": "About | Keystone Insurance Brokers",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "About Keystone Insurance Brokers",
+          "paragraphs": [
+            "An independent broker founded in Glasgow in 1994.",
+            "Authorised and regulated by the Financial Conduct Authority."
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/customers",
+      "nav": "Customers",
+      "title": "Customers | Keystone Insurance Brokers",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Customer results",
+          "paragraphs": ["What teams achieve with Keystone Insurance Brokers."]
+        },
+        {
+          "level": 2,
+          "heading": "Results",
+          "bullets": [
+            "Arranging cover for 3,500 businesses",
+            "Premiums reduced 19% on average at renewal",
+            "Claims settled in 21 days on average"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/contact",
+      "nav": "Contact",
+      "title": "Contact | Keystone Insurance Brokers",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Contact us",
+          "paragraphs": ["Get a quote from a specialist broker."]
+        }
+      ]
+    }
+  ],
+  "expected": {
+    "summaryKeywords": ["insurance", "commercial", "businesses"],
+    "valuePropositionKeywords": ["cover"],
+    "offerings": ["Liability Insurance", "Fleet Insurance", "Property Insurance"],
+    "industriesServed": ["Construction", "Transport and haulage", "Manufacturing", "Property"],
+    "targetMarkets": ["Small and mid-size businesses", "Contractors", "Fleet operators"],
+    "differentiators": [
+      "Access to more than 40 insurers",
+      "Claims handled by our own team",
+      "Annual risk review included"
+    ],
+    "proofPoints": [
+      "Arranging cover for 3,500 businesses",
+      "Premiums reduced 19% on average at renewal",
+      "Claims settled in 21 days on average"
+    ]
+  }
+}

@@ -1,6 +1,12 @@
 import { Module } from '@nestjs/common';
+import { AdminController } from '../admin/admin.controller.js';
+import { PlatformAdminGuard } from '../admin/platform-admin.guard.js';
+import { UnsubscribeController } from '../unsubscribe/unsubscribe.controller.js';
 import { APP_GUARD } from '@nestjs/core';
+import { BusinessProfilesController } from '../business-profiles/business-profiles.controller.js';
 import { DashboardController } from '../dashboard/dashboard.controller.js';
+import { IcpsController } from '../icps/icps.controller.js';
+import { OnboardingController } from '../onboarding/onboarding.controller.js';
 import {
   InvitationAcceptController,
   InvitationsController,
@@ -8,19 +14,70 @@ import {
   WorkspacesController,
 } from '../workspaces/workspaces.controller.js';
 import { AuthController } from './auth.controller.js';
+import { OAuthController } from './oauth.controller.js';
+import { ProfileController } from './profile.controller.js';
 import { SessionGuard } from './session.guard.js';
 import { TenantGuard } from './tenant.guard.js';
+import { CreditsController } from '../billing/credits.controller.js';
+import { DiscoveryController } from '../discovery/discovery.controller.js';
+import { ImportsController } from '../imports/imports.controller.js';
+import { CampaignsController } from '../campaigns/campaigns.controller.js';
+import { DraftsController } from '../campaigns/drafts.controller.js';
+import { LaunchController } from '../campaigns/launch.controller.js';
+import { LeadListsController } from '../records/lead-lists.controller.js';
+import { RecordsController } from '../records/records.controller.js';
+import { IntegrationsController } from '../integrations/integrations.controller.js';
+import {
+  CountryPolicyController,
+  SuppressionsController,
+} from '../compliance/compliance.controller.js';
+import { DsarController } from '../compliance/dsar.controller.js';
+import { EnrichmentController } from '../enrichment/enrichment.controller.js';
+import { ScoringController } from '../scoring/scoring.controller.js';
+import {
+  MailboxesController,
+  SendingDomainsController,
+} from '../mailboxes/mailboxes.controller.js';
+import {
+  MailboxOAuthCallbackController,
+  MailboxOAuthStartController,
+} from '../mailboxes/mailbox-oauth.controller.js';
 
 /** HTTP surface for identity and workspaces. Business logic lives in @lga/core (ADR-0032). */
 @Module({
   controllers: [
     AuthController,
+    OAuthController,
+    ProfileController,
     WorkspacesController,
     MembersController,
     InvitationsController,
     InvitationAcceptController,
     DashboardController,
+    BusinessProfilesController,
+    IcpsController,
+    OnboardingController,
+    IntegrationsController,
+    CreditsController,
+    DiscoveryController,
+    ImportsController,
+    RecordsController,
+    LeadListsController,
+    CampaignsController,
+    DraftsController,
+    LaunchController,
+    EnrichmentController,
+    SuppressionsController,
+    CountryPolicyController,
+    DsarController,
+    ScoringController,
+    MailboxOAuthStartController,
+    MailboxOAuthCallbackController,
+    MailboxesController,
+    SendingDomainsController,
+    UnsubscribeController,
+    AdminController,
   ],
-  providers: [TenantGuard, { provide: APP_GUARD, useClass: SessionGuard }],
+  providers: [TenantGuard, PlatformAdminGuard, { provide: APP_GUARD, useClass: SessionGuard }],
 })
 export class AuthApiModule {}

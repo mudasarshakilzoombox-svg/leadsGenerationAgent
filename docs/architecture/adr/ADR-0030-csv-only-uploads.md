@@ -1,6 +1,6 @@
 # ADR-0030: CSV-only uploads, streamed to private storage
 
-- **Status:** Proposed · **Date:** 2026-11-26 · PRD DISC-04, threat TM-08
+- **Status:** Accepted (amended by [ADR-0048](ADR-0048-csv-import-implementation.md): private server volume instead of object storage; same-origin error-report download instead of a signed URL) · **Date:** 2026-11-26 · PRD DISC-04, threat TM-08
 
 ## Context
 Users import contacts and suppression lists. File uploads are a classic attack vector (malicious content, resource exhaustion, stored XSS, path traversal), and malware scanning is memory-heavy on our VPS.

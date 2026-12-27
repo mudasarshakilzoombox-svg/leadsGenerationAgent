@@ -5,7 +5,8 @@ import { createJobEnvelope } from '../../queue/jobs.js';
 import { QueueRegistry } from '../../queue/queue.module.js';
 
 export interface NotifyTarget {
-  type: 'user' | 'invitation';
+  /** `verification_token`: email change, revert and identity-link rows (worker mints the token). */
+  type: 'user' | 'invitation' | 'verification_token';
   id: string;
 }
 
@@ -13,6 +14,12 @@ export interface NotifyContext {
   requestId?: string | undefined;
   actorUserId?: string | null | undefined;
   workspaceId?: string | null | undefined;
+  /** `mailbox.attention`: the mailbox the email is about (an id, never the address). */
+  mailboxId?: string | undefined;
+  /** `campaign.*`: the campaign the email is about (ADR-0058). */
+  campaignId?: string | undefined;
+  /** `campaign.lead_run_*`: the lead run the email is about (ADR-0064). */
+  leadRunId?: string | undefined;
 }
 
 /**
@@ -37,7 +44,12 @@ export class NotificationDispatcher {
       requestId: ctx.requestId ?? 'system',
       actorUserId: ctx.actorUserId ?? null,
       entity: target,
-      args: { template },
+      args: {
+        template,
+        ...(ctx.mailboxId ? { mailboxId: ctx.mailboxId } : {}),
+        ...(ctx.campaignId ? { campaignId: ctx.campaignId } : {}),
+        ...(ctx.leadRunId ? { leadRunId: ctx.leadRunId } : {}),
+      },
     });
     try {
       await this.queues.get(QUEUE_NAMES.notifications).add(JOB_NAMES.notifyEmail, envelope, {

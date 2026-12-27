@@ -1,0 +1,175 @@
+{
+  "slug": "ironclad-fabrication",
+  "name": "Ironclad Fabrication",
+  "sitemap": true,
+  "pages": [
+    {
+      "path": "/",
+      "title": "Ironclad Fabrication | Precision metal fabrication",
+      "description": "Ironclad Fabrication manufactures custom steel and aluminium parts for equipment makers, from prototypes to production runs.",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Precision metal fabrication",
+          "paragraphs": [
+            "Ironclad Fabrication cuts, bends, welds and finishes steel and aluminium parts for machine builders. We run prototypes and production batches from one plant in Ohio."
+          ]
+        },
+        {
+          "level": 2,
+          "heading": "Industries we serve",
+          "bullets": [
+            "Agricultural equipment",
+            "Food processing machinery",
+            "Energy",
+            "Transportation"
+          ]
+        },
+        {
+          "level": 2,
+          "heading": "Who we serve",
+          "bullets": [
+            "Original equipment manufacturers",
+            "Engineering teams",
+            "Procurement managers"
+          ]
+        },
+        {
+          "level": 2,
+          "heading": "Why choose Ironclad Fabrication",
+          "bullets": [
+            "ISO 9001 certified plant",
+            "Quotes within 24 hours",
+            "In-house powder coating"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/capabilities",
+      "nav": "Capabilities",
+      "title": "Capabilities | Ironclad Fabrication",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Capabilities",
+          "paragraphs": ["Ironclad Fabrication services at a glance."]
+        },
+        {
+          "level": 2,
+          "heading": "Laser Cutting",
+          "paragraphs": [
+            "Fiber laser cutting of steel, stainless and aluminium sheet up to 25 mm."
+          ],
+          "bullets": ["Sheet up to 25 mm", "Nesting for low scrap"]
+        },
+        {
+          "level": 2,
+          "heading": "CNC Bending",
+          "paragraphs": ["Press brake forming with tolerances of 0.1 mm."],
+          "bullets": ["Press brakes up to 300 tons"]
+        },
+        {
+          "level": 2,
+          "heading": "Robotic Welding",
+          "paragraphs": ["MIG and TIG welding cells for repeatable assemblies."],
+          "bullets": ["Weld fixtures built in-house"]
+        },
+        {
+          "level": 2,
+          "heading": "Powder Coating",
+          "paragraphs": ["Finishing line with 40 standard colours."],
+          "bullets": ["Corrosion tested finishes"]
+        }
+      ]
+    },
+    {
+      "path": "/about",
+      "nav": "About",
+      "title": "About | Ironclad Fabrication",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "About Ironclad Fabrication",
+          "paragraphs": [
+            "Family owned since 1987.",
+            "120 employees work in our 15,000 square metre plant in Dayton, Ohio."
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/customers",
+      "nav": "Customers",
+      "title": "Customers | Ironclad Fabrication",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Customer results",
+          "paragraphs": ["What teams achieve with Ironclad Fabrication."]
+        },
+        {
+          "level": 2,
+          "heading": "Results",
+          "bullets": [
+            "98.7% on-time delivery in 2025",
+            "Supplying 85 equipment makers",
+            "Lead times cut from 6 weeks to 3 weeks for Delta Agri"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/pricing",
+      "nav": "Pricing",
+      "title": "Pricing | Ironclad Fabrication",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Pricing",
+          "paragraphs": [
+            "Every job is quoted individually. Send a drawing for a quote within 24 hours."
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/contact",
+      "nav": "Contact",
+      "title": "Contact | Ironclad Fabrication",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Contact us",
+          "paragraphs": ["Talk to the Ironclad Fabrication team. We reply within one business day."]
+        }
+      ]
+    }
+  ],
+  "expected": {
+    "summaryKeywords": ["metal", "fabrication", "parts"],
+    "valuePropositionKeywords": ["steel"],
+    "offerings": ["Laser Cutting", "CNC Bending", "Robotic Welding", "Powder Coating"],
+    "industriesServed": [
+      "Agricultural equipment",
+      "Food processing machinery",
+      "Energy",
+      "Transportation"
+    ],
+    "targetMarkets": [
+      "Original equipment manufacturers",
+      "Engineering teams",
+      "Procurement managers"
+    ],
+    "differentiators": [
+      "ISO 9001 certified plant",
+      "Quotes within 24 hours",
+      "In-house powder coating"
+    ],
+    "proofPoints": [
+      "98.7% on-time delivery in 2025",
+      "Supplying 85 equipment makers",
+      "Lead times cut from 6 weeks to 3 weeks for Delta Agri"
+    ]
+  }
+}

@@ -2,6 +2,12 @@
 
 > Status: Draft for review · Related: [ADR-0009](adr/ADR-0009-provider-independent-ai-gateway.md), [ADR-0010](adr/ADR-0010-bounded-ai-workflows.md), [ADR-0031](adr/ADR-0031-prompt-registry-and-evals.md), [15-ai-security-controls.md](15-ai-security-controls.md)
 
+> **As implemented (2026-11-27, [ADR-0037](adr/ADR-0037-ai-gateway-implementation.md)):** `packages/core/src/platform/ai/` holds the gateway, pipeline, adapters (Anthropic, OpenAI, fake), circuit breaker, `ai_runs` recorder and eval harness (`pnpm ai:eval`). Config lives in `packages/core/config/ai-routing.yaml` and `ai-pricing.yaml`. Only `system.selftest` is registered so far; feature tasks add their prompt, checks and golden set with their phase. **Change to §4:** current Claude models reject sampling parameters, so tasks carry `effort` for Anthropic and `temperature` for OpenAI. **Change to §7:** the Anthropic adapter can use Anthropic's server-side refusal fallback (`serverFallback` in the routing config); remaining refusals are still `MODEL_REFUSED`. `AgentRunner`, `BatchCoordinator` and the cost cap arrive in Phase 1, Phase 3 and Phase 5 respectively.
+
+> **As implemented (2026-11-29, P1.1, [ADR-0041](adr/ADR-0041-website-analyst.md)):** `website.extract` v1 is live (`prompts/website-extract/v1.ts`, standard tier, billed by the analysis rather than per call). The Website Analyst runs as two jobs, `website.crawl` (crawl + clean) and `website.extract` (extract + persist), chained through the analysis status. Step status and cost go to `agent_runs` through `AgentRunRecorder` (`platform/ai/agent-runs.ts`); a general `AgentRunner` is still to come. Prompt modules may declare task-level `outputChecks`. The golden set is 20 fictional sites in `packages/core/fixtures/sites/`, compiled into `test/ai-evals/website.extract/cases.jsonl` by `pnpm --filter @lga/core ai:eval:cases`; eval cases may carry an `expected` answer for the scorer.
+
+
+> **As implemented (2026-11-30, P1.3, [ADR-0042](adr/ADR-0042-icp-strategist.md)):** `icp.generate` v1 is live (advanced tier, billed by caller: the first 3 generations per profile are free, then 5 credits). The ICP Strategist runs as one `icp.generate` job on the `ai` queue (steps assemble → generate → map-filters → persist in `agent_runs`), tracked by `icp_generations`. Proposals are normalised onto the contracts taxonomy (AIC-OUT-16) and stored as DRAFT ICPs; `provider_filters` waits for the Phase 2 provider. Prompt modules may declare `inputChecks` (AIC-PRE-12). Golden set: 20 fixture profiles (`test/ai-evals/icp.generate/`), deterministic rubric.
 ## 1. Principles (recap)
 
 AI runs **inside fixed workflows**. Models never get tools with side effects. Every AI action is wrapped by `AiActionPipeline`, which applies the deterministic checks in doc 15, and every side effect is applied by deterministic code after the checks pass.
@@ -60,7 +66,7 @@ interface AgentDefinition { type: AgentType; steps: StepDefinition[]; }
 | `SEARCH_PLANNER` | `plan` (LLM `search.plan`, optional, used when the ICP has free-text keywords) → `estimate` (FETCH provider count) → `await-confirmation` (DETERMINISTIC: threshold) |
 | `RESEARCHER` | `fetch-homepage` (FETCH) → `search-news` (FETCH, V1) → `extract-facts` (LLM `research.extract`) → `persist` (DETERMINISTIC: source URL verification) |
 | `LEAD_SCORER` | `score` (DETERMINISTIC) → `adjust` (LLM `score.adjust`, V1) → `persist` |
-| `COPYWRITER` | `assemble` → `generate` (LLM `draft.generate`) → `lint` (DETERMINISTIC) → `persist` (`NEEDS_REVIEW`) |
+| `COPYWRITER` | `assemble` → `generate` (LLM `draft.generate`) → `lint` (DETERMINISTIC) → `persist` (`NEEDS_REVIEW`). As built in P3.3 (ADR-0058): step 1 on "Generate drafts", later steps 48 h ahead (`draft-generation-due`); lint-class blocks are *keepable* (after one repair the draft is stored with its issues, free); invalid output or invented ids fail the run (`GENERATION_FAILED`, credit released); L0 renders the step template without an AI call |
 | `REPLY_CLASSIFIER` | `preprocess` (DETERMINISTIC: strip quotes and signatures, header-based auto-reply detection) → `classify` (LLM `reply.classify`) → `apply` (DETERMINISTIC via ActionGate) |
 | `REPLY_ASSISTANT` | `assemble` → `suggest` (LLM `reply.suggest`) → `lint` → `persist` (suggestion only) |
 
@@ -136,7 +142,7 @@ Circuit breaker per `(provider, model)`: opens after 5 consecutive failures or a
 
 ## 9. Batch processing
 
-- **When:** `draft.generate` for ≥ 50 enrollments whose step is due more than 6 h later. `research.extract` and `score.adjust` for bulk rescoring.
+- **When:** `draft.generate` for ≥ 50 enrollments whose step is due more than 6 h later. (Deferred: P3.3 runs drafts as ordinary jobs on the `ai` queue, ADR-0058 §1.) `research.extract` and `score.adjust` for bulk rescoring.
 - **How:** `BatchCoordinator` groups items per `(task, promptVersion, workspaceId, campaignId)`, submits to the provider batch API, stores `batch_id` on each `ai_runs` row (status `BATCHED`), and polls every 5 minutes from the `ai` queue.
 - **Results** are processed per item through the same output checks and action gate as synchronous calls. Expired or failed batch items fall back to synchronous calls if the send time is near.
 - Credits are reserved per item at submission and settled per item on result.

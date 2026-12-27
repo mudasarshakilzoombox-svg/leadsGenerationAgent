@@ -48,6 +48,10 @@ enum IdentityProvider {
 enum VerificationPurpose {
   EMAIL_VERIFY
   EMAIL_CHANGE
+  /// Old-address "this wasn't me" link after an email change (08-authentication §4.5). new_email = old address.
+  EMAIL_CHANGE_REVERT
+  /// Emailed proof of account ownership before linking a Google/Microsoft identity (§4.3, AUTH-03 AC2).
+  IDENTITY_LINK
 
   @@map("verification_purpose")
 }
@@ -124,6 +128,20 @@ enum UsageMetric {
   @@map("usage_metric")
 }
 
+/// Outcome of one AI call (DATABASE_DESIGN.md §5.8, 15-ai-security-controls §7).
+enum AiRunStatus {
+  SUCCESS
+  BATCHED
+  INVALID_OUTPUT
+  CHECK_BLOCKED
+  MODEL_REFUSED
+  PROVIDER_ERROR
+  TIMEOUT
+  BUDGET_BLOCKED
+
+  @@map("ai_run_status")
+}
+
 enum UsageStatus {
   RESERVED
   SETTLED
@@ -152,6 +170,28 @@ enum AnalysisStatus {
   @@map("analysis_status")
 }
 
+enum AnalysisSource {
+  CRAWL
+  PASTED_TEXT
+
+  @@map("analysis_source")
+}
+
+/// Page classes the crawler prioritises (BIZ-02 AC1).
+enum PageType {
+  HOME
+  ABOUT
+  PRODUCT
+  SERVICE
+  PRICING
+  CASE_STUDY
+  BLOG
+  CONTACT
+  OTHER
+
+  @@map("page_type")
+}
+
 enum OfferingType {
   PRODUCT
   SERVICE
@@ -164,6 +204,45 @@ enum ContentOrigin {
   USER
 
   @@map("content_origin")
+}
+
+enum IcpGenerationStatus {
+  QUEUED
+  RUNNING
+  COMPLETED
+  FAILED
+
+  @@map("icp_generation_status")
+}
+
+/// Discovery run lifecycle (DISC-02/03, ADR-0047): PLANNED (plan built, no usable estimate) →
+/// AWAITING_CONFIRMATION (estimated, ready to start) → QUEUED → RUNNING → COMPLETED | FAILED |
+/// CANCELED. Partial results are kept on FAILED and CANCELED.
+enum DiscoveryRunStatus {
+  PLANNED
+  AWAITING_CONFIRMATION
+  QUEUED
+  RUNNING
+  COMPLETED
+  FAILED
+  CANCELED
+
+  @@map("discovery_run_status")
+}
+
+/// AUTO = started by confirming the business profile (ICP-01 AC1); MANUAL = "Generate ICPs".
+enum IcpGenerationTrigger {
+  AUTO
+  MANUAL
+
+  @@map("icp_generation_trigger")
+}
+
+/// One-time celebrations (PRD §9, ADR-0043). Later phases add FIRST_CAMPAIGN_LAUNCHED, FIRST_MEETING.
+enum MilestoneKey {
+  FIRST_ICP_ACTIVATED
+
+  @@map("milestone_key")
 }
 
 enum IcpStatus {
@@ -214,6 +293,45 @@ enum EmailStatus {
   ROLE
 
   @@map("email_status")
+}
+
+/// A verifier's answer for one address (ENR-02, ADR-0050). UNVERIFIED and NOT_FOUND are contact
+/// states only (`email_status`), never a verifier result.
+enum EmailVerificationResult {
+  VALID
+  INVALID
+  CATCH_ALL
+  UNKNOWN
+  DISPOSABLE
+  ROLE
+
+  @@map("email_verification_result")
+}
+
+/// Kind of a research fact (DATABASE_DESIGN §research_facts). Basic homepage facts (ENR-04, P2.6)
+/// use PRODUCT_LAUNCH, CONTENT, PARTNERSHIP, AWARD, TECH_STACK, HIRING or OTHER.
+enum ResearchFactType {
+  NEWS
+  HIRING
+  FUNDING
+  PRODUCT_LAUNCH
+  TECH_STACK
+  CONTENT
+  PARTNERSHIP
+  AWARD
+  OTHER
+
+  @@map("research_fact_type")
+}
+
+/// How the last homepage research of a company ended (ENR-04, ADR-0050).
+enum ResearchOutcome {
+  FOUND
+  NONE
+  UNREACHABLE
+  BLOCKED
+
+  @@map("research_outcome")
 }
 
 enum LawfulBasis {
@@ -281,6 +399,7 @@ enum LeadActivityType {
   NOTE
   DISQUALIFIED
   SUPPRESSED
+  TIER_OVERRIDDEN
 
   @@map("lead_activity_type")
 }
@@ -305,6 +424,19 @@ enum ProviderCategory {
   @@map("provider_category")
 }
 
+enum ProviderCallStatus {
+  SUCCESS
+  AUTH_FAILED
+  RATE_LIMITED
+  PROVIDER_ERROR
+  TIMEOUT
+  CIRCUIT_OPEN
+  INVALID_RESPONSE
+  REJECTED
+
+  @@map("provider_call_status")
+}
+
 enum ConnectionStatus {
   ACTIVE
   ERROR
@@ -321,6 +453,8 @@ enum ImportStatus {
   PROCESSING
   COMPLETED
   FAILED
+  /// An upload that was never started within 24 h (file deleted; ADR-0048).
+  EXPIRED
 
   @@map("import_status")
 }
@@ -444,8 +578,17 @@ enum DraftStatus {
   REJECTED
   SUPERSEDED
   SENT
+  GENERATION_FAILED
 
   @@map("draft_status")
+}
+
+/// Where a draft's text came from (ADR-0058): the Copywriter (L1) or the step's own template (L0).
+enum DraftOrigin {
+  AI
+  TEMPLATE
+
+  @@map("draft_origin")
 }
 
 enum ConversationStatus {
@@ -470,6 +613,38 @@ enum MessageStatus {
   RECEIVED
 
   @@map("message_status")
+}
+
+/// What an inbound message is (ADR-0063), decided by deterministic rules before any AI.
+enum InboundKind {
+  REPLY
+  AUTO_REPLY
+  OUT_OF_OFFICE
+  BOUNCE
+  UNSUBSCRIBE
+
+  @@map("inbound_kind")
+}
+
+/// Why a campaign lead run exists (ADR-0064): Quick start or an automatic lead refill.
+enum LeadRunKind {
+  QUICK_START
+  REFILL
+
+  @@map("lead_run_kind")
+}
+
+/// Stages of a campaign lead run (ADR-0064).
+enum LeadRunStatus {
+  FINDING
+  PREPARING
+  ENROLLING
+  DRAFTING
+  DONE
+  FAILED
+  CANCELED
+
+  @@map("lead_run_status")
 }
 
 enum BounceType {
@@ -502,8 +677,24 @@ enum SuppressionReason {
   OBJECTION
   EXISTING_CUSTOMER
   COMPETITOR
+  /// The verifier answered INVALID or DISPOSABLE (P2.7, ADR-0051).
+  INVALID_ADDRESS
 
   @@map("suppression_reason")
+}
+
+/// What a kill switch stops (PRD SA-03, ADR-0062). Sending scopes are enforced by SendPolicy
+/// SP-02 and the scheduler; AI scopes by AiActionPipeline; PROVIDER by ProviderCaller.
+enum KillSwitchScope {
+  SENDING_GLOBAL
+  SENDING_WORKSPACE
+  SENDING_MAILBOX
+  AI_GLOBAL
+  AI_WORKSPACE
+  AI_TASK
+  PROVIDER
+
+  @@map("kill_switch_scope")
 }
 
 enum UnsubscribeMethod {
@@ -514,6 +705,26 @@ enum UnsubscribeMethod {
   MANUAL
 
   @@map("unsubscribe_method")
+}
+
+/// Data subject request types (PRD CMP-04, ADR-0059). Rectification is the contact edit.
+enum DsarType {
+  ACCESS
+  ERASURE
+  OBJECTION
+
+  @@map("dsar_type")
+}
+
+/// RECEIVED → VERIFYING → IN_PROGRESS → COMPLETED, or REJECTED from any open status (ADR-0059).
+enum DsarStatus {
+  RECEIVED
+  VERIFYING
+  IN_PROGRESS
+  COMPLETED
+  REJECTED
+
+  @@map("dsar_status")
 }
 
 enum ReplyCategory {
@@ -588,6 +799,13 @@ enum WebhookStatus {
   @@map("webhook_status")
 }
 
+enum AgentType {
+  WEBSITE_ANALYST
+  ICP_STRATEGIST
+
+  @@map("agent_type")
+}
+
 enum JobStatus {
   QUEUED
   RUNNING
@@ -631,6 +849,7 @@ model User {
   ownedInboxes          InboxConnection[]
   calendarConnections   CalendarConnection[]
   ownedLeads            Lead[]
+  milestones            UserMilestone[]
   assignedConversations Conversation[]
   hostedMeetings        Meeting[]
   auditLogs             AuditLog[]
@@ -691,6 +910,8 @@ model VerificationToken {
   tokenHash Bytes               @unique @map("token_hash")
   /// Target address for EMAIL_CHANGE.
   newEmail  String?             @map("new_email")
+  /// IDENTITY_LINK only: the pending identity {provider, subject, email}. Never a token.
+  payload   Json?
   expiresAt DateTime            @map("expires_at") @db.Timestamptz(3)
   usedAt    DateTime?           @map("used_at") @db.Timestamptz(3)
   createdAt DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
@@ -765,26 +986,28 @@ model Role {
 // ---------------------------------------------------------------------------
 
 model Workspace {
-  id                  String          @id @default(uuid(7)) @db.Uuid
-  name                String
-  slug                String
-  legalName           String?         @map("legal_name")
-  planKey             String          @map("plan_key")
-  status              WorkspaceStatus @default(TRIALING)
-  sendingStanding     SendingStanding @default(GOOD) @map("sending_standing")
-  standingReason      String?         @map("standing_reason")
-  trialEndsAt         DateTime?       @map("trial_ends_at") @db.Timestamptz(3)
+  id                   String           @id @default(uuid(7)) @db.Uuid
+  name                 String
+  slug                 String
+  legalName            String?          @map("legal_name")
+  planKey              String           @map("plan_key")
+  status               WorkspaceStatus  @default(TRIALING)
+  /// Status at the moment the Owner asked for deletion; restore puts it back (ADR-0038).
+  statusBeforeDeletion WorkspaceStatus? @map("status_before_deletion")
+  sendingStanding      SendingStanding  @default(GOOD) @map("sending_standing")
+  standingReason       String?          @map("standing_reason")
+  trialEndsAt          DateTime?        @map("trial_ends_at") @db.Timestamptz(3)
   /// Required before any campaign launch (email footer).
-  physicalAddress     Json?           @map("physical_address")
-  privacyNoticeUrl    String?         @map("privacy_notice_url")
-  defaultTimezone     String          @default("UTC") @map("default_timezone")
-  settings            Json            @default("{}")
-  rowVersion          Int             @default(1) @map("row_version")
-  deletionRequestedAt DateTime?       @map("deletion_requested_at") @db.Timestamptz(3)
-  purgeAfter          DateTime?       @map("purge_after") @db.Timestamptz(3)
-  createdAt           DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt           DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
-  deletedAt           DateTime?       @map("deleted_at") @db.Timestamptz(3)
+  physicalAddress      Json?            @map("physical_address")
+  privacyNoticeUrl     String?          @map("privacy_notice_url")
+  defaultTimezone      String           @default("UTC") @map("default_timezone")
+  settings             Json             @default("{}")
+  rowVersion           Int              @default(1) @map("row_version")
+  deletionRequestedAt  DateTime?        @map("deletion_requested_at") @db.Timestamptz(3)
+  purgeAfter           DateTime?        @map("purge_after") @db.Timestamptz(3)
+  createdAt            DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt            DateTime?        @map("deleted_at") @db.Timestamptz(3)
 
   plan Plan @relation(fields: [planKey], references: [key], onDelete: NoAction)
 
@@ -799,7 +1022,11 @@ model Workspace {
   businessProfiles     BusinessProfile[]
   offerings            Offering[]
   websiteAnalyses      WebsiteAnalysis[]
+  crawledPages         CrawledPage[]
   icps                 Icp[]
+  icpGenerations       IcpGeneration[]
+  discoveryRuns        DiscoveryRun[]
+  userMilestones       UserMilestone[]
   targetSegments       TargetSegment[]
   companies            Company[]
   contacts             Contact[]
@@ -810,6 +1037,8 @@ model Workspace {
   leadListMembers      LeadListMember[]
   dataSources          DataSource[]
   fieldProvenance      FieldProvenance[]
+  emailVerifications   EmailVerification[]
+  researchFacts        ResearchFact[]
   providerConnections  ProviderConnection[]
   importBatches        ImportBatch[]
   sendingDomains       SendingDomain[]
@@ -818,12 +1047,15 @@ model Workspace {
   campaignSteps        CampaignStep[]
   campaignMailboxes    CampaignMailbox[]
   campaignApprovals    CampaignApproval[]
+  campaignLeadRuns     CampaignLeadRun[]
   campaignRecipients   CampaignRecipient[]
   messageDrafts        MessageDraft[]
   conversations        Conversation[]
   messages             Message[]
   messageEvents        MessageEvent[]
   suppressions         Suppression[]
+  dsarRequests         DsarRequest[]
+  killSwitches         KillSwitch[]
   unsubscribes         Unsubscribe[]
   replyClassifications ReplyClassification[]
   calendarConnections  CalendarConnection[]
@@ -831,9 +1063,14 @@ model Workspace {
   webhookEvents        WebhookEvent[]
   auditLogs            AuditLog[]
   backgroundJobs       BackgroundJob[]
+  aiRuns               AiRun[]
+  providerCalls        ProviderCall[]
+  agentRuns            AgentRun[]
 
   @@unique([slug], map: "workspaces_slug_active_key", where: raw("deleted_at IS NULL"))
   @@index([status])
+  /// Partial index for the workspace-purge-due reconciler (ADR-0038).
+  @@index([purgeAfter], map: "workspaces_purge_due_idx", where: raw("status = 'PENDING_DELETION'"))
   @@map("workspaces")
 }
 
@@ -965,7 +1202,7 @@ model UsageLedger {
   id                    String      @id @default(uuid(7)) @db.Uuid
   workspaceId           String      @map("workspace_id") @db.Uuid
   metric                UsageMetric
-  /// For CREDITS: VERIFICATION, AI_DRAFT, AI_REPLY, RESEARCH, WEBSITE_ANALYSIS, ICP_GENERATION, SCORE_ADJUST.
+  /// For CREDITS: VERIFICATION, AI_DRAFT, AI_REPLY, RESEARCH, WEBSITE_ANALYSIS, ICP_GENERATION, SCORE_ADJUST, and on our data key (ADR-0055) DISCOVERY_CONTACT, EMAIL_FINDER, COMPANY_ENRICHMENT.
   action                String?
   /// Millicredits for CREDITS, a count otherwise.
   quantity              BigInt
@@ -973,6 +1210,8 @@ model UsageLedger {
   /// [{ grantId, millicredits }] set on settle.
   grantDebits           Json?       @map("grant_debits")
   shortfallMillicredits BigInt      @default(0) @map("shortfall_millicredits")
+  /// Why a reservation was released (e.g. FAILED, RECONCILER_TIMEOUT). Ids and codes only.
+  releaseReason         String?     @map("release_reason")
   unitCostMicros        BigInt?     @map("unit_cost_micros")
   /// Billing period, YYYY-MM.
   period                String      @db.Char(7)
@@ -988,6 +1227,8 @@ model UsageLedger {
   @@unique([workspaceId, id])
   @@index([workspaceId, metric, period])
   @@index([createdAt], map: "usage_ledger_open_reservations_idx", where: raw("status = 'RESERVED'"))
+  // Partial index usage_ledger_credit_history_idx (workspace_id, id DESC) WHERE metric = 'CREDITS'
+  // is hand-written in migration 20261202100000_credit_ledger (credit history, ADR-0046).
   @@map("usage_ledger")
 }
 
@@ -1037,6 +1278,8 @@ model BusinessProfile {
   /// Fields edited by a user: preserved when the website is re-analyzed (BIZ-03).
   editedFields     String[]              @map("edited_fields")
   lastAnalyzedAt   DateTime?             @map("last_analyzed_at") @db.Timestamptz(3)
+  /// Archived profiles are read-only and free a plan slot (PRD §8.3, BIZ-06).
+  archivedAt       DateTime?             @map("archived_at") @db.Timestamptz(3)
   rowVersion       Int                   @default(1) @map("row_version")
   createdAt        DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt        DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -1046,11 +1289,15 @@ model BusinessProfile {
 
   offerings       Offering[]
   websiteAnalyses WebsiteAnalysis[]
+  crawledPages    CrawledPage[]
   icps            Icp[]
+  icpGenerations  IcpGeneration[]
+  discoveryRuns   DiscoveryRun[]
   campaigns       Campaign[]
 
   @@unique([workspaceId, id])
   @@unique([workspaceId, domain], map: "business_profiles_domain_active_key", where: raw("deleted_at IS NULL"))
+  /// Partial index for plan-limit counts: business_profiles_active_idx (migration SQL).
   @@map("business_profiles")
 }
 
@@ -1082,34 +1329,77 @@ model Offering {
 }
 
 model WebsiteAnalysis {
-  id                String         @id @default(uuid(7)) @db.Uuid
-  workspaceId       String         @map("workspace_id") @db.Uuid
-  businessProfileId String         @map("business_profile_id") @db.Uuid
-  status            AnalysisStatus @default(QUEUED)
-  pagesDiscovered   Int            @default(0) @map("pages_discovered")
-  pagesFetched      Int            @default(0) @map("pages_fetched")
+  id                  String         @id @default(uuid(7)) @db.Uuid
+  workspaceId         String         @map("workspace_id") @db.Uuid
+  businessProfileId   String         @map("business_profile_id") @db.Uuid
+  status              AnalysisStatus @default(QUEUED)
+  pagesDiscovered     Int            @default(0) @map("pages_discovered")
+  pagesFetched        Int            @default(0) @map("pages_fetched")
   /// [{ url, pageType, title, contentHash }]. Page text is not kept long term.
-  pages             Json           @default("[]")
+  pages               Json           @default("[]")
   /// Validated structured output of the website.extract AI task.
-  extraction        Json?
-  contentPurgeAfter DateTime?      @map("content_purge_after") @db.Timestamptz(3)
-  backgroundJobId   String?        @map("background_job_id") @db.Uuid
-  triggeredByUserId String?        @map("triggered_by_user_id") @db.Uuid
-  errorCode         String?        @map("error_code")
-  errorMessage      String?        @map("error_message")
-  startedAt         DateTime?      @map("started_at") @db.Timestamptz(3)
-  finishedAt        DateTime?      @map("finished_at") @db.Timestamptz(3)
-  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt         DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  extraction          Json?
+  contentPurgeAfter   DateTime?      @map("content_purge_after") @db.Timestamptz(3)
+  backgroundJobId     String?        @map("background_job_id") @db.Uuid
+  /// The agent run that tracks the crawl → clean → extract → persist steps (05 §3).
+  agentRunId          String?        @map("agent_run_id") @db.Uuid
+  /// CRAWL, or PASTED_TEXT when the user pasted text about the business (BIZ-02 AC3).
+  source              AnalysisSource @default(CRAWL)
+  /// Credits this analysis costs: 0 for the first per profile (PRD §8.4).
+  creditsMilli        Int            @default(0) @map("credits_milli")
+  /// Credit reservation held while the analysis runs (settled on success, released on failure).
+  creditReservationId String?        @map("credit_reservation_id")
+  triggeredByUserId   String?        @map("triggered_by_user_id") @db.Uuid
+  errorCode           String?        @map("error_code")
+  errorMessage        String?        @map("error_message")
+  startedAt           DateTime?      @map("started_at") @db.Timestamptz(3)
+  finishedAt          DateTime?      @map("finished_at") @db.Timestamptz(3)
+  createdAt           DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   workspace       Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   businessProfile BusinessProfile @relation(fields: [workspaceId, businessProfileId], references: [workspaceId, id], onDelete: Cascade)
   backgroundJob   BackgroundJob?  @relation(fields: [workspaceId, backgroundJobId], references: [workspaceId, id], onDelete: NoAction)
+  agentRun        AgentRun?       @relation(fields: [workspaceId, agentRunId], references: [workspaceId, id], onDelete: NoAction)
+
+  crawledPages CrawledPage[]
 
   @@unique([workspaceId, id])
   @@index([workspaceId, businessProfileId, createdAt(sort: Desc)])
   @@index([status, updatedAt])
+  /// Partial index for the content purge: website_analyses_content_purge_idx (migration SQL).
   @@map("website_analyses")
+}
+
+/// One page read by the Website Analyst. The text is purged after the analysis'
+/// content_purge_after (90 days, DATABASE_DESIGN retention); metadata and hash stay.
+model CrawledPage {
+  id                String   @id @default(uuid(7)) @db.Uuid
+  workspaceId       String   @map("workspace_id") @db.Uuid
+  analysisId        String   @map("analysis_id") @db.Uuid
+  businessProfileId String   @map("business_profile_id") @db.Uuid
+  url               String
+  pageType          PageType @map("page_type")
+  title             String?
+  /// Clean page text (≤ 100 KB). Null after the purge.
+  contentText       String?  @map("content_text")
+  /// sha256 of the clean text: unchanged pages let a re-analysis skip the LLM.
+  contentHash       String   @map("content_hash") @db.Char(64)
+  httpStatus        Int      @map("http_status")
+  /// Hidden-text CSS or attributes were stripped from this page (feeds AIC-PRE-09).
+  hiddenTextFound   Boolean  @default(false) @map("hidden_text_found")
+  fetchedAt         DateTime @default(now()) @map("fetched_at") @db.Timestamptz(3)
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  workspace       Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  analysis        WebsiteAnalysis @relation(fields: [workspaceId, analysisId], references: [workspaceId, id], onDelete: Cascade)
+  businessProfile BusinessProfile @relation(fields: [workspaceId, businessProfileId], references: [workspaceId, id], onDelete: Cascade)
+
+  @@unique([workspaceId, id])
+  @@unique([analysisId, url])
+  @@index([workspaceId, analysisId])
+  /// Partial index for the content purge: crawled_pages_with_text_idx (migration SQL).
+  @@map("crawled_pages")
 }
 
 model Icp {
@@ -1120,6 +1410,8 @@ model Icp {
   status            IcpStatus     @default(DRAFT)
   version           Int           @default(1)
   previousVersionId String?       @map("previous_version_id") @db.Uuid
+  /// First version's id: every version of one ICP shares it (one ACTIVE per lineage).
+  lineageId         String        @default(dbgenerated()) @map("lineage_id") @db.Uuid
   offeringIds       String[]      @map("offering_ids") @db.Uuid
   /// { industries[], employeeRanges[], revenueRanges[], countries[], regions[], technologies[], keywords[], fundingStages[] }
   firmographics     Json          @default("{}")
@@ -1145,10 +1437,64 @@ model Icp {
   targetSegments TargetSegment[]
   leads          Lead[]
   campaigns      Campaign[]
+  discoveryRuns  DiscoveryRun[]
+  importBatches  ImportBatch[]
 
   @@unique([workspaceId, id])
   @@index([workspaceId, businessProfileId, status])
+  @@index([workspaceId, lineageId])
+  /// Partial uniques (migration SQL): icps_one_active_per_lineage, icps_one_draft_successor.
   @@map("icps")
+}
+
+/// One ICP Strategist run (ICP-01): hints, progress, credits and the DRAFT ICPs it created.
+model IcpGeneration {
+  id                  String               @id @default(uuid(7)) @db.Uuid
+  workspaceId         String               @map("workspace_id") @db.Uuid
+  businessProfileId   String               @map("business_profile_id") @db.Uuid
+  status              IcpGenerationStatus  @default(QUEUED)
+  trigger             IcpGenerationTrigger
+  /// { bestCustomers[], dealSize, countries[], excludeCompanies[], notes } (ICP-01 AC3)
+  hints               Json                 @default("{}")
+  agentRunId          String?              @map("agent_run_id") @db.Uuid
+  creditsMilli        Int                  @default(0) @map("credits_milli")
+  creditReservationId String?              @map("credit_reservation_id")
+  icpIds              String[]             @map("icp_ids") @db.Uuid
+  errorCode           String?              @map("error_code")
+  errorMessage        String?              @map("error_message")
+  triggeredByUserId   String?              @map("triggered_by_user_id") @db.Uuid
+  startedAt           DateTime?            @map("started_at") @db.Timestamptz(3)
+  finishedAt          DateTime?            @map("finished_at") @db.Timestamptz(3)
+  createdAt           DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  workspace       Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  businessProfile BusinessProfile @relation(fields: [workspaceId, businessProfileId], references: [workspaceId, id], onDelete: Cascade)
+  agentRun        AgentRun?       @relation(fields: [workspaceId, agentRunId], references: [workspaceId, id], onDelete: NoAction)
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, businessProfileId, createdAt(sort: Desc)])
+  @@index([status, updatedAt])
+  @@map("icp_generations")
+}
+
+/// A milestone a member has seen (PRD §9 "shown once", ADR-0043). Achievement is derived from
+/// the records (e.g. min(icps.activated_at)); only the "seen" fact is stored. Rows go with the
+/// workspace or the user; a member who leaves and rejoins keeps theirs (harmless: only "seen").
+model UserMilestone {
+  id          String       @id @default(uuid(7)) @db.Uuid
+  workspaceId String       @map("workspace_id") @db.Uuid
+  userId      String       @map("user_id") @db.Uuid
+  key         MilestoneKey
+  seenAt      DateTime     @default(now()) @map("seen_at") @db.Timestamptz(3)
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, userId, key])
+  @@map("user_milestones")
 }
 
 /// A buyer persona / segment within an ICP.
@@ -1184,72 +1530,95 @@ model TargetSegment {
 // ---------------------------------------------------------------------------
 
 model Company {
-  id             String        @id @default(uuid(7)) @db.Uuid
-  workspaceId    String        @map("workspace_id") @db.Uuid
-  name           String
+  id                    String           @id @default(uuid(7)) @db.Uuid
+  workspaceId           String           @map("workspace_id") @db.Uuid
+  name                  String
   /// Registrable domain, lower-case.
-  domain         String
-  websiteUrl     String?       @map("website_url")
-  linkedinUrl    String?       @map("linkedin_url")
-  industry       String?
-  subIndustry    String?       @map("sub_industry")
-  employeeCount  Int?          @map("employee_count")
-  employeeRange  String?       @map("employee_range")
-  revenueRange   String?       @map("revenue_range")
-  foundedYear    Int?          @map("founded_year") @db.SmallInt
-  hqCountry      String?       @map("hq_country") @db.Char(2)
-  hqRegion       String?       @map("hq_region")
-  hqCity         String?       @map("hq_city")
-  description    String?
-  technologies   String[]
-  keywords       String[]
-  fundingStage   String?       @map("funding_stage")
-  lastFundingAt  DateTime?     @map("last_funding_at") @db.Date
-  status         CompanyStatus @default(ACTIVE)
-  excludedReason String?       @map("excluded_reason")
-  enrichedAt     DateTime?     @map("enriched_at") @db.Timestamptz(3)
-  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt      DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
-  deletedAt      DateTime?     @map("deleted_at") @db.Timestamptz(3)
+  domain                String
+  websiteUrl            String?          @map("website_url")
+  linkedinUrl           String?          @map("linkedin_url")
+  industry              String?
+  subIndustry           String?          @map("sub_industry")
+  employeeCount         Int?             @map("employee_count")
+  employeeRange         String?          @map("employee_range")
+  revenueRange          String?          @map("revenue_range")
+  foundedYear           Int?             @map("founded_year") @db.SmallInt
+  hqCountry             String?          @map("hq_country") @db.Char(2)
+  hqRegion              String?          @map("hq_region")
+  hqCity                String?          @map("hq_city")
+  description           String?
+  technologies          String[]
+  keywords              String[]
+  fundingStage          String?          @map("funding_stage")
+  lastFundingAt         DateTime?        @map("last_funding_at") @db.Date
+  status                CompanyStatus    @default(ACTIVE)
+  excludedReason        String?          @map("excluded_reason")
+  enrichedAt            DateTime?        @map("enriched_at") @db.Timestamptz(3)
+  /// Pending markers (ADR-0050): set when enrichment or research is requested, cleared when the
+  /// job finishes. The UI shows "in progress"; reconcilers re-enqueue stale ones.
+  enrichmentRequestedAt DateTime?        @map("enrichment_requested_at") @db.Timestamptz(3)
+  researchRequestedAt   DateTime?        @map("research_requested_at") @db.Timestamptz(3)
+  researchOutcome       ResearchOutcome? @map("research_outcome")
+  researchedAt          DateTime?        @map("researched_at") @db.Timestamptz(3)
+  /// Optimistic concurrency for manual edits (If-Match, ADR-0049).
+  rowVersion            Int              @default(1) @map("row_version")
+  createdAt             DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt             DateTime?        @map("deleted_at") @db.Timestamptz(3)
 
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   contacts        Contact[]
   fieldProvenance FieldProvenance[]
+  researchFacts   ResearchFact[]
 
   @@unique([workspaceId, id])
   @@unique([workspaceId, domain], map: "companies_domain_active_key", where: raw("deleted_at IS NULL"))
   @@index([name(ops: raw("gin_trgm_ops"))], map: "companies_name_trgm_idx", type: Gin)
   @@index([technologies], type: Gin)
   @@index([workspaceId, createdAt(sort: Desc)])
+  /// Hand-written (migration 20261205100000_records, ADR-0049): companies_domain_trgm_idx (GIN
+  /// trigram on domain) and partial btrees WHERE deleted_at IS NULL for the grid filters and the
+  /// name sort: (workspace_id, industry), (workspace_id, hq_country), (workspace_id,
+  /// employee_range), (workspace_id, name, id); companies_deleted_idx on (workspace_id,
+  /// deleted_at) WHERE deleted_at IS NOT NULL for "Recently deleted" and the purge.
+  /// Hand-written (migration 20261206100000_enrichment_verification, ADR-0050):
+  /// companies_enrichment_pending_idx and companies_research_pending_idx, partial on the markers.
   @@map("companies")
 }
 
 model Contact {
-  id                 String        @id @default(uuid(7)) @db.Uuid
-  workspaceId        String        @map("workspace_id") @db.Uuid
-  companyId          String?       @map("company_id") @db.Uuid
-  firstName          String?       @map("first_name")
-  lastName           String?       @map("last_name")
-  fullName           String?       @map("full_name")
-  title              String?
-  seniority          Seniority     @default(UNKNOWN)
-  department         String?
-  email              String?
-  emailNormalized    String?       @map("email_normalized")
-  emailStatus        EmailStatus   @default(UNVERIFIED) @map("email_status")
-  emailVerifiedAt    DateTime?     @map("email_verified_at") @db.Timestamptz(3)
-  linkedinUrl        String?       @map("linkedin_url")
-  country            String?       @db.Char(2)
-  timezone           String?
-  lawfulBasis        LawfulBasis   @map("lawful_basis")
-  source             RecordSource
-  status             ContactStatus @default(ACTIVE)
-  doNotContactReason String?       @map("do_not_contact_reason")
-  lastContactedAt    DateTime?     @map("last_contacted_at") @db.Timestamptz(3)
-  createdAt          DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt          DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
-  deletedAt          DateTime?     @map("deleted_at") @db.Timestamptz(3)
+  id                      String        @id @default(uuid(7)) @db.Uuid
+  workspaceId             String        @map("workspace_id") @db.Uuid
+  companyId               String?       @map("company_id") @db.Uuid
+  firstName               String?       @map("first_name")
+  lastName                String?       @map("last_name")
+  fullName                String?       @map("full_name")
+  title                   String?
+  seniority               Seniority     @default(UNKNOWN)
+  department              String?
+  email                   String?
+  emailNormalized         String?       @map("email_normalized")
+  emailStatus             EmailStatus   @default(UNVERIFIED) @map("email_status")
+  emailVerifiedAt         DateTime?     @map("email_verified_at") @db.Timestamptz(3)
+  /// The email finder's confidence, 0-100, when the address was found by a provider (ENR-01).
+  emailConfidence         Int?          @map("email_confidence") @db.SmallInt
+  /// Pending markers (ADR-0050): set on request, cleared when the job finishes.
+  verificationRequestedAt DateTime?     @map("verification_requested_at") @db.Timestamptz(3)
+  emailSearchRequestedAt  DateTime?     @map("email_search_requested_at") @db.Timestamptz(3)
+  linkedinUrl             String?       @map("linkedin_url")
+  country                 String?       @db.Char(2)
+  timezone                String?
+  lawfulBasis             LawfulBasis   @map("lawful_basis")
+  source                  RecordSource
+  status                  ContactStatus @default(ACTIVE)
+  doNotContactReason      String?       @map("do_not_contact_reason")
+  lastContactedAt         DateTime?     @map("last_contacted_at") @db.Timestamptz(3)
+  /// Optimistic concurrency for manual edits (If-Match, ADR-0049).
+  rowVersion              Int           @default(1) @map("row_version")
+  createdAt               DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt               DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt               DateTime?     @map("deleted_at") @db.Timestamptz(3)
 
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   company   Company?  @relation(fields: [workspaceId, companyId], references: [workspaceId, id], onDelete: NoAction)
@@ -1262,12 +1631,24 @@ model Contact {
   messageEvents      MessageEvent[]
   unsubscribes       Unsubscribe[]
   meetings           Meeting[]
+  emailVerifications EmailVerification[]
 
   @@unique([workspaceId, id])
   @@unique([workspaceId, emailNormalized], map: "contacts_email_active_key", where: raw("email_normalized IS NOT NULL AND deleted_at IS NULL"))
   @@index([workspaceId, companyId])
   @@index([fullName(ops: raw("gin_trgm_ops"))], map: "contacts_full_name_trgm_idx", type: Gin)
   @@index([workspaceId, createdAt(sort: Desc)])
+  /// Hand-written (migration 20261203100000_discovery): contacts_name_company_idx on
+  /// (workspace_id, company_id, lower(first_name), lower(last_name)) WHERE deleted_at IS NULL,
+  /// for the name + company dedupe of DISC-03 AC2.
+  /// Hand-written (migration 20261205100000_records, ADR-0049): GIN trigram indexes on email and
+  /// title for search, partial btrees WHERE deleted_at IS NULL for the grid filters and the name
+  /// sort: (workspace_id, email_status), (workspace_id, source), (workspace_id, country),
+  /// (workspace_id, full_name, id); contacts_deleted_idx on (workspace_id, deleted_at) WHERE
+  /// deleted_at IS NOT NULL for "Recently deleted" and the purge.
+  /// Hand-written (migration 20261206100000_enrichment_verification, ADR-0050):
+  /// contacts_verification_pending_idx and contacts_email_search_pending_idx (partial on the
+  /// markers); CHECK email_confidence BETWEEN 0 AND 100.
   @@map("contacts")
 }
 
@@ -1283,17 +1664,31 @@ model Lead {
   score              Int?      @db.SmallInt
   tier               LeadTier?
   scoreOverride      Int?      @map("score_override") @db.SmallInt
+  /// A tier chosen by a person (SCO-03, ADR-0052). `tier` holds the effective tier
+  /// (override ?? computed); the computed one is in the latest LeadScore.
+  tierOverride       LeadTier? @map("tier_override")
+  overrideReason     String?   @map("override_reason")
+  overriddenAt       DateTime? @map("overridden_at") @db.Timestamptz(3)
   overriddenByUserId String?   @map("overridden_by_user_id") @db.Uuid
   scoredAt           DateTime? @map("scored_at") @db.Timestamptz(3)
+  /// Pending marker for `score.lead` (ADR-0052): set on insert (DB default) and by a rescore,
+  /// cleared when the lead is scored.
+  scoreRequestedAt   DateTime? @default(now()) @map("score_requested_at") @db.Timestamptz(3)
   disqualifiedReason String?   @map("disqualified_reason")
+  /// The discovery run that created or matched this lead (DISC-03 "View leads"), if any.
+  discoveryRunId     String?   @map("discovery_run_id") @db.Uuid
+  /// The CSV import that created or matched this lead, if any.
+  importBatchId      String?   @map("import_batch_id") @db.Uuid
   createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  workspace Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  contact   Contact        @relation(fields: [workspaceId, contactId], references: [workspaceId, id], onDelete: Cascade)
-  icp       Icp            @relation(fields: [workspaceId, icpId], references: [workspaceId, id], onDelete: NoAction)
-  segment   TargetSegment? @relation(fields: [workspaceId, segmentId], references: [workspaceId, id], onDelete: NoAction)
-  owner     User?          @relation(fields: [ownerUserId], references: [id], onDelete: SetNull)
+  workspace    Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  contact      Contact        @relation(fields: [workspaceId, contactId], references: [workspaceId, id], onDelete: Cascade)
+  icp          Icp            @relation(fields: [workspaceId, icpId], references: [workspaceId, id], onDelete: NoAction)
+  segment      TargetSegment? @relation(fields: [workspaceId, segmentId], references: [workspaceId, id], onDelete: NoAction)
+  owner        User?          @relation(fields: [ownerUserId], references: [id], onDelete: SetNull)
+  discoveryRun DiscoveryRun?  @relation(fields: [workspaceId, discoveryRunId], references: [workspaceId, id], onDelete: NoAction)
+  importBatch  ImportBatch?   @relation(fields: [workspaceId, importBatchId], references: [workspaceId, id], onDelete: NoAction)
 
   scores             LeadScore[]
   activities         LeadActivity[]
@@ -1305,6 +1700,11 @@ model Lead {
   @@unique([workspaceId, contactId, icpId])
   @@index([workspaceId, icpId, tier, score(sort: Desc)])
   @@index([workspaceId, stage])
+  @@index([workspaceId, discoveryRunId])
+  @@index([workspaceId, importBatchId])
+  /// Hand-written (migration 20261208100000_lead_scoring, ADR-0052): leads_score_pending_idx on
+  /// (workspace_id, icp_id) WHERE score_requested_at IS NOT NULL; CHECK override_reason and
+  /// disqualified_reason at most 500 characters.
   @@map("leads")
 }
 
@@ -1384,6 +1784,74 @@ model LeadListMember {
   @@map("lead_list_members")
 }
 
+/// Whose data-provider key a call uses (ADR-0055).
+enum DataCredentialSource {
+  BYOK
+  PLATFORM
+
+  @@map("data_credential_source")
+}
+
+/// One prospect discovery run (DISC-02/03, ADR-0047): the search plan in our vocabulary, the
+/// estimate, the candidate companies fixed at start (so a retried job resumes on the same list)
+/// and live counters. Counters live on the row because skipped candidates never become rows.
+model DiscoveryRun {
+  id                   String               @id @default(uuid(7)) @db.Uuid
+  workspaceId          String               @map("workspace_id") @db.Uuid
+  businessProfileId    String               @map("business_profile_id") @db.Uuid
+  icpId                String               @map("icp_id") @db.Uuid
+  personaIds           String[]             @map("persona_ids") @db.Uuid
+  provider             String
+  /// The connection used (no FK: a revoked connection keeps its row; ADR-0044). Null on our key.
+  providerConnectionId String?              @map("provider_connection_id") @db.Uuid
+  /// Whose key the run uses (ADR-0055): the workspace's own (0 credits) or ours (credits per new
+  /// contact). Fixed when the run starts, so a key added mid-run does not change its billing.
+  credentialSource     DataCredentialSource @default(BYOK) @map("credential_source")
+  status               DiscoveryRunStatus   @default(PLANNED)
+  /// SearchPlan (contracts/discovery.ts): company + people queries, maxCompanies, contactsPerCompany.
+  queryPlan            Json                 @map("query_plan")
+  /// DiscoveryEstimate, or null before a successful estimate.
+  estimate             Json?
+  /// { code, message } of the last failed estimate.
+  estimateError        Json?                @map("estimate_error")
+  requiresConfirmation Boolean              @default(false) @map("requires_confirmation")
+  confirmedAt          DateTime?            @map("confirmed_at") @db.Timestamptz(3)
+  /// [{ domain, name, personalEmails }] fixed when the run starts (business data, no people).
+  candidates           Json?
+  dataSourceId         String?              @map("data_source_id") @db.Uuid
+  companiesTotal       Int                  @default(0) @map("companies_total")
+  companiesProcessed   Int                  @default(0) @map("companies_processed")
+  resultsFound         Int                  @default(0) @map("results_found")
+  resultsNew           Int                  @default(0) @map("results_new")
+  resultsDuplicate     Int                  @default(0) @map("results_duplicate")
+  resultsSuppressed    Int                  @default(0) @map("results_suppressed")
+  resultsExcluded      Int                  @default(0) @map("results_excluded")
+  cancelRequestedAt    DateTime?            @map("cancel_requested_at") @db.Timestamptz(3)
+  /// Times the stuck-run reconciler re-enqueued this run.
+  recoveries           Int                  @default(0)
+  createdByUserId      String?              @map("created_by_user_id") @db.Uuid
+  startedAt            DateTime?            @map("started_at") @db.Timestamptz(3)
+  finishedAt           DateTime?            @map("finished_at") @db.Timestamptz(3)
+  errorCode            String?              @map("error_code")
+  errorMessage         String?              @map("error_message")
+  rowVersion           Int                  @default(1) @map("row_version")
+  createdAt            DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  workspace        Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  businessProfile  BusinessProfile   @relation(fields: [workspaceId, businessProfileId], references: [workspaceId, id], onDelete: Cascade)
+  icp              Icp               @relation(fields: [workspaceId, icpId], references: [workspaceId, id], onDelete: NoAction)
+  leads            Lead[]
+  campaignLeadRuns CampaignLeadRun[]
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, createdAt(sort: Desc)])
+  @@index([status, updatedAt])
+  /// Hand-written partial unique: discovery_runs_one_active_per_icp on (workspace_id, icp_id)
+  /// WHERE status IN ('QUEUED','RUNNING').
+  @@map("discovery_runs")
+}
+
 /// Where data came from: one row per acquisition (import batch, discovery run, enrichment call,
 /// manual edit). FieldProvenance links individual fields of a record to it (GDPR Art. 14).
 model DataSource {
@@ -1441,6 +1909,63 @@ model FieldProvenance {
   @@map("field_provenance")
 }
 
+/// One verifier check of one address (ENR-02, ADR-0050; owner: verification). The latest row per
+/// (workspace, email) younger than 60 days is reused without a new charge. Kept 12 months.
+model EmailVerification {
+  id              String                  @id @default(uuid(7)) @db.Uuid
+  workspaceId     String                  @map("workspace_id") @db.Uuid
+  emailNormalized String                  @map("email_normalized")
+  contactId       String?                 @map("contact_id") @db.Uuid
+  provider        String
+  result          EmailVerificationResult
+  subStatus       String?                 @map("sub_status")
+  /// The verifier's result flags only (no other personal data).
+  raw             Json                    @default("{}")
+  checkedAt       DateTime                @map("checked_at") @db.Timestamptz(3)
+  /// checked_at + 60 days: the free re-use window (PRD ENR-02 AC5).
+  expiresAt       DateTime                @map("expires_at") @db.Timestamptz(3)
+  costMicros      BigInt?                 @map("cost_micros")
+  createdAt       DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  contact   Contact?  @relation(fields: [workspaceId, contactId], references: [workspaceId, id], onDelete: Cascade)
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, emailNormalized, checkedAt(sort: Desc)])
+  @@index([checkedAt])
+  @@index([workspaceId, contactId])
+  @@map("email_verifications")
+}
+
+/// A sourced fact about a company (ENR-04 basic, ADR-0050; owner: enrichment). Company-level only
+/// (AIC-ACT-RES): no contact-level facts. Deleted at `expires_at`.
+model ResearchFact {
+  id              String           @id @default(uuid(7)) @db.Uuid
+  workspaceId     String           @map("workspace_id") @db.Uuid
+  companyId       String           @map("company_id") @db.Uuid
+  type            ResearchFactType
+  /// At most 280 characters (AIC-OUT-04).
+  statement       String
+  sourceUrl       String           @map("source_url")
+  sourceTitle     String?          @map("source_title")
+  publishedAt     DateTime?        @map("published_at") @db.Timestamptz(3)
+  retrievedAt     DateTime         @map("retrieved_at") @db.Timestamptz(3)
+  expiresAt       DateTime         @map("expires_at") @db.Timestamptz(3)
+  confidence      Decimal?         @db.Decimal(3, 2)
+  aiRunId         String?          @map("ai_run_id") @db.Uuid
+  /// Set for facts added by hand (ENR-04 AC3).
+  createdByUserId String?          @map("created_by_user_id") @db.Uuid
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  company   Company   @relation(fields: [workspaceId, companyId], references: [workspaceId, id], onDelete: Cascade)
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, companyId, expiresAt])
+  @@index([expiresAt])
+  @@map("research_facts")
+}
+
 /// Third-party connections with encrypted credentials (BYOK keys, OAuth tokens). ADR-0021.
 model ProviderConnection {
   id                   String           @id @default(uuid(7)) @db.Uuid
@@ -1459,7 +1984,15 @@ model ProviderConnection {
   config               Json             @default("{}")
   lastUsedAt           DateTime?        @map("last_used_at") @db.Timestamptz(3)
   lastErrorCode        String?          @map("last_error_code")
+  /// Sanitised provider message for the last failure (no secrets, ≤ 300 chars). PRD DISC-01 AC2.
+  lastErrorMessage     String?          @map("last_error_message")
   lastErrorAt          DateTime?        @map("last_error_at") @db.Timestamptz(3)
+  lastTestedAt         DateTime?        @map("last_tested_at") @db.Timestamptz(3)
+  /// Last 4 characters of an API key, the only part ever shown (SECURITY §6). Kept after revoke.
+  secretHint           String?          @map("secret_hint")
+  /// The data-provider key an Owner or Admin marked as the workspace's default (ADR-0056). Until one
+  /// is marked, the oldest live data key is the default (computed, not stored).
+  isDefault            Boolean          @default(false) @map("is_default")
   revokedAt            DateTime?        @map("revoked_at") @db.Timestamptz(3)
   createdAt            DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt            DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -1469,11 +2002,52 @@ model ProviderConnection {
   dataSources         DataSource[]
   inboxConnections    InboxConnection[]
   calendarConnections CalendarConnection[]
+  providerCalls       ProviderCall[]
 
+  /// Partial unique index in migration 20261201100000_provider_framework (ADR-0044):
+  /// provider_connections_active_data_key ON (workspace_id, provider)
+  /// WHERE revoked_at IS NULL AND category = 'DATA' (one active BYOK key per data provider).
+  /// Partial unique index in migration 20261210100000_default_data_provider (ADR-0056):
+  /// provider_connections_one_default_data ON (workspace_id)
+  /// WHERE is_default AND revoked_at IS NULL AND category = 'DATA' (at most one marked default).
   @@unique([workspaceId, id])
   @@index([workspaceId, category, status])
   @@index([tokenExpiresAt])
   @@map("provider_connections")
+}
+
+/// One row per third-party provider call through ProviderCaller (ADR-0044): metering and
+/// attribution. Ids, counters and outcome only: no payloads, keys or personal data.
+/// workspace_id is NULL for platform-managed keys. Purged after 90 days.
+model ProviderCall {
+  id                   String             @id @default(uuid(7)) @db.Uuid
+  workspaceId          String?            @map("workspace_id") @db.Uuid
+  providerConnectionId String?            @map("provider_connection_id") @db.Uuid
+  provider             String
+  operation            String
+  status               ProviderCallStatus
+  httpStatus           Int?               @map("http_status")
+  attempts             Int                @default(1)
+  latencyMs            Int                @default(0) @map("latency_ms")
+  /// Records returned (results, contacts, verifications).
+  units                Int                @default(0)
+  /// Provider's own cost when known (BYOK calls are billed by the provider, not in credits).
+  costMicros           BigInt?            @map("cost_micros")
+  actorUserId          String?            @map("actor_user_id") @db.Uuid
+  entityType           String?            @map("entity_type")
+  entityId             String?            @map("entity_id")
+  backgroundJobId      String?            @map("background_job_id") @db.Uuid
+  dataSourceId         String?            @map("data_source_id") @db.Uuid
+  errorCode            String?            @map("error_code")
+  createdAt            DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  workspace          Workspace?          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  providerConnection ProviderConnection? @relation(fields: [workspaceId, providerConnectionId], references: [workspaceId, id], onDelete: Cascade)
+
+  @@index([workspaceId, createdAt(sort: Desc)])
+  @@index([provider, createdAt(sort: Desc)])
+  @@index([providerConnectionId])
+  @@map("provider_calls")
 }
 
 model ImportBatch {
@@ -1491,12 +2065,31 @@ model ImportBatch {
   rowsUpdated       Int          @default(0) @map("rows_updated")
   rowsSkipped       Int          @default(0) @map("rows_skipped")
   rowsFailed        Int          @default(0) @map("rows_failed")
-  /// Required attestation (DISC-04 AC2).
-  lawfulBasis       LawfulBasis  @map("lawful_basis")
-  sourceDescription String       @map("source_description")
-  attestedByUserId  String       @map("attested_by_user_id") @db.Uuid
-  attestedAt        DateTime     @map("attested_at") @db.Timestamptz(3)
+  /// Existing contacts with nothing to add (DISC-04 AC4).
+  rowsDuplicate     Int          @default(0) @map("rows_duplicate")
+  /// Rows on a suppression list (never stored; DISC-04 AC4).
+  rowsSuppressed    Int          @default(0) @map("rows_suppressed")
+  /// Resume cursor: data rows already handled (ADR-0048).
+  rowsProcessed     Int          @default(0) @map("rows_processed")
+  /// `utf-8` or `windows-1252`, detected at upload.
+  encoding          String?
+  /// Header row as uploaded (display names).
+  columns           Json         @default("[]")
+  /// Also create leads for this ICP (optional).
+  icpId             String?      @map("icp_id") @db.Uuid
+  /// The batch's provenance row, created when the import starts.
+  dataSourceId      String?      @map("data_source_id") @db.Uuid
+  /// Required attestation (DISC-04 AC2). Null while mapping; a CHECK requires all four from
+  /// QUEUED on (migration 20261204100000_csv_import).
+  lawfulBasis       LawfulBasis? @map("lawful_basis")
+  sourceDescription String?      @map("source_description")
+  attestedByUserId  String?      @map("attested_by_user_id") @db.Uuid
+  attestedAt        DateTime?    @map("attested_at") @db.Timestamptz(3)
   errorReportKey    String?      @map("error_report_key")
+  errorCode         String?      @map("error_code")
+  errorMessage      String?      @map("error_message")
+  /// Times the stuck-import reconciler re-enqueued this import.
+  recoveries        Int          @default(0)
   createdByUserId   String?      @map("created_by_user_id") @db.Uuid
   startedAt         DateTime?    @map("started_at") @db.Timestamptz(3)
   finishedAt        DateTime?    @map("finished_at") @db.Timestamptz(3)
@@ -1504,11 +2097,16 @@ model ImportBatch {
   updatedAt         DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  icp       Icp?      @relation(fields: [workspaceId, icpId], references: [workspaceId, id], onDelete: NoAction)
 
   dataSources DataSource[]
+  leads       Lead[]
 
   @@unique([workspaceId, id])
   @@index([workspaceId, createdAt(sort: Desc)])
+  @@index([status, updatedAt])
+  /// Hand-written partial unique: import_batches_one_active_per_workspace on (workspace_id)
+  /// WHERE status IN ('QUEUED','PROCESSING'); CHECK import_batches_attested_chk.
   @@map("import_batches")
 }
 
@@ -1561,6 +2159,10 @@ model InboxConnection {
   smtpSavesSent        Boolean?     @map("smtp_saves_sent")
   syncCursor           Json?        @map("sync_cursor")
   lastSyncedAt         DateTime?    @map("last_synced_at") @db.Timestamptz(3)
+  /// Inbox sync backoff (ADR-0063): failures in a row, the next try, the last error code.
+  syncFailures         Int          @default(0) @map("sync_failures")
+  syncRetryAt          DateTime?    @map("sync_retry_at") @db.Timestamptz(3)
+  syncErrorCode        String?      @map("sync_error_code")
   lastSentAt           DateTime?    @map("last_sent_at") @db.Timestamptz(3)
   nextFreeSlotAt       DateTime?    @map("next_free_slot_at") @db.Timestamptz(3)
   health               Json         @default("{}")
@@ -1586,36 +2188,39 @@ model InboxConnection {
 }
 
 model Campaign {
-  id                String               @id @default(uuid(7)) @db.Uuid
-  workspaceId       String               @map("workspace_id") @db.Uuid
-  businessProfileId String               @map("business_profile_id") @db.Uuid
-  icpId             String               @map("icp_id") @db.Uuid
-  offeringId        String?              @map("offering_id") @db.Uuid
-  name              String
-  status            CampaignStatus       @default(DRAFT)
-  autonomyLevel     AutonomyLevel        @default(L1) @map("autonomy_level")
-  language          String               @default("en")
-  timezoneMode      TimezoneMode         @default(RECIPIENT) @map("timezone_mode")
-  timezone          String?
+  id                     String               @id @default(uuid(7)) @db.Uuid
+  workspaceId            String               @map("workspace_id") @db.Uuid
+  businessProfileId      String               @map("business_profile_id") @db.Uuid
+  icpId                  String               @map("icp_id") @db.Uuid
+  offeringId             String?              @map("offering_id") @db.Uuid
+  name                   String
+  status                 CampaignStatus       @default(DRAFT)
+  autonomyLevel          AutonomyLevel        @default(L1) @map("autonomy_level")
+  language               String               @default("en")
+  timezoneMode           TimezoneMode         @default(RECIPIENT) @map("timezone_mode")
+  timezone               String?
   /// { days: [1..5], start: "09:00", end: "17:00" }
-  sendWindow        Json                 @default("{}") @map("send_window")
-  dailyCap          Int?                 @map("daily_cap")
-  stopOnReply       Boolean              @default(true) @map("stop_on_reply")
-  trackOpens        Boolean              @default(false) @map("track_opens")
-  trackClicks       Boolean              @default(false) @map("track_clicks")
-  allowCatchAll     Boolean              @default(false) @map("allow_catch_all")
-  bookingUrl        String?              @map("booking_url")
-  settings          Json                 @default("{}")
-  startAt           DateTime?            @map("start_at") @db.Timestamptz(3)
-  launchedAt        DateTime?            @map("launched_at") @db.Timestamptz(3)
-  approvedByUserId  String?              @map("approved_by_user_id") @db.Uuid
-  approvedAt        DateTime?            @map("approved_at") @db.Timestamptz(3)
-  pausedReason      CampaignPauseReason? @map("paused_reason")
-  createdByUserId   String?              @map("created_by_user_id") @db.Uuid
-  rowVersion        Int                  @default(1) @map("row_version")
-  createdAt         DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt         DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
-  deletedAt         DateTime?            @map("deleted_at") @db.Timestamptz(3)
+  sendWindow             Json                 @default("{}") @map("send_window")
+  dailyCap               Int?                 @map("daily_cap")
+  stopOnReply            Boolean              @default(true) @map("stop_on_reply")
+  trackOpens             Boolean              @default(false) @map("track_opens")
+  trackClicks            Boolean              @default(false) @map("track_clicks")
+  allowCatchAll          Boolean              @default(false) @map("allow_catch_all")
+  bookingUrl             String?              @map("booking_url")
+  settings               Json                 @default("{}")
+  startAt                DateTime?            @map("start_at") @db.Timestamptz(3)
+  launchedAt             DateTime?            @map("launched_at") @db.Timestamptz(3)
+  approvedByUserId       String?              @map("approved_by_user_id") @db.Uuid
+  approvedAt             DateTime?            @map("approved_at") @db.Timestamptz(3)
+  pausedReason           CampaignPauseReason? @map("paused_reason")
+  /// Draft generation stopped (OUT_OF_CREDITS) while the campaign itself may still be a Draft (ADR-0058).
+  generationPausedReason CampaignPauseReason? @map("generation_paused_reason")
+  generationPausedAt     DateTime?            @map("generation_paused_at") @db.Timestamptz(3)
+  createdByUserId        String?              @map("created_by_user_id") @db.Uuid
+  rowVersion             Int                  @default(1) @map("row_version")
+  createdAt              DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt              DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt              DateTime?            @map("deleted_at") @db.Timestamptz(3)
 
   workspace       Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   businessProfile BusinessProfile @relation(fields: [workspaceId, businessProfileId], references: [workspaceId, id], onDelete: NoAction)
@@ -1625,6 +2230,7 @@ model Campaign {
   steps         CampaignStep[]
   mailboxes     CampaignMailbox[]
   approvals     CampaignApproval[]
+  leadRuns      CampaignLeadRun[]
   recipients    CampaignRecipient[]
   messageEvents MessageEvent[]
   unsubscribes  Unsubscribe[]
@@ -1706,6 +2312,43 @@ model CampaignApproval {
   @@map("campaign_approvals")
 }
 
+/// One pass of find leads → verify and score → enroll → write step-1 drafts for a campaign
+/// (CAM-13 Quick start, CAM-14 lead refill, ADR-0064). Ids and counters only, no personal data.
+model CampaignLeadRun {
+  id             String        @id @default(uuid(7)) @db.Uuid
+  workspaceId    String        @map("workspace_id") @db.Uuid
+  campaignId     String        @map("campaign_id") @db.Uuid
+  kind           LeadRunKind
+  status         LeadRunStatus @default(FINDING)
+  discoveryRunId String        @map("discovery_run_id") @db.Uuid
+  /// The user the run acts as; access is re-checked at every stage.
+  actorUserId    String        @map("actor_user_id") @db.Uuid
+  /// Lead tiers to enroll (A, B, C, UNSCORED).
+  tiers          String[]
+  /// Refill only: credits this run may use at most; the monthly cap sums these (ADR-0064).
+  creditBudget   Int?          @map("credit_budget")
+  preparingSince DateTime?     @map("preparing_since") @db.Timestamptz(3)
+  found          Int           @default(0)
+  enrolled       Int           @default(0)
+  draftsQueued   Int           @default(0) @map("drafts_queued")
+  failureCode    String?       @map("failure_code")
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  finishedAt     DateTime?     @map("finished_at") @db.Timestamptz(3)
+
+  workspace    Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  campaign     Campaign     @relation(fields: [workspaceId, campaignId], references: [workspaceId, id], onDelete: Cascade)
+  discoveryRun DiscoveryRun @relation(fields: [workspaceId, discoveryRunId], references: [workspaceId, id], onDelete: Cascade)
+
+  @@unique([workspaceId, id])
+  /// One open run per campaign.
+  @@unique([campaignId], map: "campaign_lead_runs_one_open_key", where: raw("status IN ('FINDING', 'PREPARING', 'ENROLLING', 'DRAFTING')"))
+  @@index([workspaceId, campaignId, createdAt(sort: Desc)])
+  @@index([status, updatedAt])
+  @@index([workspaceId, discoveryRunId])
+  @@map("campaign_lead_runs")
+}
+
 /// A lead enrolled in a campaign sequence (enrollment).
 model CampaignRecipient {
   id                String          @id @default(uuid(7)) @db.Uuid
@@ -1724,6 +2367,9 @@ model CampaignRecipient {
   enrolledAt        DateTime        @default(now()) @map("enrolled_at") @db.Timestamptz(3)
   lastSentAt        DateTime?       @map("last_sent_at") @db.Timestamptz(3)
   completedAt       DateTime?       @map("completed_at") @db.Timestamptz(3)
+  /// Why the last scheduled send was held or skipped (SendPolicy check reason, SND-02 AC2, ADR-0060).
+  lastBlockReason   String?         @map("last_block_reason")
+  lastBlockAt       DateTime?       @map("last_block_at") @db.Timestamptz(3)
   createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt         DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -1745,29 +2391,41 @@ model CampaignRecipient {
   /// Scheduler hot path.
   @@index([nextActionAt], map: "campaign_recipients_due_idx", where: raw("status = 'ACTIVE'"))
   @@index([inboxConnectionId, scheduledSendAt], map: "campaign_recipients_scheduled_idx", where: raw("scheduled_send_at IS NOT NULL"))
+  @@index([workspaceId, contactId])
+  @@index([workspaceId, leadId])
   @@map("campaign_recipients")
 }
 
 model MessageDraft {
-  id               String      @id @default(uuid(7)) @db.Uuid
-  workspaceId      String      @map("workspace_id") @db.Uuid
-  recipientId      String      @map("recipient_id") @db.Uuid
-  stepId           String      @map("step_id") @db.Uuid
-  version          Int         @default(1)
-  subject          String
-  bodyText         String      @map("body_text")
-  bodyHtml         String?     @map("body_html")
-  status           DraftStatus @default(PENDING_GENERATION)
-  lintWarnings     Json        @default("[]") @map("lint_warnings")
-  factIds          String[]    @map("fact_ids") @db.Uuid
-  aiRunId          String?     @map("ai_run_id") @db.Uuid
-  contentHash      String?     @map("content_hash")
-  editedByUserId   String?     @map("edited_by_user_id") @db.Uuid
-  approvedByUserId String?     @map("approved_by_user_id") @db.Uuid
-  approvedAt       DateTime?   @map("approved_at") @db.Timestamptz(3)
-  rowVersion       Int         @default(1) @map("row_version")
-  createdAt        DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt        DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id                  String      @id @default(uuid(7)) @db.Uuid
+  workspaceId         String      @map("workspace_id") @db.Uuid
+  recipientId         String      @map("recipient_id") @db.Uuid
+  stepId              String      @map("step_id") @db.Uuid
+  version             Int         @default(1)
+  subject             String
+  bodyText            String      @map("body_text")
+  bodyHtml            String?     @map("body_html")
+  status              DraftStatus @default(PENDING_GENERATION)
+  origin              DraftOrigin @default(AI)
+  /// Every lint issue, blocking or not: [{code, severity: BLOCK|WARN, message, excerpt?}] (ADR-0058).
+  lintWarnings        Json        @default("[]") @map("lint_warnings")
+  hasBlockingIssues   Boolean     @default(false) @map("has_blocking_issues")
+  /// The user's regenerate instruction (AIC-PRE-12, at most 500 characters).
+  instructions        String?
+  creditReservationId String?     @map("credit_reservation_id") @db.Uuid
+  failureCode         String?     @map("failure_code")
+  editedAt            DateTime?   @map("edited_at") @db.Timestamptz(3)
+  factIds             String[]    @map("fact_ids") @db.Uuid
+  aiRunId             String?     @map("ai_run_id") @db.Uuid
+  /// AIC-PRE injection heuristic fired on the run's inputs; such drafts never pass "Approve all that pass" (ADR-0064).
+  injectionSuspected  Boolean     @default(false) @map("injection_suspected")
+  contentHash         String?     @map("content_hash")
+  editedByUserId      String?     @map("edited_by_user_id") @db.Uuid
+  approvedByUserId    String?     @map("approved_by_user_id") @db.Uuid
+  approvedAt          DateTime?   @map("approved_at") @db.Timestamptz(3)
+  rowVersion          Int         @default(1) @map("row_version")
+  createdAt           DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   workspace Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   recipient CampaignRecipient @relation(fields: [workspaceId, recipientId], references: [workspaceId, id], onDelete: Cascade)
@@ -1778,6 +2436,7 @@ model MessageDraft {
   @@unique([workspaceId, id])
   @@unique([recipientId, stepId], map: "message_drafts_one_live_key", where: raw("status = 'PENDING_GENERATION' OR status = 'NEEDS_REVIEW' OR status = 'APPROVED'"))
   @@index([workspaceId, status])
+  @@index([workspaceId, recipientId])
   @@map("message_drafts")
 }
 
@@ -1814,6 +2473,7 @@ model Conversation {
   @@unique([workspaceId, id])
   @@index([workspaceId, lastMessageAt(sort: Desc)])
   @@index([inboxConnectionId, providerThreadId])
+  @@index([workspaceId, contactId])
   @@map("conversations")
 }
 
@@ -1833,7 +2493,8 @@ model Message {
   inReplyTo           String?          @map("in_reply_to")
   references          String[]
   providerMessageId   String?          @map("provider_message_id")
-  fromEmail           String           @map("from_email")
+  /// NULL once redacted by an erasure (ADR-0059).
+  fromEmail           String?          @map("from_email")
   toEmails            String[]         @map("to_emails")
   ccEmails            String[]         @map("cc_emails")
   subject             String?
@@ -1841,6 +2502,10 @@ model Message {
   bodyText            String?          @map("body_text")
   bodyHtmlSanitized   String?          @map("body_html_sanitized")
   isBounce            Boolean          @default(false) @map("is_bounce")
+  /// Inbound only (ADR-0063). NULL on outbound and on rows written before P3.6.
+  inboundKind         InboundKind?     @map("inbound_kind")
+  /// Inbound attachments as metadata only: [{name, contentType, size}] (SECURITY §7.3).
+  attachments         Json?
   bounceType          BounceType?      @map("bounce_type")
   deliveryUnconfirmed Boolean          @default(false) @map("delivery_unconfirmed")
   sentAt              DateTime?        @map("sent_at") @db.Timestamptz(3)
@@ -1868,6 +2533,11 @@ model Message {
   @@unique([recipientId, stepId], map: "messages_exactly_once_key", where: raw("direction = 'OUTBOUND' AND status <> 'FAILED'"))
   @@index([workspaceId, conversationId, createdAt])
   @@index([updatedAt], map: "messages_sending_idx", where: raw("status = 'SENDING'"))
+  /// Sends per mailbox per day for the scheduler's caps (ADR-0060).
+  @@index([inboxConnectionId, createdAt], map: "messages_outbound_mailbox_day_idx", where: raw("direction = 'OUTBOUND'"))
+  @@index([workspaceId, contactId])
+  /// A campaign's recent sends for the bounce auto-pause (SND-06 AC2, ADR-0062).
+  @@index([recipientId, createdAt], map: "messages_outbound_recipient_idx", where: raw("direction = 'OUTBOUND'"))
   @@map("messages")
 }
 
@@ -1899,6 +2569,9 @@ model MessageEvent {
   @@unique([workspaceId, dedupeKey])
   @@index([workspaceId, campaignId, occurredAt])
   @@index([occurredAt], type: Brin)
+  @@index([workspaceId, contactId])
+  @@index([workspaceId, recipientId])
+  @@index([workspaceId, messageId])
   @@map("message_events")
 }
 
@@ -1914,6 +2587,8 @@ model Suppression {
   reason          SuppressionReason
   sourceType      String?           @map("source_type")
   sourceId        String?           @map("source_id")
+  /// Why the entry exists, shown in the suppression list (never in audit rows). <= 500 chars.
+  note            String?
   createdByUserId String?           @map("created_by_user_id") @db.Uuid
   createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt       DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -1925,6 +2600,9 @@ model Suppression {
   @@unique([workspaceId, id])
   @@unique([workspaceId, emailHash], map: "suppressions_email_hash_key", where: raw("email_hash IS NOT NULL"))
   @@unique([workspaceId, domain], map: "suppressions_domain_key", where: raw("domain IS NOT NULL"))
+  /// Hand-written (migration 20261207100000_compliance, ADR-0051): GIN trigram indexes on
+  /// email_normalized and domain for the suppression list search.
+  @@index([workspaceId, createdAt(sort: Desc), id], map: "suppressions_list_idx")
   @@map("suppressions")
 }
 
@@ -1949,7 +2627,58 @@ model Unsubscribe {
 
   @@unique([workspaceId, id])
   @@index([workspaceId, occurredAt(sort: Desc)])
+  @@index([workspaceId, contactId])
+  @@index([workspaceId, messageId])
   @@map("unsubscribes")
+}
+
+/// A data subject request (PRD CMP-04, ADR-0059). The address is kept encrypted only while it is
+/// needed: cleared when an erasure completes, 30 days after an access or objection request closes.
+model DsarRequest {
+  id                        String     @id @default(uuid(7)) @db.Uuid
+  workspaceId               String     @map("workspace_id") @db.Uuid
+  type                      DsarType
+  status                    DsarStatus @default(RECEIVED)
+  /// HMAC-SHA256(normalized email, EMAIL_HASH_PEPPER), the same hash as suppressions.
+  requesterEmailHash        Bytes      @map("requester_email_hash")
+  /// FieldCrypto, AAD = workspace + id + "requester_email_encrypted". NULL once cleared.
+  requesterEmailEncrypted   Bytes?     @map("requester_email_encrypted")
+  keyVersion                Int?       @map("key_version")
+  receivedAt                DateTime   @map("received_at") @db.Timestamptz(3)
+  /// received_at + 30 days (CMP-04 AC3).
+  dueAt                     DateTime   @map("due_at") @db.Timestamptz(3)
+  identityConfirmedAt       DateTime?  @map("identity_confirmed_at") @db.Timestamptz(3)
+  identityConfirmedByUserId String?    @map("identity_confirmed_by_user_id") @db.Uuid
+  completedAt               DateTime?  @map("completed_at") @db.Timestamptz(3)
+  handledByUserId           String?    @map("handled_by_user_id") @db.Uuid
+  rejectedAt                DateTime?  @map("rejected_at") @db.Timestamptz(3)
+  /// Why the request was refused, shown to Owners and Admins. <= 500 chars.
+  rejectionReason           String?    @map("rejection_reason")
+  /// Last access export download (an access request completes only after one).
+  exportedAt                DateTime?  @map("exported_at") @db.Timestamptz(3)
+  /// What the action did, counts per table only (no personal data).
+  result                    Json       @default("{}")
+  /// Handling notes (<= 2,000 chars). The UI asks for no personal details.
+  notes                     String?
+  /// When the erasure was written to the erasure journal outside the database (ADR-0059).
+  journaledAt               DateTime?  @map("journaled_at") @db.Timestamptz(3)
+  addressClearedAt          DateTime?  @map("address_cleared_at") @db.Timestamptz(3)
+  createdByUserId           String?    @map("created_by_user_id") @db.Uuid
+  rowVersion                Int        @default(1) @map("row_version")
+  createdAt                 DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                 DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, id])
+  /// One open request per address and type.
+  @@unique([workspaceId, requesterEmailHash, type], map: "dsar_requests_one_open_key", where: raw("status = ANY (ARRAY['RECEIVED'::dsar_status, 'VERIFYING'::dsar_status, 'IN_PROGRESS'::dsar_status])"))
+  @@index([workspaceId, status, dueAt])
+  @@index([workspaceId, requesterEmailHash])
+  /// Hand-written (migration 20261212100000_dsar_erasure): CHECKs on notes (<= 2,000) and
+  /// rejection_reason (<= 500) length, due_at > received_at, and the encrypted address and
+  /// key_version set or cleared together.
+  @@map("dsar_requests")
 }
 
 model ReplyClassification {
@@ -2043,6 +2772,8 @@ model Meeting {
   @@unique([workspaceId, id])
   @@unique([workspaceId, provider, externalEventId], map: "meetings_external_event_key", where: raw("external_event_id IS NOT NULL"))
   @@index([workspaceId, startsAt])
+  @@index([workspaceId, contactId])
+  @@index([workspaceId, leadId])
   @@map("meetings")
 }
 
@@ -2098,6 +2829,31 @@ model AuditLog {
   @@map("audit_logs")
 }
 
+/// Super Admin kill switches (PRD SA-03, ADR-0062). A switch is active while cleared_at is NULL;
+/// clearing keeps the row as history. Set and cleared only by the admin module (CLI or the
+/// platform admin API), always with an audit row. User ids are kept without FKs: the audit log is
+/// the record of who acted, and switches outlive the users who set them.
+/// Partial unique index kill_switches_active_key (one active switch per scope + workspace +
+/// target) is hand-written SQL in 20261214100000_compliance_sending.
+model KillSwitch {
+  id              String          @id @default(uuid(7)) @db.Uuid
+  scope           KillSwitchScope
+  /// Set for SENDING_WORKSPACE, SENDING_MAILBOX and AI_WORKSPACE; NULL for platform-wide scopes.
+  workspaceId     String?         @map("workspace_id") @db.Uuid
+  /// Mailbox id (SENDING_MAILBOX), AI task key (AI_TASK) or provider key (PROVIDER).
+  target          String?
+  reason          String
+  setByUserId     String?         @map("set_by_user_id") @db.Uuid
+  setAt           DateTime        @default(now()) @map("set_at") @db.Timestamptz(3)
+  clearedAt       DateTime?       @map("cleared_at") @db.Timestamptz(3)
+  clearedByUserId String?         @map("cleared_by_user_id") @db.Uuid
+
+  workspace Workspace? @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([clearedAt, scope])
+  @@map("kill_switches")
+}
+
 /// DB record of long-running async work (ADR-0005): progress UI and reconcilers.
 model BackgroundJob {
   id               String    @id @default(uuid(7)) @db.Uuid
@@ -2133,4 +2889,71 @@ model BackgroundJob {
   @@index([workspaceId, type, createdAt(sort: Desc)])
   @@index([updatedAt], map: "background_jobs_open_idx", where: raw("status = 'QUEUED' OR status = 'RUNNING'"))
   @@map("background_jobs")
+}
+
+/// One row per AI call through AiGateway (ADR-0037, 15-ai-security-controls AIC-AUD-01). Owned by
+/// platform/ai. workspace_id is NULL for platform-level calls (self-tests). Payloads are redacted
+/// (untrusted text stored as hash + length) and purged after 30 days. agent_run_id gets its FK
+/// when agent_runs arrives (Phase 1).
+model AiRun {
+  id                 String      @id @default(uuid(7)) @db.Uuid
+  workspaceId        String?     @map("workspace_id") @db.Uuid
+  agentRunId         String?     @map("agent_run_id") @db.Uuid
+  taskKey            String      @map("task_key")
+  promptVersion      Int         @map("prompt_version")
+  provider           String
+  model              String
+  status             AiRunStatus
+  checkResults       Json        @default("[]") @map("check_results")
+  injectionSuspected Boolean     @default(false) @map("injection_suspected")
+  attempt            Int         @default(1)
+  inputTokens        Int         @default(0) @map("input_tokens")
+  cachedInputTokens  Int         @default(0) @map("cached_input_tokens")
+  outputTokens       Int         @default(0) @map("output_tokens")
+  costMicros         BigInt      @default(0) @map("cost_micros")
+  latencyMs          Int         @default(0) @map("latency_ms")
+  batchId            String?     @map("batch_id")
+  entityType         String?     @map("entity_type")
+  entityId           String?     @map("entity_id")
+  requestPayload     Json?       @map("request_payload")
+  responsePayload    Json?       @map("response_payload")
+  errorCode          String?     @map("error_code")
+  createdAt          DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  workspace Workspace? @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  agentRun  AgentRun?  @relation(fields: [workspaceId, agentRunId], references: [workspaceId, id], onDelete: Cascade)
+
+  @@index([workspaceId, createdAt])
+  @@index([taskKey, createdAt])
+  @@index([agentRunId])
+  @@map("ai_runs")
+}
+
+/// A multi-step agent run (05-ai-orchestration §3): step status for progress and resume,
+/// total AI cost. The entity (e.g. a website analysis) holds the domain status.
+model AgentRun {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  workspaceId     String    @map("workspace_id") @db.Uuid
+  agentType       AgentType @map("agent_type")
+  status          JobStatus @default(QUEUED)
+  entityType      String    @map("entity_type")
+  entityId        String    @map("entity_id") @db.Uuid
+  /// [{ key, status, startedAt, finishedAt, errorCode }]
+  steps           Json      @default("[]")
+  totalCostMicros BigInt    @default(0) @map("total_cost_micros")
+  createdByUserId String?   @map("created_by_user_id") @db.Uuid
+  startedAt       DateTime? @map("started_at") @db.Timestamptz(3)
+  finishedAt      DateTime? @map("finished_at") @db.Timestamptz(3)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  aiRuns          AiRun[]
+  websiteAnalyses WebsiteAnalysis[]
+  icpGenerations  IcpGeneration[]
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, entityType, entityId])
+  @@map("agent_runs")
 }

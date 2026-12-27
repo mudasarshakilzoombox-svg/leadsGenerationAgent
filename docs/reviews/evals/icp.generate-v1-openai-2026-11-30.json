@@ -1,0 +1,215 @@
+{
+  "task": "icp.generate",
+  "promptVersion": 1,
+  "provider": "openai",
+  "model": "gpt-6.2-sol",
+  "cases": 20,
+  "passed": 17,
+  "passRate": 0.85,
+  "meanLatencyMs": 22930,
+  "inputTokens": 20191,
+  "outputTokens": 29408,
+  "costMicros": "334462",
+  "results": [
+    {
+      "id": "atlas-facilities",
+      "pass": false,
+      "status": "SUCCESS",
+      "detail": "mean 3.3/5 over 3 ICP(s)",
+      "latencyMs": 27573,
+      "inputTokens": 995,
+      "outputTokens": 1763,
+      "costMicros": "19620"
+    },
+    {
+      "id": "bluefin-payments",
+      "pass": false,
+      "status": "SUCCESS",
+      "detail": "mean 3.0/5 over 2 ICP(s)",
+      "latencyMs": 21010,
+      "inputTokens": 1002,
+      "outputTokens": 1253,
+      "costMicros": "14534"
+    },
+    {
+      "id": "brightdesk-support",
+      "pass": true,
+      "status": "SUCCESS",
+      "detail": "mean 4.0/5 over 2 ICP(s)",
+      "latencyMs": 19575,
+      "inputTokens": 1005,
+      "outputTokens": 1243,
+      "costMicros": "14440"
+    },
+    {
+      "id": "copperleaf-marketing",
+      "pass": true,
+      "status": "SUCCESS",
+      "detail": "mean 4.0/5 over 3 ICP(s)",
+      "latencyMs": 19713,
+      "inputTokens": 1020,
+      "outputTokens": 1280,
+      "costMicros": "14840"
+    },
+    {
+      "id": "evergreen-solar",
+      "pass": true,
+      "status": "SUCCESS",
+      "detail": "mean 5.0/5 over 3 ICP(s)",
+      "latencyMs": 24598,
+      "inputTokens": 993,
+      "outputTokens": 1554,
+      "costMicros": "17526"
+    },
+    {
+      "id": "foundry-recruiting",
+      "pass": true,
+      "status": "SUCCESS",
+      "detail": "mean 4.0/5 over 3 ICP(s)",
+      "latencyMs": 21994,
+      "inputTokens": 1001,
+      "outputTokens": 1429,
+      "costMicros": "16292"
+    },
+    {
+      "id": "greenline-logistics",
+      "pass": true,
+      "status": "SUCCESS",
+      "detail": "mean 5.0/5 over 2 ICP(s)",
+      "latencyMs": 19938,
+      "inputTokens": 1007,
+      "outputTokens": 1203,
+      "costMicros": "14044"
+    },
+    {
+      "id": "harbor-legal",
+      "pass": true,
+      "status": "SUCCESS",
+      "detail": "mean 5.0/5 over 3 ICP(s)",
+      "latencyMs": 25102,
+      "inputTokens": 1005,
+      "outputTokens": 1630,
+      "costMicros": "18310"
+    },
+    {
+      "id": "ironclad-fabrication",
+      "pass": false,
+      "status": "SUCCESS",
+      "detail": "mean 3.0/5 over 2 ICP(s)",
+      "latencyMs": 19188,
+      "inputTokens": 1070,
+      "outputTokens": 1258,
+      "costMicros": "14720"
+    },
+    {
+      "id": "keystone-insurance",
+      "pass": true,
+      "status": "SUCCESS",
+      "detail": "mean 4.7/5 over 3 ICP(s)",
+      "latencyMs": 25249,
+      "inputTokens": 989,
+      "outputTokens": 1618,
+      "costMicros": "18158"
+    },
+    {
+      "id": "lumen-hr",
+      "pass": true,
+      "status": "SUCCESS",
+      "detail": "mean 4.0/5 over 3 ICP(s)",
+      "latencyMs": 26074,
+      "inputTokens": 1019,
+      "outputTokens": 1656,
+      "costMicros": "18598"
+    },
+    {
+      "id": "meridian-clinical",
+      "pass": true,
+      "status": "SUCCESS",
+      "detail": "mean 4.0/5 over 2 ICP(s)",
+      "latencyMs": 23196,
+      "inputTokens": 999,
+      "outputTokens": 1361,
+      "costMicros": "15608"
+    },
+    {
+      "id": "northwind-analytics",
+      "pass": true,
+      "status": "SUCCESS",
+      "detail": "mean 4.0/5 over 3 ICP(s)",
+      "latencyMs": 25812,
+      "inputTokens": 1026,
+      "outputTokens": 1708,
+      "costMicros": "19132"
+    },
+    {
+      "id": "orbit-fleet",
+      "pass": true,
+      "status": "SUCCESS",
+      "detail": "mean 4.7/5 over 3 ICP(s)",
+      "latencyMs": 27550,
+      "inputTokens": 1005,
+      "outputTokens": 1780,
+      "costMicros": "19810"
+    },
+    {
+      "id": "pinecrest-accounting",
+      "pass": true,
+      "status": "SUCCESS",
+      "detail": "mean 4.0/5 over 3 ICP(s)",
+      "latencyMs": 24424,
+      "inputTokens": 1000,
+      "outputTokens": 1575,
+      "costMicros": "17750"
+    },
+    {
+      "id": "quill-content",
+      "pass": true,
+      "status": "SUCCESS",
+      "detail": "mean 4.0/5 over 3 ICP(s)",
+      "latencyMs": 21535,
+      "inputTokens": 1004,
+      "outputTokens": 1354,
+      "costMicros": "15548"
+    },
+    {
+      "id": "sprout-edtech",
+      "pass": true,
+      "status": "SUCCESS",
+      "detail": "mean 4.0/5 over 2 ICP(s)",
+      "latencyMs": 19961,
+      "inputTokens": 998,
+      "outputTokens": 1301,
+      "costMicros": "15006"
+    },
+    {
+      "id": "stackwise-devops",
+      "pass": true,
+      "status": "SUCCESS",
+      "detail": "mean 4.0/5 over 3 ICP(s)",
+      "latencyMs": 23908,
+      "inputTokens": 1015,
+      "outputTokens": 1549,
+      "costMicros": "17520"
+    },
+    {
+      "id": "tidal-packaging",
+      "pass": true,
+      "status": "SUCCESS",
+      "detail": "mean 4.0/5 over 3 ICP(s)",
+      "latencyMs": 22649,
+      "inputTokens": 1011,
+      "outputTokens": 1519,
+      "costMicros": "17212"
+    },
+    {
+      "id": "vantage-security",
+      "pass": true,
+      "status": "SUCCESS",
+      "detail": "mean 4.0/5 over 3 ICP(s)",
+      "latencyMs": 19560,
+      "inputTokens": 1027,
+      "outputTokens": 1374,
+      "costMicros": "15794"
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "_fixture": "POST /gmail/v1/users/me/messages/send with {raw, threadId?}. Google OAuth 2.0 and Gmail API v1; shape from Google's public docs (read 2026-12-10), not recorded from the live API yet.",
+  "status": 200,
+  "headers": {},
+  "body": {
+    "id": "18c2f0a9d4e5b6c7",
+    "threadId": "18c2f0a9d4e5b6c7",
+    "labelIds": ["SENT"]
+  }
+}

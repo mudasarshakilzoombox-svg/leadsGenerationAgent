@@ -49,7 +49,7 @@
 | Primary keys | `id uuid` UUIDv7 (time-ordered, index-friendly) via Prisma `@default(uuid(7))`. Join tables use composite PKs. |
 | Foreign keys | Always declared. `ON DELETE` is chosen explicitly per relation: `CASCADE` for owned children, `RESTRICT` for references, `SET NULL` for optional links. |
 | **Tenant-safe foreign keys** | Every tenant table has `UNIQUE (workspace_id, id)`, and every tenant-to-tenant FK is **composite** `(workspace_id, <fk>) → parent (workspace_id, id)`, which makes cross-tenant references impossible at the DB level ([architecture/09](architecture/09-multi-tenancy.md) §4.1) |
-| **Optimistic locking** | `row_version int NOT NULL DEFAULT 1` on editable aggregates: `workspaces`, `business_profiles`, `icps`, `campaigns`, `campaign_steps`, `message_drafts`. Exposed as `ETag`, required via `If-Match` ([architecture/03](architecture/03-api.md) §7) |
+| **Optimistic locking** | `row_version int NOT NULL DEFAULT 1` on editable aggregates: `workspaces`, `business_profiles`, `icps`, `campaigns`, `campaign_steps`, `message_drafts`, and since P2.5 `companies` and `contacts` (ADR-0049). Exposed as `ETag`, required via `If-Match` ([architecture/03](architecture/03-api.md) §7) |
 | Timestamps | `timestamptz(3)`. Every table has `created_at` and mutable tables have `updated_at`. All values are UTC. |
 | Soft delete | `deleted_at timestamptz NULL` only on user-facing aggregates (`workspaces`, `business_profiles`, `companies`, `contacts`, `campaigns`). Unique indexes are partial: `WHERE deleted_at IS NULL`. Erasure is always a hard delete. |
 | Enums | PostgreSQL enums (Prisma `enum`) for stable state machines. Free-form categories use `text` with Zod validation. |
@@ -309,11 +309,12 @@ Columns `id`, `workspace_id`, `created_at` and `updated_at` are implied on every
 | `sending_standing` | enum `GOOD`,`WARNING`,`RESTRICTED`,`SUSPENDED` | Set by abuse rules and Super Admins (PRD SA-02). `SUSPENDED` blocks sending and credit spend |
 | `standing_reason` | text | |
 | `trial_ends_at` | timestamptz | Trial is 14 days |
-| `physical_address` | jsonb | **Required before any launch** (email footer) |
+| `physical_address` | jsonb | **Required before any launch** (email footer). Shape (`PhysicalAddressSchema`): `{line1, line2?, city, region?, postalCode?, country}` with an ISO alpha-2 country |
 | `privacy_notice_url` | text | Required before launch |
 | `default_timezone` | text | |
-| `settings` | jsonb | `{launchRequiresApproval: true, defaultSendWindow, discoveryConfirmThreshold: 500, autoVerify: true, features, retention, countryPolicyOverrides}` |
-| `deletion_requested_at`, `purge_after` | timestamptz | 30-day restorable grace period |
+| `settings` | jsonb | `{launchRequiresApproval: true, defaultSendWindow, discoveryConfirmThreshold: 500, autoVerify: true, autoResearch: true (ADR-0052), features, retention, countryPolicyOverrides, complianceAttestations}`. `countryPolicyOverrides.<CC>` = `{policy, attestedByUserId, attestedAt, textVersion}`; `complianceAttestations.IMPLIED_CONSENT_CA_AU` and `.WARNING_COUNTRIES` = `{attestedByUserId, attestedAt, textVersion}` (ADR-0051; written one entry at a time by `WorkspaceSettingsService.setComplianceEntry`, which bumps `row_version`). `defaultSendWindow` = `{days: 1..7[], start: "HH:MM", end: "HH:MM"}`, default Mon–Fri 09:00–17:00 (`WorkspaceSettingsSchema` in contracts) |
+| `deletion_requested_at`, `purge_after` | timestamptz | 30-day restorable grace period. Partial index `workspaces_purge_due_idx` WHERE `status = 'PENDING_DELETION'` |
+| `status_before_deletion` | `workspace_status` NULL | Status at the deletion request. Restore puts it back (ADR-0038) |
 | `deleted_at` | timestamptz | |
 
 **`memberships`**: `user_id` FK, `role` enum(`OWNER`,`ADMIN`,`MEMBER`), `notification_preferences jsonb` (per-type email opt-outs, daily digest on/off). UQ(`workspace_id`,`user_id`). **Partial UQ(`workspace_id`) WHERE `role = 'OWNER'`** guarantees exactly one Owner (ownership transfer swaps roles in one transaction).
@@ -340,6 +341,10 @@ Columns `id`, `workspace_id`, `created_at` and `updated_at` are implied on every
 
 **`analysis_runs`**: `business_profile_id` FK, `agent_run_id`, `status` enum(`QUEUED`,`CRAWLING`,`EXTRACTING`,`COMPLETED`,`FAILED`,`CANCELED`), `pages_discovered`, `pages_fetched`, `error_code`, `error_message`, `started_at`, `finished_at`. IDX(`status`,`updated_at`) for the reconciler.
 
+> **As implemented (P1.1, ADR-0041):** the table is `website_analyses`, with `agent_run_id`, `source` (`CRAWL`, `PASTED_TEXT`), `credits_milli`, `credit_reservation_id`, `pages` (metadata only), `extraction` (validated output plus unverified markers) and `content_purge_after` (finish + 90 days, partial index `website_analyses_content_purge_idx`). `crawled_pages` exists as designed (plus `hidden_text_found`; no per-row `purge_after`: the analysis's `content_purge_after` applies, partial index `crawled_pages_with_text_idx`). `agent_runs` exists as designed (owner platform/ai), and `ai_runs.agent_run_id` references it. `business_profiles.edited_fields` lists the fields a user edited (BIZ-03 AC2); the tone of voice lives in `brand_voice.tone`.
+
+> **As implemented (P1.2):** `business_profiles.archived_at` (archived profiles are read-only, leave the project switcher and do not count towards the plan limit; partial index `business_profiles_active_idx`). `brand_voice` holds `{ tone: {description, traits}, avoidPhrases: string[], preferredCta, signature }`; `avoidPhrases` is the workspace banned-phrase list of 15 §AIC-OUT-09. Editing an AI offering sets `origin = USER`, so re-analysis never overwrites it.
+
 **`crawled_pages`**: `analysis_run_id` FK, `business_profile_id` FK, `url`, `page_type` enum(`HOME`,`ABOUT`,`PRODUCT`,`SERVICE`,`PRICING`,`CASE_STUDY`,`BLOG`,`CONTACT`,`OTHER`), `title`, `content_text` (clean text, ≤100 KB), `content_hash`, `http_status`, `fetched_at`, `purge_after`. UQ(`analysis_run_id`,`url`).
 
 **`offerings`**: `business_profile_id` FK, `type` enum(`PRODUCT`,`SERVICE`), `name`, `description`, `key_features jsonb`, `use_cases jsonb`, `pricing_notes`, `target_customer_notes`, `source` enum(`AI`,`USER`), `sort_order`, `archived_at`.
@@ -358,15 +363,20 @@ Columns `id`, `workspace_id`, `created_at` and `updated_at` are implied on every
 | `pain_points`, `buying_triggers` | jsonb | |
 | `rationale` | text | Why this ICP (AI-generated, shown to the user) |
 | `provider_filters` | jsonb | `{ apollo: {...}, pdl: {...} }` mapped filters |
-| `scoring_weights` | jsonb | Overrides for default weights |
+| `scoring_weights` | jsonb | `{fit, persona, dataQuality}` integers that add up to 100; `{}` or invalid means the defaults 50/30/20 (P2.8, ADR-0052). Copied to each new version |
 | `created_by` | enum `AI`,`USER` | |
 | `activated_at` | timestamptz | |
+
+> **As implemented (P1.3, ADR-0042):** `icps.lineage_id` (the first version's id, filled by a trigger) groups versions; partial uniques `icps_one_active_per_lineage` and `icps_one_draft_successor`. `firmographics.countries` may hold any ISO country (owner decision). `provider_filters` stays `{}` until Phase 2. New table `icp_generations` (status, trigger AUTO/MANUAL, hints, credits and reservation, agent run, created `icp_ids`, errors). `icp_personas` is implemented as `target_segments`.
+
+> **As implemented (P1.4, ADR-0043):** `user_milestones` (owner `onboarding`, tenant): `id`, `workspace_id`, `user_id`, `key` (`milestone_key`: `FIRST_ICP_ACTIVATED`), `seen_at`, `created_at`; unique `(workspace_id, user_id, key)`; FKs to `workspaces` and `users`, both ON DELETE CASCADE. It stores only that a member has seen a milestone; achievement is derived (`min(icps.activated_at)`). `workspaces.settings` gains `websiteUrl` (from signup, prefills the guided setup) and `onboardingDismissedAt` (PRD WS-08 AC2, set by the Owner).
 
 **`icp_personas`**: `icp_id` FK, `name` (for example "Head of Operations"), `title_keywords text[]`, `seniorities text[]`, `departments text[]`, `responsibilities`, `pain_points jsonb`, `goals jsonb`, `messaging_angles jsonb`, `priority`.
 
 ### 5.3 Prospecting and leads
 
 **`discovery_runs`**: `icp_id` FK, `persona_ids uuid[]`, `provider`, `status` enum(`PLANNED`,`AWAITING_CONFIRMATION`,`QUEUED`,`RUNNING`,`COMPLETED`,`FAILED`,`CANCELED`), `query_plan jsonb`, `estimated_credits`, `credits_used`, `results_found`, `results_new`, `results_duplicate`, `results_suppressed`, `idempotency_key` UQ, `created_by_user_id`, `agent_run_id`, `started_at`, `finished_at`, `error_code`.
+  *As implemented (P2.3, ADR-0047, migration `20261203100000_discovery`):* adds `business_profile_id`, `provider_connection_id` (no FK), `estimate jsonb`, `estimate_error jsonb`, `requires_confirmation`, `confirmed_at`, `candidates jsonb` (companies fixed at start, for resume), `data_source_id`, `companies_total`, `companies_processed`, `results_excluded`, `cancel_requested_at`, `recoveries`, `error_message`, `row_version`. No `estimated_credits`/`credits_used`/`agent_run_id`/`idempotency_key` (discovery spends 0 platform credits; no AI step yet). Partial unique `discovery_runs_one_active_per_icp` (QUEUED/RUNNING). *ADR-0055 (migration `20261209100000_platform_data_key`):* `credential_source` enum `data_credential_source` (`BYOK`, `PLATFORM`), NOT NULL DEFAULT `BYOK`; `provider_connection_id` is null on `PLATFORM` runs, which charge `DISCOVERY_CONTACT` credits per new contact. `leads.discovery_run_id` (composite FK, NO ACTION) and the hand-written `contacts_name_company_idx` on `(workspace_id, company_id, lower(first_name), lower(last_name)) WHERE deleted_at IS NULL` support "View leads" and the name + company dedupe.
 
 **`companies`**
 
@@ -382,7 +392,9 @@ Columns `id`, `workspace_id`, `created_at` and `updated_at` are implied on every
 | `description` | text | |
 | `technologies`, `keywords` | text[] | IDX GIN |
 | `status` | enum `ACTIVE`,`EXCLUDED`,`DO_NOT_CONTACT` | |
-| `enriched_at`, `deleted_at` | timestamptz | |
+| `enriched_at`, `deleted_at` | timestamptz | `enriched_at`: last company enrichment (ENR-03) |
+| `enrichment_requested_at`, `research_requested_at` | timestamptz NULL | Since P2.6 (ADR-0050): pending markers for company enrichment and homepage facts; partial indexes `WHERE … IS NOT NULL` |
+| `research_outcome`, `researched_at` | enum `FOUND`,`NONE`,`UNREACHABLE`,`BLOCKED` NULL, timestamptz NULL | Since P2.6: the last homepage research. `NONE` within 90 days is not charged again |
 
 **`contacts`**
 
@@ -394,21 +406,27 @@ Columns `id`, `workspace_id`, `created_at` and `updated_at` are implied on every
 | `email`, `email_normalized` | text | UQ(`workspace_id`,`email_normalized`) WHERE `email_normalized IS NOT NULL AND deleted_at IS NULL` |
 | `email_status` | enum `UNVERIFIED`,`NOT_FOUND`,`VALID`,`CATCH_ALL`,`UNKNOWN`,`INVALID`,`DISPOSABLE`,`ROLE` | `NOT_FOUND` = email finder found nothing, so the contact can't be enrolled (PRD ENR-01) |
 | `email_verified_at` | timestamptz | Freshness check before send (default 60 days) |
+| `email_confidence` | smallint NULL | Since P2.6 (ADR-0050): the email finder's 0–100 score (CHECK 0–100); cleared when the address is edited |
+| `verification_requested_at`, `email_search_requested_at` | timestamptz NULL | Since P2.6: pending markers for verification and email finding (the "Verifying…" state, the stale reconcilers); partial indexes `WHERE … IS NOT NULL` |
 | `linkedin_url` | text | Profile URL only |
 | `country`, `timezone` | char(2), text | Drives country policy and send window |
 | `lawful_basis` | enum `LEGITIMATE_INTEREST`,`CONSENT`,`CUSTOMER_PROVIDED` | Required |
 | `source` | enum `DISCOVERY`,`IMPORT`,`MANUAL`,`ENRICHMENT` | |
-| `status` | enum `ACTIVE`,`DO_NOT_CONTACT` | |
+| `status` | enum `ACTIVE`,`DO_NOT_CONTACT` | `DO_NOT_CONTACT` is a workspace choice ("Exclude", with `do_not_contact_reason`), separate from suppression (ADR-0049) |
+| `row_version` | int | Since P2.5 (ADR-0049): `If-Match` on PATCH |
 | `last_contacted_at` | timestamptz | |
 | `deleted_at` | timestamptz | |
 
 **`data_provenance`**: `entity_type` enum(`COMPANY`,`CONTACT`), `entity_id`, `provider` (for example `apollo`, `hunter`, `csv_import`, `manual`), `provider_record_id`, `fields text[]` (which fields came from this source), `discovery_run_id` NULL, `import_id` NULL, `retrieved_at`, `cost_micros`. IDX(`workspace_id`,`entity_type`,`entity_id`). Used for GDPR Art. 14 source disclosure and provider ToS audits.
 
 **`imports`**: `file_object_id` FK, `status` enum(`UPLOADED`,`MAPPING`,`QUEUED`,`PROCESSING`,`COMPLETED`,`FAILED`), `column_mapping jsonb`, `row_count`, `rows_imported`, `rows_updated`, `rows_skipped`, `rows_failed`, `lawful_basis_attestation jsonb` (`{basis, sourceDescription, attestedByUserId, attestedAt}`, **required**), `error_report_file_id`, `created_by_user_id`, `finished_at`.
+  *As implemented (`import_batches`, P2.4, ADR-0048, migration `20261204100000_csv_import`):* no `file_objects`; the file key, SHA-256 and size are inline (`file_storage_key`, `file_sha256`, `file_size_bytes`) and the report is `error_report_key`. The attestation is four columns (`lawful_basis`, `source_description`, `attested_by_user_id`, `attested_at`), nullable while mapping and required from `QUEUED` on (CHECK `import_batches_attested_chk`). Added: `encoding`, `columns`, `icp_id`, `data_source_id`, `rows_processed` (resume cursor), `rows_duplicate`, `rows_suppressed`, `error_code`, `error_message`, `recoveries`, status `EXPIRED`; partial unique `import_batches_one_active_per_workspace` (QUEUED/PROCESSING) and `(status, updated_at)`. `leads.import_batch_id` (composite FK, NO ACTION) supports "View leads".
 
 **`research_facts`**: `company_id` FK, `contact_id` NULL, `type` enum(`NEWS`,`HIRING`,`FUNDING`,`PRODUCT_LAUNCH`,`TECH_STACK`,`CONTENT`,`PARTNERSHIP`,`AWARD`,`OTHER`), `statement` (≤280 chars), `source_url` **NOT NULL**, `source_title`, `published_at`, `retrieved_at`, `expires_at`, `confidence numeric(3,2)`, `ai_run_id`. IDX(`workspace_id`,`company_id`,`expires_at`).
+  *As implemented (P2.6, ADR-0050, migration `20261206100000_enrichment_verification`):* company-level facts only, so no `contact_id` (AIC-ACT-RES) and no `published_at`. Added `created_by_user_id` (set for facts added by hand, ENR-04 AC3). CHECKs: `statement` 1–280 characters, `source_url ~* '^https?://'`. Composite FK to companies with cascade.
 
 **`email_verifications`**: `email_normalized`, `contact_id` NULL, `provider`, `result` enum(`VALID`,`INVALID`,`CATCH_ALL`,`UNKNOWN`,`DISPOSABLE`,`ROLE`), `sub_status`, `raw jsonb` (trimmed), `checked_at`, `expires_at`, `cost_micros`. IDX(`workspace_id`,`email_normalized`,`checked_at DESC`).
+  *As implemented (P2.6, ADR-0050):* `expires_at` = `checked_at` + 60 days, or `checked_at` for `UNKNOWN` (never re-used). A check younger than `expires_at` for the same address in the same workspace is copied to a contact at no charge (ENR-02 AC5). `raw` keeps only the provider's result flags. `cost_micros` stays NULL (the platform's price is on `provider_calls`). Composite FK to contacts with cascade.
 
 **`leads`**
 
@@ -426,32 +444,39 @@ Columns `id`, `workspace_id`, `created_at` and `updated_at` are implied on every
 
 IDX(`workspace_id`,`icp_id`,`tier`,`score DESC`).
 
+  *As implemented (P2.8, ADR-0052, migration `20261208100000_lead_scoring`):* `persona_id` is `segment_id` (→ `target_segments`, the best-matching persona). There is no `score_breakdown` or `scoring_version` column on `leads`: each change is a `lead_scores` row (below). `tier` is the **effective** tier (`tier_override` if set, else the computed tier), so tier filters and the index read one column. Added `tier_override lead_tier`, `override_reason` (CHECK ≤ 500), `overridden_at` (with `overridden_by_user_id`); `score_override` stays unused. `score_requested_at` (DEFAULT `now()`) is the pending marker for `score.lead`: set on insert and by a rescore, cleared when scored; partial index `leads_score_pending_idx (workspace_id, icp_id) WHERE score_requested_at IS NOT NULL`. `disqualified_reason` has a 500-character CHECK (NOT VALID). Disqualify sets `stage = DISQUALIFIED`; the previous stage is kept in the `DISQUALIFIED` activity's metadata (`{from}`) for requalify. Also `discovery_run_id` and `import_batch_id` (P2.3, P2.4).
+
+**`lead_scores`** (P2.8): one row per change of a lead's score: `score`, `tier` (computed), `breakdown jsonb` (`{fit, persona, dataQuality, intent: null, engagement: null, aiAdjustment: null, weights, reasons[{component, code, outcome, text}], inputHash, schemaVersion: 1}`), `scoring_version` (`v1`), `icp_version`, `ai_adjustment` (NULL until SCO-06), `computed_at`. IDX(`workspace_id`,`lead_id`,`computed_at DESC`). A rescore with the same `inputHash` adds no row.
+
+**`lead_activities`**: the lead timeline: `type` enum (`CREATED`, `SCORED` with `{leadScoreId}`, `STAGE_CHANGED`, `DISQUALIFIED` with `{from}`, `TIER_OVERRIDDEN` with `{from, to}`, …), `actor_type`, `actor_user_id`, `metadata jsonb`, `occurred_at`. Owned by `scoring`.
+
 **`lead_lists`**: `name`, `description`, `created_by_user_id`.
 **`lead_list_members`**: PK(`lead_list_id`,`lead_id`), `workspace_id`, `added_by_user_id`, `added_at`.
 
 ### 5.4 Outreach
 
-**`sending_domains`**: `domain`, `spf_status`, `dkim_status`, `dmarc_status` (enum `PASS`,`FAIL`,`MISSING`,`UNKNOWN`), `dmarc_policy`, `mx_status`, `dkim_selectors text[]`, `check_details jsonb`, `last_checked_at`. UQ(`workspace_id`,`domain`).
+**`sending_domains`**: `domain`, `spf_status`, `dkim_status`, `dmarc_status` (enum `PASS`,`FAIL`,`MISSING`,`UNKNOWN`), `dmarc_policy`, `mx_status`, `dkim_selectors text[]`, `check_details jsonb`, `last_checked_at`. UQ(`workspace_id`,`domain`). As implemented (ADR-0053), `check_details` is `{managedBy, preset, spf, dkim (+selector), dmarc, mx, schemaVersion: 1}`, each record `{status, found[], problems[{code,text}], advisories[]}`; `managedBy` is set for consumer domains (gmail.com, outlook.com, …), which pass.
 
-**`mailboxes`**
+**`mailboxes`** (implemented as `inbox_connections`, owned by the `mailboxes` module, ADR-0033/0053)
 
 | Column | Type | Notes |
 |--------|------|-------|
 | `owner_user_id` | uuid FK | The person whose mailbox it is |
-| `connection_id` | uuid FK → `integration_connections` | Encrypted OAuth tokens or SMTP/IMAP credentials |
+| `provider_connection_id` | uuid FK → `provider_connections` | Encrypted OAuth tokens or SMTP/IMAP credentials (`category = MAILBOX`; SMTP/IMAP settings in its `config`, password sealed as JSON, no hint) |
 | `sending_domain_id` | uuid FK | |
-| `provider` | enum `GOOGLE`,`MICROSOFT`,`SMTP_IMAP` | |
-| `email_address`, `display_name` | text | UQ(`workspace_id`,`email_address`) |
+| `provider` | enum `GOOGLE`,`MICROSOFT`,`SMTP_IMAP` | `MICROSOFT` (Graph) and `GOOGLE` (Gmail API) are OAuth mailboxes since P3.1b (ADR-0054) |
+| `email_address`, `email_normalized`, `display_name` | text | Partial UQ(`workspace_id`,`email_normalized`) WHERE `deleted_at IS NULL`; disconnecting soft-deletes the row |
 | `signature_text`, `signature_html` | text | |
 | `status` | enum `CONNECTED`,`PAUSED`,`ERROR`,`DISCONNECTED` | |
-| `status_reason` | text | For example `auth_revoked`, `throttled`, `bounce_threshold` |
+| `status_reason` | text | `MANUAL`, `THROTTLED`, `BOUNCE_RATE`, `AUTH_FAILED`, `CONNECTION_FAILED`, `OWNER_REMOVED` (ADR-0053 §4) |
 | `daily_limit`, `min_interval_seconds` | int | Defaults 30 and 120 |
 | `ramp_up` | jsonb | `{startedAt, startLimit, dailyIncrement}` |
-| `sync_cursor` | jsonb | Gmail `historyId`, Graph `deltaLink` or IMAP `uidValidity`/`lastUid` |
+| `sync_cursor` | jsonb | Gmail `historyId`, Graph `deltaLink` or IMAP `{inbox: {uidValidity, uidNext}, sentFolder}` (set by the connect test). OAuth connects seed `{historyId}` (Gmail) or `{since}` (Microsoft), so sync (P3.6) never imports old mail (ADR-0054 §6) |
 | `next_free_slot_at` | timestamptz | Next send slot after spacing (scheduler, [architecture/06](architecture/06-background-jobs.md) §7) |
 | `smtp_saves_sent` | bool NULL | SMTP/IMAP only. If false, outreach is APPENDed to the IMAP Sent folder (ADR-0023) |
 | `last_synced_at`, `last_sent_at` | timestamptz | |
-| `health` | jsonb | Rolling 7-day sent, bounces, replies and errors |
+| `sync_failures`, `sync_retry_at`, `sync_error_code` | int default 0, timestamptz NULL, text NULL | As built in P3.6 (ADR-0063): consecutive inbox read failures, when the next sync may run (3 min, doubling, capped at 60 min) and the last `MailboxErrorCode`. A successful sync resets all three. The Graph cursor is `{since}` until the first delta round, then `{nextLink}` or `{deltaLink}` |
+| `health` | jsonb | `{checkedAt, lastErrorCode, sent7d, hardBounces7d, bounceRate7d, pausedUntil}`; `pausedUntil` ends a throttle pause |
 
 **`campaigns`**
 
@@ -466,7 +491,7 @@ IDX(`workspace_id`,`icp_id`,`tier`,`score DESC`).
 | `allow_catch_all` | bool | Default false. When true, catch-all emails are capped at 10% of daily volume |
 | `language` | text (BCP-47) | |
 | `timezone_mode`, `timezone` | enum `RECIPIENT`,`FIXED`, text | |
-| `send_window` | jsonb | `{days:[1..5], start:"09:00", end:"17:00"}` |
+| `send_window` | jsonb | `{days:[1..5], start:"09:00", end:"17:00"}`. As implemented (ADR-0057 §6), validated by `SendWindowSchema` and copied from the workspace's `defaultSendWindow` at creation |
 | `daily_cap` | int | Campaign-level cap on top of mailbox caps |
 | `stop_on_reply` | bool | Default true, cannot be disabled in MVP |
 | `track_opens`, `track_clicks` | bool | Default false |
@@ -479,7 +504,9 @@ IDX(`workspace_id`,`icp_id`,`tier`,`score DESC`).
 
 **`campaign_steps`**: `campaign_id` FK, `step_order`, `type` enum(`EMAIL`,`MANUAL_TASK`), `delay_days`, `business_days_only bool`, `thread_mode` enum(`NEW_THREAD`,`REPLY_IN_THREAD`), `intent` enum(`INTRO`,`FOLLOW_UP`,`VALUE_ADD`,`SOCIAL_PROOF`,`BREAKUP`), `subject_template`, `body_template`, `ai_instructions`. UQ(`campaign_id`,`step_order`). (A/B variants come later via `campaign_step_variants`.)
 
-**`campaign_mailboxes`**: PK(`campaign_id`,`mailbox_id`), `workspace_id`, `weight`.
+**`campaign_mailboxes`**: PK(`campaign_id`,`mailbox_id`), `workspace_id`, `weight`. As implemented (ADR-0057 §7), `weight` is 1 to 10 and leads are shared by weight × capacity left today at activation (P3.4); the set is replaced as a whole by `PATCH /campaigns/:id`.
+
+As implemented in P3.2 (ADR-0057 §5), new campaigns get the default sequence: Intro (day 0, `NEW_THREAD`), Follow-up (+3), Value add (+4), Break-up (+5), `REPLY_IN_THREAD`, `business_days_only`. A sequence has 1 to 6 `EMAIL` steps; `MANUAL_TASK` arrives with CAM-09. Kept steps keep their ids when the sequence is replaced; `step_order` is renumbered in one transaction.
 
 **`campaign_enrollments`**
 
@@ -492,12 +519,26 @@ IDX(`workspace_id`,`icp_id`,`tier`,`score DESC`).
 | `current_step_order` | int | |
 | `next_action_at` | timestamptz | **Partial IDX(`next_action_at`) WHERE `status = 'ACTIVE'`** (scheduler hot path) |
 | `scheduled_send_at` | timestamptz NULL | Set when a send slot is reserved, cleared after send or skip. Partial IDX(`mailbox_id`, `scheduled_send_at`) WHERE NOT NULL (capacity counting) |
-| `paused_until`, `stop_reason` | timestamptz, text | |
+| `paused_until`, `stop_reason` | timestamptz, text | As built (P3.6, ADR-0063): `paused_until` is set only by the out-of-office rule (return date clamped to [tomorrow, +30 days], default +7 days); the scheduler tick resumes the lead once it passes. A reply sets `stop_reason = 'replied'` on leads it stops that were never emailed |
+| `last_block_reason`, `last_block_at` | text NULL, timestamptz NULL | As implemented (P3.4, ADR-0060): the last SendPolicy block or send failure for the lead (`SP-05:SUPPRESSED`, `SEND_TRANSIENT:<code>`), so the hold is explainable (SND-02 AC2). No PII |
 | `enrolled_at`, `last_sent_at`, `completed_at` | timestamptz | |
 
-Partial UQ(`workspace_id`,`contact_id`) WHERE `status IN ('PENDING','ACTIVE','PAUSED')`. A contact can be in only one live sequence per workspace.
+Partial UQ(`workspace_id`,`contact_id`) WHERE `status IN ('PENDING','ACTIVE','PAUSED')`. A contact can be in only one live sequence per workspace. A Draft's PENDING rows count, so a draft reserves its leads (owner decision 2026-12-07, ADR-0057); removing a never-contacted lead deletes its PENDING row, and archiving a Draft stops them (`stop_reason = 'campaign_archived'`).
 
-**`message_drafts`**: `enrollment_id` FK, `step_id` FK, `version`, `subject`, `body_text`, `body_html` NULL, `status` enum(`PENDING_GENERATION`,`NEEDS_REVIEW`,`APPROVED`,`REJECTED`,`SUPERSEDED`,`SENT`), `lint_warnings jsonb`, `fact_ids uuid[]`, `ai_run_id`, `edited_by_user_id`, `approved_by_user_id`, `approved_at`. Partial UQ(`enrollment_id`,`step_id`) WHERE `status IN ('PENDING_GENERATION','NEEDS_REVIEW','APPROVED')`. IDX(`workspace_id`,`status`) for the review queue.
+**`message_drafts`**: `enrollment_id` FK, `step_id` FK, `version`, `subject`, `body_text`, `body_html` NULL, `status` enum(`PENDING_GENERATION`,`NEEDS_REVIEW`,`APPROVED`,`REJECTED`,`SUPERSEDED`,`SENT`), `lint_warnings jsonb`, `fact_ids uuid[]`, `ai_run_id`, `edited_by_user_id`, `approved_by_user_id`, `approved_at`. Partial UQ(`enrollment_id`,`step_id`) WHERE `status IN ('PENDING_GENERATION','NEEDS_REVIEW','APPROVED')`. IDX(`workspace_id`,`status`) for the review queue. Since P3.3 (ADR-0058 §6): status `GENERATION_FAILED` (not in the live key, so a retry can create the next version), `origin` enum(`AI`,`TEMPLATE`), `has_blocking_issues bool`, `instructions text NULL` (the regenerate instruction, ≤ 500), `credit_reservation_id uuid NULL`, `failure_code text NULL`, `edited_at timestamptz NULL`; `lint_warnings` holds every lint issue `[{code, severity BLOCK|WARN, message, excerpt?}]`. `campaigns` gains `generation_paused_reason campaign_pause_reason NULL` and `generation_paused_at` (draft generation paused for lack of credits, even on a Draft).
+
+Since P3.7 (ADR-0064): `message_drafts.injection_suspected bool NOT NULL DEFAULT false`. The AIC-OUT prompt-injection flag is copied from the pipeline result, and *Approve all that pass* leaves those drafts out.
+
+**`campaign_lead_runs`** (owner `campaigns`, P3.7, ADR-0064): one Quick start or lead refill run of a campaign. Columns:
+- `campaign_id` and `discovery_run_id`: composite FKs, both `Cascade`;
+- `kind` enum(`QUICK_START`,`REFILL`);
+- `status` enum(`FINDING`,`PREPARING`,`ENROLLING`,`DRAFTING`,`DONE`,`FAILED`,`CANCELED`);
+- `actor_user_id`: the user the run acts as; no FK, access is re-checked per stage;
+- `tiers text[]`;
+- `credit_budget int NULL`: refill only; a calendar month's sum is held under `campaigns.settings.leadRefill.monthlyCreditCap`;
+- `preparing_since`, `found`, `enrolled`, `drafts_queued`, `failure_code`, `finished_at`.
+
+Indexes: partial UQ(`campaign_id`) WHERE `status IN ('FINDING','PREPARING','ENROLLING','DRAFTING')` (one open run per campaign, hand-written SQL), and IDX(`workspace_id`,`discovery_run_id`). The table holds ids and counters only: it has no personal data and is listed so in `ERASURE_COVERAGE`. The refill setting lives in the existing `campaigns.settings` JSON (`leadRefill`), with no column of its own.
 
 ### 5.5 Messaging and inbox
 
@@ -514,16 +555,18 @@ Partial UQ(`workspace_id`,`contact_id`) WHERE `status IN ('PENDING','ACTIVE','PA
 | `rfc_message_id` | text | Deterministic for outbound. UQ(`mailbox_id`,`rfc_message_id`) |
 | `in_reply_to`, `references` | text, text[] | Threading |
 | `provider_message_id` | text | |
-| `from_email`, `to_emails`, `cc_emails` | text, text[], text[] | |
+| `from_email`, `to_emails`, `cc_emails` | text NULL, text[], text[] | `from_email` is nullable so an erasure can redact it (ADR-0059) |
 | `subject`, `snippet` | text | |
-| `body_text` | text | Quoted history stripped for inbound storage, with the original kept |
+| `body_text` | text | Quoted history stripped for inbound storage, with the original kept. As built (ADR-0063): the full text is stored; only `snippet` strips the quoted history |
 | `body_html_sanitized` | text NULL | Sanitized server-side. Rendered in a sandboxed iframe |
 | `is_bounce`, `bounce_type` | bool, enum `HARD`,`SOFT` NULL | |
-| `delivery_unconfirmed` | bool | True when crash reconciliation couldn't confirm delivery on an SMTP host without Sent copies. Treated as sent and never resent (ADR-0023) |
+| `inbound_kind` | enum `inbound_kind` NULL: `REPLY`,`AUTO_REPLY`,`OUT_OF_OFFICE`,`BOUNCE`,`UNSUBSCRIBE` | As built (P3.6, ADR-0063): the deterministic type of an inbound message ([architecture/07](architecture/07-email-infrastructure.md) §7). NULL for outbound rows and inbound rows stored before P3.6; SP-04 counts `REPLY`, `UNSUBSCRIBE` and NULL inbound rows |
+| `attachments` | jsonb NULL | As built (P3.6, ADR-0063): inbound attachment metadata only, `[{name, contentType, size}]`. Attachment content and raw MIME are never stored. Cleared by erasure |
+| `delivery_unconfirmed` | bool | True when crash reconciliation couldn't confirm delivery on an SMTP host without Sent copies, or on Microsoft and Gmail (owner decision 2026-12-09, ADR-0060). Treated as sent and never resent (ADR-0023) |
 | `sent_at`, `received_at` | timestamptz | |
 | `error_code`, `error_message` | text | |
 
-Partial UQ(`enrollment_id`,`step_id`) WHERE `direction = 'OUTBOUND' AND status <> 'FAILED'`. This is the exactly-once guard. IDX(`workspace_id`,`thread_id`,`created_at`), IDX(`status`) WHERE `status = 'SENDING'` (reconciler).
+Partial UQ(`enrollment_id`,`step_id`) WHERE `direction = 'OUTBOUND' AND status <> 'FAILED'`. This is the exactly-once guard. IDX(`workspace_id`,`thread_id`,`created_at`), IDX(`status`) WHERE `status = 'SENDING'` (reconciler). As implemented (P3.4, ADR-0060): the guard is `messages_exactly_once_key` on (`recipient_id`,`step_id`), plus partial IDX `messages_outbound_mailbox_day_idx` (`inbox_connection_id`,`created_at`) WHERE `direction = 'OUTBOUND'` to count a mailbox's sends today (migration `20261213100000_send_engine`). P3.5 (ADR-0062) adds partial IDX `messages_outbound_recipient_idx` (`recipient_id`,`created_at`) WHERE `direction = 'OUTBOUND'` for a campaign's recent attempts (the bounce auto-pause) and a contact's latest message (unsubscribe), migration `20261214100000_compliance_sending`. P3.6 (ADR-0063) adds the enum `inbound_kind`, `messages.inbound_kind` and `messages.attachments`, and `inbox_connections.sync_failures`, `sync_retry_at` and `sync_error_code` (migration `20261215100000_inbox_sync`, expand-only). No index on the sender address was added; contacts are matched through `contacts.email_normalized` in the mailbox's workspace. Inbound dedupe uses the existing (`workspace_id`, `inbox_connection_id`, `rfc_message_id`) key; a message without a Message-ID gets `<{sha256(raw), 40 hex}@lga.invalid>`.
 
 **`email_events`** (append-only, analytics source): `message_id` NULL, `enrollment_id`, `campaign_id`, `step_id`, `mailbox_id`, `contact_id`, `type` enum(`SENT`,`FAILED`,`BOUNCED`,`REPLIED`,`POSITIVE_REPLY`,`UNSUBSCRIBED`,`OPENED`,`CLICKED`,`MEETING_BOOKED`), `dedupe_key` **UQ** (idempotent emission, [architecture/11](architecture/11-analytics.md) §2), `occurred_at`, `metadata jsonb`. IDX(`workspace_id`,`campaign_id`,`occurred_at`), BRIN(`occurred_at`).
 
@@ -539,15 +582,23 @@ Partial UQ(`enrollment_id`,`step_id`) WHERE `direction = 'OUTBOUND' AND status <
 
 **`suppressions`**: `email_hash bytea` NULL, `email_normalized` NULL (set to NULL on erasure, hash kept), `domain` NULL, `reason` enum(`UNSUBSCRIBED`,`HARD_BOUNCE`,`COMPLAINT`,`MANUAL`,`ERASURE_REQUEST`,`OBJECTION`,`EXISTING_CUSTOMER`,`COMPETITOR`), `source_type`, `source_id`, `created_by_user_id`. Partial UQ(`workspace_id`,`email_hash`) WHERE `email_hash IS NOT NULL`, partial UQ(`workspace_id`,`domain`) WHERE `domain IS NOT NULL`. Checked at import, enrollment and send.
 
+> **As implemented (P2.7, ADR-0051):** `reason` gains `INVALID_ADDRESS` (INVALID or DISPOSABLE verification results, `source_type = 'email_verification'`, `source_id` = contact). New `note text NULL` (≤ 500, shown to Owners and Admins, never audited). Indexes: `suppressions_list_idx (workspace_id, created_at DESC, id)` for the keyset list, and hand-written GIN trigram indexes `suppressions_email_trgm_idx` (`email_normalized`) and `suppressions_domain_trgm_idx` (`domain`) for search (migration `20261207100000_compliance`). Domains are stored normalized (lowercase, no `www.`); a domain entry also covers its subdomains. `source_type` values: `manual`, `csv`, `email_verification` (later `unsubscribe`, `complaint`, `dsar`). Checked at discovery, import, manual add and edit, find-email, verification and research before any credit is reserved; enrollment and send in Phase 3. `UNSUBSCRIBED`, `COMPLAINT`, `ERASURE_REQUEST` and `OBJECTION` entries cannot be removed.
+
 **`dsar_requests`**: `requester_email_hash`, `requester_email_encrypted bytea`, `key_version`, `type` enum(`ACCESS`,`ERASURE`,`OBJECTION`,`RECTIFICATION`), `status` enum(`RECEIVED`,`VERIFYING`,`IN_PROGRESS`,`COMPLETED`,`REJECTED`), `received_at`, `due_at` (received + 30 days), `completed_at`, `handled_by_user_id`, `export_file_id`, `notes`.
 
+> **As implemented (CMP-04, ADR-0059):** `type` is `ACCESS`, `ERASURE` or `OBJECTION` (no `RECTIFICATION`: correcting a record is the contact edit) and there is no `export_file_id` (the access export is streamed, never stored). Columns: `requester_email_hash bytea` (HMAC with the suppression pepper), `requester_email_encrypted bytea NULL` + `key_version int NULL` (null together, CHECK; `FieldCrypto`, AAD = workspace + id + `requester_email_encrypted`), `received_at` (now or up to 30 days back), `due_at` (CHECK `> received_at`), `identity_confirmed_at`, `identity_confirmed_by_user_id`, `completed_at`, `handled_by_user_id`, `rejected_at`, `rejection_reason` (≤ 500), `exported_at`, `result jsonb` (counts only), `notes` (≤ 2,000), `journaled_at`, `address_cleared_at`, `created_by_user_id`, `row_version`. Indexes: `(workspace_id, status, due_at)`, `(workspace_id, requester_email_hash)` and the partial unique `dsar_requests_one_open_key (workspace_id, requester_email_hash, type) WHERE status IN ('RECEIVED','VERIFYING','IN_PROGRESS')` (migration `20261212100000_dsar_erasure`). The encrypted address is cleared at once by an erasure and 30 days after close otherwise (`dsar-address-purge`).
+
+**`unsubscribes`** (owner `compliance`; implemented P3.5, ADR-0062): one row per opt-out. `suppression_id` NULL, `contact_id` NULL (cleared by an erasure; the hash stays), `campaign_id` NULL, `message_id` NULL (the latest outbound message to the contact), `method` enum(`ONE_CLICK`,`LINK`,`REPLY`,`MANUAL`), `email_hash bytea`, `token_key_id` NULL (the unsubscribe-token key that signed the link), `occurred_at`. Composite FKs to suppressions, contacts, campaigns and messages (`NoAction`). Indexes `(workspace_id, occurred_at DESC)`, `(workspace_id, contact_id)`, `(workspace_id, message_id)`. Written by `UnsubscribeService` once per workspace, contact and campaign (a second POST changes nothing). Append-only for the app role except the columns an erasure clears.
+
 ### 5.8 Platform
+
+**`kill_switches`** (owner `admin`, scope `platform`; implemented P3.5, ADR-0062): `scope` enum(`SENDING_GLOBAL`,`SENDING_WORKSPACE`,`SENDING_MAILBOX`,`AI_GLOBAL`,`AI_WORKSPACE`,`AI_TASK`,`PROVIDER`), `workspace_id` NULL (FK to workspaces, cascade; set for the workspace and mailbox scopes), `target` NULL (mailbox id, AI task key or provider key), `reason` (3 to 500 characters), `set_by_user_id`, `set_at`, `cleared_at` NULL, `cleared_by_user_id`. Active while `cleared_at IS NULL`; rows are never deleted. Indexes `(cleared_at, scope)` and the hand-written partial unique `kill_switches_active_key (scope, COALESCE(workspace_id, nil uuid), COALESCE(target, '')) WHERE cleared_at IS NULL` (migration `20261214100000_compliance_sending`). Read through `KillSwitches` (`platform/kill-switches`, 5 s cache; the send claim reads fresh).
 
 **`integration_connections`**
 
 | Column | Type | Notes |
 |--------|------|-------|
-| `provider` | text | `apollo`, `hunter`, `zerobounce`, `google_mail`, `microsoft_mail`, `smtp_imap`, `google_calendar`, `cal_com`, ... |
+| `provider` | text | `apollo`, `hunter`, `zerobounce`, `google_gmail`, `microsoft_graph`, `smtp_imap`, `google_calendar`, `cal_com`, ... |
 | `category` | enum `DATA`,`VERIFICATION`,`SEARCH`,`MAILBOX`,`CALENDAR`,`CRM` | |
 | `owner_user_id` | uuid NULL | Personal connections (mailbox, calendar) |
 | `status` | enum `ACTIVE`,`ERROR`,`EXPIRED`,`REVOKED` | |
@@ -559,19 +610,39 @@ Partial UQ(`enrollment_id`,`step_id`) WHERE `direction = 'OUTBOUND' AND status <
 | `config` | jsonb | Non-secret settings |
 | `last_used_at`, `last_error_code`, `last_error_at`, `revoked_at` | | |
 
+> **Implemented 2026-12-01 (P2.1, ADR-0044):**
+> - `provider_connections` gains `secret_hint` (last 4 characters, the only part ever shown, kept after revoke), `last_error_message` (sanitised provider text, PRD DISC-01 AC2) and `last_tested_at`.
+> - Partial unique index `provider_connections_active_data_key` on (`workspace_id`, `provider`) WHERE `revoked_at IS NULL AND category = 'DATA'`.
+> - A CHECK makes a revoked row hold no ciphertext (crypto-shred).
+>
+> **Default data provider (2026-12-07, ADR-0056, migration `20261210100000_default_data_provider`, expand only):** `is_default boolean NOT NULL DEFAULT false`, set by `POST .../integrations/:connectionId/default`, with the partial unique index `provider_connections_one_default_data` on (`workspace_id`) WHERE `is_default AND revoked_at IS NULL AND category = 'DATA'`. Until a key is marked, the oldest live data key is the default (computed, never written).
+>
+> **OAuth mailboxes (P3.1b, ADR-0054, no migration):** `MailboxCredentials.createOAuth` writes a `category = MAILBOX` row with provider `microsoft_graph` or `google_gmail`:
+> - `credentials_encrypted`: `{v: 1, accessToken, refreshToken}` sealed through `CredentialVault`; no `secret_hint`.
+> - `scopes`: the granted scopes; `external_account_id`: the Graph user id, or for Gmail the normalised address; `external_account_email`: the mailbox address; `token_expires_at`: drives the `mailbox-token-refresh-due` reconciler.
+> - `status = EXPIRED` with `last_error_code = PROVIDER_INVALID_GRANT` when a refresh is refused; such a row is not refreshed again until the user reconnects.
+> - Reconnect replaces the tokens on the same row; member removal hands the row to the Owner (`MailboxCredentials.reassign`); disconnect crypto-shreds it.
+
+**`provider_calls`** (implemented 2026-12-01, ADR-0044; owner `integrations`, scope `tenant-optional`): one row per provider call through `ProviderCaller`.
+- Columns: `workspace_id` NULL for platform keys, `provider_connection_id` (composite FK, cascade), `provider`, `operation`, `status` enum(`SUCCESS`,`AUTH_FAILED`,`RATE_LIMITED`,`PROVIDER_ERROR`,`TIMEOUT`,`CIRCUIT_OPEN`,`INVALID_RESPONSE`,`REJECTED`), `http_status`, `attempts`, `latency_ms`, `units`, `cost_micros` (the provider's own cost when known), `actor_user_id`, `entity_type`, `entity_id`, `background_job_id`, `data_source_id`, `error_code`, `created_at`.
+- No payloads, keys or personal data.
+- IDX(`workspace_id`,`created_at` desc), IDX(`provider`,`created_at` desc). **Deleted after 90 days** (`provider-calls-purge` reconciler).
+
 **`webhook_events`** (not tenant-scoped at intake): `provider`, `external_id`, `workspace_id` NULL (resolved during processing), `event_type`, `payload jsonb`, `signature_valid`, `status` enum(`RECEIVED`,`PROCESSED`,`FAILED`,`IGNORED`), `received_at`, `processed_at`, `error`. UQ(`provider`,`external_id`).
 
 **`file_objects`**: `kind` enum(`IMPORT_CSV`,`EXPORT_CSV`,`DSAR_EXPORT`,`ERROR_REPORT`), `storage_key`, `content_type`, `size_bytes`, `sha256`, `created_by_user_id`, `expires_at`.
 
 **`notifications`**: `user_id` FK, `type`, `title`, `body`, `link`, `read_at`.
 
-**`ai_runs`**: `agent_run_id` NULL, `task_key`, `prompt_version`, `provider`, `model`, `status` enum(`SUCCESS`,`BATCHED`,`INVALID_OUTPUT`,`CHECK_BLOCKED`,`MODEL_REFUSED`,`PROVIDER_ERROR`,`TIMEOUT`,`BUDGET_BLOCKED`), `check_results jsonb` (`[{id, outcome, detail}]` for AIC-* checks, [architecture/15](architecture/15-ai-security-controls.md)), `injection_suspected bool`, `attempt`, `input_tokens`, `cached_input_tokens`, `output_tokens`, `cost_micros bigint`, `latency_ms`, `batch_id` NULL, `entity_type`, `entity_id`, `request_payload jsonb` (redacted, **purged after 30 days**), `response_payload jsonb` (purged after 30 days), `error_code`. IDX(`workspace_id`,`created_at`), IDX(`task_key`,`created_at`).
+**`ai_runs`** (implemented 2026-11-27, ADR-0037: `workspace_id` NULL for platform self-tests, scope `tenant-optional`; `agent_run_id` without FK until `agent_runs` exists; request payload stored as block structure, sizes and hashes only): `agent_run_id` NULL, `task_key`, `prompt_version`, `provider`, `model`, `status` enum(`SUCCESS`,`BATCHED`,`INVALID_OUTPUT`,`CHECK_BLOCKED`,`MODEL_REFUSED`,`PROVIDER_ERROR`,`TIMEOUT`,`BUDGET_BLOCKED`), `check_results jsonb` (`[{id, outcome, detail}]` for AIC-* checks, [architecture/15](architecture/15-ai-security-controls.md)), `injection_suspected bool`, `attempt`, `input_tokens`, `cached_input_tokens`, `output_tokens`, `cost_micros bigint`, `latency_ms`, `batch_id` NULL, `entity_type`, `entity_id`, `request_payload jsonb` (redacted, **purged after 30 days**), `response_payload jsonb` (purged after 30 days), `error_code`. IDX(`workspace_id`,`created_at`), IDX(`task_key`,`created_at`).
 
 **`agent_runs`**: `agent_type` enum(`WEBSITE_ANALYST`,`ICP_STRATEGIST`,`SEARCH_PLANNER`,`RESEARCHER`,`LEAD_SCORER`,`COPYWRITER`,`REPLY_CLASSIFIER`,`REPLY_ASSISTANT`), `status`, `entity_type`, `entity_id`, `steps jsonb` (`[{key,status,startedAt,finishedAt,errorCode}]`), `total_cost_micros`, `created_by_user_id`, `started_at`, `finished_at`.
 
 **`subscriptions`**: `workspace_id` UQ, `provider` enum(`STRIPE`,`PADDLE`,`LEMON_SQUEEZY`), `external_customer_id`, `external_subscription_id`, `plan_key`, `billing_interval` enum(`MONTHLY`,`ANNUAL`), `status` enum(`ACTIVE`,`PAST_DUE`,`CANCELED`,`INCOMPLETE`), `extra_seats`, `extra_mailboxes`, `current_period_start`, `current_period_end`, `cancel_at`, `grace_period_ends_at` (failed payment + 7 days). Trials have no row here. They live on `workspaces.trial_ends_at`.
 
 **`credit_grants`** (credit ledger, "buckets")
+
+> **As implemented (P2.2, ADR-0046):** written only by `CreditsService` (billing). `usage_ledger` gained `release_reason text` (why a reservation was not charged). ADR-0055 adds the actions `DISCOVERY_CONTACT`, `EMAIL_FINDER` and `COMPANY_ENRICHMENT` (plain text, no migration) and the partial index `usage_ledger_credit_history_idx (workspace_id, id DESC) WHERE metric = 'CREDITS'` for the credit history.
 
 | Column | Type | Notes |
 |--------|------|-------|
@@ -606,7 +677,9 @@ Rollups are recomputed idempotently from `email_events`, `meetings` and `usage_r
 | Reconcilers | Partial indexes on transient statuses (`analysis_runs`, `discovery_runs`, `email_messages WHERE status='SENDING'`) |
 | Dedupe | `companies (workspace_id, domain)`, `contacts (workspace_id, email_normalized)`, both partial on `deleted_at IS NULL` |
 | Suppression check | `suppressions (workspace_id, email_hash)` and `(workspace_id, domain)` |
-| Fuzzy search | GIN `gin_trgm_ops` on `companies.name`, `contacts.full_name` |
+| Fuzzy search | GIN `gin_trgm_ops` on `companies.name`, `contacts.full_name`; since P2.5 also `companies.domain`, `contacts.email_normalized`, `contacts.title` (ADR-0049) |
+| Pending work (P2.6, ADR-0050) | Partial btree on `contacts.verification_requested_at`, `contacts.email_search_requested_at`, `companies.enrichment_requested_at`, `companies.research_requested_at` (each `WHERE … IS NOT NULL`) |
+| Records grids (P2.5, ADR-0049) | Partial btree `WHERE deleted_at IS NULL`: contacts `(workspace_id, email_status)`, `(workspace_id, source)`, `(workspace_id, country)`, `(workspace_id, full_name, id)`; companies `(workspace_id, industry)`, `(workspace_id, hq_country)`, `(workspace_id, employee_range)`, `(workspace_id, name, id)`. "Recently deleted" and the purge use `(workspace_id, deleted_at) WHERE deleted_at IS NOT NULL` on both |
 | Array filters | GIN on `companies.technologies`, `companies.keywords` |
 | Time-series | BRIN on `email_events.occurred_at` |
 | Threading | `email_messages (mailbox_id, rfc_message_id)` unique |
@@ -641,7 +714,10 @@ Prisma cannot express partial or GIN-trigram indexes, so these are added as hand
 |------|------------------|-----------|
 | `crawled_pages.content_text` | 90 days after run | `maintenance.purge` nulls content and keeps metadata |
 | `ai_runs` request/response payloads | 30 days | Payload columns nulled. Metrics kept 24 months |
+| Soft-deleted companies and contacts (ADR-0049) | 30 days restorable, then hard-deleted with their leads, list memberships and provenance | `records-deleted-purge` reconciler. Contacts with outreach history are kept for the erasure procedure (§8.3) |
 | Contacts never contacted | 12 months after `created_at` | Flagged, then deleted after a 30-day notice in-app |
+| Uploaded import CSVs (ADR-0048) | Until the import ends (unstarted uploads: 24 h) | Deleted by the import runner; `import-files-purge` expires drafts |
+| Import error reports (ADR-0048) | 30 days after the import ends | Row numbers and reasons only (no contact data); `import-files-purge` |
 | Contacts contacted, no positive engagement | 24 months after `last_contacted_at` | Deleted, suppression hash kept if suppressed |
 | Email message bodies | 24 months (configurable 6–36 months in V1, PRD CMP-05) | Body columns nulled, metadata kept for analytics |
 | `research_facts` | `expires_at` (default 90 days) | Deleted |
@@ -653,7 +729,7 @@ Prisma cannot express partial or GIN-trigram indexes, so these are added as hand
 | Deleted workspaces | 30-day restorable grace (`PENDING_DELETION`), then full deletion | `workspace.purge` job |
 | Expired trials without a plan | Data kept 30 days (reply sync for 14 days), then deletion with warnings at day 14 and 25 | `billing.trial-expiry` + `workspace.purge` |
 | Cancelled subscriptions | Read-only (export allowed) for 30 days after period end, then deletion warnings and purge after a further 30 days | `workspace.purge` |
-| `credit_grants`, `usage_records`, `subscriptions` | 7 years (financial records), with personal data minimized | Retained |
+| `credit_grants`, `usage_records`, `subscriptions` | 7 years (financial records), with personal data minimized | Retained. **Until Phase 5** the workspace purge deletes them with the workspace (no real payments exist yet). Phase 5 archives them through the `WorkspaceLifecycleHooks.beforePurge` hook before billing goes live (ADR-0038) |
 | Backups | Up to 6 months (monthly) | Erased data disappears as backups age out. This is documented in the privacy policy |
 
 ### 8.2 Re-verification freshness
@@ -662,14 +738,24 @@ Emails verified more than 60 days ago (configurable) are re-verified before the 
 
 ### 8.3 Erasure (DSAR) procedure
 
-For email `X` in workspace `O`:
+> **As implemented (CMP-04, ADR-0059).** The steps below are the original design; the implementation follows them with these specifics.
 
-1. Resolve `contacts` where `email_normalized = X` (plus any linked by provenance).
-2. Delete or redact in one transaction: `leads`, `lead_list_members`, `campaign_enrollments` (stop first), `message_drafts`, `research_facts` (contact-level), `email_verifications`, `data_provenance`, `meetings`. In `email_messages` and `email_threads` the body, addresses and subject are redacted and aggregate counters kept.
-3. Delete the `contacts` row (hard delete).
-4. Upsert a `suppressions` row with `email_hash` only, reason `ERASURE_REQUEST`, so the person is not re-imported.
-5. Write an `audit_logs` entry that references the DSAR id, not the email.
-6. Ask connected providers for deletion where their API supports it (recorded in the DSAR notes).
+For email `X` in workspace `O`, in one tenant transaction under an advisory lock on (`O`, hash of `X`):
+
+1. Resolve `contacts` where `email_normalized = X`, soft-deleted ones included. Provenance rows hold no address, so nothing else is linked. (When only the hash is known, after a restore, every contact and verification address of the workspace is hashed and compared.)
+2. Run the erasure participants in order (`ERASURE_PARTICIPANTS`, one per owning module):
+   - **outreach history** (10): `messages` keep direction, status, step and timestamps; links (`contact_id`, `recipient_id`, `draft_id`), `from_email`, `to_emails`, `cc_emails`, `subject`, `snippet`, both bodies, `attachments` (since P3.6, ADR-0063) and `error_message` are cleared. `conversations.contact_id` and `subject`, `message_events.contact_id`, `recipient_id` and `metadata`, `meetings.contact_id`, `lead_id`, `notes` and `meeting_url`, and `reply_classifications.summary` and `extracted` are cleared. Aggregates stay correct.
+   - **compliance** (15): `unsubscribes.contact_id` cleared (the hash stays); the suppression upserted.
+   - **campaigns** (20): the `ai_runs` request and response of the person's drafts cleared; a Pending approval or Scheduled campaign returns to Draft; `campaign_recipients` deleted (drafts cascade).
+   - **verification** (30): `email_verifications` of the contacts and unlinked rows for `X` deleted.
+   - **prospecting** (40): the `contacts` rows hard-deleted; `leads`, `lead_scores`, `lead_activities`, `lead_list_members` and `field_provenance` cascade. `companies` and `data_sources` stay (no personal data).
+3. Foreign keys to contacts stay `NoAction`: a table that a participant forgets makes the transaction fail. `ERASURE_COVERAGE` classifies every model, checked by the typecheck and a unit test.
+4. `SuppressionWriter.protect` inserts or upgrades the `suppressions` row to `ERASURE_REQUEST` (never downgrades) with `email_normalized` and `note` cleared, so only the hash remains.
+5. The request is completed with counts in `result`, its encrypted address is cleared, and `audit_logs` gets `dsar.completed` with the request id and counts, never the email.
+6. After commit, a hash-only line is appended to the erasure journal (`system/erasure-journal/YYYY-MM.jsonl` in file storage) for restores; `erasure-journal-pending` retries a failed write.
+7. Provider deletion requests, where needed, are recorded by hand in the request notes.
+
+`message_events` and `unsubscribes` stay append-only for the app role except for the columns cleared above (column-level UPDATE grants, migration `20261212100100_dsar_erasure_grants`).
 
 ---
 

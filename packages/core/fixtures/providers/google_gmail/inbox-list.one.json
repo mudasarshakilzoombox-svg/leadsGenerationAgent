@@ -1,0 +1,14 @@
+{
+  "_fixture": "GET /gmail/v1/users/me/messages?q=in:inbox newer_than:3d. Google OAuth 2.0 and Gmail API v1; shape from Google's public docs (read 2026-12-12), not recorded from the live API yet. One inbox message (the resync after an expired historyId).",
+  "status": 200,
+  "headers": {},
+  "body": {
+    "messages": [
+      {
+        "id": "gm-inbound-1",
+        "threadId": "gt-inbound-1"
+      }
+    ],
+    "resultSizeEstimate": 1
+  }
+}

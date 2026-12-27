@@ -1,0 +1,141 @@
+{
+  "slug": "atlas-facilities",
+  "name": "Atlas Facilities",
+  "sitemap": true,
+  "pages": [
+    {
+      "path": "/",
+      "title": "Atlas Facilities | Facility services for workplaces",
+      "description": "Atlas Facilities provides cleaning, maintenance and security services for offices, warehouses and campuses.",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Facility services for workplaces",
+          "paragraphs": [
+            "Atlas Facilities keeps offices, warehouses and campuses clean, safe and working. One contract covers cleaning, maintenance and security."
+          ]
+        },
+        {
+          "level": 2,
+          "heading": "Industries we serve",
+          "bullets": ["Corporate offices", "Logistics warehouses", "Universities", "Retail parks"]
+        },
+        {
+          "level": 2,
+          "heading": "Who we serve",
+          "bullets": ["Facility managers", "Property management companies", "Multi-site businesses"]
+        },
+        {
+          "level": 2,
+          "heading": "Why choose Atlas Facilities",
+          "bullets": [
+            "One contract for all services",
+            "Response to urgent repairs within 2 hours",
+            "Vetted and trained staff"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/services",
+      "nav": "Services",
+      "title": "Services | Atlas Facilities",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Services",
+          "paragraphs": ["Atlas Facilities services at a glance."]
+        },
+        {
+          "level": 2,
+          "heading": "Commercial Cleaning",
+          "paragraphs": ["Daily and periodic cleaning of offices and industrial sites."],
+          "bullets": ["Daily cleaning", "Deep cleaning"]
+        },
+        {
+          "level": 2,
+          "heading": "Building Maintenance",
+          "paragraphs": ["Planned and reactive maintenance by multi-skilled engineers."],
+          "bullets": ["Planned maintenance", "Two hour emergency response"]
+        },
+        {
+          "level": 2,
+          "heading": "Security Services",
+          "paragraphs": ["Manned guarding, reception and access control."],
+          "bullets": ["Manned guarding", "Access control"]
+        }
+      ]
+    },
+    {
+      "path": "/about",
+      "nav": "About",
+      "title": "About | Atlas Facilities",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "About Atlas Facilities",
+          "paragraphs": ["Atlas started in Birmingham in 2001.", "2,800 staff work across the UK."]
+        }
+      ]
+    },
+    {
+      "path": "/customers",
+      "nav": "Customers",
+      "title": "Customers | Atlas Facilities",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Customer results",
+          "paragraphs": ["What teams achieve with Atlas Facilities."]
+        },
+        {
+          "level": 2,
+          "heading": "Results",
+          "bullets": [
+            "Looking after 900 sites",
+            "Client retention of 95%",
+            "Rated 4.7 out of 5 by facility managers"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/contact",
+      "nav": "Contact",
+      "title": "Contact | Atlas Facilities",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Contact us",
+          "paragraphs": ["Request a site survey and quote."]
+        }
+      ]
+    }
+  ],
+  "expected": {
+    "summaryKeywords": ["cleaning", "maintenance", "security"],
+    "valuePropositionKeywords": ["facility"],
+    "offerings": ["Commercial Cleaning", "Building Maintenance", "Security Services"],
+    "industriesServed": [
+      "Corporate offices",
+      "Logistics warehouses",
+      "Universities",
+      "Retail parks"
+    ],
+    "targetMarkets": [
+      "Facility managers",
+      "Property management companies",
+      "Multi-site businesses"
+    ],
+    "differentiators": [
+      "One contract for all services",
+      "Response to urgent repairs within 2 hours",
+      "Vetted and trained staff"
+    ],
+    "proofPoints": [
+      "Looking after 900 sites",
+      "Client retention of 95%",
+      "Rated 4.7 out of 5 by facility managers"
+    ]
+  }
+}

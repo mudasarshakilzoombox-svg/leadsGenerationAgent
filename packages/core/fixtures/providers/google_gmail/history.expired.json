@@ -1,0 +1,12 @@
+{
+  "_fixture": "GET /gmail/v1/users/me/history (startHistoryId 404000 in tests). Google OAuth 2.0 and Gmail API v1; shape from Google's public docs (read 2026-12-12), not recorded from the live API yet. The historyId is too old: 404, the client resyncs.",
+  "status": 404,
+  "headers": {},
+  "body": {
+    "error": {
+      "code": 404,
+      "message": "Requested entity was not found.",
+      "status": "NOT_FOUND"
+    }
+  }
+}

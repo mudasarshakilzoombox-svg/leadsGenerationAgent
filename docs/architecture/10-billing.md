@@ -20,7 +20,9 @@ flowchart LR
     jobs --> credit
 ```
 
-## 2. Plan catalog (`platform/billing/plans.ts`)
+## 2. Plan catalog (`@lga/contracts` `plans.ts`, re-exported by `platform/billing/plans.ts`)
+
+> **As implemented (ADR-0061):** the catalog lives in `packages/contracts/src/plans.ts` so the public pricing page reads the same values; `packages/core/src/platform/billing/plans.ts` re-exports it.
 
 ```ts
 export const PLANS = {
@@ -83,6 +85,8 @@ Workspace `status` is derived from trial and subscription events (see the lifecy
 
 ## 5. Credit ledger algorithms (ADR-0018)
 
+> **As implemented (2026-12-02, P2.2, [ADR-0046](adr/ADR-0046-credit-ledger-implementation.md)):** `CreditsService` in `modules/billing` follows §5.1–5.3 under the per-workspace advisory lock. The price comes from `CREDIT_COSTS_MILLI × quantity`. A replayed key never charges twice, and a RELEASED key re-opens its row. Settling a released row is a no-op. `usage_ledger.release_reason` records why credits were not charged. The TRIAL grant is created in the workspace-creation transaction, and the `credit-trial-grant-missing` reconciler backfills older workspaces. The `credit-reservations-stale` reconciler releases holds older than 1 h. The 80%/0 notices are in-app only and derived from `GET /billing/credits` `level`; the §7 `billing.usage-alerts` emails remain Phase 5.
+
 Units: **millicredits** (`bigint`). One credit = 1,000.
 
 ### 5.1 Reserve
@@ -103,6 +107,8 @@ COMMIT;
 ```
 
 Idempotency keys are deterministic per action: `ver:{contactId}:{yyyymmdd}`, `draft:{enrollmentId}:{stepId}:{version}`, `research:{companyId}:{yyyymm}`, `reply:{threadId}:{messageId}`, and so on.
+
+> **As implemented (2026-12-04, P2.6, [ADR-0050](adr/ADR-0050-enrichment-verification.md)):** the keys alone do not give the 60-day rule (ENR-02 AC5), so verification first looks up the newest `email_verifications` row for the same workspace and normalized email, and the fairness lease runs one `verify.batch` per workspace at a time, so the same address is never checked twice at once; a result younger than 60 days is copied to the contact for free. Only a definite result (VALID, CATCH_ALL, ROLE, INVALID, DISPOSABLE) is settled; UNKNOWN, a provider error or a failed job releases. Homepage facts (RESEARCH, 2 credits) check the 90-day cache before reserving, settle only when at least one fact is stored, and release when nothing was found, the site could not be read or the output was blocked. Finding emails and company enrichment use the customer's own Hunter key and cost no credits.
 
 ### 5.2 Settle
 

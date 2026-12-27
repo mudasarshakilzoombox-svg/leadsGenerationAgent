@@ -1,0 +1,137 @@
+{
+  "slug": "copperleaf-marketing",
+  "name": "Copperleaf Marketing",
+  "sitemap": true,
+  "pages": [
+    {
+      "path": "/",
+      "title": "Copperleaf Marketing | Demand generation for B2B software companies",
+      "description": "Copperleaf Marketing is a B2B demand generation agency for software companies: paid search, content and marketing operations.",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Demand generation for B2B software companies",
+          "paragraphs": [
+            "Copperleaf Marketing builds pipeline for B2B software companies. We plan, run and measure paid search, content and marketing operations as one team."
+          ]
+        },
+        {
+          "level": 2,
+          "heading": "Industries we serve",
+          "bullets": ["B2B software", "Cybersecurity", "Fintech", "Developer tools"]
+        },
+        {
+          "level": 2,
+          "heading": "Built for",
+          "bullets": ["Series A to C software companies", "Heads of marketing", "Revenue teams"]
+        },
+        {
+          "level": 2,
+          "heading": "Why choose Copperleaf Marketing",
+          "bullets": [
+            "Reporting tied to pipeline, not clicks",
+            "Senior strategists on every account",
+            "No long-term contracts"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/services",
+      "nav": "Services",
+      "title": "Services | Copperleaf Marketing",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Services",
+          "paragraphs": ["Copperleaf Marketing services at a glance."]
+        },
+        {
+          "level": 2,
+          "heading": "Paid Search",
+          "paragraphs": ["Google and LinkedIn campaigns managed for qualified pipeline."],
+          "bullets": ["Keyword strategy", "Weekly optimisation"]
+        },
+        {
+          "level": 2,
+          "heading": "Content Marketing",
+          "paragraphs": [
+            "Research-led articles, guides and case studies written by B2B specialists."
+          ],
+          "bullets": ["Editorial calendar", "SEO briefs"]
+        },
+        {
+          "level": 2,
+          "heading": "Marketing Operations",
+          "paragraphs": ["CRM and marketing automation set-up, attribution and reporting."],
+          "bullets": ["HubSpot and Salesforce", "Attribution dashboards"]
+        }
+      ]
+    },
+    {
+      "path": "/about",
+      "nav": "About",
+      "title": "About | Copperleaf Marketing",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "About Copperleaf Marketing",
+          "paragraphs": [
+            "Copperleaf is a remote agency of 35 marketers founded in 2017.",
+            "We only work with B2B software companies."
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/customers",
+      "nav": "Customers",
+      "title": "Customers | Copperleaf Marketing",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Customer results",
+          "paragraphs": ["What teams achieve with Copperleaf Marketing."]
+        },
+        {
+          "level": 2,
+          "heading": "Results",
+          "bullets": [
+            "$14M in pipeline generated for clients in 2025",
+            "3.2x return on ad spend for Kestrel Security",
+            "Cost per demo down 41% for Ledgerly"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/contact",
+      "nav": "Contact",
+      "title": "Contact | Copperleaf Marketing",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Contact us",
+          "paragraphs": ["Book a strategy call and get a free paid search audit."]
+        }
+      ]
+    }
+  ],
+  "expected": {
+    "summaryKeywords": ["agency", "b2b", "software"],
+    "valuePropositionKeywords": ["pipeline"],
+    "offerings": ["Paid Search", "Content Marketing", "Marketing Operations"],
+    "industriesServed": ["B2B software", "Cybersecurity", "Fintech", "Developer tools"],
+    "targetMarkets": ["Series A to C software companies", "Heads of marketing", "Revenue teams"],
+    "differentiators": [
+      "Reporting tied to pipeline, not clicks",
+      "Senior strategists on every account",
+      "No long-term contracts"
+    ],
+    "proofPoints": [
+      "$14M in pipeline generated for clients in 2025",
+      "3.2x return on ad spend for Kestrel Security",
+      "Cost per demo down 41% for Ledgerly"
+    ]
+  }
+}

@@ -17,6 +17,11 @@ export function useWorkspaceList<T extends z.ZodType>(
   item: T,
   params: Params,
   initial?: { data: z.output<T>[]; nextCursor: string | null; params: Params },
+  options: {
+    /** Poll while some loaded row is still being worked on (e.g. a pending verification). */
+    pollWhile?: (row: z.output<T>) => boolean;
+    pollMs?: number;
+  } = {},
 ) {
   const { base, membership } = useWorkspace();
   const schema = z.object({ data: z.array(item), nextCursor: z.string().nullable() });
@@ -29,6 +34,12 @@ export function useWorkspaceList<T extends z.ZodType>(
       api(`${base}/${resource}${toQuery({ ...params, cursor: pageParam })}`, schema),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
+    refetchInterval: (q) => {
+      const poll = options.pollWhile;
+      if (!poll) return false;
+      const loaded = q.state.data?.pages.flatMap((p) => p.data) ?? [];
+      return loaded.some((row) => poll(row)) ? (options.pollMs ?? 5_000) : false;
+    },
     ...(sameAsInitial
       ? {
           initialData: {

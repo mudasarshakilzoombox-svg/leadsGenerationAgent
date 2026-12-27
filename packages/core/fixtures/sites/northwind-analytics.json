@@ -1,0 +1,160 @@
+{
+  "slug": "northwind-analytics",
+  "name": "Northwind Analytics",
+  "sitemap": true,
+  "pages": [
+    {
+      "path": "/",
+      "title": "Northwind Analytics | Demand forecasting for multi-store retail",
+      "description": "Northwind Analytics is demand forecasting software for multi-store retailers that cuts stockouts and overstock.",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Demand forecasting for multi-store retail",
+          "paragraphs": [
+            "Northwind Analytics predicts what every store will sell next week, so planners order the right stock. Forecasts refresh every night from your point-of-sale data."
+          ]
+        },
+        {
+          "level": 2,
+          "heading": "Industries we serve",
+          "bullets": ["Fashion retail", "Grocery", "Home goods", "Pharmacy chains"]
+        },
+        {
+          "level": 2,
+          "heading": "Who we serve",
+          "bullets": [
+            "Retail chains with 20 to 500 stores",
+            "Merchandise planners",
+            "Supply chain leaders"
+          ]
+        },
+        {
+          "level": 2,
+          "heading": "Why choose Northwind Analytics",
+          "bullets": [
+            "Store-level forecasts refreshed nightly",
+            "Live in six weeks",
+            "Works with your existing point-of-sale system"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/product",
+      "nav": "Product",
+      "title": "Product | Northwind Analytics",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Product",
+          "paragraphs": ["Northwind Analytics products at a glance."]
+        },
+        {
+          "level": 2,
+          "heading": "Forecast Studio",
+          "paragraphs": [
+            "Store and SKU level demand forecasts with seasonality and promotions built in."
+          ],
+          "bullets": ["Nightly forecast refresh", "Promotion uplift modelling"]
+        },
+        {
+          "level": 2,
+          "heading": "Replenishment Planner",
+          "paragraphs": [
+            "Turns forecasts into order proposals that respect lead times and shelf space."
+          ],
+          "bullets": ["Automatic order proposals", "Supplier lead-time rules"]
+        },
+        {
+          "level": 2,
+          "heading": "Markdown Optimizer",
+          "paragraphs": ["Recommends the timing and depth of markdowns to clear seasonal stock."],
+          "bullets": ["Markdown timing", "Margin impact preview"]
+        }
+      ]
+    },
+    {
+      "path": "/about",
+      "nav": "About",
+      "title": "About | Northwind Analytics",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "About Northwind Analytics",
+          "paragraphs": [
+            "Founded in 2016 in Leeds by former retail planners.",
+            "Our team of 60 builds forecasting tools for retailers across Europe."
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/customers",
+      "nav": "Customers",
+      "title": "Customers | Northwind Analytics",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Customer results",
+          "paragraphs": ["What teams achieve with Northwind Analytics."]
+        },
+        {
+          "level": 2,
+          "heading": "Results",
+          "bullets": [
+            "32% fewer stockouts across 140 stores at Fieldmark Outfitters",
+            "Overstock down 18% in the first season",
+            "Forecast accuracy of 91% at SKU-store level"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/pricing",
+      "nav": "Pricing",
+      "title": "Pricing | Northwind Analytics",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Pricing",
+          "paragraphs": ["Plans are priced per store per month."],
+          "bullets": ["Starter: up to 50 stores", "Growth: up to 250 stores", "Enterprise: custom"]
+        }
+      ]
+    },
+    {
+      "path": "/contact",
+      "nav": "Contact",
+      "title": "Contact | Northwind Analytics",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Contact us",
+          "paragraphs": ["Talk to the Northwind Analytics team. We reply within one business day."]
+        }
+      ]
+    }
+  ],
+  "expected": {
+    "summaryKeywords": ["forecasting", "retail", "stores"],
+    "valuePropositionKeywords": ["stockouts"],
+    "offerings": ["Forecast Studio", "Replenishment Planner", "Markdown Optimizer"],
+    "industriesServed": ["Fashion retail", "Grocery", "Home goods", "Pharmacy chains"],
+    "targetMarkets": [
+      "Retail chains with 20 to 500 stores",
+      "Merchandise planners",
+      "Supply chain leaders"
+    ],
+    "differentiators": [
+      "Store-level forecasts refreshed nightly",
+      "Live in six weeks",
+      "Works with your existing point-of-sale system"
+    ],
+    "proofPoints": [
+      "32% fewer stockouts across 140 stores at Fieldmark Outfitters",
+      "Overstock down 18% in the first season",
+      "Forecast accuracy of 91% at SKU-store level"
+    ]
+  }
+}

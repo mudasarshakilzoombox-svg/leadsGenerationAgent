@@ -16,5 +16,5 @@ export default async function LeadListsPage({
     wsPath(membership.workspace.id, 'lead-lists'),
     Page(LeadListItemSchema),
   );
-  return <LeadListsView lists={lists.data} />;
+  return <LeadListsView initial={lists} />;
 }

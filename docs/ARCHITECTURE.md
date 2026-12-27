@@ -188,7 +188,8 @@ flowchart TB
 | `billing` | Plans and limits (config), Stripe or merchant-of-record subscriptions, trial lifecycle, credit ledger (grants, packs, adjustments), usage metering, quota enforcement | `subscriptions`, `credit_grants`, `usage_records` |
 | `integrations` | Connection lifecycle, encrypted credential vault, provider registry, shared rate limiting, retry and circuit breaking | `integration_connections`, `webhook_events` |
 | `ai` | `AiGateway`, provider adapters, model routing, prompt registry, structured output validation, AI cost ledger, agent-run tracking | `ai_runs`, `agent_runs` |
-| `compliance` | Suppression lists, unsubscribe tokens and endpoint, country outreach policies, DSAR workflows, retention jobs | `suppressions`, `dsar_requests` |
+| `compliance` | Suppression lists, unsubscribe tokens and endpoint, country outreach policies, DSAR workflows, retention jobs (as implemented in P3.5, ADR-0062: `UnsubscribeService` with the `OPT_OUT_PARTICIPANTS` port; the API renders `/u/:token` outside `/api/v1` on the links and app hosts) | `suppressions`, `dsar_requests`, `unsubscribes` |
+| `admin` | Super Admin controls (P3.5, ADR-0062): kill switches (`KillSwitchAdmin`), account standing (`StandingAdmin`, writing through the workspaces module's `WorkspaceStandingWriter`; suspension pauses campaigns through `CampaignSuspension`), the daily `workspace-standing-flag` reconciler. Set from the worker CLI; the `/api/v1/admin` routes are dev-only until MFA (P6.1). The reader `KillSwitches` lives in `platform/kill-switches` | `kill_switches` |
 | `notifications` | In-app notifications, transactional email (invites, resets, alerts) | `notifications` |
 | `files` | CSV import/export to object storage, signed download URLs | `file_objects` |
 
@@ -200,11 +201,11 @@ flowchart TB
 | `icp` | ICP generation, editing, versioning, persona definitions, provider-filter mapping | `icps`, `icp_personas` | `icp.generate` |
 | `prospecting` | Discovery runs, companies, contacts, dedupe and merge, CSV import, provenance | `discovery_runs`, `companies`, `contacts`, `data_provenance`, `imports` | `discovery.run`, `import.process` |
 | `enrichment` | Contact/company enrichment waterfall, research facts for personalization | `research_facts` | `enrich.contact`, `enrich.company`, `research.company` |
-| `verification` | Email verification via providers, freshness policy | `email_verifications` | `verify.email`, `verify.batch` |
-| `scoring` | Leads (contact Ã— ICP), fit/persona/quality/engagement scoring, tiers, lists | `leads`, `lead_lists`, `lead_list_members` | `score.lead`, `score.rescore-icp` |
-| `mailboxes` | Mailbox connections, sending domains, DNS health (SPF/DKIM/DMARC), caps, ramp-up, health | `mailboxes`, `sending_domains` | `mailbox.health-check`, `domain.dns-check`, `mailbox.token-refresh` |
+| `verification` | Email verification via providers, freshness policy | `email_verifications` | `verify.email`, `verify.batch` (as implemented: `verify.batch` only, ADR-0050) |
+| `scoring` | Leads (contact Ã— ICP), fit/persona/quality/engagement scoring, tiers, overrides, rescoring (as implemented, ADR-0052: lists stay in `prospecting`, ADR-0049) | `leads` (shared with prospecting), `lead_scores`, `lead_activities` | `score.lead` (as implemented: a rescore marks leads pending, no `score.rescore-icp`) |
+| `mailboxes` | Mailbox connections, sending domains, DNS health (SPF/DKIM/DMARC), caps, ramp-up, health (as implemented for SMTP/IMAP in P3.1a, ADR-0053, and for Microsoft 365 and Gmail OAuth in P3.1b, ADR-0054: credentials and tokens stay in `integrations`' `provider_connections` through `MailboxCredentials`; daily checks and token refresh via reconcilers; member removal through `MailboxOwnership`) | `inbox_connections`, `sending_domains` | `mailbox.health-check`, `domain.dns-check`, `mailbox.token-refresh` |
 | `campaigns` | Campaigns, sequences and steps, enrollments, draft generation and approval, launch checks, **launch approval requests**, scheduling decisions | `campaigns`, `campaign_steps`, `campaign_mailboxes`, `campaign_enrollments`, `message_drafts`, `campaign_approvals` | `campaign.schedule-tick`, `draft.generate` |
-| `email-engine` | MIME composition, sending through mailbox adapters, threading, inbox sync, bounce parsing | `email_threads`, `email_messages`, `email_events` | `email.send`, `inbox.sync`, `inbox.process-message` |
+| `email-engine` | MIME composition, sending through mailbox adapters, threading, inbox sync, bounce parsing (as implemented in P3.4, ADR-0060: `OutboundSender` is the only send path, behind SendPolicy, with the `OutboundSource` port that campaigns implements; the stuck-send reconciler; in P3.5, ADR-0062, `BounceProcessor` for synchronous bounces and the DSN hook for inbox sync; in P3.6, ADR-0063, inbox sync through the mailboxes module's `MailboxReader`, MIME parsing and HTML sanitising, deterministic inbound typing (reply, auto-reply, out-of-office, bounce, unsubscribe), thread matching, and campaign effects through the `INBOUND_EFFECTS` port that campaigns implements) | `email_threads`, `email_messages`, `email_events` (as implemented: `conversations`, `messages`, `message_events`) | `email.send`, `inbox.sync`, `inbox.process-message` (as implemented: `inbox.sync-dispatch` and `inbox.sync`; message processing is part of `inbox.sync`, ADR-0063) |
 | `inbox` | Unified inbox, reply classification, suggested replies, human tasks | `reply_classifications`, `tasks` | `reply.classify`, `reply.suggest` |
 | `meetings` | Booking-link insertion, availability lookup, meeting records, booking webhooks | `meetings` | `meeting.suggest-slots`, `meeting.sync` |
 | `analytics` | Daily rollups, funnels, dashboards, cost-per-meeting | `campaign_daily_stats`, `mailbox_daily_stats` | `analytics.rollup` |
@@ -280,8 +281,10 @@ flowchart TB
     enrichment --> prospecting
     enrichment --> integrations
     enrichment --> ai
+    enrichment --> compliance
     verification --> integrations
     verification --> billing
+    verification --> compliance
     scoring --> prospecting
     scoring --> icp
     scoring --> ai
@@ -290,6 +293,7 @@ flowchart TB
     campaigns --> mailboxes
     campaigns --> ai
     campaigns --> compliance
+    campaigns --> engine
     engine --> mailboxes
     engine --> compliance
     inbox --> engine
@@ -353,12 +357,12 @@ flowchart LR
     supp -- "yes" --> drop["Skip and record reason"]
     supp -- "no" --> enr["enrich.contact<br/>provider waterfall"]
     enr --> ver["verify.email"]
-    ver --> res["research.company<br/>facts with sources"]
-    res --> score["score.lead<br/>fit + persona + quality + AI adj."]
+    ver --> score["score.lead<br/>fit + persona + quality (+ AI adj. in V1)"]
     score --> lead["Lead tier A/B/C/D"]
+    lead -- "entered A/B" --> res["research.company<br/>facts with sources"]
 ```
 
-Each stage is a BullMQ job (fan-out via BullMQ Flows). Each stage updates the entity's DB status, so the pipeline can resume after any failure. Credits are reserved before a paid provider call and settled after it.
+Each stage is a BullMQ job (as implemented, stages are chained through DB markers rather than Flows, and research follows tiering, ADR-0052). Each stage updates the entity's DB status, so the pipeline can resume after any failure. Credits are reserved before a paid provider call and settled after it.
 
 ### 7.3 Campaign sending
 
@@ -398,7 +402,7 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     autonumber
-    participant SY as inbox.sync (per mailbox, every 2-5 min)
+    participant SY as inbox.sync (per mailbox, dispatched every 60 s, about every 3 min)
     participant MP as Mailbox provider
     participant DB as PostgreSQL
     participant CP as Campaigns
@@ -422,6 +426,8 @@ sequenceDiagram
     end
 ```
 
+**As built (P3.6, ADR-0063):** the stop, the out-of-office pause and the mailto unsubscribe are deterministic and happen inside `inbox.sync`, before any AI: a reply stops every live enrollment of the contact (owner decision 2026-12-12), an out-of-office notice pauses the lead until the parsed return date (clamped to [tomorrow, +30 days], default +7 days; the scheduler tick resumes it), and a mailto "unsubscribe" goes through `UnsubscribeService`. `reply.classify` (Phase 4) may refine a stored `REPLY` but never undoes a stop.
+
 ### 7.5 Enrollment lifecycle
 
 ```mermaid
@@ -437,12 +443,22 @@ stateDiagram-v2
     ACTIVE --> UNSUBSCRIBED: unsubscribe
     ACTIVE --> COMPLETED: last step sent, no reply
     ACTIVE --> STOPPED: manual stop or meeting booked
+    PAUSED --> REPLIED: reply received
+    PAUSED --> BOUNCED: hard bounce
+    PAUSED --> UNSUBSCRIBED: unsubscribe
+    PAUSED --> STOPPED: manual stop or meeting booked
+    PENDING --> UNSUBSCRIBED: unsubscribe before launch
     REPLIED --> [*]
     BOUNCED --> [*]
     UNSUBSCRIBED --> [*]
     COMPLETED --> [*]
     STOPPED --> [*]
 ```
+
+As implemented in P3.2 (ADR-0057 §3): the PAUSED and PENDING exits above fill gaps in the original
+table. A lead removed from a campaign that has not contacted it loses its PENDING row; after launch
+it is stopped. Enrollment skips contacts that fail the ADR-0057 §4 rules (suppression, email status,
+disqualification, country policy, one live sequence per contact) and counts them by reason.
 
 ### 7.6 Campaign lifecycle and launch approval
 
@@ -457,14 +473,20 @@ stateDiagram-v2
     DRAFT --> SCHEDULED: Owner or Admin launches, or approval is OFF
     DRAFT --> ACTIVE: Owner or Admin launches now
     SCHEDULED --> ACTIVE: start time reached
+    SCHEDULED --> DRAFT: leads, sequence or mailboxes changed, or unscheduled
     ACTIVE --> PAUSED: manual, auto-pause, out of credits or emails
     PAUSED --> ACTIVE: resume and launch checks pass
     ACTIVE --> COMPLETED: all enrollments finished
+    PAUSED --> COMPLETED: ended by the user
     COMPLETED --> ARCHIVED
     DRAFT --> ARCHIVED
 ```
 
-- **Launch checks** (PRD APR-03) run on submit, on approve and on launch. They are: workspace physical address and privacy-notice URL set, at least one healthy mailbox, SPF/DKIM/DMARC passing, step-1 drafts approved for the first day's volume, sufficient credits and monthly email allowance, and the workspace not `RESTRICTED` or `SUSPENDED`.
+- **What may change per status** (ADR-0057 §2, `editableIn`): a Draft is fully editable. A
+  submitted or scheduled campaign keeps its basics; a change to its leads, sequence or mailboxes
+  returns it to Draft and cancels the pending approval. A running campaign takes a new name,
+  schedule and new leads only. Completed and archived campaigns are read-only.
+- **Launch checks** (PRD APR-03) run on submit, on approve and on launch. They are: workspace physical address and privacy-notice URL set, at least one healthy mailbox, SPF/DKIM/DMARC passing, step-1 drafts approved for the first day's volume, sufficient credits and monthly email allowance, and the workspace not `RESTRICTED` or `SUSPENDED`. As implemented in P3.3 (ADR-0058 §4): each check has an id, a status and a fix target; the first day's volume is min(pending enrollments, combined daily capacity, campaign cap); the active-campaign plan limit is checked too; a failure is 422 `LAUNCH_CHECKS_FAILED` with the checks. The monthly email allowance check arrives with sending (P3.4).
 - Each submit, approve and reject writes a `campaign_approvals` row and an audit event, and notifies the relevant users.
 - **Auto-pause reasons** are stored on `campaigns.paused_reason`: `BOUNCE_THRESHOLD`, `OUT_OF_CREDITS`, `EMAIL_LIMIT_REACHED`, `NO_HEALTHY_MAILBOX`, `WORKSPACE_SUSPENDED`, `MANUAL`.
 
@@ -572,23 +594,23 @@ app/
 | Area | Endpoints |
 |------|-----------|
 | Auth | `POST /auth/signup`, `/auth/login`, `/auth/logout`, `/auth/verify-email` (POST `{token}`), `/auth/verify-email/resend`, `/auth/password/forgot`, `/auth/password/reset`, `/auth/reauthenticate`, `GET /auth/me`, `GET /auth/sessions`, `DELETE /auth/sessions/:id`, `POST /auth/sessions/revoke-others` (implemented, ADR-0034) · later: `GET /auth/oauth/:provider/start`, `/auth/oauth/:provider/callback`, `/auth/mfa/*` |
-| Workspaces | Implemented: `GET/POST /workspaces`, `GET /workspaces/:workspaceId`, `POST /workspaces/:workspaceId/transfer-ownership`, `GET /workspaces/:workspaceId/members`, `PATCH/DELETE …/members/:memberId`, `GET/POST /workspaces/:workspaceId/invitations` (POST needs `Idempotency-Key`), `POST …/invitations/:id/resend`, `DELETE …/invitations/:id`, `GET /invitations/lookup?token=`, `POST /invitations/accept` · later: `PATCH/DELETE /workspaces/:workspaceId`, `POST …/restore`, `GET …/onboarding` |
-| Dashboard reads (ADR-0035) | `GET /workspaces/:workspaceId/{overview,analytics,leads,companies,companies/:id,contacts,contacts/:id,lead-lists,lead-lists/:id,icps,campaigns,campaigns/:id,conversations,conversations/:id,meetings,integrations,billing}`. Read-only, every role, cursor-paginated lists |
-| Business | `/business-profiles`, `POST /business-profiles/:id/analyze`, `GET /analysis-runs/:id`, `/business-profiles/:id/offerings` |
+| Workspaces | Implemented: `GET/POST /workspaces`, `GET /workspaces/:workspaceId`, `POST /workspaces/:workspaceId/transfer-ownership`, `GET /workspaces/:workspaceId/members`, `PATCH/DELETE …/members/:memberId`, `GET/POST /workspaces/:workspaceId/invitations` (POST needs `Idempotency-Key`), `POST …/invitations/:id/resend`, `DELETE …/invitations/:id`, `GET /invitations/lookup?token=`, `POST /invitations/accept`, `PATCH /workspaces/:workspaceId` (settings, `If-Match`), `DELETE /workspaces/:workspaceId` (Owner, typed name, recent auth), `POST /workspaces/:workspaceId/restore` · later: `GET …/onboarding` |
+| Dashboard reads (ADR-0035, ADR-0036) | `GET /workspaces/:workspaceId/{overview,analytics,leads,companies,companies/:id,contacts,contacts/:id,lead-lists,lead-lists/:id,icps,campaigns,campaigns/:id,conversations,conversations/:id,meetings,integrations,billing,projects,sent,sequences}`. Read-only, every role, cursor-paginated lists. `overview`, `campaigns`, `sent` and `sequences` accept `project` (business profile) and `overview`/`sent` also `campaign`; foreign ids are 404 |
+| Business | `/business-profiles`, `POST /business-profiles/:id/analyze`, `GET /analysis-runs/:id`, `/business-profiles/:id/offerings` (+ `PUT …/offerings/order`), `POST /business-profiles/:id/archive` and `/unarchive` |
 | ICP | `/icps`, `POST /icps/generate`, `POST /icps/:id/activate`, `/icps/:id/personas` |
-| Prospecting | `/discovery-runs`, `/companies`, `/contacts`, `POST /imports` (CSV), `GET /imports/:id` |
-| Data quality | `POST /contacts/:id/enrich`, `POST /verifications` (batch), `GET /contacts/:id/provenance` |
-| Leads | `/leads`, `POST /leads/rescore`, `/lead-lists`, `/lead-lists/:id/members` |
-| Mailboxes | `/mailboxes`, `GET /mailboxes/oauth/:provider/start`, `/mailboxes/oauth/:provider/callback`, `/sending-domains`, `POST /sending-domains/:id/check` |
-| Campaigns | `/campaigns`, `/campaigns/:id/steps`, `/campaigns/:id/enrollments`, `GET /campaigns/:id/launch-checks`, `POST /campaigns/:id/launch\|pause\|resume`, `POST /campaigns/:id/submit-for-approval`, `GET /campaign-approvals?status=PENDING`, `POST /campaign-approvals/:id/approve\|reject`, `/campaigns/:id/drafts`, `POST /drafts/:id/approve\|reject\|regenerate`, `POST /drafts/bulk-approve` |
+| Prospecting | `/discovery-runs` (implemented in P2.3, ADR-0047: `POST`, `GET`, `GET/PATCH /:id`, `POST /:id/start`, `POST /:id/cancel`), `/companies`, `/contacts` (implemented in P2.5, ADR-0049: `POST`, `PATCH /:id` with `If-Match`, `POST /bulk` for exclude/include/delete/restore, `POST /contacts/export` streamed CSV), `/imports` (implemented in P2.4, ADR-0048: multipart `POST`, `GET`, `GET/PATCH/DELETE /:id`, `GET /:id/preview`, `POST /:id/start`, `GET /:id/error-report`) |
+| Data quality | `POST /contacts/:id/enrich`, `POST /verifications` (batch), `GET /contacts/:id/provenance` (implemented in P2.6, ADR-0050: `POST /verifications` `{contactIds}`, `POST /contacts/enrich` and `/contacts/:id/enrich` (find email), `POST /companies/enrich` and `/companies/:id/enrich`, `POST /companies/research` and `/companies/:id/research` (homepage facts), `GET/POST /companies/:id/facts`, `DELETE /companies/:id/facts/:factId`; POSTs return 202 `{queued, alreadyFresh, skipped}`) |
+| Leads | `/leads`, `POST /leads/rescore`, `/lead-lists`, `/lead-lists/:id/members` (implemented in P2.5, ADR-0049: `POST /lead-lists`, `PATCH`/`DELETE /:id`, `POST /:id/members` with `{leadIds}` or `{contactIds, icpId}`, `POST /:id/members/remove`) |
+| Mailboxes | `/mailboxes` (as implemented, ADR-0053: `GET`, `POST` SMTP/IMAP connect, `GET/PATCH/DELETE /mailboxes/:id`, `POST /mailboxes/:id/test`, `PUT /mailboxes/:id/credentials`, `POST /mailboxes/:id/pause`, `/resume`), `GET /mailboxes/oauth/providers`, `GET /mailboxes/oauth/:provider/start?mailboxId=` (as implemented in P3.1b, ADR-0054 §3: `:provider` is `microsoft` or `google`; start sets the `__Host-lga_mbx_oauth` state cookie and redirects to the provider), `GET /sending-domains`, `POST /sending-domains/:id/check`, `PATCH /sending-domains/:id` (DKIM selectors). Outside the workspace prefix (ADR-0054 §3): `GET /api/v1/mailboxes/oauth/:provider/callback` (session required, workspace from the state, redirects to `/{slug}/integrations?mailbox=<result>`) and the fake consent page `GET /api/v1/mailboxes/oauth/fake/:provider` (+ `/authorize`, fake mode only) |
+| Campaigns | Implemented in P3.2 (ADR-0057): `POST /campaigns` (`Idempotency-Key`), `GET /campaigns/:id/setup`, `PATCH /campaigns/:id` and `POST /campaigns/:id/archive` (`If-Match`), `PUT /campaigns/:id/steps` (`If-Match`, the whole sequence), `GET /campaigns/:id/enrollments`, `POST /campaigns/:id/enrollments/preview`, `POST /campaigns/:id/enrollments` (`Idempotency-Key`), `POST /campaigns/:id/enrollments/remove`; all writes `campaigns.edit` · P3.3 (ADR-0058): `GET /campaigns/:id/drafts/summary`, `POST /campaigns/:id/drafts/generate` (`drafts.generate`, `Idempotency-Key`), `GET /campaigns/:id/drafts`, `GET\|PATCH /drafts/:id` (`If-Match`), `POST /drafts/:id/approve` (`If-Match`), `POST /drafts/:id/regenerate` (`Idempotency-Key`), `POST /drafts/:id/reject`, `POST /drafts/bulk-approve`, `GET /campaigns/:id/launch-checks`, `POST /campaigns/:id/launch` (`campaigns.launch`), `POST /campaigns/:id/submit-for-approval` (both `If-Match` + `Idempotency-Key`), `GET /campaign-approvals?status=`, `POST /campaign-approvals/:id/approve\|reject` (`campaigns.approve_launch`) · later: `POST /campaigns/:id/pause\|resume` (P3.4) |
 | Inbox | `/threads`, `/threads/:id/messages`, `POST /threads/:id/reply`, `PATCH /classifications/:id` (override) |
 | Meetings | `/meetings`, `POST /meetings/suggest-slots` |
 | Analytics | `/analytics/overview`, `/analytics/campaigns/:id`, `/analytics/funnel` |
-| Compliance | `/suppressions`, `/dsar-requests`, `/compliance/country-policy` |
-| Billing | `GET /billing/plans`, `GET /billing/subscription`, `POST /billing/checkout` (plan or credit pack), `POST /billing/portal`, `GET /billing/usage`, `GET /billing/credits` (balance + grants + ledger) |
+| Compliance | `/suppressions`, `/dsar-requests`, `/compliance/country-policy` (implemented in P2.7, ADR-0051: `GET/POST /suppressions` (search, kind, reason; POST 201 or 200 `alreadySuppressed`), multipart `POST /suppressions/import?reason=`, `DELETE /suppressions/:id` (409 for protected reasons), `GET /compliance/country-policy`, `PUT/DELETE /compliance/country-policy/overrides/:country`, `POST/DELETE /compliance/country-policy/attestations/:key`; all `compliance.manage`. Data subject requests in CMP-04, ADR-0059: `GET/POST /dsar-requests` (open by due date or `view=completed|rejected|all`; POST with Idempotency-Key, 409 `DSAR_ALREADY_OPEN`), `GET/PATCH /dsar-requests/:id` (notes, If-Match), `POST /dsar-requests/:id/wait-for-identity|confirm-identity|reject` (If-Match), `POST /dsar-requests/:id/export` (JSON attachment, recent re-auth, 10/hour), `POST /dsar-requests/:id/complete` (If-Match, Idempotency-Key, recent re-auth); all `compliance.manage`) |
+| Billing | `GET /billing/plans`, `GET /billing/subscription`, `POST /billing/checkout` (plan or credit pack), `POST /billing/portal`, `GET /billing/usage`, `GET /billing/credits` (balance + grants + notice level) and `GET /billing/credits/history` (ledger, signed cursor): implemented in P2.2 (ADR-0046) |
 | Notifications | `GET /notifications`, `POST /notifications/:id/read`, `PATCH /me/notification-preferences` |
 | Platform admin (`SUPER_ADMIN`, `/api/v1/admin`) | `/admin/workspaces`, `PATCH /admin/workspaces/:id/standing`, `POST /admin/workspaces/:id/credit-adjustments`, `POST /admin/kill-switches`, `POST /admin/impersonations`, `GET /admin/system-health` |
-| Integrations | `/integrations`, `POST /integrations/:provider/test` |
+| Integrations | `GET /integrations` (masked connections + catalog), `POST /integrations` (BYOK key, tested on save), `POST /integrations/:connectionId/test`, `PUT /integrations/:connectionId/credentials` (recent auth), `POST /integrations/:connectionId/revoke` (ADR-0044), `POST /integrations/:connectionId/default` (the default data key, Owners and Admins; ADR-0056), `GET /integrations/data-source` (whose key discovery and enrichment use and the credit cost, every role; ADR-0055) |
 | Public (no session) | `GET/POST /u/:token` (unsubscribe, RFC 8058), `POST /webhooks/:provider`, `GET /health/live`, `GET /health/ready` |
 
 All paths except Auth, Public, Platform admin and the Workspaces row are prefixed with `/api/v1/workspaces/:workspaceId`.
@@ -610,10 +632,10 @@ All paths except Auth, Public, Platform admin and the Workspaces row are prefixe
 | `discovery` | `discovery.run`, `import.process` | 2 | Credit reservation |
 | `enrichment` | `enrich.contact`, `enrich.company`, `research.company` | 4 | Provider waterfall |
 | `verification` | `verify.email`, `verify.batch` | 4 | |
-| `scoring` | `score.lead`, `score.rescore-icp` | 4 | Mostly CPU-light deterministic logic |
+| `scoring` | `score.lead` | 2 | Deterministic scorer, batches of 500 per workspace; one job per workspace (ADR-0052) |
 | `campaign-scheduler` | `campaign.schedule-tick` (repeatable, every 60 s) | 1 | Single-flight via lock |
 | `email-send` | `email.send` | 4 | Per-mailbox spacing enforced by the scheduler and re-checked at send |
-| `inbox` | `inbox.sync` (repeatable per mailbox), `inbox.process-message`, `reply.classify` | 4 | |
+| `inbox` | `inbox.sync-dispatch` (repeatable, every 60 s), `inbox.sync` (one per due mailbox), `reply.classify` (Phase 4) | 4 | As built (ADR-0063): one minute dispatcher instead of a repeatable job per mailbox; it enqueues `inbox.sync` for up to 50 mailboxes last synced over 3 min ago, oldest first. `inbox.process-message` is folded into `inbox.sync` |
 | `meetings` | `meeting.suggest-slots`, `meeting.sync` | 2 | |
 | `analytics` | `analytics.rollup` (hourly and nightly) | 1 | |
 | `maintenance` | token refresh, DNS checks, retention purges, reconcilers, key rotation | 1 | |
@@ -979,6 +1001,19 @@ flowchart LR
 
 Hostinger VPS snapshots are a convenience, not the DR strategy.
 
+**As implemented (P0.6, ADR-0040):**
+- **Images:** five images (`web`, `api`, `worker`, `migrate`, `backup`) published to GHCR as
+  `<prefix>-<svc>:<sha>`, not one backend image.
+- **Compose:** `infra/docker/compose.prod.yml`, plus `compose.vps.yml` (TLS, certbot) on the
+  server, plus `compose.staging.yml` for staging.
+- **Staging:** server-only on `127.0.0.1:8081`.
+- **Release:** `.github/workflows/release.yml` runs on `v*` tags and calls
+  `infra/scripts/deploy.sh`, with automatic rollback.
+- **Retention:** follows ADR-0027 (35 daily / 12 weekly / 6 monthly).
+- **Bootstrap:** `infra/scripts/bootstrap-server.sh`.
+- **Runbooks:** `infra/runbooks/`.
+- **Owner steps:** `docs/OPS_SETUP.md`.
+
 ### 17.7 Server hardening (summary)
 
 SSH key-only access with root login disabled. `ufw` allows only 22 (ideally an IP allowlist), 80 and 443. fail2ban, unattended security upgrades and a non-root deploy user. Docker containers run non-root with `read_only` root filesystems where possible, `no-new-privileges` and minimal capabilities. Postgres and Valkey are never published to the host network. Full checklist in [SECURITY.md](SECURITY.md).
@@ -1005,7 +1040,7 @@ SSH key-only access with root login disabled. `ufw` allows only 22 (ideally an I
 1. **Multi-tenant SaaS from day one.** External customers sign up, and it is not an internal-only tool.
 2. **Primary users** are freelancers, startups, marketing agencies, sales teams, B2B companies and lead-gen agencies (PRD Â§3). Agencies run multiple clients through multiple `business_profiles` in one workspace, not through nested tenants.
 3. **B2B outreach only**, to business email addresses. No consumer marketing, SMS, calling or LinkedIn automation.
-4. **Data providers are BYOK first.** Customers connect their own data-provider API keys, which keeps the customer as the licensee. Verification and AI are platform-managed and billed as usage. See INTEGRATIONS.md Â§8.
+4. **Data providers are BYOK first.** Customers connect their own data-provider API keys, which keeps the customer as the licensee. Without one, discovery and enrichment fall back to our Hunter key, paid in credits (ADR-0055). Verification and AI are platform-managed and billed as usage. See INTEGRATIONS.md Â§8.
 5. **Expected launch scale:** at most 50 active workspaces, 250 mailboxes, 10k sends/day and 1M contacts. That fits on KVM 2.
 6. **Team:** 1â€“3 engineers using AI coding assistants. The roadmap durations assume this.
 7. **English UI first.** Email generation in other languages is V1.

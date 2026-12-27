@@ -7,6 +7,22 @@ export interface TemplateData {
   workspaceName?: string;
   inviterName?: string | null;
   roleLabel?: string;
+  /** Masked address (e.g. `o•••@acme.test`) for change notices. Never the full address. */
+  maskedEmail?: string;
+  /** Display name of a sign-in provider ("Google", "Microsoft"). */
+  providerLabel?: string;
+  /** `mailbox.attention`: the user's own mailbox address, its status label and reason. */
+  mailboxAddress?: string;
+  statusLabel?: string;
+  reasonText?: string | null;
+  /** `campaign.*`: the campaign name, the requester or decider, the decision and its comment. */
+  campaignName?: string;
+  personName?: string | null;
+  approved?: boolean;
+  comment?: string | null;
+  /** `campaign.lead_run_*`: Quick start or refill, and what the run did (ADR-0064). */
+  refill?: boolean;
+  summaryLines?: string[];
 }
 
 export interface RenderedEmail {
@@ -92,6 +108,157 @@ function content(template: EmailTemplate, d: TemplateData): Content {
           'Resetting your password unlocks the account right away.',
         ],
         action: { label: 'Reset password', link: d.link! },
+      };
+    case 'auth.email_change_verify':
+      return {
+        subject: `Confirm your new email for ${APP_NAME}`,
+        paragraphs: [
+          hello,
+          `Confirm this address to use it for your ${APP_NAME} account. Until you do, your current address stays active.`,
+        ],
+        action: { label: 'Confirm new email', link: d.link! },
+        footer: 'This link expires in 24 hours. If you did not ask for this, ignore this email.',
+      };
+    case 'auth.email_changed':
+      return {
+        subject: `Your ${APP_NAME} email address was changed`,
+        paragraphs: [
+          hello,
+          `The email address on your account was changed to ${d.maskedEmail ?? 'a new address'}.`,
+          'If you did not do this, undo the change: every device will be signed out and your account goes back to this address.',
+        ],
+        action: { label: 'This was not me', link: d.link! },
+        footer: 'This link works for 7 days.',
+      };
+    case 'auth.identity_link':
+      return {
+        subject: `Confirm signing in to ${APP_NAME} with ${d.providerLabel ?? 'a new account'}`,
+        paragraphs: [
+          hello,
+          `Someone tried to sign in to your ${APP_NAME} account with ${d.providerLabel ?? 'another account'}. Confirm it was you to connect it.`,
+          'If this was not you, ignore this email: nothing changes.',
+        ],
+        action: { label: `Connect ${d.providerLabel ?? 'account'}`, link: d.link! },
+        footer: 'This link expires in 24 hours and works once.',
+      };
+    case 'mailbox.attention':
+      return {
+        subject: `Your mailbox ${d.mailboxAddress ?? ''} needs attention`,
+        paragraphs: [
+          hello,
+          `The mailbox ${d.mailboxAddress ?? ''} in ${d.workspaceName ?? 'your workspace'} is now: ${d.statusLabel ?? 'not sending'}.`,
+          ...(d.reasonText ? [d.reasonText] : []),
+          'No emails are sent from it until it is fixed. Other mailboxes keep sending.',
+        ],
+        action: { label: 'Open mailboxes', link: d.link! },
+      };
+    case 'campaign.launch_requested':
+      return {
+        subject: `Launch request: ${d.campaignName ?? 'a campaign'}`,
+        paragraphs: [
+          hello,
+          `${d.personName ?? 'A teammate'} asked to launch the campaign "${d.campaignName ?? ''}" in ${d.workspaceName ?? 'your workspace'}.`,
+          'Review the leads, sequence and launch checks, then approve or reject it.',
+        ],
+        action: { label: 'Review launch request', link: d.link! },
+      };
+    case 'campaign.launch_decided':
+      return {
+        subject: d.approved
+          ? `Approved: ${d.campaignName ?? 'your campaign'}`
+          : `Changes requested: ${d.campaignName ?? 'your campaign'}`,
+        paragraphs: [
+          hello,
+          d.approved
+            ? `${d.personName ?? 'An admin'} approved the campaign "${d.campaignName ?? ''}". It is scheduled or running now.`
+            : `${d.personName ?? 'An admin'} sent the campaign "${d.campaignName ?? ''}" back to Draft.`,
+          ...(d.comment ? [`Comment: ${d.comment}`] : []),
+        ],
+        action: { label: 'Open campaign', link: d.link! },
+      };
+    case 'campaign.drafts_out_of_credits':
+      return {
+        subject: `Drafts paused: out of credits`,
+        paragraphs: [
+          hello,
+          `Writing drafts for the campaign "${d.campaignName ?? ''}" in ${d.workspaceName ?? 'your workspace'} stopped because the workspace is out of credits.`,
+          'Drafts resume automatically when credits are added.',
+        ],
+        action: { label: 'Buy credits', link: d.link! },
+      };
+    case 'campaign.auto_paused':
+      return {
+        subject: `Campaign paused: ${d.campaignName ?? 'a campaign'}`,
+        paragraphs: [
+          hello,
+          `The campaign "${d.campaignName ?? ''}" in ${d.workspaceName ?? 'your workspace'} was paused automatically: ${d.statusLabel ?? 'it needs attention'}.`,
+          ...(d.reasonText ? [d.reasonText] : []),
+          'No emails are sent from this campaign while it is paused.',
+        ],
+        action: { label: 'Open campaign', link: d.link! },
+      };
+    case 'campaign.lead_run_done':
+      return {
+        subject: d.refill
+          ? `New leads added: ${d.campaignName ?? 'your campaign'}`
+          : `Your campaign is ready for review: ${d.campaignName ?? ''}`,
+        paragraphs: [
+          hello,
+          d.refill
+            ? `Lead refill found new leads for the campaign "${d.campaignName ?? ''}" in ${d.workspaceName ?? 'your workspace'}.`
+            : `Quick start finished preparing the campaign "${d.campaignName ?? ''}" in ${d.workspaceName ?? 'your workspace'}.`,
+          ...(d.summaryLines ?? []),
+          'Nothing is sent until the drafts are approved.',
+        ],
+        action: { label: 'Review drafts', link: d.link! },
+      };
+    case 'campaign.lead_run_failed':
+      return {
+        subject: d.refill
+          ? `Lead refill stopped: ${d.campaignName ?? 'your campaign'}`
+          : `Quick start didn't finish: ${d.campaignName ?? ''}`,
+        paragraphs: [
+          hello,
+          d.refill
+            ? `Lead refill for the campaign "${d.campaignName ?? ''}" in ${d.workspaceName ?? 'your workspace'} didn't finish.`
+            : `Preparing the campaign "${d.campaignName ?? ''}" in ${d.workspaceName ?? 'your workspace'} didn't finish.`,
+          ...(d.reasonText ? [d.reasonText] : []),
+          ...(d.summaryLines ?? []),
+        ],
+        action: { label: 'Open campaign', link: d.link! },
+      };
+    case 'campaign.lead_refill_stopped':
+      return {
+        subject: `Lead refill turned off: ${d.campaignName ?? 'your campaign'}`,
+        paragraphs: [
+          hello,
+          `Lead refill for the campaign "${d.campaignName ?? ''}" in ${d.workspaceName ?? 'your workspace'} turned itself off.`,
+          ...(d.reasonText ? [d.reasonText] : []),
+          'The campaign keeps sending to the leads it has. Turn refill on again from the campaign page.',
+        ],
+        action: { label: 'Open campaign', link: d.link! },
+      };
+    case 'workspace.standing_changed':
+      return {
+        subject: `Sending standing for ${d.workspaceName ?? 'your workspace'}: ${d.statusLabel ?? ''}`,
+        paragraphs: [
+          hello,
+          `The sending standing of ${d.workspaceName ?? 'your workspace'} is now: ${d.statusLabel ?? ''}.`,
+          ...(d.reasonText ? [`Reason: ${d.reasonText}`] : []),
+          ...(d.comment ? [d.comment] : []),
+        ],
+        action: { label: 'Open campaigns', link: d.link! },
+        footer: 'Questions about this change? Reply to this email.',
+      };
+    case 'admin.workspace_flagged':
+      return {
+        subject: `Workspace flagged: ${d.workspaceName ?? ''}`,
+        paragraphs: [
+          hello,
+          `The workspace ${d.workspaceName ?? ''} was flagged automatically and its standing is now ${d.statusLabel ?? 'Warning'}.`,
+          ...(d.reasonText ? [`Reason: ${d.reasonText}`] : []),
+          'Review it and change the standing with the admin:standing command if needed.',
+        ],
       };
     case 'workspace.invitation':
       return {

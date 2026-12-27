@@ -1,0 +1,143 @@
+{
+  "slug": "harbor-legal",
+  "name": "Harbor Legal",
+  "sitemap": true,
+  "pages": [
+    {
+      "path": "/",
+      "title": "Harbor Legal | Business law for growing companies",
+      "description": "Harbor Legal is a business law firm advising growing companies on employment, contracts and intellectual property.",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Business law for growing companies",
+          "paragraphs": [
+            "Harbor Legal gives founders and in-house teams clear legal advice at a fixed fee. We handle employment, commercial contracts and intellectual property."
+          ]
+        },
+        {
+          "level": 2,
+          "heading": "Industries we advise",
+          "bullets": ["Technology", "Healthcare", "Manufacturing", "Hospitality"]
+        },
+        {
+          "level": 2,
+          "heading": "Who we work with",
+          "bullets": [
+            "Startups and scale-ups",
+            "Companies with 10 to 500 employees",
+            "In-house legal teams"
+          ]
+        },
+        {
+          "level": 2,
+          "heading": "Why choose Harbor Legal",
+          "bullets": [
+            "Fixed-fee engagements",
+            "Replies within one business day",
+            "Partners work on every matter"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/practice-areas",
+      "nav": "Practice areas",
+      "title": "Practice areas | Harbor Legal",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Practice areas",
+          "paragraphs": ["Harbor Legal services at a glance."]
+        },
+        {
+          "level": 2,
+          "heading": "Employment Law",
+          "paragraphs": ["Contracts, handbooks, disputes and restructuring for employers."],
+          "bullets": ["Employment contracts", "Workplace investigations"]
+        },
+        {
+          "level": 2,
+          "heading": "Commercial Contracts",
+          "paragraphs": ["Drafting and negotiating customer, supplier and partner agreements."],
+          "bullets": ["Master service agreements", "Contract reviews in 48 hours"]
+        },
+        {
+          "level": 2,
+          "heading": "Intellectual Property",
+          "paragraphs": ["Trademarks, licensing and protection of software and brands."],
+          "bullets": ["Trademark filings", "Licensing agreements"]
+        }
+      ]
+    },
+    {
+      "path": "/about",
+      "nav": "About",
+      "title": "About | Harbor Legal",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "About Harbor Legal",
+          "paragraphs": [
+            "Harbor Legal was founded in 2012 in Bristol.",
+            "Eighteen lawyers, five of them partners, serve clients across the UK."
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/customers",
+      "nav": "Customers",
+      "title": "Customers | Harbor Legal",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Customer results",
+          "paragraphs": ["What teams achieve with Harbor Legal."]
+        },
+        {
+          "level": 2,
+          "heading": "Results",
+          "bullets": [
+            "Over 300 growing companies advised since 2012",
+            "Ranked a leading firm for employment law in the 2025 Legal Index",
+            "Average contract review completed in 2 days"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/contact",
+      "nav": "Contact",
+      "title": "Contact | Harbor Legal",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Contact us",
+          "paragraphs": ["Book a free 30 minute consultation with a partner."]
+        }
+      ]
+    }
+  ],
+  "expected": {
+    "summaryKeywords": ["law", "employment", "contracts"],
+    "valuePropositionKeywords": ["fixed"],
+    "offerings": ["Employment Law", "Commercial Contracts", "Intellectual Property"],
+    "industriesServed": ["Technology", "Healthcare", "Manufacturing", "Hospitality"],
+    "targetMarkets": [
+      "Startups and scale-ups",
+      "Companies with 10 to 500 employees",
+      "In-house legal teams"
+    ],
+    "differentiators": [
+      "Fixed-fee engagements",
+      "Replies within one business day",
+      "Partners work on every matter"
+    ],
+    "proofPoints": [
+      "Over 300 growing companies advised since 2012",
+      "Ranked a leading firm for employment law in the 2025 Legal Index",
+      "Average contract review completed in 2 days"
+    ]
+  }
+}

@@ -1,25 +1,29 @@
 'use client';
 
 import {
+  CAMPAIGN_PAUSE_REASON_LABELS,
   type CampaignDetail,
+  CampaignDetailSchema,
   type CampaignItem,
   CampaignItemSchema,
   type ConversationDetail,
   ConversationDetailSchema,
   type ConversationItem,
   ConversationItemSchema,
+  type LaunchCheck,
   type MeetingItem,
   MeetingItemSchema,
 } from '@lga/contracts';
+import { Button } from '@lga/ui/components/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@lga/ui/components/card';
 import { Textarea } from '@lga/ui/components/input';
 import { Tabs, TabsList, TabsTrigger } from '@lga/ui/components/misc';
 import { cn } from '@lga/ui/lib/utils';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, CalendarDays, ExternalLink, Inbox, Plus, Send, Sparkles } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { z } from 'zod';
 import {
   type Column,
@@ -51,20 +55,71 @@ import {
 import { PHASE } from '@/lib/navigation';
 import { useWorkspaceList } from '@/lib/use-list';
 import { useCan, useWorkspace } from '@/lib/workspace-context';
+import { CampaignLeads, PausedBanner, PauseResumeAction, pauseReason } from './campaign-controls';
+import { OutOfCreditsBanner, useDraftSummary } from './campaign-launch';
+import { LeadRunCard } from './campaign-quick-start';
+import { EditCampaignLink } from './campaign-wizard';
+import { LeadRefillCard } from './lead-refill';
 
 type Initial<T> = { data: T[]; nextCursor: string | null };
 
-/** Launch vs submit-for-approval depends on the caller's permissions (01-frontend §6). */
-function LaunchAction() {
+/**
+ * Launch vs submit-for-approval depends on the caller's permissions (01-frontend §6). Both happen
+ * on the wizard's Review step, next to the drafts and the launch checks (ADR-0058).
+ */
+function LaunchAction({ campaignId }: { campaignId: string }) {
+  const { href } = useWorkspace();
   const canLaunch = useCan('campaigns.launch');
   const canSubmit = useCan('campaigns.submit_for_approval');
   if (!canLaunch && !canSubmit) return null;
   return (
-    <ComingSoon
-      phase={PHASE.campaigns}
-      label={canLaunch ? 'Launch' : 'Submit for approval'}
-      variant="default"
-    />
+    <Button asChild className="h-11 sm:h-9">
+      <Link href={href(`campaigns/${campaignId}/edit?step=review`)}>
+        {canLaunch ? 'Review and launch' : 'Review and submit'}
+      </Link>
+    </Button>
+  );
+}
+
+/** Drafts on the campaign page: the review link and the out-of-credits pause (CAM-04 AC4). */
+function CampaignDraftsStrip({ campaignId }: { campaignId: string }) {
+  const { href } = useWorkspace();
+  const summary = useDraftSummary(campaignId);
+  if (!summary.data || summary.data.total === 0) return null;
+  const s = summary.data;
+  const review = s.byStatus.NEEDS_REVIEW ?? 0;
+  const writing = s.byStatus.PENDING_GENERATION ?? 0;
+  return (
+    <div className="space-y-3">
+      {s.generationPaused && <OutOfCreditsBanner since={s.generationPaused.since} />}
+      <div className="flex flex-col gap-3 rounded-lg border bg-card p-4 sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-sm">
+          <span className="font-medium">Drafts:</span> {s.byStatus.APPROVED ?? 0} approved
+          {review > 0 && ` · ${review} to review`}
+          {writing > 0 && ` · ${writing} being written`}
+          {s.blocking > 0 && ` · ${s.blocking} need fixing`}
+        </p>
+        <Button asChild variant="outline" className="h-11 sm:h-9">
+          <Link href={href(`campaigns/${campaignId}/review`)}>
+            Review drafts{review > 0 ? ` (${review})` : ''}
+          </Link>
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** Opens the campaign wizard (CAM-01); hidden without `campaigns.edit`. */
+function NewCampaignButton() {
+  const { href } = useWorkspace();
+  const canEdit = useCan('campaigns.edit');
+  if (!canEdit) return null;
+  return (
+    <Button asChild className="h-11 sm:h-9">
+      <Link href={href('campaigns/new')}>
+        <Plus aria-hidden /> New campaign
+      </Link>
+    </Button>
   );
 }
 
@@ -76,7 +131,19 @@ const campaignColumns: Column<CampaignItem>[] = [
     key: 'status',
     header: 'Status',
     mobile: 'meta',
-    cell: (c) => <StatusBadge status={c.status} />,
+    cell: (c) => {
+      const reason = c.status === 'PAUSED' ? pauseReason(c.pausedReason) : null;
+      return (
+        <span className="inline-flex flex-col items-start gap-1">
+          <StatusBadge status={c.status} />
+          {reason && (
+            <span className="text-xs text-muted-foreground">
+              {CAMPAIGN_PAUSE_REASON_LABELS[reason].replace(/^Paused: /, '')}
+            </span>
+          )}
+        </span>
+      );
+    },
   },
   {
     key: 'icp',
@@ -107,29 +174,26 @@ const campaignColumns: Column<CampaignItem>[] = [
 type CampaignStatusFilter = '' | 'DRAFT' | 'PENDING_APPROVAL' | 'ACTIVE' | 'PAUSED' | 'COMPLETED';
 
 export function CampaignsView({ initial }: { initial: Initial<CampaignItem> }) {
-  const { href } = useWorkspace();
+  const { href, project } = useWorkspace();
   const [status, setStatus] = useState<CampaignStatusFilter>('');
   const [q, setQ] = useState('');
+  // Campaigns are project-scoped (ADR-0036): the selected project from the sidebar.
   const query = useWorkspaceList(
     'campaigns',
     CampaignItemSchema,
-    { status: status || undefined, q: q || undefined },
-    { ...initial, params: { status: undefined, q: undefined } },
+    { project: project?.id, status: status || undefined, q: q || undefined },
+    { ...initial, params: { project: project?.id, status: undefined, q: undefined } },
   );
   return (
     <div className="space-y-6">
       <PageHeader
         title="Campaigns"
-        description="Personalized email sequences sent from your own mailboxes."
-        actions={
-          <ComingSoon
-            phase={PHASE.campaigns}
-            label="New campaign"
-            icon={Plus}
-            variant="default"
-            reason="Campaign wizard with AI drafts and launch checks."
-          />
+        description={
+          project
+            ? `Personalized email sequences for ${project.domain}, sent from your own mailboxes.`
+            : 'Personalized email sequences sent from your own mailboxes.'
         }
+        actions={<NewCampaignButton />}
       />
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <SearchInput value={q} onChange={setQ} placeholder="Search campaigns" />
@@ -163,7 +227,7 @@ export function CampaignsView({ initial }: { initial: Initial<CampaignItem> }) {
             icon={Send}
             title="Your campaigns will appear here"
             description="Turn a lead list into a personalized sequence. Every email is reviewed before it sends."
-            action={<ComingSoon phase={PHASE.campaigns} label="New campaign" variant="default" />}
+            action={<NewCampaignButton />}
           />
         )
       ) : (
@@ -185,10 +249,37 @@ export function CampaignsView({ initial }: { initial: Initial<CampaignItem> }) {
   );
 }
 
-export function CampaignDetailView({ campaign }: { campaign: CampaignDetail }) {
+/** While a campaign sends, its progress refreshes every 30 s (SND-08, ADR-0028). */
+const PROGRESS_POLL_MS = 30_000;
+
+function useLiveCampaign(initial: CampaignDetail): CampaignDetail {
+  const { base, membership } = useWorkspace();
+  const qc = useQueryClient();
+  const queryKey = ['ws', membership.workspace.id, 'campaign', initial.id, 'detail'] as const;
+  // A server refresh (pause, resume, stop) brings a newer copy: keep the query in step with it.
+  useEffect(() => {
+    qc.setQueryData(queryKey, initial);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the key is derived from `initial`
+  }, [initial, qc]);
+  const query = useQuery({
+    queryKey,
+    queryFn: () => api(`${base}/campaigns/${initial.id}`, CampaignDetailSchema),
+    initialData: initial,
+    refetchInterval: (q) =>
+      q.state.data && ['ACTIVE', 'SCHEDULED'].includes(q.state.data.status)
+        ? PROGRESS_POLL_MS
+        : false,
+  });
+  return query.data;
+}
+
+export function CampaignDetailView({ campaign: initial }: { campaign: CampaignDetail }) {
+  const campaign = useLiveCampaign(initial);
   const { href } = useWorkspace();
+  const canDecide = useCan('campaigns.approve_launch');
   const replyRate = campaign.sent ? campaign.replies / Math.max(1, campaign.recipients) : null;
   const statusEntries = Object.entries(campaign.recipientStatus);
+  const [refused, setRefused] = useState<LaunchCheck[] | null>(null);
   return (
     <div className="space-y-6">
       <PageHeader
@@ -198,14 +289,23 @@ export function CampaignDetailView({ campaign }: { campaign: CampaignDetail }) {
         actions={
           <>
             <StatusBadge status={campaign.status} />
-            <ComingSoon
-              phase={PHASE.campaigns}
-              label={campaign.status === 'ACTIVE' ? 'Pause' : 'Edit'}
-            />
-            {campaign.status === 'DRAFT' && <LaunchAction />}
+            <EditCampaignLink campaignId={campaign.id} status={campaign.status} />
+            <PauseResumeAction campaign={campaign} onRefused={setRefused} />
+            {campaign.status === 'DRAFT' && <LaunchAction campaignId={campaign.id} />}
+            {campaign.status === 'PENDING_APPROVAL' && canDecide && (
+              <Button asChild className="h-11 sm:h-9">
+                <Link href={href('campaigns/approvals')}>Review launch request</Link>
+              </Button>
+            )}
           </>
         }
       />
+      <PausedBanner campaign={campaign} refused={refused} />
+      <LeadRunCard
+        campaignId={campaign.id}
+        editHref={href(`campaigns/${campaign.id}/edit?step=leads`)}
+      />
+      <CampaignDraftsStrip campaignId={campaign.id} />
       <section aria-label="Campaign totals" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {[
           ['Recipients', String(campaign.recipients)],
@@ -223,35 +323,14 @@ export function CampaignDetailView({ campaign }: { campaign: CampaignDetail }) {
         ))}
       </section>
       <div className="grid-cols-1 grid gap-6 lg:grid-cols-3">
-        <Card className="lg:col-span-2">
-          <CardHeader>
-            <CardTitle className="text-base">Sequence</CardTitle>
-            <CardDescription>{campaign.steps.length} steps</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <ol className="space-y-3">
-              {campaign.steps.map((s) => (
-                <li key={s.id} className="flex items-center gap-3 rounded-lg border p-3">
-                  <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-brand-soft text-sm font-semibold text-brand">
-                    {s.stepOrder}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium">{humanize(s.intent)}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {s.stepOrder === 1 ? 'Sent first' : `After ${s.delayDays} days`} ·{' '}
-                      {humanize(s.threadMode)}
-                    </p>
-                  </div>
-                  <p className="tabular text-right text-sm">
-                    {s.sent} sent
-                    <span className="block text-xs text-muted-foreground">{s.replies} replies</span>
-                  </p>
-                </li>
-              ))}
-            </ol>
-          </CardContent>
-        </Card>
+        <div className="space-y-6 lg:col-span-2">
+          <SequenceProgress campaign={campaign} />
+          <UpcomingSends campaign={campaign} />
+        </div>
         <div className="space-y-6">
+          {campaign.status !== 'COMPLETED' && campaign.status !== 'ARCHIVED' && (
+            <LeadRefillCard campaignId={campaign.id} />
+          )}
           <Card>
             <CardHeader>
               <CardTitle className="text-base">Recipients</CardTitle>
@@ -298,7 +377,116 @@ export function CampaignDetailView({ campaign }: { campaign: CampaignDetail }) {
           </Card>
         </div>
       </div>
+      <CampaignLeads campaign={campaign} />
     </div>
+  );
+}
+
+const STEP_STATS = [
+  ['scheduled', 'Waiting'],
+  ['sent', 'Sent'],
+  ['replies', 'Replied'],
+  ['bounced', 'Bounced'],
+  ['unsubscribed', 'Unsubscribed'],
+] as const;
+
+/** Per-step progress (SND-08): waiting, sent, replied, hard-bounced and unsubscribed. */
+function SequenceProgress({ campaign }: { campaign: CampaignDetail }) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base">Sequence progress</CardTitle>
+        <CardDescription>
+          {campaign.steps.length} steps
+          {['ACTIVE', 'SCHEDULED'].includes(campaign.status) && ' · updates every 30 seconds'}
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <ol className="space-y-3">
+          {campaign.steps.map((s) => (
+            <li key={s.id} className="rounded-lg border p-3">
+              <div className="flex items-center gap-3">
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-brand-soft text-sm font-semibold text-brand">
+                  {s.stepOrder}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium">{humanize(s.intent)}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {s.stepOrder === 1 ? 'Sent first' : `After ${s.delayDays} days`} ·{' '}
+                    {humanize(s.threadMode)}
+                  </p>
+                </div>
+              </div>
+              <dl className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-5">
+                {STEP_STATS.map(([key, label]) => (
+                  <div key={key} className="rounded-md bg-muted/50 px-2 py-1.5">
+                    <dt className="text-xs text-muted-foreground">{label}</dt>
+                    <dd className="tabular text-sm font-semibold">{s[key] ?? 0}</dd>
+                  </div>
+                ))}
+              </dl>
+            </li>
+          ))}
+        </ol>
+      </CardContent>
+    </Card>
+  );
+}
+
+/** The next 24 hours of sends (SND-08); an estimated time has no slot reserved yet. */
+function UpcomingSends({ campaign }: { campaign: CampaignDetail }) {
+  const upcoming = campaign.upcoming ?? [];
+  const live = ['ACTIVE', 'SCHEDULED'].includes(campaign.status);
+  if (!live && upcoming.length === 0) return null;
+  const first = upcoming[0];
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base">Upcoming sends</CardTitle>
+        <CardDescription>Next 24 hours, soonest first</CardDescription>
+      </CardHeader>
+      <CardContent>
+        {campaign.sent === 0 && (
+          <p className="mb-3 text-sm text-muted-foreground">
+            No emails sent yet.
+            {first
+              ? ` First send scheduled ${formatDateTime(first.at)}.`
+              : campaign.status === 'SCHEDULED'
+                ? ' Sending starts at the scheduled start time.'
+                : ''}
+          </p>
+        )}
+        {upcoming.length === 0 ? (
+          <p className="text-sm text-muted-foreground">Nothing is due in the next 24 hours.</p>
+        ) : (
+          <ul className="divide-y">
+            {upcoming.map((u) => (
+              <li
+                key={u.recipientId}
+                className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2.5"
+              >
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium">
+                    {u.contactName ?? 'Unnamed contact'}
+                    {u.company && (
+                      <span className="font-normal text-muted-foreground"> · {u.company}</span>
+                    )}
+                  </p>
+                  <p className="truncate text-xs text-muted-foreground">
+                    Step {u.stepOrder}
+                    {u.sender ? ` · from ${u.sender}` : ''}
+                  </p>
+                </div>
+                <p className="tabular text-sm">
+                  {u.estimated && <span className="text-muted-foreground">About </span>}
+                  {formatDateTime(u.at)}
+                </p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </CardContent>
+    </Card>
   );
 }
 
@@ -376,7 +564,7 @@ function Thread({ data }: { data: ConversationDetail }) {
             )}
           >
             <p className="mb-1 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-              <span className="break-all">{m.fromEmail}</span>
+              <span className="break-all">{m.fromEmail ?? 'Address removed'}</span>
               <span>{formatDateTime(m.at)}</span>
             </p>
             {/* Plain text from an untrusted sender: rendered escaped, never as HTML. */}

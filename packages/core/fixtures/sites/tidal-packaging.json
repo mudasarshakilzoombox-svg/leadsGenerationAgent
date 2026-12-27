@@ -1,0 +1,151 @@
+{
+  "slug": "tidal-packaging",
+  "name": "Tidal Packaging",
+  "sitemap": true,
+  "pages": [
+    {
+      "path": "/",
+      "title": "Tidal Packaging | Recyclable packaging for e-commerce brands",
+      "description": "Tidal Packaging makes recyclable corrugated boxes and mailers for e-commerce brands, with custom printing and low minimums.",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Recyclable packaging for e-commerce brands",
+          "paragraphs": [
+            "Tidal Packaging designs and prints recyclable boxes and mailers for online brands. Order from 250 units and get them in two weeks."
+          ]
+        },
+        {
+          "level": 2,
+          "heading": "Industries we serve",
+          "bullets": ["Cosmetics", "Apparel", "Food and drink", "Subscription boxes"]
+        },
+        {
+          "level": 2,
+          "heading": "Who we serve",
+          "bullets": ["E-commerce brands", "Fulfilment centres", "Subscription businesses"]
+        },
+        {
+          "level": 2,
+          "heading": "Why choose Tidal Packaging",
+          "bullets": [
+            "Minimum order of 250 units",
+            "100% recyclable materials",
+            "Free design proofs"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/shop",
+      "nav": "Shop",
+      "title": "Shop | Tidal Packaging",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Shop",
+          "paragraphs": ["Tidal Packaging products at a glance."]
+        },
+        {
+          "level": 2,
+          "heading": "Custom Mailer Boxes",
+          "paragraphs": ["Printed corrugated mailer boxes in any size."],
+          "bullets": ["Full colour print", "Sizes made to order"]
+        },
+        {
+          "level": 2,
+          "heading": "Shipping Boxes",
+          "paragraphs": ["Plain and printed boxes for shipping and storage."],
+          "bullets": ["Double wall options"]
+        },
+        {
+          "level": 2,
+          "heading": "Paper Mailers",
+          "paragraphs": ["Padded paper mailers that replace plastic."],
+          "bullets": ["Plastic free", "Self seal strip"]
+        }
+      ]
+    },
+    {
+      "path": "/about",
+      "nav": "About",
+      "title": "About | Tidal Packaging",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "About Tidal Packaging",
+          "paragraphs": [
+            "Started in Manchester in 2019.",
+            "Our factory runs on renewable electricity."
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/customers",
+      "nav": "Customers",
+      "title": "Customers | Tidal Packaging",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Customer results",
+          "paragraphs": ["What teams achieve with Tidal Packaging."]
+        },
+        {
+          "level": 2,
+          "heading": "Results",
+          "bullets": [
+            "Packaging for 1,100 online brands",
+            "Brands cut packaging waste by 30% on average",
+            "Delivered in 14 days"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/pricing",
+      "nav": "Pricing",
+      "title": "Pricing | Tidal Packaging",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Pricing",
+          "paragraphs": ["Prices depend on size, print and quantity."],
+          "bullets": [
+            "250 mailer boxes from 1.90 pounds each",
+            "1,000 mailer boxes from 0.95 pounds each"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/contact",
+      "nav": "Contact",
+      "title": "Contact | Tidal Packaging",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Contact us",
+          "paragraphs": ["Talk to the Tidal Packaging team. We reply within one business day."]
+        }
+      ]
+    }
+  ],
+  "expected": {
+    "summaryKeywords": ["packaging", "boxes", "e-commerce"],
+    "valuePropositionKeywords": ["recyclable"],
+    "offerings": ["Custom Mailer Boxes", "Shipping Boxes", "Paper Mailers"],
+    "industriesServed": ["Cosmetics", "Apparel", "Food and drink", "Subscription boxes"],
+    "targetMarkets": ["E-commerce brands", "Fulfilment centres", "Subscription businesses"],
+    "differentiators": [
+      "Minimum order of 250 units",
+      "100% recyclable materials",
+      "Free design proofs"
+    ],
+    "proofPoints": [
+      "Packaging for 1,100 online brands",
+      "Brands cut packaging waste by 30% on average",
+      "Delivered in 14 days"
+    ]
+  }
+}

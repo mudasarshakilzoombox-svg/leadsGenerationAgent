@@ -1,4 +1,4 @@
-import { Controller, Get, Param, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Param, Query, Res, UseGuards } from '@nestjs/common';
 import {
   type Analytics,
   type Billing,
@@ -7,9 +7,12 @@ import {
   CampaignQuerySchema,
   type CompanyDetail,
   type CompanyItem,
+  type CompanyListQuery,
+  CompanyListQuerySchema,
   type ContactDetail,
   type ContactItem,
-  ContactQuerySchema,
+  type ContactListQuery,
+  ContactListQuerySchema,
   type ConversationDetail,
   type ConversationItem,
   ConversationQuerySchema,
@@ -18,15 +21,21 @@ import {
   type LeadItem,
   type LeadListDetail,
   LeadQuerySchema,
-  ListQuerySchema,
   type MeetingItem,
   MeetingQuerySchema,
   type Overview,
+  OverviewQuerySchema,
+  ProjectFilterSchema,
+  type Projects,
   RangeQuerySchema,
+  type SentItem,
+  SentQuerySchema,
+  type Sequences,
 } from '@lga/contracts';
 import {
   AccountQueries,
   type ActiveSession,
+  formatEtag,
   InsightsQueries,
   OutreachQueries,
   type PageResult,
@@ -34,6 +43,7 @@ import {
   type WorkspaceAccess,
   ZodValidationPipe,
 } from '@lga/core';
+import type { Response } from 'express';
 import type { z } from 'zod';
 import { CurrentAccess, CurrentSession, UuidParamPipe } from '../auth/request-context.js';
 import { TenantGuard } from '../auth/tenant.guard.js';
@@ -56,11 +66,33 @@ export class DashboardController {
   overview(
     @CurrentAccess() access: WorkspaceAccess,
     @CurrentSession() session: ActiveSession,
-    @Query(new ZodValidationPipe(RangeQuerySchema)) query: z.infer<typeof RangeQuerySchema>,
+    @Query(new ZodValidationPipe(OverviewQuerySchema)) query: z.infer<typeof OverviewQuerySchema>,
   ): Promise<Overview> {
-    return this.insights.overview(access, query.range, {
+    return this.insights.overview(access, query, {
       emailVerified: session.user.emailVerifiedAt !== null,
     });
+  }
+
+  /** Projects (business profiles) and their campaigns for the sidebar (ADR-0036). */
+  @Get('projects')
+  projects(@CurrentAccess() access: WorkspaceAccess): Promise<Projects> {
+    return this.outreach.projects(access);
+  }
+
+  @Get('sent')
+  sent(
+    @CurrentAccess() access: WorkspaceAccess,
+    @Query(new ZodValidationPipe(SentQuerySchema)) query: z.infer<typeof SentQuerySchema>,
+  ): Promise<PageResult<SentItem>> {
+    return this.outreach.sent(access, query);
+  }
+
+  @Get('sequences')
+  sequences(
+    @CurrentAccess() access: WorkspaceAccess,
+    @Query(new ZodValidationPipe(ProjectFilterSchema)) query: z.infer<typeof ProjectFilterSchema>,
+  ): Promise<Sequences> {
+    return this.outreach.sequences(access, query);
   }
 
   @Get('analytics')
@@ -79,36 +111,44 @@ export class DashboardController {
     return this.prospects.leads(access, query);
   }
 
+  /** DISC-05: allowlisted filters, search and sorts; `?deleted=true` lists "Recently deleted". */
   @Get('companies')
   companies(
     @CurrentAccess() access: WorkspaceAccess,
-    @Query(new ZodValidationPipe(ListQuerySchema)) query: z.infer<typeof ListQuerySchema>,
+    @Query(new ZodValidationPipe(CompanyListQuerySchema)) query: CompanyListQuery,
   ): Promise<PageResult<CompanyItem>> {
     return this.prospects.companies(access, query);
   }
 
+  /** The ETag carries the row version for edits (If-Match, ADR-0049). */
   @Get('companies/:companyId')
-  company(
+  async company(
     @CurrentAccess() access: WorkspaceAccess,
     @Param('companyId', UuidParamPipe) id: string,
+    @Res({ passthrough: true }) res: Response,
   ): Promise<CompanyDetail> {
-    return this.prospects.company(access, id);
+    const company = await this.prospects.company(access, id);
+    res.setHeader('ETag', formatEtag(company.rowVersion));
+    return company;
   }
 
   @Get('contacts')
   contacts(
     @CurrentAccess() access: WorkspaceAccess,
-    @Query(new ZodValidationPipe(ContactQuerySchema)) query: z.infer<typeof ContactQuerySchema>,
+    @Query(new ZodValidationPipe(ContactListQuerySchema)) query: ContactListQuery,
   ): Promise<PageResult<ContactItem>> {
     return this.prospects.contacts(access, query);
   }
 
   @Get('contacts/:contactId')
-  contact(
+  async contact(
     @CurrentAccess() access: WorkspaceAccess,
     @Param('contactId', UuidParamPipe) id: string,
+    @Res({ passthrough: true }) res: Response,
   ): Promise<ContactDetail> {
-    return this.prospects.contact(access, id);
+    const contact = await this.prospects.contact(access, id);
+    res.setHeader('ETag', formatEtag(contact.rowVersion));
+    return contact;
   }
 
   @Get('lead-lists')

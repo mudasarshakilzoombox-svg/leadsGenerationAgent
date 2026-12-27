@@ -273,12 +273,32 @@ describe('append-only tables for the application role', () => {
       prisma.usageLedger.deleteMany({ where: { workspaceId: A.workspaceId } }),
       /permission denied/i,
     );
+    // Event facts stay immutable; only the columns an erasure clears are writable (ADR-0059).
     await rejectsWith(
       prisma.messageEvent.updateMany({
         where: { workspaceId: A.workspaceId },
-        data: { metadata: {} },
+        data: { occurredAt: new Date() },
       }),
       /permission denied/i,
     );
+    await rejectsWith(
+      prisma.unsubscribe.updateMany({
+        where: { workspaceId: A.workspaceId },
+        data: { method: 'MANUAL' },
+      }),
+      /permission denied/i,
+    );
+    await expect(
+      prisma.messageEvent.updateMany({
+        where: { workspaceId: A.workspaceId },
+        data: { contactId: null, recipientId: null, metadata: {} },
+      }),
+    ).resolves.toBeDefined();
+    await expect(
+      prisma.unsubscribe.updateMany({
+        where: { workspaceId: A.workspaceId },
+        data: { contactId: null },
+      }),
+    ).resolves.toBeDefined();
   });
 });

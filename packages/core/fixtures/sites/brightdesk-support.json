@@ -1,0 +1,168 @@
+{
+  "slug": "brightdesk-support",
+  "name": "BrightDesk",
+  "sitemap": true,
+  "pages": [
+    {
+      "path": "/",
+      "title": "BrightDesk | Customer support software for growing teams",
+      "description": "BrightDesk is customer support software with a shared inbox, help centre and AI answer suggestions for support teams.",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Customer support software for growing teams",
+          "paragraphs": [
+            "BrightDesk brings email, chat and your help centre into one shared inbox, and suggests answers so agents reply faster."
+          ]
+        },
+        {
+          "level": 2,
+          "heading": "Industries we serve",
+          "bullets": ["E-commerce", "SaaS", "Travel", "Education"]
+        },
+        {
+          "level": 2,
+          "heading": "Who we serve",
+          "bullets": [
+            "Support teams of 3 to 300 agents",
+            "Customer support leaders",
+            "Operations managers"
+          ]
+        },
+        {
+          "level": 2,
+          "heading": "Why choose BrightDesk",
+          "bullets": [
+            "Set up in a day",
+            "Answer suggestions from your own help centre",
+            "Fair per-agent pricing"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/features",
+      "nav": "Features",
+      "title": "Features | BrightDesk",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Features",
+          "paragraphs": ["BrightDesk products at a glance."]
+        },
+        {
+          "level": 2,
+          "heading": "Shared Inbox",
+          "paragraphs": ["Email and chat in one inbox with assignments and collision detection."],
+          "bullets": ["Assignments", "Collision detection"]
+        },
+        {
+          "level": 2,
+          "heading": "Help Centre",
+          "paragraphs": ["A searchable knowledge base for customers."],
+          "bullets": ["Custom domain", "Article analytics"]
+        },
+        {
+          "level": 2,
+          "heading": "Answer Suggestions",
+          "paragraphs": ["Suggested replies drawn from your help centre articles."],
+          "bullets": ["Suggested replies"]
+        }
+      ]
+    },
+    {
+      "path": "/about",
+      "nav": "About",
+      "title": "About | BrightDesk",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "About BrightDesk",
+          "paragraphs": [
+            "BrightDesk was founded in Lisbon in 2018.",
+            "100 people build BrightDesk."
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/customers",
+      "nav": "Customers",
+      "title": "Customers | BrightDesk",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Customer results",
+          "paragraphs": ["What teams achieve with BrightDesk."]
+        },
+        {
+          "level": 2,
+          "heading": "Results",
+          "bullets": [
+            "First reply time down 45% at Wanderly",
+            "Used by 8,000 support teams",
+            "Customer satisfaction up 12 points at Learnloop"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/pricing",
+      "nav": "Pricing",
+      "title": "Pricing | BrightDesk",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Pricing",
+          "paragraphs": ["Per agent pricing, billed monthly or annually."],
+          "bullets": ["Team: $15 per agent per month", "Business: $39 per agent per month"]
+        }
+      ]
+    },
+    {
+      "path": "/contact",
+      "nav": "Contact",
+      "title": "Contact | BrightDesk",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Contact us",
+          "paragraphs": ["Talk to the BrightDesk team. We reply within one business day."]
+        }
+      ]
+    },
+    {
+      "path": "/blog/2025/09/support-metrics",
+      "nav": "Blog",
+      "title": "Support metrics that matter | BrightDesk",
+      "sections": [
+        {
+          "level": 1,
+          "heading": "Support metrics that matter",
+          "paragraphs": ["First reply time and resolution time explained."]
+        }
+      ]
+    }
+  ],
+  "expected": {
+    "summaryKeywords": ["support", "inbox", "help"],
+    "valuePropositionKeywords": ["faster"],
+    "offerings": ["Shared Inbox", "Help Centre", "Answer Suggestions"],
+    "industriesServed": ["E-commerce", "SaaS", "Travel", "Education"],
+    "targetMarkets": [
+      "Support teams of 3 to 300 agents",
+      "Customer support leaders",
+      "Operations managers"
+    ],
+    "differentiators": [
+      "Set up in a day",
+      "Answer suggestions from your own help centre",
+      "Fair per-agent pricing"
+    ],
+    "proofPoints": [
+      "First reply time down 45% at Wanderly",
+      "Used by 8,000 support teams",
+      "Customer satisfaction up 12 points at Learnloop"
+    ]
+  }
+}
