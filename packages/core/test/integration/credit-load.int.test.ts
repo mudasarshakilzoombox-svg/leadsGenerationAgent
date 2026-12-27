@@ -9,6 +9,7 @@ import type { PrismaClient } from '../../src/generated/prisma/client.js';
 import { AuditService } from '../../src/modules/audit/audit.service.js';
 import { CreditsService } from '../../src/modules/billing/index.js';
 import { CREDIT_COSTS_MILLI, type CreditAction } from '../../src/platform/billing/plans.js';
+import { syncCatalogs } from '../../src/platform/catalog-sync.js';
 import { asPrismaService, createTestPrisma } from './fixtures.js';
 
 const logger = {
@@ -38,8 +39,9 @@ let prisma: PrismaClient;
 let credits: CreditsService;
 const workspaces: string[] = [];
 
-beforeAll(() => {
+beforeAll(async () => {
   prisma = createTestPrisma();
+  await syncCatalogs(prisma);
   credits = new CreditsService(
     asPrismaService(prisma),
     new AuditService(asPrismaService(prisma)),

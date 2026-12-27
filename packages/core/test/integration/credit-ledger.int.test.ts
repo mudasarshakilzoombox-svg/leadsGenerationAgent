@@ -11,6 +11,7 @@ import {
   CreditTrialGrantMissingReconciler,
   CreditsService,
 } from '../../src/modules/billing/index.js';
+import { syncCatalogs } from '../../src/platform/catalog-sync.js';
 import { asPrismaService, createTestPrisma } from './fixtures.js';
 
 const logger = {
@@ -26,8 +27,9 @@ let prisma: PrismaClient;
 let credits: CreditsService;
 const workspaces: string[] = [];
 
-beforeAll(() => {
+beforeAll(async () => {
   prisma = createTestPrisma();
+  await syncCatalogs(prisma);
   credits = new CreditsService(
     asPrismaService(prisma),
     new AuditService(asPrismaService(prisma)),

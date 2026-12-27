@@ -5,6 +5,7 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { expect } from 'vitest';
 import type { PrismaService } from '../../src/database/prisma.service.js';
 import { Prisma, PrismaClient } from '../../src/generated/prisma/client.js';
+import { syncCatalogs } from '../../src/platform/catalog-sync.js';
 
 export function createTestPrisma(): PrismaClient {
   const connectionString = process.env.DATABASE_URL;
@@ -22,9 +23,17 @@ export async function createUser(prisma: PrismaClient, label: string) {
   return prisma.user.create({ data: { email, emailNormalized: email, name: `Fixture ${label}` } });
 }
 
+let catalogs: Promise<unknown> | undefined;
+
+/** Workspaces reference the plan and role catalogs, which an empty database (CI) does not have. */
+function ensureCatalogs(prisma: PrismaClient): Promise<unknown> {
+  return (catalogs ??= syncCatalogs(prisma));
+}
+
 export type TenantFixture = Awaited<ReturnType<typeof createTenantFixture>>;
 
 export async function createTenantFixture(prisma: PrismaClient, label: string) {
+  await ensureCatalogs(prisma);
   const owner = await createUser(prisma, `${label}-owner`);
   const suffix = randomUUID().slice(0, 8);
   const workspace = await prisma.workspace.create({
