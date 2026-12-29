@@ -457,6 +457,7 @@ export class EnrollmentsService {
           emailStatus: c.emailStatus,
           verificationPending: c.verificationRequestedAt !== null,
           leadStage: lead?.stage ?? null,
+          notInterested: c.leads.some((l) => l.stage === 'NOT_INTERESTED'),
           countryStatus: country.status,
           hasLead: lead !== null || canCreateLead,
           liveElsewhere: elsewhere.has(contactId),

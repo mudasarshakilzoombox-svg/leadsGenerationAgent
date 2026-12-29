@@ -373,6 +373,9 @@ enum LeadStage {
   WON
   LOST
   DISQUALIFIED
+  /// The person replied that they are not interested (INB-03, ADR-0065). Not enrolled again for
+  /// any version of the ICP until someone reverses it.
+  NOT_INTERESTED
 
   @@map("lead_stage")
 }
@@ -851,6 +854,7 @@ model User {
   ownedLeads            Lead[]
   milestones            UserMilestone[]
   assignedConversations Conversation[]
+  assignedTasks         Task[]
   hostedMeetings        Meeting[]
   auditLogs             AuditLog[]
 
@@ -1058,6 +1062,7 @@ model Workspace {
   killSwitches         KillSwitch[]
   unsubscribes         Unsubscribe[]
   replyClassifications ReplyClassification[]
+  tasks                Task[]
   calendarConnections  CalendarConnection[]
   meetings             Meeting[]
   webhookEvents        WebhookEvent[]
@@ -2469,6 +2474,7 @@ model Conversation {
   messages   Message[]
   recipients CampaignRecipient[]
   meetings   Meeting[]
+  tasks      Task[]
 
   @@unique([workspaceId, id])
   @@index([workspaceId, lastMessageAt(sort: Desc)])
@@ -2526,6 +2532,7 @@ model Message {
   events         MessageEvent[]
   classification ReplyClassification?
   unsubscribes   Unsubscribe[]
+  tasks          Task[]
 
   @@unique([workspaceId, id])
   @@unique([workspaceId, inboxConnectionId, rfcMessageId])
@@ -2538,6 +2545,8 @@ model Message {
   @@index([workspaceId, contactId])
   /// A campaign's recent sends for the bounce auto-pause (SND-06 AC2, ADR-0062).
   @@index([recipientId, createdAt], map: "messages_outbound_recipient_idx", where: raw("direction = 'OUTBOUND'"))
+  /// Recent inbound mail for the `reply-classification-missing` reconciler (ADR-0065).
+  @@index([createdAt], map: "messages_inbound_recent_idx", where: raw("direction = 'INBOUND'"))
   @@map("messages")
 }
 
@@ -2694,6 +2703,9 @@ model ReplyClassification {
   extracted          Json           @default("{}")
   aiRunId            String?        @map("ai_run_id") @db.Uuid
   injectionSuspected Boolean        @default(false) @map("injection_suspected")
+  /// What was done because of this reply (ADR-0065): [{type, at, by, ...ids}]. Ids, stages and
+  /// dates only; read through ReplyActionSchema.
+  actions            Json           @default("[]")
   overriddenCategory ReplyCategory? @map("overridden_category")
   overriddenByUserId String?        @map("overridden_by_user_id") @db.Uuid
   overriddenAt       DateTime?      @map("overridden_at") @db.Timestamptz(3)
@@ -2708,6 +2720,55 @@ model ReplyClassification {
   @@unique([workspaceId, messageId])
   @@index([workspaceId, category])
   @@map("reply_classifications")
+}
+
+enum TaskType {
+  RESPOND_TO_REPLY
+  REVIEW_CLASSIFICATION
+
+  @@map("task_type")
+}
+
+enum TaskStatus {
+  OPEN
+  DONE
+  DISMISSED
+
+  @@map("task_status")
+}
+
+/// Something a person should do (INB-03, ADR-0065). No title or text: the label comes from the
+/// type, so a task never holds personal data.
+model Task {
+  id                String     @id @default(uuid(7)) @db.Uuid
+  workspaceId       String     @map("workspace_id") @db.Uuid
+  type              TaskType
+  status            TaskStatus @default(OPEN)
+  conversationId    String     @map("conversation_id") @db.Uuid
+  /// The reply that asked for it: the newest one while the task stays open.
+  messageId         String     @map("message_id") @db.Uuid
+  assigneeUserId    String?    @map("assignee_user_id") @db.Uuid
+  /// Pending marker for the email to the mailbox owner; cleared when it is queued.
+  notifyRequestedAt DateTime?  @map("notify_requested_at") @db.Timestamptz(3)
+  notifiedAt        DateTime?  @map("notified_at") @db.Timestamptz(3)
+  completedAt       DateTime?  @map("completed_at") @db.Timestamptz(3)
+  completedByUserId String?    @map("completed_by_user_id") @db.Uuid
+  createdAt         DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  workspace    Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  conversation Conversation @relation(fields: [workspaceId, conversationId], references: [workspaceId, id], onDelete: Cascade)
+  message      Message      @relation(fields: [workspaceId, messageId], references: [workspaceId, id], onDelete: Cascade)
+  assignee     User?        @relation(fields: [assigneeUserId], references: [id], onDelete: SetNull)
+
+  @@unique([workspaceId, id])
+  /// One open task of a type per conversation.
+  @@unique([conversationId, type], map: "tasks_one_open_key", where: raw("status = 'OPEN'"))
+  @@index([workspaceId, status, assigneeUserId])
+  @@index([workspaceId, conversationId])
+  @@index([workspaceId, messageId])
+  @@index([notifyRequestedAt], map: "tasks_notify_pending_idx", where: raw("notify_requested_at IS NOT NULL"))
+  @@map("tasks")
 }
 
 // ---------------------------------------------------------------------------

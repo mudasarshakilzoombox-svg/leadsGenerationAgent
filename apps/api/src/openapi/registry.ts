@@ -51,6 +51,9 @@ import {
   SendingDomainSchema,
   UpdateMailboxSettingsRequestSchema,
   UpdateSendingDomainRequestSchema,
+  OverrideClassificationRequestSchema,
+  TaskSchema,
+  UpdateTaskRequestSchema,
   DisqualifyLeadRequestSchema,
   IcpScoringSchema,
   LeadScoreCardSchema,
@@ -227,6 +230,7 @@ export type Tag =
   | 'Mailboxes'
   | 'Campaigns'
   | 'Drafts'
+  | 'Inbox'
   | 'Admin'
   | 'System';
 
@@ -1084,6 +1088,20 @@ export const ROUTE_DOCS: Record<string, RouteDoc> = {
     summary: 'Reject the request with a reason (If-Match)',
     body: RejectDsarRequestSchema,
     response: DsarDetailSchema,
+  },
+  // ---- Inbox: correcting a classification, inbox tasks (INB-02, INB-03, ADR-0065)
+  'PATCH workspaces/:workspaceId/conversations/:conversationId/messages/:messageId/classification':
+    {
+      tag: 'Inbox',
+      summary: 'Change or confirm the category of a reply; its actions follow the new category',
+      body: OverrideClassificationRequestSchema,
+      response: ConversationDetailSchema,
+    },
+  'PATCH workspaces/:workspaceId/tasks/:taskId': {
+    tag: 'Inbox',
+    summary: 'Mark an inbox task done or dismiss it',
+    body: UpdateTaskRequestSchema,
+    response: TaskSchema,
   },
   // ---- Scoring: overrides, disqualification, rescoring (SCO-03, SCO-04, ADR-0052)
   'PUT workspaces/:workspaceId/leads/:leadId/tier-override': {

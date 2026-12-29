@@ -238,6 +238,16 @@ function content(template: EmailTemplate, d: TemplateData): Content {
         ],
         action: { label: 'Open campaign', link: d.link! },
       };
+    case 'reply.needs_response':
+      return {
+        subject: `New reply to answer: ${d.statusLabel ?? 'a prospect wrote back'}`,
+        paragraphs: [
+          hello,
+          `A prospect answered your outreach in ${d.workspaceName ?? 'your workspace'}. The reply is marked "${d.statusLabel ?? 'Needs an answer'}" and is waiting in the inbox.`,
+          'Their sequence has stopped, so no more automatic emails go to them.',
+        ],
+        action: { label: 'Open the reply', link: d.link! },
+      };
     case 'workspace.standing_changed':
       return {
         subject: `Sending standing for ${d.workspaceName ?? 'your workspace'}: ${d.statusLabel ?? ''}`,

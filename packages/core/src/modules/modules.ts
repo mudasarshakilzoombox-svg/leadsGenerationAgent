@@ -116,6 +116,15 @@ import {
   SendJobs,
 } from './campaigns/index.js';
 import { EmailAllowance } from './billing/index.js';
+import {
+  ReplyActions,
+  ReplyClassificationMissingReconciler,
+  ReplyClassifier,
+  ReplyNotifier,
+  ReplyReviewService,
+  ReplyTaskNotifyReconciler,
+} from './inbox/index.js';
+import { LeadStageWriter } from './scoring/application/lead-stage.writer.js';
 import { KillSwitchAdmin, StandingAdmin, WorkspaceStandingFlagReconciler } from './admin/index.js';
 import {
   EmailSendStuckReconciler,
@@ -129,6 +138,7 @@ import {
   BounceProcessor,
   EmailEventsOptOut,
   OutboundSender,
+  ReplyEvents,
 } from './email-engine/index.js';
 import { MailboxSender } from './mailboxes/sending.js';
 import { IcpGenerationService } from './icp/application/icp-generation.service.js';
@@ -479,6 +489,9 @@ export class MaintenanceModule {
       WorkspaceStandingFlagReconciler,
       // Inbox sync (SND-04, ADR-0063).
       InboxSyncLagReconciler,
+      // Reply classification (INB-02, INB-03, ADR-0065).
+      ReplyClassificationMissingReconciler,
+      ReplyTaskNotifyReconciler,
       // Quick start and lead refill (CAM-13, CAM-14, ADR-0064).
       CampaignLeadRunsReconciler,
       CampaignLeadRefillReconciler,
@@ -624,20 +637,37 @@ export class SendingModule {
 }
 
 /**
+ * What replies mean, shared by api and worker (INB-02, INB-03, ADR-0065): campaigns'
+ * InboundEffects (stop on reply, out-of-office pause), the automatic actions of a classified
+ * reply, its emails and people's corrections. Requires ComplianceModule (unsubscribe) and
+ * PlatformServicesModule.
+ */
+@Module({})
+export class InboxModule {
+  static forRoot(): DynamicModule {
+    const providers = [
+      CampaignsInbound,
+      { provide: INBOUND_EFFECTS, useExisting: CampaignsInbound },
+      LeadStageWriter,
+      ReplyEvents,
+      ReplyActions,
+      ReplyNotifier,
+      ReplyReviewService,
+    ];
+    return { module: InboxModule, global: true, providers, exports: providers };
+  }
+}
+
+/**
  * Worker-only inbox sync (SND-04, ADR-0063): the dispatcher and per-mailbox sync, the inbound
- * processor, and campaigns' InboundEffects (stop on reply, out-of-office pause). Requires
+ * processor, and the reply classifier (INB-02, ADR-0065). Requires InboxModule, AiModule,
  * MailboxesModule (the reader), SendingModule (the BounceProcessor) and ComplianceModule
  * (unsubscribes by mailto reply).
  */
 @Module({})
 export class InboxSyncModule {
   static forRoot(): DynamicModule {
-    const providers = [
-      CampaignsInbound,
-      { provide: INBOUND_EFFECTS, useExisting: CampaignsInbound },
-      InboundProcessor,
-      InboxSync,
-    ];
+    const providers = [InboundProcessor, InboxSync, ReplyClassifier];
     return { module: InboxSyncModule, global: true, providers, exports: providers };
   }
 }

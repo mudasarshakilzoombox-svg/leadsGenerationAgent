@@ -7,7 +7,14 @@ import { CountryPolicyEvaluationSchema } from './compliance.js';
 import { CompanyFactsSchema } from './enrichment.js';
 import { LeadScoreCardSchema, ScoreReasonSchema, TierSchema } from './scoring.js';
 import { MilestoneSchema } from './onboarding.js';
-import { COUNTRY_CODES, EMPLOYEE_RANGES, INDUSTRIES, SENIORITIES } from './taxonomy.js';
+import { ReplyClassificationViewSchema } from './inbox.js';
+import {
+  COUNTRY_CODES,
+  EMPLOYEE_RANGES,
+  INDUSTRIES,
+  LEAD_STAGES,
+  SENIORITIES,
+} from './taxonomy.js';
 
 const id = z.uuid();
 const iso = z.iso.datetime();
@@ -30,18 +37,6 @@ export const ListQuerySchema = z.object({
 });
 export type ListQuery = z.infer<typeof ListQuerySchema>;
 
-export const LEAD_STAGES = [
-  'NEW',
-  'QUALIFIED',
-  'ENROLLED',
-  'CONTACTED',
-  'REPLIED',
-  'INTERESTED',
-  'MEETING_BOOKED',
-  'WON',
-  'LOST',
-  'DISQUALIFIED',
-] as const;
 export const EMAIL_STATUSES = [
   'UNVERIFIED',
   'NOT_FOUND',
@@ -510,7 +505,14 @@ export const CampaignDetailSchema = CampaignItemSchema.extend({
 });
 export type CampaignDetail = z.infer<typeof CampaignDetailSchema>;
 
-export const CONVERSATION_FILTERS = ['all', 'unread', 'interested'] as const;
+export const CONVERSATION_FILTERS = [
+  'all',
+  'needs_reply',
+  'needs_review',
+  'interested',
+  'unread',
+] as const;
+export type ConversationFilter = (typeof CONVERSATION_FILTERS)[number];
 export const ConversationQuerySchema = ListQuerySchema.extend({
   filter: z.enum(CONVERSATION_FILTERS).default('all'),
 });
@@ -522,6 +524,10 @@ export const ConversationItemSchema = z.object({
   lastMessageAt: iso,
   snippet: z.string().nullable(),
   category: z.string().nullable(),
+  /** An open task asks a person to check the category (INB-02 AC1). */
+  needsReview: z.boolean(),
+  /** The open "answer this reply" task, if any (INB-03). */
+  respondTaskId: id.nullable(),
   contact: ContactRefSchema.nullable(),
   mailbox: z.object({ id, emailAddress: z.string() }),
 });
@@ -538,16 +544,10 @@ export const ConversationDetailSchema = ConversationItemSchema.extend({
       /** Plain text only: rendered escaped, never as HTML. */
       bodyText: z.string().nullable(),
       at: iso,
+      /** What an inbound message means and what was done because of it (INB-02, INB-03). */
+      classification: ReplyClassificationViewSchema.nullable(),
     }),
   ),
-  classification: z
-    .object({
-      category: z.string(),
-      confidence: z.number(),
-      sentiment: z.string().nullable(),
-      summary: z.string().nullable(),
-    })
-    .nullable(),
 });
 export type ConversationDetail = z.infer<typeof ConversationDetailSchema>;
 

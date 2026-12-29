@@ -80,6 +80,7 @@ export class CampaignsInbound implements InboundEffects {
             campaignId: r.campaign_id,
             messageId: s.messageId,
             pausedUntil: s.until.toISOString(),
+            ...(s.aiRunId ? { aiRunId: s.aiRunId } : {}),
           },
         },
         {},

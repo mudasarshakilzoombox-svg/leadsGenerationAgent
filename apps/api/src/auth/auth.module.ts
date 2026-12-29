@@ -33,6 +33,7 @@ import {
 } from '../compliance/compliance.controller.js';
 import { DsarController } from '../compliance/dsar.controller.js';
 import { EnrichmentController } from '../enrichment/enrichment.controller.js';
+import { InboxController } from '../inbox/inbox.controller.js';
 import { ScoringController } from '../scoring/scoring.controller.js';
 import {
   MailboxesController,
@@ -71,6 +72,7 @@ import {
     CountryPolicyController,
     DsarController,
     ScoringController,
+    InboxController,
     MailboxOAuthStartController,
     MailboxOAuthCallbackController,
     MailboxesController,

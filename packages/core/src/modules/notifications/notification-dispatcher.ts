@@ -20,12 +20,16 @@ export interface NotifyContext {
   campaignId?: string | undefined;
   /** `campaign.lead_run_*`: the lead run the email is about (ADR-0064). */
   leadRunId?: string | undefined;
+  /** `reply.needs_response`: the inbox task the email is about (ADR-0065). */
+  taskId?: string | undefined;
+  /** A deterministic job id: a second enqueue of the same email is dropped. */
+  jobId?: string | undefined;
 }
 
 /**
  * Enqueues `notify.email` jobs. Call only after the transaction that created the target has
  * committed (ADR-0005). The payload holds ids only; the worker renders and sends.
- * Enqueue failures are logged, not thrown: every auth email has a user-triggered resend path.
+ * Enqueue failures are logged and returned as false, not thrown: every auth email has a user-triggered resend path.
  */
 @Injectable()
 export class NotificationDispatcher {
@@ -38,7 +42,7 @@ export class NotificationDispatcher {
     template: EmailTemplate,
     target: NotifyTarget,
     ctx: NotifyContext = {},
-  ): Promise<void> {
+  ): Promise<boolean> {
     const envelope = createJobEnvelope({
       workspaceId: ctx.workspaceId ?? null,
       requestId: ctx.requestId ?? 'system',
@@ -49,20 +53,24 @@ export class NotificationDispatcher {
         ...(ctx.mailboxId ? { mailboxId: ctx.mailboxId } : {}),
         ...(ctx.campaignId ? { campaignId: ctx.campaignId } : {}),
         ...(ctx.leadRunId ? { leadRunId: ctx.leadRunId } : {}),
+        ...(ctx.taskId ? { taskId: ctx.taskId } : {}),
       },
     });
     try {
       await this.queues.get(QUEUE_NAMES.notifications).add(JOB_NAMES.notifyEmail, envelope, {
+        ...(ctx.jobId ? { jobId: ctx.jobId } : {}),
         attempts: 5,
         backoff: { type: 'exponential', delay: 10_000 },
         removeOnComplete: { count: 1_000 },
         removeOnFail: { count: 5_000 },
       });
+      return true;
     } catch (error) {
       this.logger.error(
         { err: error, template, entityType: target.type, entityId: target.id },
         'Could not enqueue email',
       );
+      return false;
     }
   }
 }

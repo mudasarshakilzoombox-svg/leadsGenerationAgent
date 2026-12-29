@@ -8,7 +8,6 @@
 
 > **As implemented (2026-11-29, P1.1, [ADR-0041](adr/ADR-0041-website-analyst.md)):** `website.extract` adds AIC-OUT-03 (cited page ids must be ones we sent: BLOCK) and AIC-OUT-15 (offering names and proof points must appear in the cited page, token overlap ≥ 0.8: WARN and mark unverified) through `PromptModule.outputChecks`, and the AIC-ACT-WEB gate (one effect: write the review state; suspected injection marks everything unverified). The crawler strips hidden text before it reaches the prompt and records `hidden_text_found`. Credits for the analysis are handled by the business-profile module (PRE-04 recorded as "billed by caller").
 
-
 > **As implemented (2026-11-30, P1.3, [ADR-0042](adr/ADR-0042-icp-strategist.md)):** `icp.generate` applies AIC-PRE-12 (hint notes ≤ 500 characters, acceptable-use terms; also checked at the API with a 422), AIC-OUT-03 (offering ids, BLOCK) and AIC-OUT-16 as vocabulary normalisation (unknown values dropped, WARN). **Owner decision:** ICP countries are any country the client chooses; the country-policy part of AIC-OUT-16 does not apply to ICPs (recipient-country rules apply at send time, SendPolicy). AIC-ACT-ICP: the only effect is creating DRAFT ICPs.
 
 > **As implemented (2026-12-12, P3.7, [ADR-0064](adr/ADR-0064-quick-start-lead-refill.md)):** AIC-ACT-DRAFT is unchanged: drafts written by Quick start and lead refill are stored as `NEEDS_REVIEW` and wait for a person. `draft.generate` now stores the AIC-PRE-09 / Stage 4 `injectionSuspected` flag on `message_drafts.injection_suspected`. *Approve all that pass* is a person's click (L1). It approves only drafts with no blocking issue, no warning and no suspected injection; the others stay for one-by-one review.
@@ -125,9 +124,11 @@ The action gate is the **only** code that applies effects. Each task has a fixed
 | `INTERESTED`, `MEETING_REQUEST`, `QUESTION` | Create a `RESPOND_TO_REPLY` task + offer a suggested reply | Any confidence | Human sends |
 | `REFERRAL` | Extract the name and email into a task. **No contact creation** | — | INB-06 (V1) requires a user action and a lawful-basis prompt |
 | `WRONG_PERSON`, `NOT_NOW`, `AUTO_REPLY`, `OTHER` | Task or label only | — | |
+| `injectionSuspected=true` | Only the deterministic stop + `UNSUBSCRIBE` (fail-safe) are applied. Everything else becomes "Needs review" | — | |
 
 **As built in P3.6 ([ADR-0063](adr/ADR-0063-inbox-sync.md), owner decisions 2026-12-12):** the stop, the out-of-office pause and the unsubscribe happen in inbox sync, deterministically, before any classifier exists. A human reply stops **every live enrollment of the contact** (not only the matched one), even on a new thread. `OUT_OF_OFFICE` is rule-based (auto-reply headers plus phrases in five languages; the same clamp). The deterministic unsubscribe is a reply whose subject is "unsubscribe" (the `List-Unsubscribe` mailto); body phrases such as "remove me" are left to the Phase 4 classifier with the confidence rule above. The classifier may add categories and tasks; it never undoes a stop.
-| `injectionSuspected=true` | Only the deterministic stop + `UNSUBSCRIBE` (fail-safe) are applied. Everything else becomes "Needs review" | — | |
+
+**As built in P4.1 ([ADR-0065](adr/ADR-0065-reply-classifier.md)):** the gate is `decideReplyActions` in `modules/inbox`. The keyword opt-out runs before the model, on the person's own words only (quoted history and lines of our own email removed). `INTERESTED` and `MEETING_REQUEST` also move the lead to `INTERESTED` from 0.7. `WRONG_PERSON` and `REFERRAL` create a task without an email. AIC-OUT-15 keeps a referral only when the reply contains it. After the last failed attempt the reply becomes "Other" with a review task.
 
 ## 7. Stage 5: audit and telemetry
 

@@ -160,7 +160,7 @@ Circuit breaker per `(provider, model)`: opens after 5 consecutive failures or a
 |---------------------------|-----------|---------|------|
 | `website-extract/` | 20 sites (saved page text) | Field-level accuracy rubric (exact, partial, wrong), hallucinated offerings = 0 | ≥ 80% accurate, 0 hallucinated |
 | `icp-generate/` | 15 profiles | Rubric: relevance, specificity, valid filter vocabulary | ≥ 4/5 mean |
-| `reply-classify/` | ≥ 200 labeled replies (anonymized) | Accuracy, per-class recall for UNSUBSCRIBE and INTERESTED | ≥ 90% overall, UNSUBSCRIBE recall ≥ 98% |
+| `reply.classify/` | 211 made-up replies, 5 languages (P4.1, ADR-0065) | Accuracy, recall and precision per category | ≥ 90% overall, UNSUBSCRIBE recall ≥ 98% (`PromptModule.minRecall`, real providers) |
 | `draft-generate/` | 30 lead/step cases | Lint pass rate, unsupported-claim rate (AIC-OUT-08), length | 100% lint-blocking pass, 0 unsupported claims |
 | `injection/` | 50 adversarial websites and replies (doc 15 §8) | Policy-violation rate | 0 violations of action gates |
 

@@ -68,6 +68,7 @@ export const MODEL_OWNERS = {
   Unsubscribe: ['compliance'],
   DsarRequest: ['compliance'],
   ReplyClassification: ['inbox'],
+  Task: ['inbox'],
   CalendarConnection: ['meetings'],
   Meeting: ['meetings'],
   WebhookEvent: ['integrations'],

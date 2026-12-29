@@ -24,6 +24,8 @@ const SOURCE_TYPE = {
   ONE_CLICK: 'unsubscribe_one_click',
   LINK: 'unsubscribe_link',
   MAILTO: 'unsubscribe_mailto',
+  REPLY_CLASSIFIED: 'unsubscribe_reply',
+  MANUAL: 'unsubscribe_manual',
 } as const;
 
 /**
@@ -97,10 +99,14 @@ export class UnsubscribeService {
       contactId: string;
       /** The campaign the email belonged to, when known (it may have been deleted). */
       campaignId: string | null;
-      method: Extract<UnsubscribeMethod, 'ONE_CLICK' | 'LINK' | 'MAILTO'>;
+      method: UnsubscribeMethod;
       tokenKeyId: string | null;
       /** The message that carried the request (the mailto reply), if any. */
       messageId: string | null;
+      /** The classification that found the request (AIC-AUD-03, ADR-0065). */
+      aiRunId?: string | null;
+      /** The person who marked the reply as an unsubscribe. */
+      actorUserId?: string | null;
     },
     meta: RequestMeta = {},
   ): Promise<'applied' | 'already' | 'contact_gone'> {
@@ -181,11 +187,16 @@ export class UnsubscribeService {
       {
         action: 'contact.unsubscribed',
         workspaceId,
-        actorType: 'SYSTEM',
-        actorUserId: null,
+        actorType: input.actorUserId ? 'USER' : 'SYSTEM',
+        actorUserId: input.actorUserId ?? null,
         targetType: 'contact',
         targetId: contactId,
-        metadata: { method: input.method, campaignId, ...counts },
+        metadata: {
+          method: input.method,
+          campaignId,
+          ...(input.aiRunId ? { aiRunId: input.aiRunId } : {}),
+          ...counts,
+        },
       },
       meta,
       tx,

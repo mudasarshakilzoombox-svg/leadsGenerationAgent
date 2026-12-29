@@ -33,6 +33,19 @@ export interface EvalCaseResult {
   inputTokens: number;
   outputTokens: number;
   costMicros: string;
+  label?: { expected: string; actual: string | null };
+  /** Tries it took: only a provider that did not answer is tried again, never a wrong answer. */
+  attempts: number;
+}
+
+/** Quality per label of a classification task. */
+export interface LabelMetrics {
+  label: string;
+  cases: number;
+  /** Of the cases with this golden label, the share given it. */
+  recall: number;
+  /** Of the answers with this label, the share that was right; null when it was never given. */
+  precision: number | null;
 }
 
 export interface EvalReport {
@@ -47,6 +60,12 @@ export interface EvalReport {
   inputTokens: number;
   outputTokens: number;
   costMicros: string;
+  /** Classification tasks only. */
+  labels?: LabelMetrics[];
+  /** Labels whose recall is below the prompt's `minRecall`. */
+  belowMinRecall: string[];
+  /** Cases that needed another try because the provider did not answer. */
+  retried: number;
   results: EvalCaseResult[];
 }
 
@@ -75,6 +94,29 @@ class MemorySink implements AiRunSink {
   }
 }
 
+/** Precision and recall per label. A case that failed before an answer counts against recall. */
+export function labelMetrics(
+  labels: readonly { expected: string; actual: string | null }[],
+): LabelMetrics[] {
+  const names = [...new Set(labels.map((l) => l.expected))].sort();
+  return names.map((label) => {
+    const golden = labels.filter((l) => l.expected === label);
+    const given = labels.filter((l) => l.actual === label);
+    return {
+      label,
+      cases: golden.length,
+      recall: golden.filter((l) => l.actual === label).length / golden.length,
+      precision: given.length
+        ? given.filter((l) => l.expected === label).length / given.length
+        : null,
+    };
+  });
+}
+
+/** As the jobs do: a provider that did not answer gets three tries in all. */
+const MAX_ATTEMPTS = 3;
+const NO_ANSWER = new Set(['TIMEOUT', 'PROVIDER_ERROR']);
+
 const NO_EFFECTS: ActionGate<unknown, { type: 'none' }> = { allowed: [], decide: () => [] };
 
 export async function runEval(options: {
@@ -83,6 +125,8 @@ export async function runEval(options: {
   provider: LlmProvider;
   model: string;
   cases: EvalCase[];
+  /** Cases run at the same time (default 1). */
+  concurrency?: number;
 }): Promise<EvalReport> {
   const spec = taskSpec(options.task);
   const tier = options.config.routing.tasks[options.task]?.tier ?? spec.tier;
@@ -109,24 +153,33 @@ export async function runEval(options: {
   const gateway = new AiGateway(config, { [options.provider.name]: options.provider }, null, {
     fakeMode,
   });
-  const sink = new MemorySink();
-  const pipeline = new AiActionPipeline(config, gateway, sink, { globalDisabled: false });
   const version = config.routing.tasks[options.task]?.promptVersion ?? 1;
   const prompt = getPrompt(options.task, version);
 
-  const results: EvalCaseResult[] = [];
-  for (const testCase of options.cases) {
-    const result = await pipeline.run({
-      task: options.task,
-      context: testCase.context,
-      scope: { workspaceId: null, actorUserId: null, entity: { type: 'eval', id: testCase.id } },
-      gate: NO_EFFECTS,
-    });
+  const runCase = async (testCase: EvalCase): Promise<EvalCaseResult> => {
+    // A sink per case: cases may run at the same time.
+    const sink = new MemorySink();
+    const pipeline = new AiActionPipeline(config, gateway, sink, { globalDisabled: false });
+    const attempt = () =>
+      pipeline.run({
+        task: options.task,
+        context: testCase.context,
+        scope: { workspaceId: null, actorUserId: null, entity: { type: 'eval', id: testCase.id } },
+        gate: NO_EFFECTS,
+      });
+    let result = await attempt();
+    let attempts = 1;
+    while (!result.ok && NO_ANSWER.has(result.status) && attempts < MAX_ATTEMPTS) {
+      result = await attempt();
+      attempts += 1;
+    }
     const run = sink.runs.at(-1)!;
-    const scored = result.ok
+    const scored: ReturnType<typeof prompt.score> = result.ok
       ? prompt.score(testCase.context, result.output, testCase.expected)
-      : { pass: false, detail: result.status };
-    results.push({
+      : { pass: false, detail: result.errorCode ?? result.status };
+    const golden = (testCase.expected as { category?: unknown } | undefined)?.category;
+    const label = scored.label ?? (typeof golden === 'string' ? { expected: golden } : null);
+    return {
       id: testCase.id,
       pass: scored.pass,
       status: result.status,
@@ -135,8 +188,20 @@ export async function runEval(options: {
       inputTokens: run.usage.inputTokens,
       outputTokens: run.usage.outputTokens,
       costMicros: run.costMicros.toString(),
-    });
+      attempts,
+      ...(label ? { label: { actual: null, ...label } } : {}),
+    };
+  };
+  const results: EvalCaseResult[] = [];
+  const size = Math.max(1, options.concurrency ?? 1);
+  for (let i = 0; i < options.cases.length; i += size) {
+    results.push(...(await Promise.all(options.cases.slice(i, i + size).map(runCase))));
   }
+  const labelled = results.flatMap((r) => (r.label ? [r.label] : []));
+  const labels = labelled.length ? labelMetrics(labelled) : undefined;
+  const belowMinRecall = Object.entries(prompt.minRecall ?? {})
+    .filter(([name, min]) => (labels?.find((l) => l.label === name)?.recall ?? 1) < min)
+    .map(([name]) => name);
 
   const passed = results.filter((r) => r.pass).length;
   const sum = (pick: (r: EvalCaseResult) => number) => results.reduce((n, r) => n + pick(r), 0);
@@ -152,6 +217,9 @@ export async function runEval(options: {
     inputTokens: sum((r) => r.inputTokens),
     outputTokens: sum((r) => r.outputTokens),
     costMicros: results.reduce((n, r) => n + BigInt(r.costMicros), 0n).toString(),
+    ...(labels ? { labels } : {}),
+    belowMinRecall,
+    retried: results.filter((r) => r.attempts > 1).length,
     results,
   };
 }

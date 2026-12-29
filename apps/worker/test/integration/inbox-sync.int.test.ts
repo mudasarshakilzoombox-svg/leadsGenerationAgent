@@ -25,8 +25,9 @@ import {
   type WorkerEnv,
 } from '@lga/core';
 import { sleep } from '@lga/shared';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { WorkerModule } from '../../src/worker.module.js';
+import { whileQuiet } from './quiesce.js';
 
 const DAY = 86_400_000;
 const ALWAYS = { days: [1, 2, 3, 4, 5, 6, 7], start: '00:00', end: '23:59' };
@@ -299,18 +300,22 @@ describe('inbox sync worker', () => {
   });
 
   afterAll(async () => {
-    for (const q of [QUEUE_NAMES.emailSend, QUEUE_NAMES.inbox, QUEUE_NAMES.notifications])
-      await app.get(QueueRegistry).get(q).drain(true);
-    for (const workspaceId of workspaces) {
-      // Messages and events hold NoAction links to recipients; remove them first.
-      await prisma.messageEvent.deleteMany({ where: { workspaceId } });
-      await prisma.unsubscribe.deleteMany({ where: { workspaceId } });
-      await prisma.message.deleteMany({ where: { workspaceId } });
-    }
-    await prisma.workspace.deleteMany({ where: { id: { in: workspaces } } });
-    await prisma.user.deleteMany({ where: { id: { in: users } } });
+    await whileQuiet(
+      app,
+      [QUEUE_NAMES.emailSend, QUEUE_NAMES.inbox, QUEUE_NAMES.notifications],
+      async () => {
+        for (const workspaceId of workspaces) {
+          // Messages and events hold NoAction links to recipients; remove them first.
+          await prisma.messageEvent.deleteMany({ where: { workspaceId } });
+          await prisma.unsubscribe.deleteMany({ where: { workspaceId } });
+          await prisma.message.deleteMany({ where: { workspaceId } });
+        }
+        await prisma.workspace.deleteMany({ where: { id: { in: workspaces } } });
+        await prisma.user.deleteMany({ where: { id: { in: users } } });
+      },
+    );
     await app.close();
-  });
+  }, 60_000);
 
   it('a reply stops the lead, threads into its conversation and blocks the next step (AC1)', async () => {
     const t = await tenant('reply');
@@ -336,6 +341,17 @@ describe('inbox sync worker', () => {
     });
     expect(events).toHaveLength(1);
     expect(events[0]!.stepId).toBe(t.stepIds[0]);
+
+    // The stored reply is classified by its own job (INB-02).
+    await vi.waitFor(
+      async () => {
+        const c = await prisma.replyClassification.findFirst({ where: { messageId: reply!.id } });
+        expect(c?.actions).toEqual(
+          expect.arrayContaining([expect.objectContaining({ type: 'SEQUENCE_STOPPED' })]),
+        );
+      },
+      { timeout: 20_000, interval: 200 },
+    );
 
     // SP-04: step 2 is never sent, even when its job runs.
     expect(

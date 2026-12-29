@@ -18,6 +18,8 @@ export interface InboundSubject {
   /** The stored inbound message. */
   messageId: string;
   occurredAt: Date;
+  /** Set when the reply classifier asked for the effect (AIC-AUD-03, ADR-0065). */
+  aiRunId?: string | null;
 }
 
 export interface ReplyEffect {

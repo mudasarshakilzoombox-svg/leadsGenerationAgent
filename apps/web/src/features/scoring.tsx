@@ -102,6 +102,7 @@ export function LeadScoreCell({ lead }: { lead: LeadItem }) {
           Disqualified
         </Badge>
       )}
+      {lead.stage === 'NOT_INTERESTED' && <Badge variant="outline">Not interested</Badge>}
       {lead.tierOverridden && <Badge variant="outline">Overridden</Badge>}
       {lead.scoringPending && !lead.tier && (
         <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
@@ -227,6 +228,7 @@ function LeadScore({ lead, queryKey }: { lead: LeadScoreCard; queryKey: unknown[
   });
 
   const disqualified = lead.disqualified !== null;
+  const notInterested = lead.stage === 'NOT_INTERESTED';
   return (
     <section aria-label={`Score for ${lead.icp.name}`} className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -248,6 +250,7 @@ function LeadScore({ lead, queryKey }: { lead: LeadScoreCard; queryKey: unknown[
               Disqualified
             </Badge>
           )}
+          {notInterested && <Badge variant="outline">Not interested</Badge>}
           {lead.override && <Badge variant="outline">Overridden</Badge>}
           <ScoreBadge tier={lead.tier} score={lead.score} />
         </div>
@@ -268,6 +271,13 @@ function LeadScore({ lead, queryKey }: { lead: LeadScoreCard; queryKey: unknown[
           Disqualified{lead.disqualified.at ? ` on ${formatDate(lead.disqualified.at)}` : ''}
           {lead.disqualified.reason ? `: “${lead.disqualified.reason}”` : ''}. It is skipped when
           enrolling campaigns.
+        </p>
+      )}
+
+      {notInterested && (
+        <p className="rounded-md border bg-muted/40 p-3 text-sm">
+          Replied that they are not interested. They are skipped when enrolling campaigns for this
+          ICP until you requalify the lead.
         </p>
       )}
 
@@ -344,7 +354,7 @@ function LeadScore({ lead, queryKey }: { lead: LeadScoreCard; queryKey: unknown[
               <SlidersHorizontal aria-hidden /> Override tier
             </Button>
           )}
-          {disqualified ? (
+          {disqualified || notInterested ? (
             <Button
               variant="outline"
               size="sm"

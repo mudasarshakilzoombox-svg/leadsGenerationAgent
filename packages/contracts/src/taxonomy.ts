@@ -397,3 +397,18 @@ export const COUNTRY_CODES = [
 ] as const;
 export const CountryCodeSchema = z.enum(COUNTRY_CODES);
 export type CountryCode = z.infer<typeof CountryCodeSchema>;
+
+/** Where a lead is in the funnel. */
+export const LEAD_STAGES = [
+  'NEW',
+  'QUALIFIED',
+  'ENROLLED',
+  'CONTACTED',
+  'REPLIED',
+  'INTERESTED',
+  'MEETING_BOOKED',
+  'WON',
+  'LOST',
+  'DISQUALIFIED',
+  'NOT_INTERESTED',
+] as const;

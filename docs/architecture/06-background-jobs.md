@@ -184,6 +184,11 @@ BullMQ OSS has no per-group concurrency, so fairness uses two mechanisms:
 
 **As built (P3.6, ADR-0063):** `inbox-sync-lag` (maintenance, every 5 min): `CONNECTED` mailboxes not synced for 15 minutes are logged (`inbox_sync_lag`, mailbox ids and lag seconds) and their `inbox.sync` is enqueued. A message that fails on every attempt holds its mailbox's sync (the cursor stays before it); it shows up here and on the Channels card.
 
+**As built (P4.1, ADR-0065):**
+- **`reply.classify`** runs on the `inbox` queue (job id `cls_{messageId}`, 3 attempts). Inbox sync enqueues it after each stored message. One classification per message makes a replay harmless; the last failed attempt stores "Other" for a person to check.
+- **`reply-classification-missing`** (maintenance, every 5 min) enqueues inbound messages of the last 7 days that have no classification after 10 minutes, with one extra try per hour.
+- **`reply-task-notify`** (maintenance, every 5 min) sends reply emails requested more than 2 minutes ago and not sent.
+
 **As built (P3.7, ADR-0064):**
 - **`campaign.lead-run`** runs on the `discovery` queue (3 attempts from 15 s). It advances one campaign lead run by one or more stages.
   - Its job id is `leadrun_{id}_{trigger}_{minute}`, where the trigger is `start`, `discovery`, `poll` or `sweep`. Repeats of one trigger within a minute collapse into one job, and one trigger never swallows another.

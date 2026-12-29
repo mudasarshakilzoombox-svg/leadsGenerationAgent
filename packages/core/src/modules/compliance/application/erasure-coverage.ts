@@ -85,6 +85,8 @@ export const ERASURE_COVERAGE = {
   // The address is cleared when the erasure completes.
   DsarRequest: 'hash-only',
   ReplyClassification: 'redacted',
+  // Ids, type and status only: a task has no text.
+  Task: 'none',
   CalendarConnection: 'none',
   Meeting: 'redacted',
   // Inbound provider payloads; purged after 30 days (SECURITY retention, Gate 2 R6).

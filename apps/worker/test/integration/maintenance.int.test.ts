@@ -105,6 +105,8 @@ describe('maintenance queue against real infrastructure', () => {
       'campaign-auto-pause-resume',
       'workspace-standing-flag',
       'inbox-sync-lag',
+      'reply-classification-missing',
+      'reply-task-notify',
       'campaign-lead-runs',
       'campaign-lead-refill',
     ]);

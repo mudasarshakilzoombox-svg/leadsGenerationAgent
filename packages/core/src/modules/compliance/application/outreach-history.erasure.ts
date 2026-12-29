@@ -68,14 +68,6 @@ export class OutreachHistoryErasure implements ErasureParticipant {
     const messageIds = messages.map((m) => m.id);
     const conversationIds = [...new Set(messages.map((m) => m.conversationId))];
 
-    let classifications = 0;
-    if (messageIds.length) {
-      // ownership-exempt: inbox does not exist yet (ADR-0059)
-      ({ count: classifications } = await tx.replyClassification.updateMany({
-        where: { workspaceId, messageId: { in: messageIds } },
-        data: { summary: null, extracted: {} },
-      }));
-    }
     let redactedMessages = 0;
     if (messageIds.length) {
       // ownership-exempt: email-engine does not exist yet (ADR-0059)
@@ -95,6 +87,16 @@ export class OutreachHistoryErasure implements ErasureParticipant {
           attachments: Prisma.DbNull,
           errorMessage: null,
         },
+      }));
+    }
+    // After the messages: the update above waits for a classification being written for one of
+    // them (it locks the message, ADR-0065), so its summary is cleared too.
+    let classifications = 0;
+    if (messageIds.length) {
+      // ownership-exempt: the redaction of the whole history stays in one participant (ADR-0059)
+      ({ count: classifications } = await tx.replyClassification.updateMany({
+        where: { workspaceId, messageId: { in: messageIds } },
+        data: { summary: null, extracted: {}, actions: [] },
       }));
     }
     const conversationWhere: Prisma.ConversationWhereInput = {

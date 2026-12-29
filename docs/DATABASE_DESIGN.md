@@ -572,7 +572,9 @@ Partial UQ(`enrollment_id`,`step_id`) WHERE `direction = 'OUTBOUND' AND status <
 
 **`reply_classifications`**: `message_id` FK UQ, `category` enum (see ARCHITECTURE.md §12.3), `confidence numeric(4,3)`, `sentiment` enum(`POSITIVE`,`NEUTRAL`,`NEGATIVE`), `summary`, `extracted jsonb` (`{oooReturnDate, referral:{name,email}, questions[]}`), `ai_run_id`, `overridden_category`, `overridden_by_user_id`, `overridden_at`.
 
-**`tasks`**: `type` enum(`REVIEW_DRAFTS`,`RESPOND_TO_REPLY`,`MANUAL_STEP`,`FIX_MAILBOX`,`REVIEW_CLASSIFICATION`,`CONFIRM_SPEND`), `status` enum(`OPEN`,`DONE`,`DISMISSED`), `priority`, `assignee_user_id`, `entity_type`, `entity_id`, `title`, `due_at`, `completed_at`. IDX(`workspace_id`,`status`,`assignee_user_id`).
+**`tasks`** (owner `inbox`, as built in P4.1, ADR-0065): `type` enum(`RESPOND_TO_REPLY`,`REVIEW_CLASSIFICATION`), `status` enum(`OPEN`,`DONE`,`DISMISSED`), `conversation_id` and `message_id` (composite FKs, CASCADE), `assignee_user_id`, `notify_requested_at` (an email is pending), `notified_at`, `completed_at`, `completed_by_user_id`. Partial UQ `tasks_one_open_key` (`conversation_id`,`type`) WHERE OPEN; partial IDX `tasks_notify_pending_idx`; IDX(`workspace_id`,`status`,`assignee_user_id`). No title, so no personal data. Further types (`REVIEW_DRAFTS`, `MANUAL_STEP`, `FIX_MAILBOX`, `CONFIRM_SPEND`), a priority and a due date come with the features that need them.
+
+Since P4.1 (ADR-0065): `reply_classifications.actions jsonb NOT NULL DEFAULT '[]'` (what was done because of the reply: type, time, lead ids and stages, and when it was taken back), the lead stage `NOT_INTERESTED`, and the partial index `messages_inbound_recent_idx` for the `reply-classification-missing` reconciler. An erasure clears `summary`, `extracted` and `actions`.
 
 ### 5.6 Meetings
 

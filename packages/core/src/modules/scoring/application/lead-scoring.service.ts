@@ -155,11 +155,19 @@ export class LeadScoringService {
     meta: RequestMeta,
   ): Promise<LeadScoreCard> {
     const lead = await this.lead(access, leadId);
-    if (lead.stage !== 'DISQUALIFIED') {
+    // "Not interested" (INB-03, ADR-0065) is undone the same way: back to the stage before.
+    const from = lead.stage;
+    if (from !== 'DISQUALIFIED' && from !== 'NOT_INTERESTED') {
       throw new DomainError('CONFLICT', 'This lead is not disqualified.');
     }
     const last = await access.db.leadActivity.findFirst({
-      where: { workspaceId: access.workspaceId, leadId: lead.id, type: 'DISQUALIFIED' },
+      where: {
+        workspaceId: access.workspaceId,
+        leadId: lead.id,
+        ...(from === 'DISQUALIFIED'
+          ? { type: 'DISQUALIFIED' }
+          : { type: 'STAGE_CHANGED', metadata: { path: ['to'], equals: 'NOT_INTERESTED' } }),
+      },
       select: { metadata: true },
       orderBy: { occurredAt: 'desc' },
     });
@@ -167,12 +175,12 @@ export class LeadScoringService {
     await access.db.$transaction(async (raw) => {
       const tx = raw as unknown as TenantClient;
       const { count } = await tx.lead.updateMany({
-        where: { id: lead.id, workspaceId: access.workspaceId, stage: 'DISQUALIFIED' },
+        where: { id: lead.id, workspaceId: access.workspaceId, stage: from },
         data: { stage: to, disqualifiedReason: null },
       });
       if (count === 0)
         throw new DomainError('CONFLICT', 'This lead changed. Reload and try again.');
-      await this.timeline(tx, access, lead.id, 'STAGE_CHANGED', { from: 'DISQUALIFIED', to });
+      await this.timeline(tx, access, lead.id, 'STAGE_CHANGED', { from, to });
       await this.record(tx, access, 'lead.requalified', lead, meta, { to });
     });
     await this.topTier(access, { ...lead, stage: to }, lead.tier, null);

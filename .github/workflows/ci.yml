@@ -116,6 +116,10 @@ jobs:
       - name: AI eval website.extract (fake provider)
         run: pnpm --filter @lga/core ai:eval website.extract --provider fake --min-pass 0.8
 
+      # The keyword fake only proves the harness and the case file: accuracy is a real-provider run.
+      - name: AI eval harness, reply.classify (fake provider)
+        run: pnpm --filter @lga/core ai:eval reply.classify --provider fake --min-pass 0.3
+
       - name: Apply migrations
         run: pnpm db:deploy
 

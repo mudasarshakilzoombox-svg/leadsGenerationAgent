@@ -580,9 +580,12 @@ Acceptance criteria (AC) are written to be testable. "User" means any role allow
 - AC2: Low-confidence classifications (below 0.7) are marked "Needs review".
 - AC3: The user can change the category with one click. The change is recorded and used to improve quality.
 - AC4: Reply classification **does not consume credits** and continues even when credits are exhausted.
+- As built (P4.1, ADR-0065): a plain opt-out ("remove me") is honoured by a rule before any AI and also when AI is down.
 
 **INB-03 Automatic reply actions** (MVP)
 - AC1: Unsubscribe → suppress. Bounce → suppress and mark invalid. Out of office → pause until return date. Not interested → stop and mark the lead "Not interested". All actions are shown in the thread timeline and are reversible where safe (except unsubscribe).
+- AC2 (added 2026-12-29, ADR-0065): Interested, Meeting request and Question replies create an inbox task and one email per conversation to the mailbox owner, with a link and without the reply text.
+- AC3 (added 2026-12-29, ADR-0065): "Not interested" is a lead stage. The contact can't be enrolled again for that ICP, in any version of it, until someone requalifies the lead or changes the category.
 
 **INB-04 Unified inbox** (MVP)
 - AC1: A list view with tabs or filters by category (default "Needs attention" = Interested, Meeting request, Question, Needs review), mailbox, campaign, business profile, assignee and read state.

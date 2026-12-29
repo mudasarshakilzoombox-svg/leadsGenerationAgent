@@ -140,8 +140,13 @@ export class InboxSync {
         for (const item of batch.items) {
           try {
             const result = await this.processor.process(mailbox, item, now);
-            if (result.outcome === 'stored') report.stored++;
-            else report.duplicates++;
+            if (result.outcome === 'stored') {
+              report.stored++;
+              await this.jobs.enqueueClassify(
+                [{ workspaceId, messageId: result.messageId }],
+                'inbox-sync',
+              );
+            } else report.duplicates++;
           } catch (error) {
             // The cursor stays before this message: the next run tries it again (nothing is
             // skipped, so a reply is never lost). Repeated failures show as sync lag.

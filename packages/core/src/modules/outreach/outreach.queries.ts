@@ -1,6 +1,9 @@
 // Read models for campaigns, inbox conversations and meetings (Phase 3-4 records, read-only).
 import { Inject, Injectable } from '@nestjs/common';
+import { POSITIVE_REPLY_CATEGORIES, ReplyExtractedSchema } from '@lga/contracts';
 import type {
+  ReplyClassificationView,
+  ConversationFilter,
   CampaignDetail,
   CampaignItem,
   ConversationDetail,
@@ -21,6 +24,7 @@ import {
   resolveCampaignScope,
 } from '../../platform/tenancy/campaign-scope.js';
 import type { WorkspaceAccess } from '../../tenancy/workspace-access.service.js';
+import { parseActions } from '../inbox/index.js';
 import type { PageResult } from '../prospects/index.js';
 
 const campaignSelect = {
@@ -56,6 +60,7 @@ const conversationSelect = {
       classification: { select: { category: true, overriddenCategory: true } },
     },
   },
+  tasks: { where: { status: 'OPEN' as const }, select: { id: true, type: true, messageId: true } },
 } satisfies Prisma.ConversationSelect;
 
 type ConversationRow = Prisma.ConversationGetPayload<{ select: typeof conversationSelect }>;
@@ -72,8 +77,66 @@ function toConversation(c: ConversationRow): ConversationItem {
     category: last?.classification
       ? (last.classification.overriddenCategory ?? last.classification.category)
       : null,
+    needsReview: c.tasks.some((t) => t.type === 'REVIEW_CLASSIFICATION'),
+    respondTaskId: c.tasks.find((t) => t.type === 'RESPOND_TO_REPLY')?.id ?? null,
     contact: c.contact,
     mailbox: c.inboxConnection,
+  };
+}
+
+const POSITIVE = [...POSITIVE_REPLY_CATEGORIES];
+
+/** The inbox filters (INB-02): a person's choice of category wins over the classifier's. */
+const CONVERSATION_FILTER: Record<ConversationFilter, Prisma.ConversationWhereInput> = {
+  all: {},
+  unread: { isUnread: true },
+  needs_reply: { tasks: { some: { status: 'OPEN', type: 'RESPOND_TO_REPLY' } } },
+  needs_review: { tasks: { some: { status: 'OPEN', type: 'REVIEW_CLASSIFICATION' } } },
+  interested: {
+    messages: {
+      some: {
+        classification: {
+          OR: [
+            { overriddenCategory: { in: POSITIVE } },
+            { overriddenCategory: null, category: { in: POSITIVE } },
+          ],
+        },
+      },
+    },
+  },
+};
+
+const classificationSelect = {
+  category: true,
+  overriddenCategory: true,
+  overriddenAt: true,
+  confidence: true,
+  sentiment: true,
+  summary: true,
+  extracted: true,
+  aiRunId: true,
+  injectionSuspected: true,
+  actions: true,
+} satisfies Prisma.ReplyClassificationSelect;
+
+function toClassification(
+  c: Prisma.ReplyClassificationGetPayload<{ select: typeof classificationSelect }>,
+  needsReview: boolean,
+): ReplyClassificationView {
+  const extracted = ReplyExtractedSchema.safeParse(c.extracted);
+  return {
+    category: c.overriddenCategory ?? c.category,
+    originalCategory:
+      c.overriddenCategory && c.overriddenCategory !== c.category ? c.category : null,
+    confidence: Number(c.confidence),
+    source: c.aiRunId ? 'AI' : 'RULE',
+    sentiment: c.sentiment,
+    summary: c.summary,
+    extracted: extracted.success ? extracted.data : { referral: null, questions: [] },
+    needsReview,
+    injectionSuspected: c.injectionSuspected,
+    overriddenAt: c.overriddenAt?.toISOString() ?? null,
+    actions: parseActions(c.actions),
   };
 }
 
@@ -410,21 +473,14 @@ export class OutreachQueries {
 
   async conversations(
     access: WorkspaceAccess,
-    query: ListQuery & { filter: 'all' | 'unread' | 'interested' },
+    query: ListQuery & { filter: ConversationFilter },
   ): Promise<PageResult<ConversationItem>> {
     const position = decodeCursor(query.cursor, this.env.SESSION_PEPPER);
     const rows = await access.db.conversation.findMany({
       where: {
         AND: [
           afterDesc('lastMessageAt', position),
-          query.filter === 'unread' ? { isUnread: true } : {},
-          query.filter === 'interested'
-            ? {
-                messages: {
-                  some: { classification: { category: { in: ['INTERESTED', 'MEETING_REQUEST'] } } },
-                },
-              }
-            : {},
+          CONVERSATION_FILTER[query.filter],
           query.q
             ? {
                 OR: [
@@ -462,23 +518,12 @@ export class OutreachQueries {
             sentAt: true,
             receivedAt: true,
             createdAt: true,
-            classification: {
-              select: {
-                category: true,
-                overriddenCategory: true,
-                confidence: true,
-                sentiment: true,
-                summary: true,
-              },
-            },
+            classification: { select: classificationSelect },
           },
         },
       },
     });
     if (!c) throw notFound('Conversation');
-    const latestClassified = [...c.messages]
-      .reverse()
-      .find((m) => m.classification)?.classification;
     const lastMessage = c.messages.at(-1);
     return {
       ...toConversation({
@@ -495,15 +540,13 @@ export class OutreachQueries {
         subject: m.subject,
         bodyText: m.bodyText,
         at: (m.sentAt ?? m.receivedAt ?? m.createdAt).toISOString(),
+        classification: m.classification
+          ? toClassification(
+              m.classification,
+              c.tasks.some((t) => t.type === 'REVIEW_CLASSIFICATION' && t.messageId === m.id),
+            )
+          : null,
       })),
-      classification: latestClassified
-        ? {
-            category: latestClassified.overriddenCategory ?? latestClassified.category,
-            confidence: Number(latestClassified.confidence),
-            sentiment: latestClassified.sentiment,
-            summary: latestClassified.summary,
-          }
-        : null,
     };
   }
 

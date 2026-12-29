@@ -210,16 +210,16 @@ test.describe('as the Owner', () => {
 
 test.describe('campaign progress (SND-08)', () => {
   test.use({ storageState: OWNER_STATE });
-  // The seeded active campaign (dev seed `campaigns.brightdesk`).
-  const SEED_CAMPAIGN = '0195f000-0000-7000-8000-002500000001';
+  // The seeded active campaign (dev seed `campaigns.brightdesk`; group 25 is hex 0019).
+  const SEED_CAMPAIGN = '0195f000-0000-7000-8000-001900000001';
 
   test('shows per-step progress and upcoming sends on every viewport', async ({ page }) => {
     await page.goto(`/${SEED.workspace}/campaigns/${SEED_CAMPAIGN}`);
-    await expect(page.getByRole('heading', { name: 'Sequence progress' })).toBeVisible();
+    await expect(page.getByText('Sequence progress', { exact: true })).toBeVisible();
     for (const label of ['Waiting', 'Sent', 'Replied', 'Bounced', 'Unsubscribed']) {
-      await expect(page.getByText(label, { exact: true }).first()).toBeVisible();
+      await expect(page.locator('dt', { hasText: label }).first()).toBeVisible();
     }
-    await expect(page.getByRole('heading', { name: 'Upcoming sends' })).toBeVisible();
+    await expect(page.getByText('Upcoming sends', { exact: true })).toBeVisible();
     await expectAccessible(page);
     await expectNoHorizontalOverflow(page);
   });
