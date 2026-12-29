@@ -28,6 +28,7 @@ import {
   type AllowedSend,
   classifySendFailure,
   decideStuckSend,
+  evaluateReplyPolicy,
   evaluateSendPolicy,
   lgaRef,
   outboundMessageId,
@@ -45,6 +46,9 @@ import {
   type OutboundRecord,
   type OutboundRef,
   type OutboundSource,
+  REPLY_SOURCE,
+  type ReplyRef,
+  type ReplySource,
 } from './outbound-source.js';
 
 /** ENR-02: a verification result is good for 60 days. */
@@ -57,11 +61,15 @@ type Env = Pick<
   'OUTREACH_SENDING' | 'INTEGRATIONS_MODE' | 'LINKS_ORIGIN' | 'APP_ORIGIN' | 'EMAIL_HASH_PEPPER'
 >;
 
+/** A claimed message, ready to compose: the same for a campaign step and an inbox reply. */
 interface Claim {
-  plan: OutboundPlan;
-  record: OutboundRecord;
+  workspaceId: string;
+  messageId: string;
+  to: string;
+  bodyText: string;
   mailbox: SendingMailboxRow;
-  footer: Omit<MimeFooter, 'unsubscribeUrl'>;
+  /** Null for a person's reply (no footer, no List-Unsubscribe). */
+  footer: MimeFooter | null;
   subject: string;
   inReplyTo: string | null;
   references: string[];
@@ -90,6 +98,9 @@ type Finish =
  * 2. MIME composed, one provider attempt (never retried inside);
  * 3. finish transaction: SENT or FAILED, events, allowance settled or released, mailbox status.
  *
+ * `sendReply` is the same path for a reply written by a person in the inbox (INB-04, ADR-0066),
+ * with the shorter `evaluateReplyPolicy` and no allowance, footer or campaign events.
+ *
  * An uncertain outcome (the message may have left) stays SENDING; `email-send-stuck` decides and
  * never resends when delivery is uncertain.
  */
@@ -98,6 +109,7 @@ export class OutboundSender {
   constructor(
     private readonly prisma: PrismaService,
     @Inject(OUTBOUND_SOURCE) private readonly source: OutboundSource,
+    @Inject(REPLY_SOURCE) private readonly replies: ReplySource,
     private readonly mailboxes: MailboxSender,
     private readonly mime: MimeBuilder,
     private readonly allowance: EmailAllowance,
@@ -121,10 +133,25 @@ export class OutboundSender {
       if (isUniqueViolation(error)) return 'duplicate';
       throw error;
     }
-    if (!('plan' in claimed)) {
+    if ('outcome' in claimed) {
       if (claimed.after) await claimed.after();
       return claimed.outcome;
     }
+    return this.deliver(db, claimed.allowed, claimed, now);
+  }
+
+  /** Sends one reply written in the inbox, once. */
+  async sendReply(ref: ReplyRef, now: Date = new Date()): Promise<SendOutcome> {
+    const db = createTenantClient(this.prisma, ref.workspaceId);
+    const messageId = uuidv7(now.getTime());
+    let claimed: Claim | { outcome: SendOutcome };
+    try {
+      claimed = await db.$transaction((tx) => this.claimReply(tx, ref, messageId, now));
+    } catch (error) {
+      if (isUniqueViolation(error)) return 'duplicate';
+      throw error;
+    }
+    if ('outcome' in claimed) return claimed.outcome;
     return this.deliver(db, claimed.allowed, claimed, now);
   }
 
@@ -229,7 +256,7 @@ export class OutboundSender {
     if (!workspace || !mailbox) return { outcome: 'skipped', after: null };
 
     const pastDueGraceOver =
-      workspace.status === 'PAST_DUE' ? await this.graceOver(tx, workspaceId, now) : false;
+      workspace.status === 'PAST_DUE' ? await paymentGraceOver(tx, workspaceId, now) : false;
     const sentToday = await tx.message.count({
       where: {
         workspaceId,
@@ -330,28 +357,124 @@ export class OutboundSender {
       },
     });
 
-    const footer = {
+    const unsubscribeUrl = `${linksOrigin(this.env)}/u/${this.unsubscribe.issue({
+      workspaceId,
+      contactId: plan.contactId,
+      campaignId: plan.campaignId,
+    })}`;
+    const footer: MimeFooter = {
+      unsubscribeUrl,
       senderName: workspace.legalName?.trim() || workspace.name,
       addressLines: address.success ? addressLines(address.data) : [],
       privacyNoticeUrl: workspace.privacyNoticeUrl ?? '',
     };
     return {
-      plan,
-      record: {
-        workspaceId,
-        messageId,
-        recipientId: plan.recipientId,
-        stepId: plan.stepId,
-        draftId: plan.draftId,
-        conversationId: thread.conversationId,
-        mailboxId: mailbox.id,
-      },
+      workspaceId,
+      messageId,
+      to: plan.to,
+      bodyText: plan.bodyText,
       mailbox,
       footer,
       subject: thread.subject,
       inReplyTo: thread.inReplyTo,
       references: thread.references,
       providerThreadId: thread.providerThreadId,
+      rfcMessageId,
+      allowed: result.allowed,
+    };
+  }
+
+  /** The claim transaction of a reply: the same steps, with the reply checks only. */
+  private async claimReply(
+    tx: TenantTx,
+    ref: ReplyRef,
+    messageId: string,
+    now: Date,
+  ): Promise<Claim | { outcome: SendOutcome }> {
+    const plan = await this.replies.load(tx, ref, now);
+    if (!plan) return { outcome: 'skipped' };
+    const { workspaceId } = ref;
+    // Exactly once: the reply row is locked; `messages_reply_once_key` is the last line.
+    const live = await tx.message.findFirst({
+      where: {
+        workspaceId,
+        replyId: plan.replyId,
+        direction: 'OUTBOUND',
+        status: { not: 'FAILED' },
+      },
+      select: { id: true },
+    });
+    if (live) return { outcome: 'duplicate' };
+
+    const workspace = await this.prisma.workspace.findUnique({
+      where: { id: workspaceId },
+      select: { status: true, sendingStanding: true, trialEndsAt: true },
+    });
+    const mailbox = await lockSendingMailbox(tx, workspaceId, plan.mailboxId, now);
+    if (!workspace || !mailbox) return { outcome: 'skipped' };
+    // The person answered and the lead can be two people: neither may be suppressed (SP-05).
+    const emails = [...new Set([plan.to, ...(plan.contactEmail ? [plan.contactEmail] : [])])];
+    const suppression = await this.suppression.check(workspaceId, {
+      emails,
+      domains: emails.map(normalizeDomain),
+    });
+    const result = evaluateReplyPolicy({
+      now,
+      workspace: {
+        status: workspace.status,
+        standing: workspace.sendingStanding,
+        trialEndsAt: workspace.trialEndsAt,
+        pastDueGraceOver:
+          workspace.status === 'PAST_DUE' ? await paymentGraceOver(tx, workspaceId, now) : false,
+      },
+      killSwitches: await this.killSwitches.sending(workspaceId, mailbox.id, { fresh: true }),
+      suppressed: suppression.emails.size > 0 || suppression.domains.size > 0,
+      mailboxConnected: mailbox.status === 'CONNECTED' && !mailbox.deleted,
+    });
+    if (!result.ok) {
+      this.logBlock(ref, result.block);
+      await this.replies.onBlocked(tx, plan, result.block);
+      return { outcome: 'blocked' };
+    }
+
+    const rfcMessageId = outboundMessageId({
+      messageId,
+      recipientId: plan.conversationId,
+      stepId: plan.replyId,
+      senderAddress: mailbox.emailAddress,
+    });
+    const subject = replySubject(plan.subject);
+    await tx.message.create({
+      data: {
+        id: messageId,
+        workspaceId,
+        conversationId: plan.conversationId,
+        inboxConnectionId: mailbox.id,
+        replyId: plan.replyId,
+        contactId: plan.contactId,
+        direction: 'OUTBOUND',
+        status: 'SENDING',
+        rfcMessageId,
+        inReplyTo: plan.inReplyTo,
+        references: plan.references,
+        fromEmail: mailbox.emailAddress,
+        toEmails: [plan.to],
+        subject,
+        snippet: plan.bodyText.slice(0, 200),
+        bodyText: plan.bodyText,
+      },
+    });
+    return {
+      workspaceId,
+      messageId,
+      to: plan.to,
+      bodyText: plan.bodyText,
+      mailbox,
+      footer: null,
+      subject,
+      inReplyTo: plan.inReplyTo,
+      references: plan.references,
+      providerThreadId: plan.providerThreadId,
       rfcMessageId,
       allowed: result.allowed,
     };
@@ -364,22 +487,18 @@ export class OutboundSender {
     claim: Claim,
     now: Date,
   ): Promise<SendOutcome> {
-    const { plan, record, mailbox } = claim;
-    const unsubscribeUrl = `${linksOrigin(this.env)}/u/${this.unsubscribe.issue({
-      workspaceId: record.workspaceId,
-      contactId: plan.contactId,
-      campaignId: plan.campaignId,
-    })}`;
+    const { mailbox } = claim;
+    const record = { workspaceId: claim.workspaceId, messageId: claim.messageId };
     let raw: Buffer;
     try {
       raw = await this.mime.build({
         rfcMessageId: claim.rfcMessageId,
         from: { name: mailbox.displayName, address: mailbox.emailAddress },
-        to: plan.to,
+        to: claim.to,
         subject: claim.subject,
-        bodyText: plan.bodyText,
+        bodyText: claim.bodyText,
         signatureText: mailbox.signatureText,
-        footer: { ...claim.footer, unsubscribeUrl },
+        footer: claim.footer,
         inReplyTo: claim.inReplyTo,
         references: claim.references,
         lgaRef: lgaRef(this.env.EMAIL_HASH_PEPPER, record.messageId),
@@ -412,7 +531,7 @@ export class OutboundSender {
     };
     const message = {
       raw,
-      envelope: { from: mailbox.emailAddress, to: plan.to },
+      envelope: { from: mailbox.emailAddress, to: claim.to },
       rfcMessageId: claim.rfcMessageId,
       threadId: claim.providerThreadId,
     };
@@ -493,6 +612,7 @@ export class OutboundSender {
           recipientId: true,
           stepId: true,
           draftId: true,
+          replyId: true,
           contactId: true,
           conversationId: true,
           inboxConnectionId: true,
@@ -501,20 +621,33 @@ export class OutboundSender {
         },
       });
       // Already finished (a concurrent reconciler run): nothing to do.
-      if (!message?.recipientId || !message.stepId) return;
+      if (!message) return;
+      const isStep = message.recipientId !== null && message.stepId !== null;
+      if (!isStep && !message.replyId) return;
       // Lock the mailbox row before anything references it: the event insert below takes a
       // key-share lock through its foreign key, and upgrading that to the mailbox update later
       // deadlocks with a claim queued for the same row.
       await lockSendingMailbox(tx, workspaceId, message.inboxConnectionId, now);
-      const record: OutboundRecord = {
-        workspaceId,
-        messageId,
-        recipientId: message.recipientId,
-        stepId: message.stepId,
-        draftId: message.draftId,
-        conversationId: message.conversationId,
-        mailboxId: message.inboxConnectionId,
-      };
+      const reply = message.replyId
+        ? {
+            workspaceId,
+            messageId,
+            replyId: message.replyId,
+            conversationId: message.conversationId,
+          }
+        : null;
+      const record: OutboundRecord | null =
+        !reply && message.recipientId && message.stepId
+          ? {
+              workspaceId,
+              messageId,
+              recipientId: message.recipientId,
+              stepId: message.stepId,
+              draftId: message.draftId,
+              conversationId: message.conversationId,
+              mailboxId: message.inboxConnectionId,
+            }
+          : null;
       const eventBase = {
         workspaceId,
         messageId,
@@ -549,6 +682,12 @@ export class OutboundSender {
             data: { providerThreadId: finish.providerThreadId },
           });
         }
+        if (reply) {
+          // No SENT event and no allowance: reports and limits are about campaign email.
+          await recordMailboxSent(tx, workspaceId, message.inboxConnectionId, finish.sentAt);
+          await this.replies.onSent(tx, reply, finish.sentAt);
+          return;
+        }
         await tx.messageEvent.createMany({
           data: [
             {
@@ -563,7 +702,7 @@ export class OutboundSender {
         });
         await this.allowance.settle(tx, workspaceId, allowanceKey);
         await recordMailboxSent(tx, workspaceId, message.inboxConnectionId, finish.sentAt);
-        await this.source.onSent(tx, record, finish.sentAt);
+        if (record) await this.source.onSent(tx, record, finish.sentAt);
         return;
       }
 
@@ -578,7 +717,7 @@ export class OutboundSender {
         },
       });
       if (updated.count === 0) return;
-      await this.allowance.release(tx, workspaceId, allowanceKey, failure.code);
+      if (!reply) await this.allowance.release(tx, workspaceId, allowanceKey, failure.code);
       if (hardBounce) {
         // SND-06: suppression, contact INVALID, the lead ended, the bounce threshold checked.
         after = await this.bounces.applyHard(
@@ -594,17 +733,19 @@ export class OutboundSender {
         );
         return;
       }
-      await tx.messageEvent.createMany({
-        data: [
-          {
-            ...eventBase,
-            type: 'FAILED',
-            dedupeKey: `failed_${messageId}`,
-            metadata: { class: failure.class, code: failure.code },
-          },
-        ],
-        skipDuplicates: true,
-      });
+      if (!reply) {
+        await tx.messageEvent.createMany({
+          data: [
+            {
+              ...eventBase,
+              type: 'FAILED',
+              dedupeKey: `failed_${messageId}`,
+              metadata: { class: failure.class, code: failure.code },
+            },
+          ],
+          skipDuplicates: true,
+        });
+      }
       if (failure.class === 'AUTH' || failure.class === 'THROTTLE') {
         const box = await tx.inboxConnection.findFirst({
           where: { id: message.inboxConnectionId, workspaceId },
@@ -632,7 +773,8 @@ export class OutboundSender {
           if (applied.notify.length) notify.push({ mailboxId: box.id, userIds: applied.notify });
         }
       }
-      await this.source.onFailed(tx, record, failure, now);
+      if (reply) await this.replies.onFailed(tx, reply, replyFailureCode(failure));
+      else if (record) await this.source.onFailed(tx, record, failure, now);
     });
     for (const n of notify) {
       await this.mailboxStatus.notify(workspaceId, n.mailboxId, n.userIds);
@@ -710,21 +852,10 @@ export class OutboundSender {
     };
   }
 
-  private async graceOver(tx: TenantTx, workspaceId: string, now: Date): Promise<boolean> {
-    const sub = await tx.subscription.findFirst({
-      where: { workspaceId },
-      select: { gracePeriodEndsAt: true },
-    });
-    // No grace recorded: treat it as over (never send on an unknown billing state).
-    return !sub?.gracePeriodEndsAt || sub.gracePeriodEndsAt <= now;
-  }
-
-  private logBlock(ref: OutboundRef, block: SendBlock): void {
+  private logBlock(ref: OutboundRef | ReplyRef, block: SendBlock): void {
     this.logger.info(
       {
-        workspaceId: ref.workspaceId,
-        recipientId: ref.recipientId,
-        stepId: ref.stepId,
+        ...ref,
         check: block.check,
         reason: block.reason,
         detail: block.detail,
@@ -734,8 +865,29 @@ export class OutboundSender {
   }
 }
 
+/** Whether a PAST_DUE workspace has used up its grace period. */
+export async function paymentGraceOver(
+  db: Pick<TenantTx, 'subscription'>,
+  workspaceId: string,
+  now: Date,
+): Promise<boolean> {
+  const sub = await db.subscription.findFirst({
+    where: { workspaceId },
+    select: { gracePeriodEndsAt: true },
+  });
+  // No grace recorded: treat it as over (never send on an unknown billing state).
+  return !sub?.gracePeriodEndsAt || sub.gracePeriodEndsAt <= now;
+}
+
 /** How long a SENDING row waits before email-send-stuck looks it up. */
 export const STUCK_SEND_SWEEP_AFTER_MS = STUCK_SEND_AFTER_MS;
+
+/** The stable code shown to the person who wrote the reply. */
+function replyFailureCode(failure: OutboundFailure): string {
+  if (failure.class === 'AUTH') return 'MAILBOX_NOT_CONNECTED';
+  if (failure.class === 'THROTTLE') return 'MAILBOX_LIMIT';
+  return failure.class === 'NOT_DELIVERED' ? 'NOT_DELIVERED' : 'SEND_FAILED';
+}
 
 export function replySubject(subject: string): string {
   const s = subject.trim();

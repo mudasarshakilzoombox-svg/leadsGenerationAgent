@@ -32,6 +32,17 @@ export async function expectNoHorizontalOverflow(page: Page): Promise<void> {
 
 /** Axe against WCAG 2.1 A/AA, failing on serious or critical violations (01-frontend §13). */
 export async function expectAccessible(page: Page): Promise<void> {
+  // A toast that is still fading in is paler than it will be: wait for it.
+  await page
+    .waitForFunction(
+      () =>
+        [...document.querySelectorAll('[data-sonner-toast][data-visible="true"]')].every(
+          (t) => getComputedStyle(t).opacity === '1',
+        ),
+      undefined,
+      { timeout: 5_000 },
+    )
+    .catch(() => undefined);
   const { violations } = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
     .analyze();

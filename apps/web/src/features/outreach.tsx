@@ -6,24 +6,19 @@ import {
   CampaignDetailSchema,
   type CampaignItem,
   CampaignItemSchema,
-  type ConversationDetail,
-  ConversationDetailSchema,
-  type ConversationFilter,
-  type ConversationItem,
-  ConversationItemSchema,
   type LaunchCheck,
   type MeetingItem,
   MeetingItemSchema,
 } from '@lga/contracts';
 import { Button } from '@lga/ui/components/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@lga/ui/components/card';
-import { Textarea } from '@lga/ui/components/input';
+
 import { Tabs, TabsList, TabsTrigger } from '@lga/ui/components/misc';
-import { cn } from '@lga/ui/lib/utils';
+
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, CalendarDays, ExternalLink, Inbox, Plus, Send, Sparkles } from 'lucide-react';
+import { CalendarDays, ExternalLink, Plus, Send } from 'lucide-react';
 import Link from 'next/link';
-import { usePathname, useSearchParams } from 'next/navigation';
+
 import { useEffect, useState } from 'react';
 import { z } from 'zod';
 import {
@@ -36,23 +31,9 @@ import {
   SearchInput,
   StatusBadge,
 } from '@/components/data';
-import {
-  CardSkeleton,
-  ComingSoon,
-  EmptyState,
-  ErrorPanel,
-  PhaseNote,
-  TableSkeleton,
-} from '@/components/states';
+import { ComingSoon, EmptyState, ErrorPanel, PhaseNote, TableSkeleton } from '@/components/states';
 import { api } from '@/lib/api/client';
-import {
-  formatDate,
-  formatDateTime,
-  formatPercent,
-  formatRelative,
-  humanize,
-  initials,
-} from '@/lib/format';
+import { formatDate, formatDateTime, formatPercent, humanize } from '@/lib/format';
 import { PHASE } from '@/lib/navigation';
 import { useWorkspaceList } from '@/lib/use-list';
 import { useCan, useWorkspace } from '@/lib/workspace-context';
@@ -61,7 +42,6 @@ import { OutOfCreditsBanner, useDraftSummary } from './campaign-launch';
 import { LeadRunCard } from './campaign-quick-start';
 import { EditCampaignLink } from './campaign-wizard';
 import { LeadRefillCard } from './lead-refill';
-import { NeedsReviewBadge, ReplyCard, ReplyCategoryBadge, RespondTaskBar } from './reply-card';
 
 type Initial<T> = { data: T[]; nextCursor: string | null };
 
@@ -489,234 +469,6 @@ function UpcomingSends({ campaign }: { campaign: CampaignDetail }) {
         )}
       </CardContent>
     </Card>
-  );
-}
-
-// ------------------------------------------------------------------ inbox
-
-type InboxFilter = ConversationFilter;
-
-function ThreadPane({ id, onBack }: { id: string; onBack: () => void }) {
-  const { base, membership } = useWorkspace();
-  const thread = useQuery({
-    queryKey: ['ws', membership.workspace.id, 'conversation', id],
-    queryFn: () => api(`${base}/conversations/${id}`, ConversationDetailSchema),
-  });
-  return (
-    <section
-      aria-label="Conversation"
-      className="flex min-h-[60dvh] flex-col rounded-lg border bg-card"
-    >
-      <div className="flex items-center gap-2 border-b p-3">
-        <button
-          type="button"
-          onClick={onBack}
-          className="inline-flex size-11 items-center justify-center rounded-md hover:bg-muted lg:hidden"
-          aria-label="Back to conversations"
-        >
-          <ArrowLeft className="size-4" aria-hidden />
-        </button>
-        <div className="min-w-0 flex-1">
-          <p className="truncate font-medium">{thread.data?.subject ?? 'Conversation'}</p>
-          {thread.data?.contact && (
-            <p className="truncate text-xs text-muted-foreground">
-              {thread.data.contact.fullName ?? thread.data.contact.email}
-            </p>
-          )}
-        </div>
-        {thread.data?.needsReview ? (
-          <NeedsReviewBadge />
-        ) : (
-          thread.data?.category && <ReplyCategoryBadge category={thread.data.category} />
-        )}
-      </div>
-      {thread.isPending ? (
-        <div className="p-4">
-          <CardSkeleton />
-        </div>
-      ) : thread.isError ? (
-        <div className="p-4">
-          <ErrorPanel onRetry={() => void thread.refetch()} />
-        </div>
-      ) : (
-        <Thread data={thread.data} />
-      )}
-    </section>
-  );
-}
-
-function Thread({ data }: { data: ConversationDetail }) {
-  return (
-    <>
-      {data.respondTaskId && (
-        <RespondTaskBar conversationId={data.id} taskId={data.respondTaskId} />
-      )}
-      <ol className="flex-1 space-y-4 overflow-y-auto p-4">
-        {data.messages.map((m) => (
-          <li key={m.id}>
-            <div
-              className={cn(
-                'max-w-[85%] rounded-lg border p-3',
-                m.direction === 'OUTBOUND' ? 'ml-auto bg-muted/50' : 'bg-background',
-              )}
-            >
-              <p className="mb-1 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-                <span className="break-all">{m.fromEmail ?? 'Address removed'}</span>
-                <span>{formatDateTime(m.at)}</span>
-              </p>
-              {/* Plain text from an untrusted sender: rendered escaped, never as HTML. */}
-              <p className="text-sm break-words whitespace-pre-wrap">
-                {m.bodyText ?? '(no text content)'}
-              </p>
-            </div>
-            {m.classification && (
-              <ReplyCard
-                conversationId={data.id}
-                messageId={m.id}
-                classification={m.classification}
-              />
-            )}
-          </li>
-        ))}
-      </ol>
-      <div className="space-y-2 border-t p-3">
-        <Textarea placeholder="Write a reply…" disabled aria-label="Reply" className="min-h-16" />
-        <div className="flex flex-wrap justify-end gap-2">
-          <ComingSoon phase={PHASE.inboxReply} label="Suggest reply" icon={Sparkles} size="sm" />
-          <ComingSoon
-            phase={PHASE.inboxReply}
-            label="Send reply"
-            icon={Send}
-            size="sm"
-            variant="default"
-          />
-        </div>
-      </div>
-    </>
-  );
-}
-
-export function InboxView({ initial }: { initial: Initial<ConversationItem> }) {
-  const pathname = usePathname();
-  const search = useSearchParams();
-  const selected = search.get('c');
-  const [filter, setFilter] = useState<InboxFilter>('all');
-  const [q, setQ] = useState('');
-  const query = useWorkspaceList(
-    'conversations',
-    ConversationItemSchema,
-    { filter, q: q || undefined },
-    { ...initial, params: { filter: 'all', q: undefined } },
-  );
-  // Shallow URL update (Next keeps useSearchParams in sync): no server re-render per click.
-  const select = (id: string | null) =>
-    window.history.replaceState(null, '', id ? `${pathname}?c=${id}` : pathname);
-
-  return (
-    <div className="space-y-4">
-      <PageHeader
-        title="Inbox"
-        description="Replies from every connected mailbox, classified by intent."
-      />
-      <div className="grid-cols-1 grid gap-4 lg:grid-cols-[minmax(0,380px)_1fr]">
-        <div className={cn('space-y-3', selected && 'hidden lg:block')}>
-          <SearchInput value={q} onChange={setQ} placeholder="Search subject or contact" />
-          <FilterPills<InboxFilter>
-            label="Filter"
-            value={filter}
-            onChange={(v) => setFilter(v || 'all')}
-            options={[
-              { value: 'all', label: 'All' },
-              { value: 'needs_reply', label: 'Needs reply' },
-              { value: 'needs_review', label: 'Needs review' },
-              { value: 'interested', label: 'Interested' },
-              { value: 'unread', label: 'Unread' },
-            ]}
-          />
-          {query.isPending ? (
-            <TableSkeleton rows={6} columns={1} />
-          ) : query.isError ? (
-            <ErrorPanel onRetry={() => void query.refetch()} />
-          ) : query.rows.length === 0 ? (
-            <EmptyState
-              icon={Inbox}
-              title={filter === 'all' && !q ? 'No replies yet' : 'Nothing matches'}
-              description={
-                filter === 'all' && !q
-                  ? 'Replies appear here within 5 minutes.'
-                  : 'Try another filter.'
-              }
-            />
-          ) : (
-            <ul className="divide-y overflow-hidden rounded-lg border bg-card">
-              {query.rows.map((c) => (
-                <li key={c.id}>
-                  <button
-                    type="button"
-                    onClick={() => select(c.id)}
-                    aria-current={selected === c.id ? 'true' : undefined}
-                    className={cn(
-                      'flex w-full gap-3 p-3 text-left hover:bg-muted/50',
-                      selected === c.id && 'bg-muted',
-                    )}
-                  >
-                    <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-medium">
-                      {initials(c.contact?.fullName)}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="flex items-center justify-between gap-2">
-                        <span
-                          className={cn(
-                            'truncate text-sm',
-                            c.isUnread ? 'font-semibold' : 'font-medium',
-                          )}
-                        >
-                          {c.contact?.fullName ?? c.contact?.email ?? 'Unknown sender'}
-                        </span>
-                        <span className="shrink-0 text-xs text-muted-foreground">
-                          {formatRelative(c.lastMessageAt)}
-                        </span>
-                      </span>
-                      <span className="block truncate text-sm">{c.subject ?? '(no subject)'}</span>
-                      <span className="flex min-w-0 items-center gap-2">
-                        <span className="min-w-0 truncate text-xs text-muted-foreground">
-                          {c.snippet}
-                        </span>
-                        {c.needsReview ? (
-                          <NeedsReviewBadge />
-                        ) : (
-                          c.category && <ReplyCategoryBadge category={c.category} />
-                        )}
-                      </span>
-                    </span>
-                    {c.isUnread && (
-                      <span
-                        className="mt-1.5 size-2 shrink-0 rounded-full bg-brand"
-                        aria-label="Unread"
-                      />
-                    )}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          <LoadMore
-            hasMore={Boolean(query.hasNextPage)}
-            loading={query.isFetchingNextPage}
-            onClick={() => void query.fetchNextPage()}
-          />
-        </div>
-        <div className={cn(!selected && 'hidden lg:block')}>
-          {selected ? (
-            <ThreadPane key={selected} id={selected} onBack={() => select(null)} />
-          ) : (
-            <div className="flex min-h-[60dvh] items-center justify-center rounded-lg border border-dashed text-sm text-muted-foreground">
-              Select a conversation to read it.
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
   );
 }
 

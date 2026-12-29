@@ -107,6 +107,8 @@ describe('maintenance queue against real infrastructure', () => {
       'inbox-sync-lag',
       'reply-classification-missing',
       'reply-task-notify',
+      'reply-send-pending',
+      'reply-suggestion-stuck',
       'campaign-lead-runs',
       'campaign-lead-refill',
     ]);

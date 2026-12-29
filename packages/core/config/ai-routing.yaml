@@ -49,3 +49,7 @@ tasks:
   reply.classify:
     promptVersion: 1
     disabled: false
+  # Suggested replies (INB-05, P4.2). Standard tier, 1 credit each. Bump the version for any prompt change.
+  reply.suggest:
+    promptVersion: 1
+    disabled: false

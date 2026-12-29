@@ -11,9 +11,7 @@ import {
   type ReplyAction,
   type ReplyCategory,
   type ReplyClassificationView,
-  TaskSchema,
 } from '@lga/contracts';
-import { Badge } from '@lga/ui/components/badge';
 import { Button } from '@lga/ui/components/button';
 import {
   Dialog,
@@ -32,7 +30,7 @@ import {
 } from '@lga/ui/components/dropdown-menu';
 import { cn } from '@lga/ui/lib/utils';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Check, ChevronDown, CircleHelp, Loader2, Reply, Sparkles, UserRound } from 'lucide-react';
+import { Check, ChevronDown, CircleHelp, Loader2, Sparkles, UserRound } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { StatusBadge } from '@/components/data';
@@ -81,7 +79,6 @@ function useConversationCache(conversationId: string) {
   const key = [...root, 'conversation', conversationId];
   return {
     replace: (next: ConversationDetail) => qc.setQueryData(key, next),
-    refetch: () => qc.invalidateQueries({ queryKey: key }),
     /** Lists, leads and counts elsewhere show the category or the stage too. */
     refreshOthers: () =>
       qc.invalidateQueries({ queryKey: root, predicate: (q) => q.queryKey[2] !== 'conversation' }),
@@ -283,54 +280,5 @@ export function ReplyCard({
         </DialogContent>
       </Dialog>
     </section>
-  );
-}
-
-/** The open "answer this reply" task of a conversation (INB-03). */
-export function RespondTaskBar({
-  conversationId,
-  taskId,
-}: {
-  conversationId: string;
-  taskId: string;
-}) {
-  const { base } = useWorkspace();
-  const canReply = useCan('inbox.reply');
-  const cache = useConversationCache(conversationId);
-  const finish = useMutation({
-    mutationFn: () =>
-      api(`${base}/tasks/${taskId}`, TaskSchema, { method: 'PATCH', body: { status: 'DONE' } }),
-    onSuccess: () => {
-      void cache.refetch();
-      void cache.refreshOthers();
-      toast.success('Marked as done.');
-    },
-    onError: (e) => toast.error(errorMessage(e)),
-  });
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-brand-soft px-4 py-2 text-sm">
-      <p>
-        <Reply className="mr-1.5 inline size-4 text-brand" aria-hidden />
-        This reply is waiting for your answer.
-      </p>
-      {canReply ? (
-        <Button
-          variant="outline"
-          size="sm"
-          className="min-h-11 sm:min-h-8"
-          disabled={finish.isPending}
-          onClick={() => finish.mutate()}
-        >
-          {finish.isPending ? (
-            <Loader2 className="motion-safe:animate-spin" aria-hidden />
-          ) : (
-            <Check aria-hidden />
-          )}
-          Mark done
-        </Button>
-      ) : (
-        <Badge variant="outline">Open</Badge>
-      )}
-    </div>
   );
 }

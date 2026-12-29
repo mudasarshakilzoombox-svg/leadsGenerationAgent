@@ -189,6 +189,12 @@ BullMQ OSS has no per-group concurrency, so fairness uses two mechanisms:
 - **`reply-classification-missing`** (maintenance, every 5 min) enqueues inbound messages of the last 7 days that have no classification after 10 minutes, with one extra try per hour.
 - **`reply-task-notify`** (maintenance, every 5 min) sends reply emails requested more than 2 minutes ago and not sent.
 
+**As built (P4.2, ADR-0066):**
+- **`email.reply`** runs on the `email-send` queue: one job per stored reply, ids only. Retries cover failures before the provider call only.
+- **`reply.suggest`** runs on the `ai` queue, one job per suggestion, with one retry after a provider failure. The credit is released whenever no usable text is stored.
+- **`reply-send-pending`** (maintenance, every 5 min) enqueues replies still `QUEUED` after 2 minutes without a message. After 24 hours they become "not sent" (`EXPIRED`). A reply whose message is `SENDING` belongs to `email-send-stuck`.
+- **`reply-suggestion-stuck`** (maintenance, every 5 min) runs suggestions pending for more than 3 minutes again and gives up after 15 minutes, releasing the credit.
+
 **As built (P3.7, ADR-0064):**
 - **`campaign.lead-run`** runs on the `discovery` queue (3 attempts from 15 s). It advances one campaign lead run by one or more stages.
   - Its job id is `leadrun_{id}_{trigger}_{minute}`, where the trigger is `start`, `discovery`, `poll` or `sweep`. Repeats of one trigger within a minute collapse into one job, and one trigger never swallows another.

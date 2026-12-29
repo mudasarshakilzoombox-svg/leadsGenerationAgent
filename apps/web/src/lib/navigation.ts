@@ -101,7 +101,6 @@ export const PHASE = {
   icpEdit: 1,
   listEdit: 2,
   campaigns: 3,
-  inboxReply: 4,
   meetings: 4,
   integrations: 2,
   mailboxes: 3,

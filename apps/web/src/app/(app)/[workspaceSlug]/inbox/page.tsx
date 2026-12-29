@@ -1,6 +1,6 @@
 import { ConversationItemSchema, Page } from '@lga/contracts';
 import type { Metadata } from 'next';
-import { InboxView } from '@/features/outreach';
+import { InboxView } from '@/features/inbox/inbox-view';
 import { serverApi, wsPath } from '@/lib/api/server';
 import { loadWorkspace } from '@/lib/auth/session';
 
@@ -13,7 +13,7 @@ export default async function InboxPage({
 }) {
   const { membership } = await loadWorkspace(params);
   const initial = await serverApi(
-    wsPath(membership.workspace.id, 'conversations?filter=all'),
+    wsPath(membership.workspace.id, 'conversations?filter=needs_attention'),
     Page(ConversationItemSchema),
   );
   return <InboxView initial={initial} />;

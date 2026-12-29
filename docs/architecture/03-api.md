@@ -99,8 +99,8 @@
 | `POST …/verifications` | Spends credits |
 | `POST …/contacts/:id/enrich`, `POST …/companies/:id/research` | Spends credits (as implemented, ADR-0050: every enrichment POST, single and bulk, for contacts and companies, requires the key) |
 | `POST …/campaigns/:id/launch`, `…/submit-for-approval`, `POST …/campaign-approvals/:id/approve` | External effects |
-| `POST …/drafts/:id/regenerate`, `POST …/threads/:id/suggest-reply` | Spends credits |
-| `POST …/threads/:id/reply` | Sends an email |
+| `POST …/drafts/:id/regenerate`, `POST …/conversations/:id/suggestion` (P4.2, ADR-0066) | Spends credits |
+| `POST …/conversations/:id/replies` (P4.2, ADR-0066; the key is also kept on `conversation_replies`) | Sends an email |
 | `POST …/billing/checkout` | Payment session |
 | `POST …/members/invitations` | Sends an email |
 
@@ -131,6 +131,8 @@ Enforced by nginx (per IP, coarse) and `ThrottlerGuard` (Valkey, fine-grained). 
 | Expensive reads (analytics, search) | workspace | 60/min |
 | Credit-spending commands | workspace | 30/min (as implemented for verification and enrichment requests, scope `enrichment:request`, ADR-0050) |
 | AI preview and regenerate | user | 20/min |
+| Inbox replies | user | 120/hour (ADR-0066) |
+| Suggested replies | workspace | 120/hour (ADR-0066) |
 | Exports | workspace | 10/hour |
 | Webhooks | provider IP | 600/min (nginx) |
 | Unsubscribe | IP | 60/min (nginx). Always succeeds if the token is valid |

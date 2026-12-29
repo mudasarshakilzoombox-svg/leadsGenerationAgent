@@ -120,6 +120,10 @@ jobs:
       - name: AI eval harness, reply.classify (fake provider)
         run: pnpm --filter @lga/core ai:eval reply.classify --provider fake --min-pass 0.3
 
+      # The fake writes English only: this proves the harness, the case file and the rubric.
+      - name: AI eval harness, reply.suggest (fake provider)
+        run: pnpm --filter @lga/core ai:eval reply.suggest --provider fake --min-pass 0.5
+
       - name: Apply migrations
         run: pnpm db:deploy
 

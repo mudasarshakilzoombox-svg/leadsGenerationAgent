@@ -40,6 +40,7 @@ import { ApiError } from '@/lib/api/errors';
 import { formatDate } from '@/lib/format';
 import { timeZones } from '@/lib/timezones';
 import { useWorkspace } from '@/lib/workspace-context';
+import { PersonalBookingLinkCard } from './booking-link';
 
 // ------------------------------------------------------------------ name + time zone
 
@@ -412,6 +413,7 @@ export function ProfileTab() {
   return (
     <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
       <DetailsCard />
+      <PersonalBookingLinkCard />
       <EmailCard />
       <PasswordCard />
       <MethodsCard />

@@ -74,6 +74,10 @@ export const JOB_NAMES = {
   inboxSync: 'inbox.sync',
   /** Classifies one inbound message and applies its actions (entity: message; INB-02, ADR-0065). */
   replyClassify: 'reply.classify',
+  /** Sends one reply a person wrote in the inbox (entity: conversation_reply; INB-04, ADR-0066). */
+  emailReply: 'email.reply',
+  /** Writes one suggested reply (entity: reply_suggestion; INB-05, ADR-0066). */
+  replySuggest: 'reply.suggest',
   /** Advances one campaign lead run: Quick start or lead refill (entity: campaign_lead_run; ADR-0064). */
   campaignLeadRun: 'campaign.lead-run',
 } as const;

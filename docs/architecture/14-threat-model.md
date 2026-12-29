@@ -174,7 +174,7 @@ flowchart LR
 
 **Residual risk:** sanitizer bypasses (mXSS). This is contained by the iframe sandbox (no script execution even if markup slips through).
 
-**As built (P3.6, ADR-0063):** inbound HTML is sanitised server-side with `sanitize-html` and the 07 §7.4 allowlist before it is stored (images moved to `data-lga-src`, only `https:`/`mailto:` links, 512 KB cap); attachments and raw MIME are never stored. Nothing renders inbound HTML yet: the sandboxed `SafeEmailFrame` arrives with the inbox UI in Phase 4.
+**As built (P3.6, ADR-0063):** inbound HTML is sanitised server-side with `sanitize-html` and the 07 §7.4 allowlist before it is stored (images moved to `data-lga-src`, only `https:`/`mailto:` links, 512 KB cap); attachments and raw MIME are never stored. Since P4.2 (ADR-0066) only `SafeEmailFrame` renders it: `sandbox=""` with its own CSP, remote images blocked by the frame and by the page policy until "Show images" loads the inbox page again with `https:` images allowed.
 
 ---
 

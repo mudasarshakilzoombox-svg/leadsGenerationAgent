@@ -13,9 +13,6 @@ import {
   type ContactItem,
   type ContactListQuery,
   ContactListQuerySchema,
-  type ConversationDetail,
-  type ConversationItem,
-  ConversationQuerySchema,
   type IcpOverview,
   type Integrations,
   type LeadItem,
@@ -183,23 +180,6 @@ export class DashboardController {
     @Param('campaignId', UuidParamPipe) id: string,
   ): Promise<CampaignDetail> {
     return this.outreach.campaign(access, id);
-  }
-
-  @Get('conversations')
-  conversations(
-    @CurrentAccess() access: WorkspaceAccess,
-    @Query(new ZodValidationPipe(ConversationQuerySchema))
-    query: z.infer<typeof ConversationQuerySchema>,
-  ): Promise<PageResult<ConversationItem>> {
-    return this.outreach.conversations(access, query);
-  }
-
-  @Get('conversations/:conversationId')
-  conversation(
-    @CurrentAccess() access: WorkspaceAccess,
-    @Param('conversationId', UuidParamPipe) id: string,
-  ): Promise<ConversationDetail> {
-    return this.outreach.conversation(access, id);
   }
 
   @Get('meetings')

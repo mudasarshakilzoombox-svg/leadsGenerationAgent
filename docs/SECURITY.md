@@ -105,7 +105,7 @@ Permissions are checked in code with `@RequirePermission(...)`. Roles map to per
 | `campaigns.launch` | — | ✅ | ✅ | ✅³ | — |
 | `campaigns.submit_for_approval` | — | ✅ | ✅ | ✅ | — |
 | `campaigns.approve_launch` | — | ✅ | ✅ | — | — |
-| `inbox.reply`, `inbox.assign`, `classifications.override` | — | ✅ | ✅ | ✅ | — |
+| `inbox.reply` (reply, suggest, read state, snooze, done), `inbox.assign`, `classifications.override` | — | ✅ | ✅ | ✅ | — |
 | `meetings.manage` | — | ✅ | ✅ | ✅ | — |
 | `analytics.view` | — | ✅ | ✅ | ✅ | ✅ |
 

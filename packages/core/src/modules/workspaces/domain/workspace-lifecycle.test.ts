@@ -188,6 +188,7 @@ describe('workspace settings contracts (WS-06)', () => {
       launchRequiresApproval: true,
       defaultSendWindow: DEFAULT_SEND_WINDOW,
       websiteUrl: null,
+      bookingUrl: null,
       onboardingDismissedAt: null,
       autoVerify: true,
       autoResearch: true,
@@ -205,6 +206,8 @@ describe('workspace settings contracts (WS-06)', () => {
     expect(parseWorkspaceSettings('nonsense').launchRequiresApproval).toBe(true);
     expect(parseWorkspaceSettings({ autoVerify: 'yes' }).autoVerify).toBe(true);
     expect(parseWorkspaceSettings({ autoVerify: false }).autoVerify).toBe(false);
+    // Only an https booking link survives (MTG-01).
+    expect(parseWorkspaceSettings({ bookingUrl: 'javascript:alert(1)' }).bookingUrl).toBeNull();
     expect(parseWorkspaceSettings({ autoResearch: 'no' }).autoResearch).toBe(true);
     expect(parseWorkspaceSettings({ autoResearch: false }).autoResearch).toBe(false);
     // A malformed compliance section falls back to "nothing accepted, no overrides" (ADR-0051).

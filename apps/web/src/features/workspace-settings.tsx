@@ -24,6 +24,7 @@ import {
 } from '@lga/ui/components/select';
 import { cn } from '@lga/ui/lib/utils';
 import {
+  CalendarDays,
   CheckCircle2,
   CircleAlert,
   Loader2,
@@ -47,6 +48,7 @@ import { ApiError } from '@/lib/api/errors';
 import { formatDate, humanize } from '@/lib/format';
 import { timeZones } from '@/lib/timezones';
 import { useWorkspace } from '@/lib/workspace-context';
+import { BookingFormSchema } from './booking-link';
 
 // ------------------------------------------------------------------ shared save
 
@@ -146,6 +148,7 @@ export function WorkspaceSettings({ initial }: { initial: WorkspaceDetail }) {
           <DefaultsCard onStale={() => setStale(true)} />
           <ApprovalCard onStale={() => setStale(true)} />
           <AutoVerifyCard onStale={() => setStale(true)} />
+          <BookingLinkCard onStale={() => setStale(true)} />
         </div>
         {detail.permissions.includes('workspace.delete') && (
           <DangerZone onChanged={(next) => setDetail(next)} />
@@ -585,6 +588,58 @@ function ApprovalCard({ onStale }: { onStale: () => void }) {
         {editable && (
           <SubmitButton pending={form.formState.isSubmitting} disabled={!form.formState.isDirty}>
             Save approval setting
+          </SubmitButton>
+        )}
+      </form>
+    </SettingsCard>
+  );
+}
+
+// ------------------------------------------------------------------ booking link
+
+/** PRD MTG-01: for members without a link of their own. */
+function BookingLinkCard({ onStale }: { onStale: () => void }) {
+  const { detail, editable, save } = useSettings();
+  const form = useForm<z.infer<typeof BookingFormSchema>>({
+    resolver: zodResolver(BookingFormSchema),
+    defaultValues: { url: detail.bookingUrl ?? '' },
+  });
+  return (
+    <SettingsCard
+      title="Booking link"
+      description="Suggested replies offer this page to people who want to talk. A member's own link (in their profile) is used first."
+      icon={<CalendarDays className="size-4 text-muted-foreground" aria-hidden />}
+    >
+      <form
+        method="post"
+        noValidate
+        className="space-y-4"
+        onSubmit={form.handleSubmit(async ({ url }) => {
+          try {
+            const next = await save({ bookingUrl: url || null });
+            form.reset({ url: next.bookingUrl ?? '' });
+            toast.success(next.bookingUrl ? 'Booking link saved.' : 'Booking link removed.');
+          } catch (error) {
+            if (isStale(error)) onStale();
+            else applyApiError(error);
+          }
+        })}
+      >
+        <Field label="Booking link" error={form.formState.errors.url?.message}>
+          {(p) => (
+            <Input
+              {...p}
+              type="url"
+              inputMode="url"
+              disabled={!editable}
+              placeholder="https://cal.com/your-team"
+              {...form.register('url')}
+            />
+          )}
+        </Field>
+        {editable && (
+          <SubmitButton pending={form.formState.isSubmitting} disabled={!form.formState.isDirty}>
+            Save booking link
           </SubmitButton>
         )}
       </form>

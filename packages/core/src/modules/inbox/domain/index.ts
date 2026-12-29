@@ -1,5 +1,5 @@
-import { REPLY_REVIEW_THRESHOLD, type ReplyCategory } from '@lga/contracts';
-import { foldText, stripQuoted } from '../../email-engine/domain/index.js';
+import { REPLY_REVIEW_THRESHOLD, type ReplyBlockReason, type ReplyCategory } from '@lga/contracts';
+import { foldText, type SendBlock, stripQuoted } from '../../email-engine/domain/index.js';
 
 // What a classified reply may cause (15-ai-security-controls §6 AIC-ACT-CLS, ADR-0065). Pure: the
 // model only proposes a category; these rules decide the effects, and nothing here can send,
@@ -105,3 +105,20 @@ export function unsubscribeRequested(words: string): boolean {
   const text = foldText(words);
   return REMOVAL.some((re) => re.test(text));
 }
+
+/** What the composer and a blocked reply show for a SendPolicy block (07 §4.2, ADR-0066). */
+export function blockReasonOf(block: Pick<SendBlock, 'reason'>): ReplyBlockReason {
+  switch (block.reason) {
+    case 'KILL_SWITCH':
+      return 'SENDING_OFF';
+    case 'SUPPRESSED':
+      return 'SUPPRESSED';
+    case 'MAILBOX_CAPACITY':
+      return 'MAILBOX_NOT_CONNECTED';
+    default:
+      return 'WORKSPACE_BLOCKED';
+  }
+}
+
+/** A reply that waited this long is not sent any more: the conversation has moved on. */
+export const REPLY_EXPIRES_MS = 24 * 60 * 60 * 1000;

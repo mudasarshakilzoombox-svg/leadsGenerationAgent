@@ -113,6 +113,16 @@ import {
   ConversationDetailSchema,
   ConversationItemSchema,
   ConversationQuerySchema,
+  ConversationDetailQuerySchema,
+  AssignConversationRequestSchema,
+  BookingLinksSchema,
+  PendingReplySchema,
+  RequestSuggestionSchema,
+  SendReplyRequestSchema,
+  SetBookingLinkRequestSchema,
+  SuggestionStateSchema,
+  UnreadCountSchema,
+  UpdateConversationRequestSchema,
   CreateInvitationRequestSchema,
   CreateWorkspaceRequestSchema,
   DeleteWorkspaceRequestSchema,
@@ -710,17 +720,6 @@ export const ROUTE_DOCS: Record<string, RouteDoc> = {
     summary: 'One campaign',
     response: CampaignDetailSchema,
   },
-  'GET workspaces/:workspaceId/conversations': {
-    tag: 'Dashboard',
-    summary: 'Inbox conversations',
-    query: ConversationQuerySchema,
-    response: Page(ConversationItemSchema),
-  },
-  'GET workspaces/:workspaceId/conversations/:conversationId': {
-    tag: 'Dashboard',
-    summary: 'One conversation',
-    response: ConversationDetailSchema,
-  },
   'GET workspaces/:workspaceId/meetings': {
     tag: 'Dashboard',
     summary: 'Meetings',
@@ -1089,7 +1088,64 @@ export const ROUTE_DOCS: Record<string, RouteDoc> = {
     body: RejectDsarRequestSchema,
     response: DsarDetailSchema,
   },
-  // ---- Inbox: correcting a classification, inbox tasks (INB-02, INB-03, ADR-0065)
+  // ---- Inbox (INB-01 to INB-05, ADR-0065, ADR-0066)
+  'GET workspaces/:workspaceId/conversations': {
+    tag: 'Inbox',
+    summary: 'Inbox conversations',
+    query: ConversationQuerySchema,
+    response: Page(ConversationItemSchema),
+  },
+  'GET workspaces/:workspaceId/conversations/unread-count': {
+    tag: 'Inbox',
+    summary: 'Unread conversations, without snoozed ones',
+    response: UnreadCountSchema,
+  },
+  'GET workspaces/:workspaceId/conversations/:conversationId': {
+    tag: 'Inbox',
+    summary: 'One conversation; `images=1` includes remote images',
+    query: ConversationDetailQuerySchema,
+    response: ConversationDetailSchema,
+  },
+  'PATCH workspaces/:workspaceId/conversations/:conversationId': {
+    tag: 'Inbox',
+    summary: 'Mark a conversation read, done, open again or snoozed',
+    body: UpdateConversationRequestSchema,
+    response: ConversationDetailSchema,
+  },
+  'PUT workspaces/:workspaceId/conversations/:conversationId/assignee': {
+    tag: 'Inbox',
+    summary: 'Assign the conversation and its open tasks to a member, or to nobody',
+    body: AssignConversationRequestSchema,
+    response: ConversationDetailSchema,
+  },
+  'POST workspaces/:workspaceId/conversations/:conversationId/replies': {
+    tag: 'Inbox',
+    summary: 'Send a reply from the mailbox of the conversation (sent by the worker)',
+    body: SendReplyRequestSchema,
+    response: PendingReplySchema,
+  },
+  'GET workspaces/:workspaceId/conversations/:conversationId/suggestion': {
+    tag: 'Inbox',
+    summary: 'The newest suggested reply for the latest message',
+    response: SuggestionStateSchema,
+  },
+  'POST workspaces/:workspaceId/conversations/:conversationId/suggestion': {
+    tag: 'Inbox',
+    summary: 'Ask for a suggested reply (1 credit when it is usable)',
+    body: RequestSuggestionSchema,
+    response: SuggestionStateSchema,
+  },
+  'GET workspaces/:workspaceId/booking-link': {
+    tag: 'Inbox',
+    summary: "The caller's booking link and the workspace's",
+    response: BookingLinksSchema,
+  },
+  'PUT workspaces/:workspaceId/booking-link': {
+    tag: 'Inbox',
+    summary: "Set or clear the caller's own booking link",
+    body: SetBookingLinkRequestSchema,
+    response: BookingLinksSchema,
+  },
   'PATCH workspaces/:workspaceId/conversations/:conversationId/messages/:messageId/classification':
     {
       tag: 'Inbox',

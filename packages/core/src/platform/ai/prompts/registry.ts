@@ -5,6 +5,7 @@ import { websiteExtractV1 } from './website-extract/v1.js';
 import { researchExtractV1 } from './research-extract/v1.js';
 import { draftGenerateV1 } from './draft-generate/v1.js';
 import { replyClassifyV1 } from './reply-classify/v1.js';
+import { replySuggestV1 } from './reply-suggest/v1.js';
 
 /**
  * Prompt registry (ADR-0031): `task@version` → module. The active version per task comes from
@@ -19,6 +20,7 @@ const PROMPTS: Record<string, PromptModule<any, any>> = {
   [`${researchExtractV1.task}@${researchExtractV1.version}`]: researchExtractV1,
   [`${draftGenerateV1.task}@${draftGenerateV1.version}`]: draftGenerateV1,
   [`${replyClassifyV1.task}@${replyClassifyV1.version}`]: replyClassifyV1,
+  [`${replySuggestV1.task}@${replySuggestV1.version}`]: replySuggestV1,
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

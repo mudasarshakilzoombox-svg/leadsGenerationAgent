@@ -1,6 +1,12 @@
 import { REPLY_CATEGORIES, type ReplyCategory } from '@lga/contracts';
 import { describe, expect, it } from 'vitest';
-import { decideReplyActions, ownWords, REPLY_EFFECT_TYPES, unsubscribeRequested } from './index.js';
+import {
+  blockReasonOf,
+  decideReplyActions,
+  ownWords,
+  REPLY_EFFECT_TYPES,
+  unsubscribeRequested,
+} from './index.js';
 
 const decide = (category: ReplyCategory, confidence: number, injectionSuspected = false) =>
   decideReplyActions({ category, confidence, injectionSuspected }).map((e) =>
@@ -81,4 +87,15 @@ describe('the deterministic opt-out', () => {
       expect(unsubscribeRequested(words)).toBe(false);
     }
   });
+});
+
+describe('why a reply cannot be sent (INB-04)', () => {
+  it.each([
+    ['KILL_SWITCH', 'SENDING_OFF'],
+    ['SUPPRESSED', 'SUPPRESSED'],
+    ['MAILBOX_CAPACITY', 'MAILBOX_NOT_CONNECTED'],
+    ['WORKSPACE_BLOCKED', 'WORKSPACE_BLOCKED'],
+  ] as const)('%s is shown as %s', (reason, shown) =>
+    expect(blockReasonOf({ reason })).toBe(shown),
+  );
 });

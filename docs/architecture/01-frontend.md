@@ -185,6 +185,7 @@ A Storybook-free approach saves setup time: each component has a `*.test.tsx` re
 - The API returns `bodyHtmlSanitized` (sanitized server-side, see [07-email-infrastructure.md](07-email-infrastructure.md) §7.4) with remote images rewritten to `data-lga-src` placeholders.
 - The frontend renders it **only** inside `<iframe sandbox="" srcdoc={…}>`. No `allow-scripts`, `allow-same-origin`, `allow-forms` or `allow-popups`. The srcdoc includes `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">`.
 - "Show images" re-requests the body with `?images=1`. The API then returns the same sanitized HTML with the original `https:` image URLs restored (no image proxy in MVP), and the frame's CSP relaxes to `img-src data: https:` for that render only. The user is warned that the sender may learn the email was opened.
+- A `srcdoc` frame inherits the CSP of its page, so relaxing the frame alone does nothing. "Show images" is therefore a link to `/<workspace>/inbox?c=…&images=<message>`: a page load whose policy (§11) allows `https:` images (ADR-0066).
 - Plain-text view is the default for inbound replies on mobile.
 - ESLint rule `react/no-danger` is an error everywhere except `components/email/SafeEmailFrame.tsx`.
 
@@ -198,6 +199,8 @@ Content-Security-Policy: default-src 'self'; script-src 'self' 'nonce-{n}' 'stri
   connect-src 'self' https://*.ingest.sentry.io; frame-src 'self'; frame-ancestors 'none';
   form-action 'self'; base-uri 'self'; object-src 'none'; upgrade-insecure-requests
 ```
+
+The one exception (P4.2, ADR-0066): a page load of `/<workspace>/inbox?images=…` adds `https:` to `img-src`, for the message whose images the reader asked for.
 
 Other headers (HSTS, nosniff, Referrer-Policy, Permissions-Policy) are set by nginx (ADR-0012). Fonts are self-hosted (no Google Fonts CDN at runtime). `NEXT_PUBLIC_*` variables are limited to `APP_ORIGIN`, `SENTRY_DSN_PUBLIC` and `RELEASE`, and a CI check fails the build if any other `NEXT_PUBLIC_` variable appears.
 

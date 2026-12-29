@@ -36,6 +36,8 @@ export interface EvalCaseResult {
   label?: { expected: string; actual: string | null };
   /** Tries it took: only a provider that did not answer is tried again, never a wrong answer. */
   attempts: number;
+  /** What the model wrote (made-up cases only), so a person can read it in the report. */
+  output?: unknown;
 }
 
 /** Quality per label of a classification task. */
@@ -190,6 +192,7 @@ export async function runEval(options: {
       costMicros: run.costMicros.toString(),
       attempts,
       ...(label ? { label: { actual: null, ...label } } : {}),
+      ...(result.ok ? { output: result.output } : {}),
     };
   };
   const results: EvalCaseResult[] = [];

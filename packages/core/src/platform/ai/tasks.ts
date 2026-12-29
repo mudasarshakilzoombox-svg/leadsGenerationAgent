@@ -101,6 +101,19 @@ export const AI_TASKS = {
     creditsMilli: null,
     untrustedInput: true,
   },
+  // Suggested replies (INB-05, ADR-0066): 1 credit, reserved and settled by the suggestion job.
+  'reply.suggest': {
+    key: 'reply.suggest',
+    tier: 'standard',
+    maxInputTokens: 6_000,
+    maxOutputTokens: 600,
+    effort: 'low',
+    temperature: 0.5,
+    timeoutMs: 45_000,
+    creditsMilli: null,
+    billedByCaller: true,
+    untrustedInput: true,
+  },
 } as const satisfies Record<string, AiTaskSpec>;
 
 export type AiTaskKey = keyof typeof AI_TASKS;

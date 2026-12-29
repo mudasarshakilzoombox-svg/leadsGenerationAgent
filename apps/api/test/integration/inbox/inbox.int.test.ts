@@ -4,13 +4,16 @@
 // 404s, the block on enrolling someone who said no (across ICP versions) and the reply email.
 import { randomBytes, randomUUID } from 'node:crypto';
 import {
+  BookingLinksSchema,
   CampaignSetupSchema,
   ConversationDetailSchema,
   type ConversationItem,
+  PendingReplySchema,
   type ReplyCategory,
+  SuggestionStateSchema,
   TaskSchema,
 } from '@lga/contracts';
-import { NotificationDispatcher } from '@lga/core';
+import { NotificationDispatcher, suppressionEmailHash } from '@lga/core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Harness, type TestUser } from '../auth/harness.js';
 
@@ -403,5 +406,275 @@ describe('the "reply to answer" email (INB-03)', () => {
     await send();
     await h.drainNotifications();
     expect(h.emailsFor(member.email, 'reply.needs_response')).toHaveLength(before);
+  });
+});
+
+const detail = async (user: TestUser, r: Reply, query = '') => {
+  const res = await user.client.get(path(`/conversations/${r.conversationId}${query}`));
+  expect(res.status, JSON.stringify(res.body)).toBe(200);
+  return ConversationDetailSchema.parse(res.body);
+};
+const list = async (query: string, user = owner) => {
+  const res = await user.client.get(path(`/conversations?limit=100&${query}`));
+  expect(res.status, JSON.stringify(res.body)).toBe(200);
+  return (res.body as { data: ConversationItem[] }).data.map((c) => c.id);
+};
+const send = (user: TestUser, r: Reply, bodyText: string, headers = idem(), workspace = ws) =>
+  user.client.post(
+    path(`/conversations/${r.conversationId}/replies`, workspace),
+    { messageId: r.messageId, bodyText },
+    headers,
+  );
+const suggest = (user: TestUser, r: Reply, over: Record<string, unknown> = {}, workspace = ws) =>
+  user.client.post(
+    path(`/conversations/${r.conversationId}/suggestion`, workspace),
+    { messageId: r.messageId, again: false, ...over },
+    idem(),
+  );
+const patch = (user: TestUser, r: Reply, body: Record<string, unknown>, workspace = ws) =>
+  user.client.patch(path(`/conversations/${r.conversationId}`, workspace), body);
+
+describe('answering a reply (INB-04, ADR-0066)', () => {
+  it('stores one reply per request, shows it as being sent, and writes an audit row', async () => {
+    const r = await reply('INTERESTED', { task: 'RESPOND_TO_REPLY' });
+    const before = await detail(member, r);
+    expect(before).toMatchObject({
+      replyBlock: null,
+      replyTo: { messageId: r.messageId, email: r.email },
+      autoSuggest: true,
+      context: { campaign: { id: campaignId }, recipientStatus: 'REPLIED', tier: 'A' },
+    });
+    const headers = idem();
+    const res = await send(member, r, 'Happy to talk.', headers);
+    expect(res.status, JSON.stringify(res.body)).toBe(202);
+    const pending = PendingReplySchema.parse(res.body);
+    expect(pending).toMatchObject({ status: 'QUEUED', bodyText: 'Happy to talk.' });
+    // The same request again (a lost answer): the same reply, not a second email.
+    const again = await send(member, r, 'Happy to talk.', headers);
+    expect((again.body as { id: string }).id).toBe(pending.id);
+    expect(
+      await h.prisma.conversationReply.count({ where: { answeredMessageId: r.messageId } }),
+    ).toBe(1);
+    // A second click while the first is on its way.
+    expect((await send(owner, r, 'Also me.')).status).toBe(409);
+    const after = await detail(owner, r);
+    expect(after.pendingReplies).toMatchObject([{ id: pending.id, status: 'QUEUED' }]);
+    expect(after.autoSuggest).toBe(false);
+    const audit = await h.prisma.auditLog.findFirstOrThrow({
+      where: { workspaceId: ws, action: 'conversation.replied', targetId: r.conversationId },
+    });
+    expect(JSON.stringify(audit.metadata)).not.toContain('Happy');
+  });
+
+  it('says why a reply cannot be sent, before and after the click', async () => {
+    const gone = await reply('INTERESTED');
+    await h.prisma.suppression.create({
+      data: {
+        workspaceId: ws,
+        emailNormalized: gone.email,
+        emailHash: suppressionEmailHash(gone.email, h.env.EMAIL_HASH_PEPPER),
+        reason: 'MANUAL',
+      },
+    });
+    expect(await detail(member, gone)).toMatchObject({
+      replyBlock: 'SUPPRESSED',
+      autoSuggest: false,
+    });
+    const refused = await send(member, gone, 'Hello');
+    expect(refused.status).toBe(409);
+    expect(refused.body.reason).toBe('SUPPRESSED');
+
+    const r = await reply('INTERESTED');
+    const box = (status: 'DISCONNECTED' | 'CONNECTED') =>
+      h.prisma.inboxConnection.update({ where: { id: mailboxId }, data: { status } });
+    await box('DISCONNECTED');
+    try {
+      expect((await detail(member, r)).replyBlock).toBe('MAILBOX_NOT_CONNECTED');
+      expect((await send(member, r, 'Hello')).body.reason).toBe('MAILBOX_NOT_CONNECTED');
+    } finally {
+      await box('CONNECTED');
+    }
+    expect(
+      await h.prisma.conversationReply.count({ where: { answeredMessageId: r.messageId } }),
+    ).toBe(0);
+  });
+
+  it('refuses an empty or missing key, an empty text and a message of another thread', async () => {
+    const r = await reply('INTERESTED');
+    const other = await reply('INTERESTED');
+    expect((await send(member, r, '   ')).status).toBe(400);
+    expect((await send(member, r, 'Hi', {} as never)).status).toBe(400);
+    expect((await send(member, { ...r, messageId: other.messageId }, 'Hi')).status).toBe(404);
+  });
+});
+
+describe('suggested replies (INB-05)', () => {
+  it('asks once per message on opening; "Write another" is a new version', async () => {
+    const r = await reply('QUESTION');
+    const first = await suggest(member, r);
+    expect(first.status, JSON.stringify(first.body)).toBe(202);
+    const s = SuggestionStateSchema.parse(first.body).suggestion!;
+    expect(s).toMatchObject({ version: 1, status: 'PENDING', messageId: r.messageId });
+    expect(SuggestionStateSchema.parse((await suggest(owner, r)).body).suggestion!.id).toBe(s.id);
+    expect((await suggest(owner, r, { again: true })).status).toBe(409);
+
+    await h.prisma.replySuggestion.update({
+      where: { id: s.id },
+      data: { status: 'READY', bodyText: 'Hi Lee' },
+    });
+    const read = await reader.client.get(path(`/conversations/${r.conversationId}/suggestion`));
+    expect(read.body).toMatchObject({ suggestion: { status: 'READY', bodyText: 'Hi Lee' } });
+    const next = await suggest(owner, r, { again: true, instruction: 'Shorter' });
+    expect(next.body).toMatchObject({ suggestion: { version: 2, status: 'PENDING' } });
+  });
+
+  it('is never automatic for other categories, but a person may ask', async () => {
+    const r = await reply('NOT_NOW');
+    expect((await suggest(member, r)).body).toEqual({ suggestion: null });
+    expect((await suggest(member, r, { again: true })).body).toMatchObject({
+      suggestion: { version: 1 },
+    });
+  });
+});
+
+describe('the state of a conversation (INB-01, INB-04 AC3)', () => {
+  it('done leaves the list and closes the task; reopening brings both back', async () => {
+    const r = await reply('INTERESTED', { task: 'RESPOND_TO_REPLY' });
+    expect(await list('filter=needs_attention')).toContain(r.conversationId);
+    expect((await patch(member, r, { status: 'CLOSED' })).status).toBe(200);
+    expect(await list('filter=needs_attention')).not.toContain(r.conversationId);
+    expect(await list('filter=done')).toContain(r.conversationId);
+    expect((await detail(member, r)).respondTaskId).toBeNull();
+    expect((await patch(member, r, { status: 'OPEN' })).status).toBe(200);
+    expect(await list('filter=needs_attention')).toContain(r.conversationId);
+    expect((await detail(member, r)).respondTaskId).toBe(r.taskId);
+  });
+
+  it('snooze hides it until the time comes, without a job', async () => {
+    const r = await reply('INTERESTED', { task: 'RESPOND_TO_REPLY' });
+    const until = new Date(Date.now() + 3 * 3_600_000).toISOString();
+    expect((await patch(member, r, { snoozedUntil: until })).status).toBe(200);
+    expect(await list('filter=needs_attention')).not.toContain(r.conversationId);
+    expect(await list('filter=snoozed')).toContain(r.conversationId);
+    await h.prisma.conversation.update({
+      where: { id: r.conversationId },
+      data: { snoozedUntil: new Date(Date.now() - 1000) },
+    });
+    expect(await list('filter=needs_attention')).toContain(r.conversationId);
+    expect(await list('filter=snoozed')).not.toContain(r.conversationId);
+    for (const days of [-1, 400]) {
+      const snoozedUntil = new Date(Date.now() + days * 86_400_000).toISOString();
+      expect((await patch(member, r, { snoozedUntil })).status).toBe(400);
+    }
+  });
+
+  it('counts unread conversations and filters by category, mailbox, campaign, project', async () => {
+    const r = await reply('QUESTION');
+    const unread = async () =>
+      ((await member.client.get(path('/conversations/unread-count'))).body as { unread: number })
+        .unread;
+    const before = await unread();
+    await patch(member, r, { isUnread: false });
+    expect(await unread()).toBe(before - 1);
+    expect(await list('filter=unread')).not.toContain(r.conversationId);
+    await patch(member, r, { isUnread: true });
+    expect(await unread()).toBe(before);
+
+    const good = [
+      'category=QUESTION',
+      `mailbox=${mailboxId}`,
+      `campaign=${campaignId}`,
+      `project=${profileId}`,
+      'assignee=none',
+    ];
+    expect(await list(good.join('&'))).toContain(r.conversationId);
+    const none = randomUUID();
+    for (const q of ['category=INTERESTED', `mailbox=${none}`, 'assignee=me'])
+      expect(await list(q), q).not.toContain(r.conversationId);
+  });
+
+  it('assigns the conversation with its tasks; a removed member keeps nothing', async () => {
+    const leaving = await h.addMember(owner.client, ws, 'MEMBER', 'inb-leaving');
+    const r = await reply('INTERESTED', { task: 'RESPOND_TO_REPLY' });
+    const assign = (user: TestUser, userId: string | null, workspace = ws) =>
+      user.client.put(path(`/conversations/${r.conversationId}/assignee`, workspace), { userId });
+    const taskOf = () => h.prisma.task.findUniqueOrThrow({ where: { id: r.taskId! } });
+
+    expect((await assign(owner, leaving.id)).body).toMatchObject({
+      assignee: { userId: leaving.id },
+    });
+    expect((await taskOf()).assigneeUserId).toBe(leaving.id);
+    expect(await list('assignee=me', leaving)).toEqual([r.conversationId]);
+    expect((await assign(owner, reader.id)).status).toBe(422);
+    expect((await assign(owner, outsider.id)).status).toBe(422);
+    expect((await assign(reader, reader.id)).status).toBe(403);
+    expect((await assign(outsider, outsider.id, outsiderWs)).status).toBe(404);
+
+    const membership = await h.prisma.workspaceMember.findFirstOrThrow({
+      where: { workspaceId: ws, userId: leaving.id },
+    });
+    const removed = await owner.client.delete(path(`/members/${membership.id}`));
+    expect(removed.status, JSON.stringify(removed.body)).toBeLessThan(300);
+    expect((await detail(owner, r)).assignee).toBeNull();
+    expect((await taskOf()).assigneeUserId).toBeNull();
+  });
+
+  it('keeps images away until the reader asks for them', async () => {
+    const r = await reply('QUESTION');
+    await h.prisma.message.update({
+      where: { id: r.messageId },
+      data: { bodyHtmlSanitized: '<p>Hi</p><img data-lga-src="https://img.example/a.png">' },
+    });
+    const hidden = (await detail(member, r)).messages[0]!;
+    expect(hidden.hasHiddenImages).toBe(true);
+    expect(hidden.bodyHtml).not.toMatch(/\ssrc=/);
+    const shown = (await detail(member, r, '?images=1')).messages[0]!;
+    expect(shown.bodyHtml).toContain('src="https://img.example/a.png"');
+  });
+});
+
+describe('the booking link (MTG-01)', () => {
+  it('each person has their own next to the one of the workspace', async () => {
+    const put = (user: TestUser, url: string | null) =>
+      user.client.put(path('/booking-link'), { url });
+    const mine = await put(member, 'https://cal.example/member');
+    expect(mine.status, JSON.stringify(mine.body)).toBe(200);
+    expect(BookingLinksSchema.parse(mine.body).personal).toBe('https://cal.example/member');
+    const theirs = await owner.client.get(path('/booking-link'));
+    expect(BookingLinksSchema.parse(theirs.body)).toEqual({ personal: null, workspace: null });
+    for (const url of ['http://cal.example/x', 'javascript:alert(1)', 'https://u:p@cal.example/x'])
+      expect((await put(member, url)).status, url).toBe(400);
+    expect(BookingLinksSchema.parse((await put(member, null)).body).personal).toBeNull();
+    expect((await outsider.client.get(path('/booking-link'))).status).toBe(404);
+    expect((await put(outsider, null)).status).toBe(404);
+  });
+});
+
+describe('who may do what in the inbox', () => {
+  it('Read-only people read; nobody reaches a conversation of another workspace', async () => {
+    const r = await reply('INTERESTED');
+    expect((await detail(reader, r)).id).toBe(r.conversationId);
+    expect((await send(reader, r, 'Hi')).status).toBe(403);
+    expect((await suggest(reader, r)).status).toBe(403);
+    expect((await patch(reader, r, { isUnread: false })).status).toBe(403);
+
+    const at = `/conversations/${r.conversationId}`;
+    for (const workspace of [ws, outsiderWs]) {
+      const statuses = [
+        (await outsider.client.get(path(at, workspace))).status,
+        (await outsider.client.get(path(`${at}/suggestion`, workspace))).status,
+        (await send(outsider, r, 'Hi', idem(), workspace)).status,
+        (await suggest(outsider, r, { again: true }, workspace)).status,
+        (await patch(outsider, r, { isUnread: false }, workspace)).status,
+      ];
+      expect(statuses, workspace).toEqual([404, 404, 404, 404, 404]);
+    }
+    expect((await outsider.client.get(path('/conversations/unread-count'))).status).toBe(404);
+    expect(
+      (await outsider.client.get(path('/conversations/unread-count', outsiderWs))).body,
+    ).toEqual({ unread: 0 });
+    expect(
+      await h.prisma.conversationReply.count({ where: { answeredMessageId: r.messageId } }),
+    ).toBe(0);
   });
 });

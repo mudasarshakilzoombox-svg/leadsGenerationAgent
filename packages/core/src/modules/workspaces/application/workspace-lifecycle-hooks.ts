@@ -1,3 +1,5 @@
+import type { TenantTx } from '../../../tenancy/tenant-client.js';
+
 /**
  * Extension points for other modules when a workspace's lifecycle changes (ADR-0038). Phase 5
  * billing implements them: cancel the subscription at period end (PRD WS-07 AC2) and archive
@@ -14,6 +16,15 @@ export interface WorkspaceLifecycleHooks {
   /** Before any row is deleted. Throwing stops this purge run; the reconciler retries later. */
   beforePurge(workspaceId: string): Promise<void>;
 }
+
+/**
+ * What another module does when a member leaves or is removed (WS-04, ADR-0066), inside the same
+ * transaction. The inbox implements it: conversations and open tasks are unassigned.
+ */
+export interface MemberRemovalHook {
+  memberRemoved(tx: TenantTx, s: { workspaceId: string; removedUserId: string }): Promise<void>;
+}
+export const MEMBER_REMOVAL_HOOK = Symbol('MEMBER_REMOVAL_HOOK');
 
 export const WORKSPACE_LIFECYCLE_HOOKS = Symbol('WORKSPACE_LIFECYCLE_HOOKS');
 

@@ -24,6 +24,7 @@ import { AiSelftestProcessor } from '../processors/ai-selftest.processor.js';
 import { CampaignSchedulerProcessor } from '../processors/campaign-scheduler.processor.js';
 import { EmailSendProcessor } from '../processors/email-send.processor.js';
 import { InboxProcessor } from '../processors/inbox.processor.js';
+import { ReplySuggestProcessor } from '../processors/reply-suggest.processor.js';
 import { HeartbeatProcessor } from '../processors/heartbeat.processor.js';
 import { DiscoveryProcessor } from '../processors/discovery.processor.js';
 import { EnrichmentProcessor } from '../processors/enrichment.processor.js';
@@ -85,6 +86,7 @@ export class WorkerRuntime implements OnApplicationBootstrap, OnApplicationShutd
     private readonly scheduler: CampaignSchedulerProcessor,
     private readonly emailSend: EmailSendProcessor,
     private readonly inbox: InboxProcessor,
+    private readonly replySuggest: ReplySuggestProcessor,
     @InjectPinoLogger(WorkerRuntime.name) private readonly logger: PinoLogger,
   ) {}
 
@@ -197,6 +199,9 @@ export class WorkerRuntime implements OnApplicationBootstrap, OnApplicationShutd
         return;
       case JOB_NAMES.draftGenerate:
         await this.drafts.handle(job, envelope);
+        return;
+      case JOB_NAMES.replySuggest:
+        await this.replySuggest.handle(job, envelope);
         return;
       default:
         throw new UnrecoverableError(`Unknown job "${job.name}" on queue ${QUEUE_NAMES.ai}`);

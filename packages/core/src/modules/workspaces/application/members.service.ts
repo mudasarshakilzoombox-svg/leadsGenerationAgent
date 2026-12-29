@@ -1,10 +1,12 @@
-import { Injectable } from '@nestjs/common';
-import type { AssignableRole, MemberSummary, RoleKeyValue } from '@lga/contracts';
+import { Inject, Injectable } from '@nestjs/common';
+import type { AssignableRole, BookingLinks, MemberSummary, RoleKeyValue } from '@lga/contracts';
 import { PrismaService } from '../../../database/prisma.service.js';
 import { DomainError } from '../../../errors/domain-error.js';
 import type { WorkspaceAccess } from '../../../tenancy/workspace-access.service.js';
 import { AuditService, type RequestMeta } from '../../audit/index.js';
 import { MailboxOwnership } from '../../mailboxes/index.js';
+import { parseWorkspaceSettings } from '../../../tenancy/workspace-settings.js';
+import { MEMBER_REMOVAL_HOOK, type MemberRemovalHook } from './workspace-lifecycle-hooks.js';
 
 const memberSelect = {
   id: true,
@@ -46,6 +48,7 @@ export class MembersService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly mailboxes: MailboxOwnership,
+    @Inject(MEMBER_REMOVAL_HOOK) private readonly removal: MemberRemovalHook,
   ) {}
 
   async list(access: WorkspaceAccess): Promise<MemberSummary[]> {
@@ -68,6 +71,55 @@ export class MembersService {
       select: { userId: true, user: { select: { name: true, email: true } } },
     });
     return new Map(rows.map((r) => [r.userId, r.user.name ?? r.user.email]));
+  }
+
+  /** PRD MTG-01: the caller's own booking link and the workspace's, which is used without one. */
+  async bookingLinks(access: WorkspaceAccess): Promise<BookingLinks> {
+    const [member, workspace] = await Promise.all([
+      access.db.workspaceMember.findFirst({
+        where: { userId: access.userId },
+        select: { bookingUrl: true },
+      }),
+      this.prisma.workspace.findUnique({
+        where: { id: access.workspaceId },
+        select: { settings: true },
+      }),
+    ]);
+    return {
+      personal: member?.bookingUrl ?? null,
+      workspace: parseWorkspaceSettings(workspace?.settings).bookingUrl,
+    };
+  }
+
+  /** Everyone sets only their own link. */
+  async setBookingLink(
+    access: WorkspaceAccess,
+    url: string | null,
+    meta: RequestMeta,
+  ): Promise<BookingLinks> {
+    await access.db.$transaction(async (tx) => {
+      const member = await tx.workspaceMember.findFirst({
+        where: { userId: access.userId },
+        select: { id: true, bookingUrl: true },
+      });
+      if (!member) throw memberNotFound();
+      if (member.bookingUrl === url) return;
+      await tx.workspaceMember.update({ where: { id: member.id }, data: { bookingUrl: url } });
+      await this.audit.record(
+        {
+          action: 'member.booking_link_changed',
+          workspaceId: access.workspaceId,
+          actorUserId: access.userId,
+          targetType: 'workspace_member',
+          targetId: member.id,
+          // The link itself stays out of the audit trail.
+          metadata: { set: url !== null },
+        },
+        meta,
+        tx,
+      );
+    });
+    return this.bookingLinks(access);
   }
 
   async changeRole(
@@ -144,6 +196,10 @@ export class MembersService {
         newOwnerUserId: owner?.userId ?? null,
         actorUserId: access.userId,
         meta,
+      });
+      await this.removal.memberRemoved(tx, {
+        workspaceId: access.workspaceId,
+        removedUserId: member.userId,
       });
       await tx.workspaceMember.delete({ where: { id: memberId } });
       await this.audit.record(
