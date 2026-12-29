@@ -12,6 +12,7 @@ export * from './application/inbound/inbox-sync.service.js';
 export * from './application/mime-builder.js';
 export * from './application/outbound-source.js';
 export * from './application/outbound-sender.js';
+export * from './application/reply-events.js';
 export * from './application/send-reconcilers.js';
 export * from './infrastructure/fake-inbound.js';
 export * from './infrastructure/inbox-jobs.js';

@@ -15,7 +15,7 @@
 | `FAILED` | email-engine | Permanent send failure | `failed:{messageId}` |
 | `BOUNCED` | inbox (bounce parser) | Hard or soft DSN matched (`metadata.bounceType`) | `bounce:{messageId}:{dsnMessageId}` |
 | `REPLIED` | inbox | First human reply per enrollment | `reply:{enrollmentId}` |
-| `POSITIVE_REPLY` | inbox (after classification or override) | Category ∈ {INTERESTED, MEETING_REQUEST} (first per enrollment). Removed if overridden to a non-positive category | `positive:{enrollmentId}` |
+| `POSITIVE_REPLY` | inbox (after classification or override) | Category ∈ {INTERESTED, MEETING_REQUEST} (first per enrollment). Removed if overridden to a non-positive category | `positive_{enrollmentId}` (as built, ADR-0065; confidence ≥ 0.7) |
 | `UNSUBSCRIBED` | compliance | Unsubscribe applied | `unsub:{workspaceId}:{contactId}:{campaignId}` |
 | `MEETING_BOOKED` | meetings | Meeting created with status BOOKED | `meeting:{meetingId}` |
 | `OPENED`, `CLICKED` | (V1, when tracking enabled) | | `open:{messageId}` (first only), `click:{messageId}:{linkId}` |

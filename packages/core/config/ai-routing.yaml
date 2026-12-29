@@ -45,3 +45,7 @@ tasks:
   draft.generate:
     promptVersion: 1
     disabled: false
+  # Reply Classifier (INB-02, P4.1). Fast tier, free. Bump the version for any prompt change.
+  reply.classify:
+    promptVersion: 1
+    disabled: false

@@ -18,6 +18,8 @@ export type EnrollmentCandidate = {
   /** A verification is queued or running (the status will change soon). */
   verificationPending: boolean;
   leadStage: string | null;
+  /** They declined on a lead of any version of this ICP (INB-03, ADR-0065). */
+  notInterested: boolean;
   /** Result of `evaluateCountryPolicy`. */
   countryStatus: 'ALLOWED' | 'BLOCKED' | 'NEEDS_ATTESTATION';
   /** The contact has (or can get) a lead for the campaign's ICP. */
@@ -48,6 +50,7 @@ export function enrollmentSkipReason(
   if (c.emailStatus === 'UNVERIFIED' || c.verificationPending) return 'NOT_VERIFIED';
   if (!emailAcceptable(c.emailStatus, policy)) return 'EMAIL_NOT_VALID';
   if (c.leadStage === 'DISQUALIFIED') return 'DISQUALIFIED';
+  if (c.notInterested) return 'NOT_INTERESTED';
   if (c.countryStatus === 'BLOCKED') return 'COUNTRY_BLOCKED';
   if (c.countryStatus === 'NEEDS_ATTESTATION') return 'COUNTRY_NEEDS_ATTESTATION';
   if (!c.hasLead) return 'NO_LEAD';

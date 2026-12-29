@@ -245,6 +245,16 @@ async function seedPerson(local: string, name: string) {
       sentiment: 'POSITIVE',
       summary: `${name} Quintessa is interested`,
       extracted: { phone: '+1 555 0100', name: `${name} Quintessa` },
+      actions: [
+        {
+          type: 'LEAD_STAGE',
+          to: 'INTERESTED',
+          leads: [{ id: lead.id, from: 'CONTACTED' }],
+          at: new Date().toISOString(),
+          by: 'SYSTEM',
+          undoneAt: null,
+        },
+      ],
     },
   });
   await p.messageEvent.createMany({
@@ -616,6 +626,7 @@ describe('access request (CMP-04 AC2 access)', () => {
     expect(res.text).toContain('hunter');
     expect(res.text).toContain(`List ada`);
     expect(res.text).toContain('Call Adaline Quintessa');
+    expect(res.text).toContain('Adaline Quintessa is interested');
     expect((await audits('dsar.exported')).at(-1)?.metadata).toEqual({ contacts: 2, messages: 2 });
 
     const etagNow = (await owner.client.get(at(`/dsar-requests/${detail.id}`))).headers
@@ -718,6 +729,12 @@ describe('erasure (CMP-04 AC2 deletion, Gate 2 R2/R3)', () => {
         snippet: null,
       });
     }
+    // What the reply meant is gone too; only the category stays for the counts (ADR-0065).
+    const classification = await h.prisma.replyClassification.findFirstOrThrow({
+      where: { messageId: { in: person.messageIds } },
+    });
+    expect(classification).toMatchObject({ summary: null, actions: [] });
+    expect(JSON.stringify(classification.extracted ?? null)).not.toContain('Quintessa');
     const run = await h.prisma.aiRun.findUniqueOrThrow({ where: { id: person.runId } });
     expect(run.requestPayload).toBeNull();
     expect(run.responsePayload).toBeNull();

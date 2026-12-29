@@ -13,6 +13,7 @@ import {
   MAILBOX_STATUS_REASON_TEXT,
   type MailboxStatusReason,
   NotifyEmailArgsSchema,
+  REPLY_CATEGORY_LABELS,
 } from '@lga/contracts';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { APP_CONFIG } from '../../config/config.module.js';
@@ -71,7 +72,7 @@ export class NotificationDeliveryService {
   }
 
   async deliver(envelope: JobEnvelope): Promise<DeliveryOutcome> {
-    const { template, mailboxId, campaignId, leadRunId } = NotifyEmailArgsSchema.parse(
+    const { template, mailboxId, campaignId, leadRunId, taskId } = NotifyEmailArgsSchema.parse(
       envelope.args,
     );
     const outcome =
@@ -81,16 +82,22 @@ export class NotificationDeliveryService {
           ? await this.deliverVerificationToken(template, envelope.entity.id)
           : template === 'mailbox.attention'
             ? await this.deliverMailboxAttention(envelope.entity.id, mailboxId)
-            : template === 'workspace.standing_changed' || template === 'admin.workspace_flagged'
-              ? await this.deliverStandingNotice(template, envelope.entity.id, envelope.workspaceId)
-              : template.startsWith('campaign.')
-                ? await this.deliverCampaignNotice(
+            : template === 'reply.needs_response'
+              ? await this.deliverReplyNotice(envelope.entity.id, taskId)
+              : template === 'workspace.standing_changed' || template === 'admin.workspace_flagged'
+                ? await this.deliverStandingNotice(
                     template,
                     envelope.entity.id,
-                    campaignId,
-                    leadRunId,
+                    envelope.workspaceId,
                   )
-                : await this.deliverToUser(template, envelope.entity.id);
+                : template.startsWith('campaign.')
+                  ? await this.deliverCampaignNotice(
+                      template,
+                      envelope.entity.id,
+                      campaignId,
+                      leadRunId,
+                    )
+                  : await this.deliverToUser(template, envelope.entity.id);
     this.logger.info(
       { template, entityType: envelope.entity.type, entityId: envelope.entity.id, outcome },
       'System email processed',
@@ -161,6 +168,7 @@ export class NotificationDeliveryService {
       case 'campaign.lead_run_done':
       case 'campaign.lead_run_failed':
       case 'campaign.lead_refill_stopped':
+      case 'reply.needs_response':
       case 'workspace.standing_changed':
       case 'admin.workspace_flagged':
       case 'auth.email_change_verify':
@@ -277,6 +285,51 @@ export class NotificationDeliveryService {
       statusLabel: INBOX_STATUS_LABELS[mailbox.status],
       reasonText: (reason && MAILBOX_STATUS_REASON_TEXT[reason]) ?? null,
       link: this.link(`/${mailbox.workspace.slug}/integrations`),
+    });
+    return 'sent';
+  }
+
+  /**
+   * A reply that needs an answer (INB-03, ADR-0065). Skipped when the task was closed meanwhile or
+   * the recipient left the workspace. Names the category only: never the sender or their text.
+   */
+  private async deliverReplyNotice(
+    userId: string,
+    taskId: string | undefined,
+  ): Promise<DeliveryOutcome> {
+    if (!taskId) return 'skipped';
+    const task = await this.prisma.task.findUnique({
+      where: { id: taskId },
+      select: {
+        status: true,
+        workspaceId: true,
+        conversationId: true,
+        workspace: { select: { name: true, slug: true, deletedAt: true } },
+        message: {
+          select: {
+            classification: { select: { category: true, overriddenCategory: true } },
+          },
+        },
+      },
+    });
+    if (!task || task.status !== 'OPEN' || task.workspace.deletedAt) return 'skipped';
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        email: true,
+        name: true,
+        deletedAt: true,
+        memberships: { where: { workspaceId: task.workspaceId }, select: { id: true } },
+      },
+    });
+    if (!user || user.deletedAt || user.memberships.length === 0) return 'skipped';
+    const c = task.message.classification;
+    const category = c?.overriddenCategory ?? c?.category;
+    await this.send('reply.needs_response', user.email, {
+      name: user.name,
+      workspaceName: task.workspace.name,
+      ...(category ? { statusLabel: REPLY_CATEGORY_LABELS[category] } : {}),
+      link: this.link(`/${task.workspace.slug}/inbox?c=${task.conversationId}`),
     });
     return 'sent';
   }

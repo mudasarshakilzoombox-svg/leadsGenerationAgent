@@ -401,6 +401,11 @@ const STATUS_TONE: Record<string, 'success' | 'warning' | 'muted' | 'danger' | '
   SUPERSEDED: 'muted',
   WARN: 'warning',
   REJECTED: 'danger',
+  INTERESTED: 'success',
+  MEETING_REQUEST: 'success',
+  QUESTION: 'brand',
+  REFERRAL: 'brand',
+  UNSUBSCRIBE: 'warning',
 };
 
 const TONE_CLASS = {

@@ -8,6 +8,7 @@ import {
   CampaignItemSchema,
   type ConversationDetail,
   ConversationDetailSchema,
+  type ConversationFilter,
   type ConversationItem,
   ConversationItemSchema,
   type LaunchCheck,
@@ -60,6 +61,7 @@ import { OutOfCreditsBanner, useDraftSummary } from './campaign-launch';
 import { LeadRunCard } from './campaign-quick-start';
 import { EditCampaignLink } from './campaign-wizard';
 import { LeadRefillCard } from './lead-refill';
+import { NeedsReviewBadge, ReplyCard, ReplyCategoryBadge, RespondTaskBar } from './reply-card';
 
 type Initial<T> = { data: T[]; nextCursor: string | null };
 
@@ -492,7 +494,7 @@ function UpcomingSends({ campaign }: { campaign: CampaignDetail }) {
 
 // ------------------------------------------------------------------ inbox
 
-type InboxFilter = 'all' | 'unread' | 'interested';
+type InboxFilter = ConversationFilter;
 
 function ThreadPane({ id, onBack }: { id: string; onBack: () => void }) {
   const { base, membership } = useWorkspace();
@@ -522,8 +524,10 @@ function ThreadPane({ id, onBack }: { id: string; onBack: () => void }) {
             </p>
           )}
         </div>
-        {thread.data?.classification && (
-          <StatusBadge status={thread.data.classification.category} />
+        {thread.data?.needsReview ? (
+          <NeedsReviewBadge />
+        ) : (
+          thread.data?.category && <ReplyCategoryBadge category={thread.data.category} />
         )}
       </div>
       {thread.isPending ? (
@@ -544,33 +548,34 @@ function ThreadPane({ id, onBack }: { id: string; onBack: () => void }) {
 function Thread({ data }: { data: ConversationDetail }) {
   return (
     <>
-      {data.classification?.summary && (
-        <p className="mx-4 mt-4 rounded-md bg-brand-soft px-3 py-2 text-sm">
-          <Sparkles className="mr-1.5 inline size-3.5 text-brand" aria-hidden />
-          {data.classification.summary}
-          <span className="text-muted-foreground">
-            {' '}
-            · {Math.round(data.classification.confidence * 100)}% confidence
-          </span>
-        </p>
+      {data.respondTaskId && (
+        <RespondTaskBar conversationId={data.id} taskId={data.respondTaskId} />
       )}
       <ol className="flex-1 space-y-4 overflow-y-auto p-4">
         {data.messages.map((m) => (
-          <li
-            key={m.id}
-            className={cn(
-              'max-w-[85%] rounded-lg border p-3',
-              m.direction === 'OUTBOUND' ? 'ml-auto bg-muted/50' : 'bg-background',
+          <li key={m.id}>
+            <div
+              className={cn(
+                'max-w-[85%] rounded-lg border p-3',
+                m.direction === 'OUTBOUND' ? 'ml-auto bg-muted/50' : 'bg-background',
+              )}
+            >
+              <p className="mb-1 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                <span className="break-all">{m.fromEmail ?? 'Address removed'}</span>
+                <span>{formatDateTime(m.at)}</span>
+              </p>
+              {/* Plain text from an untrusted sender: rendered escaped, never as HTML. */}
+              <p className="text-sm break-words whitespace-pre-wrap">
+                {m.bodyText ?? '(no text content)'}
+              </p>
+            </div>
+            {m.classification && (
+              <ReplyCard
+                conversationId={data.id}
+                messageId={m.id}
+                classification={m.classification}
+              />
             )}
-          >
-            <p className="mb-1 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-              <span className="break-all">{m.fromEmail ?? 'Address removed'}</span>
-              <span>{formatDateTime(m.at)}</span>
-            </p>
-            {/* Plain text from an untrusted sender: rendered escaped, never as HTML. */}
-            <p className="text-sm break-words whitespace-pre-wrap">
-              {m.bodyText ?? '(no text content)'}
-            </p>
           </li>
         ))}
       </ol>
@@ -622,8 +627,10 @@ export function InboxView({ initial }: { initial: Initial<ConversationItem> }) {
             onChange={(v) => setFilter(v || 'all')}
             options={[
               { value: 'all', label: 'All' },
-              { value: 'unread', label: 'Unread' },
+              { value: 'needs_reply', label: 'Needs reply' },
+              { value: 'needs_review', label: 'Needs review' },
               { value: 'interested', label: 'Interested' },
+              { value: 'unread', label: 'Unread' },
             ]}
           />
           {query.isPending ? (
@@ -675,7 +682,11 @@ export function InboxView({ initial }: { initial: Initial<ConversationItem> }) {
                         <span className="min-w-0 truncate text-xs text-muted-foreground">
                           {c.snippet}
                         </span>
-                        {c.category && <StatusBadge status={c.category} />}
+                        {c.needsReview ? (
+                          <NeedsReviewBadge />
+                        ) : (
+                          c.category && <ReplyCategoryBadge category={c.category} />
+                        )}
                       </span>
                     </span>
                     {c.isUnread && (

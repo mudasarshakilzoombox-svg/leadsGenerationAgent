@@ -656,7 +656,10 @@ describe('outreach', () => {
     );
     expect(thread.messages.map((m) => m.direction)).toEqual(['OUTBOUND', 'INBOUND']);
     expect(thread.messages[1]!.bodyText).toBe('Sounds <b>good</b>'); // raw text; the UI escapes it
-    expect(thread.classification).toMatchObject({ category: 'INTERESTED', confidence: 0.9 });
+    expect(thread.messages[1]!.classification).toMatchObject({
+      category: 'INTERESTED',
+      confidence: 0.9,
+    });
   });
 
   it('splits meetings into upcoming and past', async () => {

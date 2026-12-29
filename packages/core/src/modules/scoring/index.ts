@@ -4,6 +4,7 @@
 // here or from the pure ./domain/index.ts.
 export * from './application/lead-score-cards.js';
 export * from './application/lead-scoring.service.js';
+export * from './application/lead-stage.writer.js';
 export * from './application/scoring.runner.js';
 export * from './application/scoring.triggers.js';
 export * from './application/scoring.reconciler.js';

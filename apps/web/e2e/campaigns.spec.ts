@@ -15,7 +15,8 @@ test.use({ storageState: OWNER_STATE });
 test.setTimeout(120_000);
 
 test('the new-campaign page works on every viewport', async ({ page }, testInfo) => {
-  await page.goto(`/${SEED.workspace}/campaigns/new`);
+  // The wizard; Quick start is the default tab (CAM-13).
+  await page.goto(`/${SEED.workspace}/campaigns/new?mode=step`);
   await expect(page.getByRole('heading', { level: 1, name: 'New campaign' })).toBeVisible();
   await expect(page.getByLabel('Campaign name')).toBeVisible();
   const hint = page.getByText(/works best on a larger screen/);
@@ -34,6 +35,8 @@ test('an Owner builds a draft campaign through the wizard and archives it', asyn
   await page.goto(`/${SEED.workspace}/campaigns`);
   await page.getByRole('main').getByRole('link', { name: 'New campaign' }).first().click();
   await expect(page.getByRole('heading', { level: 1, name: 'New campaign' })).toBeVisible();
+  await page.getByText('Step by step', { exact: true }).click();
+  await expect(page).toHaveURL(/mode=step/);
   await page.getByLabel('Campaign name').fill(name);
   await expect(page.getByRole('combobox', { name: 'ICP' })).not.toHaveText(/Choose an ICP/);
   await page.getByRole('button', { name: 'Create draft' }).click();

@@ -133,7 +133,7 @@ gantt
 
 | Area | Deliverables |
 |------|-------------|
-| Classification | INB-02 Reply Classifier prompt v1 + eval set (≥200 labeled replies, free of credits), INB-03 auto-actions |
+| Classification | INB-02 Reply Classifier prompt v1 + eval set (≥200 labeled replies, free of credits), INB-03 auto-actions. **Built (P4.1, ADR-0065, owner decisions 2026-12-29):** `reply.classify` v1 with 211 made-up replies (99.1% correct and 100% UNSUBSCRIBE recall on OpenAI), the opt-out rule without AI, the action gate, inbox tasks with one email per conversation, the lead stage "Not interested" that blocks re-enrollment, category changes with reversal, and the Needs reply and Needs review filters |
 | Unified inbox | INB-01, INB-04: thread list with category filters, sanitized thread view, composer via the mailbox, assignment, snooze, done, classification override |
 | Reply assistant | INB-05 suggested replies (1 credit), booking link inserted. Human sends |
 | Meetings | MTG-01 booking links (workspace + user), MTG-02 manual meeting logging, sequence stop on meeting |

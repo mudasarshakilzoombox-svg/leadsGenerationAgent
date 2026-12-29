@@ -35,6 +35,7 @@ import { sleep } from '@lga/shared';
 import type { PinoLogger } from 'nestjs-pino';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { WorkerModule } from '../../src/worker.module.js';
+import { whileQuiet } from './quiesce.js';
 
 const DAY = 86_400_000;
 const ALWAYS = { days: [1, 2, 3, 4, 5, 6, 7], start: '00:00', end: '23:59' };
@@ -306,17 +307,17 @@ describe('send engine worker', () => {
   });
 
   afterAll(async () => {
-    for (const q of [QUEUE_NAMES.emailSend, QUEUE_NAMES.notifications])
-      await app.get(QueueRegistry).get(q).drain(true);
-    for (const workspaceId of workspaces) {
-      // Messages and events hold NoAction links to recipients; remove them first.
-      await prisma.messageEvent.deleteMany({ where: { workspaceId } });
-      await prisma.message.deleteMany({ where: { workspaceId } });
-    }
-    await prisma.workspace.deleteMany({ where: { id: { in: workspaces } } });
-    await prisma.user.deleteMany({ where: { id: { in: users } } });
+    await whileQuiet(app, [QUEUE_NAMES.emailSend, QUEUE_NAMES.notifications], async () => {
+      for (const workspaceId of workspaces) {
+        // Messages and events hold NoAction links to recipients; remove them first.
+        await prisma.messageEvent.deleteMany({ where: { workspaceId } });
+        await prisma.message.deleteMany({ where: { workspaceId } });
+      }
+      await prisma.workspace.deleteMany({ where: { id: { in: workspaces } } });
+      await prisma.user.deleteMany({ where: { id: { in: users } } });
+    });
     await app.close();
-  });
+  }, 60_000);
 
   it('launch → tick → email.send → SENT, threaded follow-up, completion (SND-01..03)', async () => {
     const t = await tenant('full');

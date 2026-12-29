@@ -27,6 +27,7 @@ import {
   ScoringWorkerModule,
   MailboxesModule,
   SendingModule,
+  InboxModule,
   InboxSyncModule,
 } from '@lga/core';
 import { HealthServer } from './health/health-server.js';
@@ -77,6 +78,7 @@ export class WorkerModule {
         AdminModule.forRoot(),
         CampaignsWorkerModule.forRoot(),
         SendingModule.forRoot(),
+        InboxModule.forRoot(),
         InboxSyncModule.forRoot(),
         MaintenanceModule.forRoot(),
       ],

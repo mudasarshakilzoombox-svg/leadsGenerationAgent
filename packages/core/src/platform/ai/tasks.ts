@@ -89,6 +89,18 @@ export const AI_TASKS = {
     billedByCaller: true,
     untrustedInput: true,
   },
+  // Reply Classifier (INB-02, ADR-0065): always free, never blocked by credits or standing.
+  'reply.classify': {
+    key: 'reply.classify',
+    tier: 'fast',
+    maxInputTokens: 4_000,
+    maxOutputTokens: 300,
+    effort: 'low',
+    temperature: 0,
+    timeoutMs: 20_000,
+    creditsMilli: null,
+    untrustedInput: true,
+  },
 } as const satisfies Record<string, AiTaskSpec>;
 
 export type AiTaskKey = keyof typeof AI_TASKS;
@@ -136,5 +148,16 @@ export interface PromptModule<Vars, Out> {
   /** Deterministic output for the fake provider (tests, local dev, CI evals). */
   fakeOutput(vars: Vars): Out;
   /** Eval scorer for golden cases (`pnpm ai:eval`); `expected` is the case's golden answer. */
-  score(vars: Vars, output: Out, expected?: unknown): { pass: boolean; detail?: string };
+  score(
+    vars: Vars,
+    output: Out,
+    expected?: unknown,
+  ): {
+    pass: boolean;
+    detail?: string;
+    /** Classification tasks: the golden and the given label, for per-label metrics. */
+    label?: { expected: string; actual: string };
+  };
+  /** Classification tasks: the lowest recall per label a real-model eval may have (05 §11). */
+  minRecall?: Readonly<Record<string, number>>;
 }

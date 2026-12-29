@@ -165,6 +165,7 @@ describe('enrollment rules (CAM-02)', () => {
     emailStatus: 'VALID',
     verificationPending: false,
     leadStage: 'NEW',
+    notInterested: false,
     countryStatus: 'ALLOWED',
     hasLead: true,
     liveElsewhere: false,
@@ -193,6 +194,7 @@ describe('enrollment rules (CAM-02)', () => {
       expect(reason({ emailStatus: s })).toBe('EMAIL_NOT_VALID');
     }
     expect(reason({ leadStage: 'DISQUALIFIED' })).toBe('DISQUALIFIED');
+    expect(reason({ notInterested: true })).toBe('NOT_INTERESTED');
     expect(reason({ countryStatus: 'BLOCKED' })).toBe('COUNTRY_BLOCKED');
     expect(reason({ countryStatus: 'NEEDS_ATTESTATION' })).toBe('COUNTRY_NEEDS_ATTESTATION');
     expect(reason({ hasLead: false })).toBe('NO_LEAD');

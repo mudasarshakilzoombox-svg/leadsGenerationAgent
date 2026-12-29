@@ -56,4 +56,39 @@ export class InboxJobs {
       return 0;
     }
   }
+
+  /**
+   * `reply.classify` for stored inbound messages (INB-02, ADR-0065), after their transaction
+   * committed. The id `cls_{messageId}` makes a replay one job; the reconciler passes a bucket so
+   * a job that failed for good can run again. Never throws: the reconciler finds lost messages.
+   */
+  async enqueueClassify(
+    refs: readonly { workspaceId: string; messageId: string }[],
+    requestId: string,
+    bucket?: number,
+  ): Promise<number> {
+    if (refs.length === 0) return 0;
+    try {
+      await this.queues.get(QUEUE_NAMES.inbox).addBulk(
+        refs.map((r) => ({
+          name: JOB_NAMES.replyClassify,
+          data: createJobEnvelope({
+            workspaceId: r.workspaceId,
+            requestId,
+            actorUserId: null,
+            entity: { type: 'message', id: r.messageId },
+          }),
+          opts: {
+            jobId:
+              bucket === undefined ? jobId('cls', r.messageId) : jobId('cls', r.messageId, bucket),
+            ...OPTIONS,
+          },
+        })),
+      );
+      return refs.length;
+    } catch (error) {
+      this.logger.error({ err: error, messages: refs.length }, 'Reply classify enqueue failed');
+      return 0;
+    }
+  }
 }

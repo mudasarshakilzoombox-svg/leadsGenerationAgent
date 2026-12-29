@@ -73,6 +73,7 @@ export const MODEL_SCOPES = {
   Unsubscribe: 'tenant',
   DsarRequest: 'tenant',
   ReplyClassification: 'tenant',
+  Task: 'tenant',
   CalendarConnection: 'tenant',
   Meeting: 'tenant',
   WebhookEvent: 'system',

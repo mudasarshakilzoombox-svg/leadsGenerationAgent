@@ -185,6 +185,9 @@ export class DsarExportQueries {
           bodyText: true,
           sentAt: true,
           receivedAt: true,
+          classification: {
+            select: { category: true, overriddenCategory: true, summary: true },
+          },
         },
       }),
       db.emailVerification.findMany({
@@ -296,6 +299,13 @@ export class DsarExportQueries {
         body: m.bodyText,
         sentAt: iso(m.sentAt),
         receivedAt: iso(m.receivedAt),
+        // How we understood their reply (ADR-0065).
+        classification: m.classification
+          ? {
+              category: m.classification.overriddenCategory ?? m.classification.category,
+              summary: m.classification.summary,
+            }
+          : null,
       })),
       emailVerifications: verifications.map((v) => ({
         result: v.result,

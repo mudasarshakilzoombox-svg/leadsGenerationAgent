@@ -14,6 +14,7 @@ export * from './errors.js';
 export * from './health.js';
 export * from './icps.js';
 export * from './imports.js';
+export * from './inbox.js';
 export * from './integrations.js';
 export * from './jobs.js';
 export * from './lead-runs.js';
