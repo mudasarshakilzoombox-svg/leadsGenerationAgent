@@ -1,7 +1,7 @@
 // SendPolicy (07 §4.1, SP-01 to SP-13, ADR-0060): the deterministic last-mile checks that run in
 // the same process immediately before every outreach send, on state read fresh from PostgreSQL.
 // Pure. The first failing check wins; the order is the table's. An allowed send carries a brand
-// that only this function creates, so the OutboundSender cannot be handed a hand-made "allow".
+// that only this file creates, so the OutboundSender cannot be handed a hand-made "allow".
 
 export type SendCheckId =
   | 'SP-01'
@@ -118,7 +118,7 @@ export interface SendSnapshot {
 }
 
 declare const allowedBrand: unique symbol;
-/** Proof that SendPolicy passed for one send. Only `evaluateSendPolicy` makes one. */
+/** Proof that SendPolicy passed for one send. Only the functions of this file make one. */
 export interface AllowedSend {
   readonly [allowedBrand]: true;
   readonly evaluatedAt: Date;
@@ -218,6 +218,38 @@ export const SEND_CHECKS: readonly [SendCheckId, Check][] = [
     ({ approval: a }) => (!a.required || a.satisfied ? null : block('SP-13', 'APPROVAL_MISSING')),
   ],
 ];
+
+/**
+ * What a person's own reply in the inbox needs (07 §4.2, INB-04, ADR-0066): the workspace may
+ * send, no kill switch, the address is not suppressed and the mailbox is connected. Campaign
+ * rules (window, caps, allowance, drafts, footer) do not apply to a one-to-one answer.
+ */
+export interface ReplySnapshot {
+  now: Date;
+  workspace: SendSnapshot['workspace'];
+  killSwitches: SendSnapshot['killSwitches'];
+  suppressed: boolean;
+  mailboxConnected: boolean;
+}
+
+export const REPLY_CHECKS = ['SP-01', 'SP-02', 'SP-05', 'SP-10'] as const;
+
+export function evaluateReplyPolicy(snapshot: ReplySnapshot): SendPolicyResult {
+  // The campaign's own checks, on the parts they read; SP-10 without the cap and the window.
+  const facts = {
+    now: snapshot.now,
+    workspace: snapshot.workspace,
+    killSwitches: snapshot.killSwitches,
+    suppressed: snapshot.suppressed,
+    mailbox: { connected: snapshot.mailboxConnected, sentToday: 0, dailyCap: 1, inWindow: true },
+  } as SendSnapshot;
+  for (const [id, check] of SEND_CHECKS) {
+    if (!(REPLY_CHECKS as readonly string[]).includes(id)) continue;
+    const failed = check(facts);
+    if (failed) return { ok: false, block: failed };
+  }
+  return { ok: true, allowed: { evaluatedAt: snapshot.now } as AllowedSend };
+}
 
 export function evaluateSendPolicy(snapshot: SendSnapshot): SendPolicyResult {
   for (const [, check] of SEND_CHECKS) {

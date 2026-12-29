@@ -11,6 +11,8 @@ import {
   OUTBOUND_SOURCE,
   type OutboundRecord,
   type OutboundSource,
+  REPLY_SOURCE,
+  type ReplySource,
 } from './outbound-source.js';
 
 /** A bounce report for one of our sent messages, as parsed by inbox sync (P3.6). */
@@ -42,6 +44,8 @@ interface BouncedMessage {
   recipientId: string | null;
   stepId: string | null;
   draftId: string | null;
+  /** Set for a person's reply from the inbox (ADR-0066). */
+  replyId: string | null;
   contactId: string | null;
   conversationId: string;
   inboxConnectionId: string;
@@ -55,6 +59,7 @@ const messageSelect = {
   recipientId: true,
   stepId: true,
   draftId: true,
+  replyId: true,
   contactId: true,
   conversationId: true,
   inboxConnectionId: true,
@@ -69,12 +74,15 @@ const messageSelect = {
  * Hard: BOUNCED event, the address suppressed (HARD_BOUNCE), the contact INVALID, the lead
  * ended, and the campaign's bounce threshold checked. Soft: the step is sent once more a day
  * later; a second soft bounce for it stops the lead. Deterministic code only (15 §6).
+ * A bounced reply from the inbox suppresses the address in the same way, is shown as not
+ * delivered and is never sent again by itself; it writes no campaign event (ADR-0066).
  */
 @Injectable()
 export class BounceProcessor {
   constructor(
     private readonly prisma: PrismaService,
     @Inject(OUTBOUND_SOURCE) private readonly source: OutboundSource,
+    @Inject(REPLY_SOURCE) private readonly replies: ReplySource,
     private readonly suppression: SuppressionWriter,
     private readonly emailStatus: EmailStatusWriter,
     @InjectPinoLogger(BounceProcessor.name) private readonly logger: PinoLogger,
@@ -95,21 +103,23 @@ export class BounceProcessor {
       where: { id: message.id, workspaceId },
       data: { bounceType: 'HARD' },
     });
-    await tx.messageEvent.createMany({
-      data: [
-        {
-          ...this.eventBase(workspaceId, message, now),
-          type: 'BOUNCED',
-          dedupeKey: `bounce_${message.id}_hard`,
-          metadata: {
-            bounceType: 'HARD',
-            synchronous: detail.synchronous,
-            ...(detail.code ? { code: detail.code } : {}),
+    if (!message.replyId) {
+      await tx.messageEvent.createMany({
+        data: [
+          {
+            ...this.eventBase(workspaceId, message, now),
+            type: 'BOUNCED',
+            dedupeKey: `bounce_${message.id}_hard`,
+            metadata: {
+              bounceType: 'HARD',
+              synchronous: detail.synchronous,
+              ...(detail.code ? { code: detail.code } : {}),
+            },
           },
-        },
-      ],
-      skipDuplicates: true,
-    });
+        ],
+        skipDuplicates: true,
+      });
+    }
     const to = message.toEmails[0];
     if (to) {
       await this.suppression.addAddressInTx(tx, workspaceId, to, {
@@ -126,6 +136,10 @@ export class BounceProcessor {
           now,
         );
       }
+    }
+    if (message.replyId) {
+      await this.replies.onFailed(tx, this.replyRecord(workspaceId, message), 'BOUNCED');
+      return null;
     }
     const record = this.record(workspaceId, message);
     return record ? this.source.onBounce(tx, record, { kind: 'HARD' }, now) : null;
@@ -184,6 +198,14 @@ export class BounceProcessor {
     setAfter: (after: AfterCommit | null) => void,
   ): Promise<DsnOutcome> {
     if (message.status !== 'SENT') return 'IGNORED';
+    if (message.replyId) {
+      await tx.message.updateMany({
+        where: { id: message.id, workspaceId, status: 'SENT' },
+        data: { bounceType: 'SOFT' },
+      });
+      await this.replies.onFailed(tx, this.replyRecord(workspaceId, message), 'SOFT_BOUNCED');
+      return 'SOFT_FAILED';
+    }
     // A retry already happened for this step when an earlier attempt soft-bounced.
     const earlier =
       message.recipientId && message.stepId
@@ -241,6 +263,15 @@ export class BounceProcessor {
       inboxConnectionId: m.inboxConnectionId,
       contactId: m.contactId,
       occurredAt: now,
+    };
+  }
+
+  private replyRecord(workspaceId: string, m: BouncedMessage) {
+    return {
+      workspaceId,
+      messageId: m.id,
+      replyId: m.replyId!,
+      conversationId: m.conversationId,
     };
   }
 

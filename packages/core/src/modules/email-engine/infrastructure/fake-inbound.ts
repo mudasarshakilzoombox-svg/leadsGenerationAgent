@@ -129,16 +129,34 @@ export function buildFakeInbound(
     );
 
   switch (kind) {
-    case 'reply':
+    case 'reply': {
+      // Text and HTML like a real mail app, with a remote image ("Show images", 01-frontend §10).
+      const line = 'Thanks for reaching out. This sounds interesting, can we talk next week?';
+      const boundary = `alt-${randomUUID()}`;
       return body(
-        { Subject: `Re: ${subject}`, ...threaded },
+        {
+          Subject: `Re: ${subject}`,
+          ...threaded,
+          'Content-Type': `multipart/alternative; boundary="${boundary}"`,
+        },
         [
-          'Thanks for reaching out. This sounds interesting, can we talk next week?',
+          `--${boundary}`,
+          `Content-Type: ${plain}`,
+          '',
+          line,
           '',
           `On ${now.toUTCString()}, ${to} wrote:`,
           '> (quoted outreach email)',
+          '',
+          `--${boundary}`,
+          'Content-Type: text/html; charset=utf-8',
+          '',
+          `<p>${line}</p><p><img src="https://images.example/logo.gif" alt="Logo" width="40" height="40"></p>`,
+          '',
+          `--${boundary}--`,
         ].join(CRLF),
       );
+    }
     case 'ooo': {
       const back = new Date(now.getTime() + (opts.oooDays ?? 5) * DAY);
       return body(

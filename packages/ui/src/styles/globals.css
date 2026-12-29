@@ -171,3 +171,11 @@ html [data-sonner-toaster][data-sonner-theme='light'] {
   --success-text: hsl(140, 100%, 22%);
   --error-text: hsl(360, 100%, 38%);
 }
+
+/* Toast text: the library's own colours stay below 4.5:1 on their light backgrounds (WCAG AA). */
+[data-sonner-toaster][data-sonner-theme='light'][data-sonner-theme] {
+  --success-text: hsl(140 100% 21%);
+  --info-text: hsl(210 92% 34%);
+  --warning-text: hsl(31 92% 27%);
+  --error-text: hsl(360 100% 36%);
+}

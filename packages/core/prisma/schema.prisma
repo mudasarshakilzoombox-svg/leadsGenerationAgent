@@ -609,6 +609,25 @@ enum MessageDirection {
   @@map("message_direction")
 }
 
+/// A reply written by a person in the inbox (INB-04, ADR-0066).
+enum ReplyStatus {
+  QUEUED
+  SENT
+  FAILED
+  /// SendPolicy said no; `reason_code` says why.
+  BLOCKED
+
+  @@map("reply_status")
+}
+
+enum SuggestionStatus {
+  PENDING
+  READY
+  FAILED
+
+  @@map("suggestion_status")
+}
+
 enum MessageStatus {
   SENDING
   SENT
@@ -855,6 +874,7 @@ model User {
   milestones            UserMilestone[]
   assignedConversations Conversation[]
   assignedTasks         Task[]
+  writtenReplies        ConversationReply[]
   hostedMeetings        Meeting[]
   auditLogs             AuditLog[]
 
@@ -1063,6 +1083,8 @@ model Workspace {
   unsubscribes         Unsubscribe[]
   replyClassifications ReplyClassification[]
   tasks                Task[]
+  conversationReplies  ConversationReply[]
+  replySuggestions     ReplySuggestion[]
   calendarConnections  CalendarConnection[]
   meetings             Meeting[]
   webhookEvents        WebhookEvent[]
@@ -1085,6 +1107,8 @@ model WorkspaceMember {
   userId                  String   @map("user_id") @db.Uuid
   roleKey                 String   @map("role_key")
   notificationPreferences Json     @default("{}") @map("notification_preferences")
+  /// Personal booking link (MTG-01, ADR-0066): used before the workspace's own.
+  bookingUrl              String?  @map("booking_url")
   invitedByUserId         String?  @map("invited_by_user_id") @db.Uuid
   joinedAt                DateTime @default(now()) @map("joined_at") @db.Timestamptz(3)
   createdAt               DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
@@ -2475,11 +2499,13 @@ model Conversation {
   recipients CampaignRecipient[]
   meetings   Meeting[]
   tasks      Task[]
+  replies    ConversationReply[]
 
   @@unique([workspaceId, id])
   @@index([workspaceId, lastMessageAt(sort: Desc)])
   @@index([inboxConnectionId, providerThreadId])
   @@index([workspaceId, contactId])
+  @@index([workspaceId, assignedUserId, lastMessageAt(sort: Desc)])
   @@map("conversations")
 }
 
@@ -2491,6 +2517,10 @@ model Message {
   recipientId         String?          @map("recipient_id") @db.Uuid
   stepId              String?          @map("step_id") @db.Uuid
   draftId             String?          @map("draft_id") @db.Uuid
+  /// Set when a person answered from the inbox (ADR-0066); such messages have no recipient or step,
+  /// so they never count in a campaign. No FK: conversation_replies already references messages, and
+  /// a cycle would take both tables (and contacts, leads) out of the batched workspace purge.
+  replyId             String?          @map("reply_id") @db.Uuid
   contactId           String?          @map("contact_id") @db.Uuid
   direction           MessageDirection
   status              MessageStatus
@@ -2531,6 +2561,8 @@ model Message {
 
   events         MessageEvent[]
   classification ReplyClassification?
+  answers        ConversationReply[]  @relation("AnsweredMessage")
+  suggestions    ReplySuggestion[]
   unsubscribes   Unsubscribe[]
   tasks          Task[]
 
@@ -2538,7 +2570,10 @@ model Message {
   @@unique([workspaceId, inboxConnectionId, rfcMessageId])
   /// Exactly-once sending guard (ADR-0023).
   @@unique([recipientId, stepId], map: "messages_exactly_once_key", where: raw("direction = 'OUTBOUND' AND status <> 'FAILED'"))
+  /// The same guard for replies written in the inbox (ADR-0066).
+  @@unique([replyId], map: "messages_reply_once_key", where: raw("direction = 'OUTBOUND' AND status <> 'FAILED'"))
   @@index([workspaceId, conversationId, createdAt])
+  @@index([workspaceId, replyId])
   @@index([updatedAt], map: "messages_sending_idx", where: raw("status = 'SENDING'"))
   /// Sends per mailbox per day for the scheduler's caps (ADR-0060).
   @@index([inboxConnectionId, createdAt], map: "messages_outbound_mailbox_day_idx", where: raw("direction = 'OUTBOUND'"))
@@ -2769,6 +2804,68 @@ model Task {
   @@index([workspaceId, messageId])
   @@index([notifyRequestedAt], map: "tasks_notify_pending_idx", where: raw("notify_requested_at IS NOT NULL"))
   @@map("tasks")
+}
+
+/// A reply a person wrote in the inbox (INB-04, ADR-0066). Sent once by the OutboundSender, from the
+/// conversation's own mailbox. The sent copy is a `messages` row.
+model ConversationReply {
+  id                String      @id @default(uuid(7)) @db.Uuid
+  workspaceId       String      @map("workspace_id") @db.Uuid
+  conversationId    String      @map("conversation_id") @db.Uuid
+  /// The inbound message it answers: its sender is the recipient.
+  answeredMessageId String      @map("answered_message_id") @db.Uuid
+  authorUserId      String?     @map("author_user_id") @db.Uuid
+  /// NULL once redacted by an erasure (ADR-0059).
+  bodyText          String?     @map("body_text")
+  status            ReplyStatus @default(QUEUED)
+  /// Why it was blocked or failed (a stable code, never provider text).
+  reasonCode        String?     @map("reason_code")
+  /// The request's Idempotency-Key: a retried request never sends twice.
+  idempotencyKey    String      @map("idempotency_key")
+  sentAt            DateTime?   @map("sent_at") @db.Timestamptz(3)
+  createdAt         DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  workspace       Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  conversation    Conversation @relation(fields: [workspaceId, conversationId], references: [workspaceId, id], onDelete: Cascade)
+  answeredMessage Message      @relation("AnsweredMessage", fields: [workspaceId, answeredMessageId], references: [workspaceId, id], onDelete: Cascade)
+  author          User?        @relation(fields: [authorUserId], references: [id], onDelete: SetNull)
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, idempotencyKey])
+  @@index([workspaceId, conversationId, createdAt])
+  @@index([workspaceId, answeredMessageId])
+  @@index([updatedAt], map: "conversation_replies_queued_idx", where: raw("status = 'QUEUED'"))
+  @@map("conversation_replies")
+}
+
+/// An AI-suggested answer to one inbound message (INB-05, ADR-0066): 1 credit when it is usable.
+/// Only a person can send it.
+model ReplySuggestion {
+  id                  String           @id @default(uuid(7)) @db.Uuid
+  workspaceId         String           @map("workspace_id") @db.Uuid
+  messageId           String           @map("message_id") @db.Uuid
+  version             Int              @default(1)
+  status              SuggestionStatus @default(PENDING)
+  bodyText            String?          @map("body_text")
+  /// The user's wish for this version (AIC-PRE-12, at most 500 characters).
+  instructions        String?
+  failureCode         String?          @map("failure_code")
+  requestedByUserId   String?          @map("requested_by_user_id") @db.Uuid
+  creditReservationId String?          @map("credit_reservation_id") @db.Uuid
+  aiRunId             String?          @map("ai_run_id") @db.Uuid
+  createdAt           DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  message   Message   @relation(fields: [workspaceId, messageId], references: [workspaceId, id], onDelete: Cascade)
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, messageId, version])
+  /// One at a time per message.
+  @@unique([messageId], map: "reply_suggestions_one_pending_key", where: raw("status = 'PENDING'"))
+  @@index([updatedAt], map: "reply_suggestions_pending_idx", where: raw("status = 'PENDING'"))
+  @@map("reply_suggestions")
 }
 
 // ---------------------------------------------------------------------------

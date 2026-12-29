@@ -108,4 +108,18 @@ describe('MimeBuilder (07 §4.2)', () => {
     expect(sanitizeDisplayName('  ')).toBeNull();
     expect(sanitizeDisplayName(null)).toBeNull();
   });
+
+  it('sends a one-to-one reply without footer or List-Unsubscribe, still threaded (INB-04)', async () => {
+    const raw = await build({
+      footer: null,
+      inReplyTo: '<them-2@prospect.example>',
+      references: ['<019b.first@acme.example>', '<them-2@prospect.example>'],
+    });
+    const h = headers(raw);
+    expect(h).not.toMatch(/List-Unsubscribe/i);
+    expect(h).toContain('In-Reply-To: <them-2@prospect.example>');
+    expect(h).toContain('References: <019b.first@acme.example> <them-2@prospect.example>');
+    expect(raw).not.toMatch(/unsubscribe|High Street/i);
+    expect(composeText({ bodyText: 'Hi', signatureText: 'Ana', footer: null })).not.toContain('--');
+  });
 });

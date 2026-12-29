@@ -80,6 +80,32 @@ export const DEFAULT_SEND_WINDOW: SendWindow = {
  * Typed view of `workspaces.settings`. Unknown keys are kept for forward compatibility, and a
  * malformed field falls back to its safe default instead of failing the whole read.
  */
+/**
+ * A booking link (PRD MTG-01, ADR-0066): inserted into replies as text, never fetched by us. https
+ * only, a real host name, no user info.
+ */
+export const BookingUrlSchema = z
+  .string()
+  .trim()
+  .max(2048)
+  .refine(
+    (v) => {
+      try {
+        const url = new URL(v);
+        return (
+          url.protocol === 'https:' &&
+          !url.username &&
+          !url.password &&
+          /^(?=.{4,253}$)[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/i.test(url.hostname) &&
+          !/[\s<>"']/.test(v)
+        );
+      } catch {
+        return false;
+      }
+    },
+    { message: 'Use a full https:// link, for example https://cal.com/your-name.' },
+  );
+
 export const WorkspaceSettingsSchema = z.looseObject({
   /** PRD WS-06 AC2: Members need approval to launch. Defaults to ON. */
   launchRequiresApproval: z.boolean().default(true).catch(true),
@@ -100,6 +126,8 @@ export const WorkspaceSettingsSchema = z.looseObject({
    * malformed value falls back to "no overrides", which is the stricter default.
    */
   countryPolicyOverrides: CountryPolicyOverridesSchema.default({}).catch({}),
+  /** PRD MTG-01: used in replies when the person answering has no booking link of their own. */
+  bookingUrl: BookingUrlSchema.nullable().default(null).catch(null),
   /** SECURITY §10.2: workspace attestations (CA/AU implied consent, warning countries). */
   complianceAttestations: ComplianceAttestationsSchema.default({}).catch({}),
 });
@@ -120,6 +148,7 @@ export const UpdateWorkspaceRequestSchema = z
     launchRequiresApproval: z.boolean().optional(),
     autoVerify: z.boolean().optional(),
     autoResearch: z.boolean().optional(),
+    bookingUrl: BookingUrlSchema.nullable().optional(),
   })
   .refine((b) => Object.values(b).some((v) => v !== undefined), {
     message: 'Nothing to update.',
@@ -150,6 +179,8 @@ export const WorkspaceDetailSchema = WorkspaceSummarySchema.extend({
   autoVerify: z.boolean(),
   /** PRD ENR-04 AC1: A and B tier companies get homepage facts automatically (2 credits each). */
   autoResearch: z.boolean(),
+  /** PRD MTG-01: the workspace's booking link, for people without their own. */
+  bookingUrl: z.string().nullable(),
   launchReadiness: LaunchReadinessSchema,
   rowVersion: z.number().int().min(1),
   deletionRequestedAt: z.iso.datetime().nullable(),

@@ -74,6 +74,8 @@ export const MODEL_SCOPES = {
   DsarRequest: 'tenant',
   ReplyClassification: 'tenant',
   Task: 'tenant',
+  ConversationReply: 'tenant',
+  ReplySuggestion: 'tenant',
   CalendarConnection: 'tenant',
   Meeting: 'tenant',
   WebhookEvent: 'system',

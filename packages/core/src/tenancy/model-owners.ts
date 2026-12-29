@@ -69,6 +69,8 @@ export const MODEL_OWNERS = {
   DsarRequest: ['compliance'],
   ReplyClassification: ['inbox'],
   Task: ['inbox'],
+  ConversationReply: ['inbox'],
+  ReplySuggestion: ['inbox'],
   CalendarConnection: ['meetings'],
   Meeting: ['meetings'],
   WebhookEvent: ['integrations'],

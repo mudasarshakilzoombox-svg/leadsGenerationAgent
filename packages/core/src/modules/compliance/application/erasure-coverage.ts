@@ -87,6 +87,9 @@ export const ERASURE_COVERAGE = {
   ReplyClassification: 'redacted',
   // Ids, type and status only: a task has no text.
   Task: 'none',
+  // Text written to or about the person (ADR-0066).
+  ConversationReply: 'redacted',
+  ReplySuggestion: 'redacted',
   CalendarConnection: 'none',
   Meeting: 'redacted',
   // Inbound provider payloads; purged after 30 days (SECURITY retention, Gate 2 R6).

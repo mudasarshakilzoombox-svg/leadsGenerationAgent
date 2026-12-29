@@ -52,6 +52,7 @@ export function toWorkspaceDetail(row: DetailRow, roleKey: string): WorkspaceDet
     launchRequiresApproval: settings.launchRequiresApproval,
     autoVerify: settings.autoVerify,
     autoResearch: settings.autoResearch,
+    bookingUrl: settings.bookingUrl,
     launchReadiness: launchReadiness(row),
     rowVersion: row.rowVersion,
     deletionRequestedAt: row.deletionRequestedAt?.toISOString() ?? null,
@@ -127,6 +128,7 @@ export class WorkspaceSettingsService {
       }
       if (input.autoVerify !== undefined) settings.autoVerify = input.autoVerify;
       if (input.autoResearch !== undefined) settings.autoResearch = input.autoResearch;
+      if (input.bookingUrl !== undefined) settings.bookingUrl = input.bookingUrl;
 
       const { count } = await tx.workspace.updateMany({
         where: { id: access.workspaceId, rowVersion: expectedVersion, deletedAt: null },

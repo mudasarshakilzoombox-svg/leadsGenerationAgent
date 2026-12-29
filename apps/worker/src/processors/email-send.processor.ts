@@ -11,12 +11,23 @@ const ArgsSchema = z.object({ stepId: z.uuid() });
  * provider send → finish through the OutboundSender. Safe to replay: the claim is exactly-once
  * in PostgreSQL. A failed attempt retries only what failed before the provider call; a lost job
  * is rescheduled by `email-send-orphans`.
+ * `email.reply` is the same for one reply written in the inbox (INB-04, ADR-0066).
  */
 @Injectable()
 export class EmailSendProcessor {
   constructor(private readonly sender: OutboundSender) {}
 
   async handle(job: Job, envelope: JobEnvelope): Promise<unknown> {
+    if (job.name === JOB_NAMES.emailReply) {
+      if (envelope.entity.type !== 'conversation_reply' || !envelope.workspaceId) {
+        throw new UnrecoverableError('email.reply needs a workspace and a conversation_reply');
+      }
+      const outcome = await this.sender.sendReply({
+        workspaceId: envelope.workspaceId,
+        replyId: envelope.entity.id,
+      });
+      return { outcome };
+    }
     if (job.name !== JOB_NAMES.emailSend) {
       throw new UnrecoverableError(`Unknown job "${job.name}" on the email-send queue`);
     }

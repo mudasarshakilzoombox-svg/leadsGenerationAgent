@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma/client.js';
+import { clearAiRunPayloads } from '../../../platform/ai/ai-run-redaction.js';
 import type { TenantTx } from '../../../tenancy/tenant-client.js';
 import type { ErasureCounts, ErasureParticipant, ErasureSubject } from './erasure.js';
 
@@ -24,6 +25,8 @@ export class OutreachHistoryErasure implements ErasureParticipant {
     'MessageEvent',
     'Meeting',
     'ReplyClassification',
+    'ConversationReply',
+    'ReplySuggestion',
   ];
 
   async erase(tx: TenantTx, s: ErasureSubject): Promise<ErasureCounts> {
@@ -99,6 +102,45 @@ export class OutreachHistoryErasure implements ErasureParticipant {
         data: { summary: null, extracted: {}, actions: [] },
       }));
     }
+    // Answers written in the inbox and suggested ones (ADR-0066). One still waiting is not sent:
+    // its claim locks the row, so it sees the status set here.
+    let replies = 0;
+    let suggestions = 0;
+    if (messageIds.length) {
+      const replyWhere = { workspaceId, answeredMessageId: { in: messageIds } };
+      // ownership-exempt: the redaction of the whole history stays in one participant (ADR-0059)
+      await tx.conversationReply.updateMany({
+        where: { ...replyWhere, status: 'QUEUED' },
+        data: { status: 'FAILED', reasonCode: 'SEND_FAILED' },
+      });
+      // ownership-exempt: as above
+      ({ count: replies } = await tx.conversationReply.updateMany({
+        where: replyWhere,
+        data: { bodyText: null },
+      }));
+      const suggested = await tx.replySuggestion.findMany({
+        where: { workspaceId, messageId: { in: messageIds } },
+        select: { id: true, aiRunId: true },
+      });
+      if (suggested.length) {
+        const ids = suggested.map((r) => r.id);
+        // ownership-exempt: as above
+        await tx.replySuggestion.updateMany({
+          where: { workspaceId, id: { in: ids }, status: 'PENDING' },
+          data: { status: 'FAILED', failureCode: 'NOT_USABLE' },
+        });
+        // ownership-exempt: as above
+        ({ count: suggestions } = await tx.replySuggestion.updateMany({
+          where: { workspaceId, id: { in: ids } },
+          data: { bodyText: null, instructions: null },
+        }));
+        await clearAiRunPayloads(tx, workspaceId, {
+          runIds: suggested.flatMap((r) => (r.aiRunId ? [r.aiRunId] : [])),
+          entityType: 'reply_suggestion',
+          entityIds: ids,
+        });
+      }
+    }
     const conversationWhere: Prisma.ConversationWhereInput = {
       workspaceId,
       OR: [
@@ -145,6 +187,8 @@ export class OutreachHistoryErasure implements ErasureParticipant {
       messageEventsRedacted: events,
       meetingsRedacted: meetings,
       replyClassificationsRedacted: classifications,
+      inboxRepliesRedacted: replies,
+      replySuggestionsRedacted: suggestions,
     };
   }
 }

@@ -3,8 +3,8 @@ import type { SendBlock, SendFailureClass, SendSnapshot } from '../domain/index.
 
 // The OutboundSource port (ADR-0060). The OutboundSender is generic: it loads the safety-critical
 // state itself (workspace, kill switches, suppression, mailbox, allowance) and asks the source
-// only for what depends on where the message comes from (a campaign step today; an inbox reply in
-// Phase 4), plus what to do after a block, a send or a failure. A source can never skip a check.
+// only for what depends on where the message comes from (a campaign step; an inbox reply through
+// ReplySource below), plus what to do after a block, a send or a failure. A source can never skip a check.
 
 /** Token for the one registered source (campaigns), provided in modules.ts. */
 export const OUTBOUND_SOURCE = Symbol('OUTBOUND_SOURCE');
@@ -101,4 +101,45 @@ export interface OutboundSource {
     failure: OutboundFailure,
     now: Date,
   ): Promise<void>;
+}
+
+// --- Replies written by a person in the inbox (INB-04, ADR-0066) ---------------------------------
+
+/** Token for the inbox module's implementation, provided in modules.ts. */
+export const REPLY_SOURCE = Symbol('REPLY_SOURCE');
+
+/** One reply. Ids only; also the `email.reply` job's content. */
+export interface ReplyRef {
+  workspaceId: string;
+  replyId: string;
+}
+
+export interface ReplyPlan extends ReplyRef {
+  conversationId: string;
+  contactId: string | null;
+  /** The conversation's own mailbox: a reply never leaves from another address. */
+  mailboxId: string;
+  /** The sender of the answered message (never logged). */
+  to: string;
+  /** The lead's own address, when it differs from `to`: it must not be suppressed either. */
+  contactEmail: string | null;
+  subject: string;
+  bodyText: string;
+  inReplyTo: string;
+  references: string[];
+  providerThreadId: string | null;
+}
+
+export interface ReplyRecord extends ReplyRef {
+  messageId: string;
+  conversationId: string;
+}
+
+export interface ReplySource {
+  /** Locks the reply (`FOR UPDATE`) and returns it, or null when it is no longer waiting. */
+  load(tx: TenantTx, ref: ReplyRef, now: Date): Promise<ReplyPlan | null>;
+  onBlocked(tx: TenantTx, plan: ReplyPlan, block: SendBlock): Promise<void>;
+  onSent(tx: TenantTx, record: ReplyRecord, sentAt: Date): Promise<void>;
+  /** It did not leave, or bounced (then `code` is `BOUNCED` or `SOFT_BOUNCED`). Never resent. */
+  onFailed(tx: TenantTx, record: ReplyRecord, code: string): Promise<void>;
 }

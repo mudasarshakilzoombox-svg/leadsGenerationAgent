@@ -36,6 +36,7 @@ import { AiSelftestProcessor } from './processors/ai-selftest.processor.js';
 import { CampaignSchedulerProcessor } from './processors/campaign-scheduler.processor.js';
 import { EmailSendProcessor } from './processors/email-send.processor.js';
 import { InboxProcessor } from './processors/inbox.processor.js';
+import { ReplySuggestProcessor } from './processors/reply-suggest.processor.js';
 import { HeartbeatProcessor } from './processors/heartbeat.processor.js';
 import { MaintenanceProcessor } from './processors/maintenance.processor.js';
 import { DiscoveryProcessor } from './processors/discovery.processor.js';
@@ -96,6 +97,7 @@ export class WorkerModule {
         CampaignSchedulerProcessor,
         EmailSendProcessor,
         InboxProcessor,
+        ReplySuggestProcessor,
         WorkerRuntime,
         WorkerHealthService,
         ...(options.healthServer === false ? [] : [HealthServer]),

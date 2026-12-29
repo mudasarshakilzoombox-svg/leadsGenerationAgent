@@ -175,6 +175,8 @@ payload = { v:1, w: workspaceId, c: contactId, m: campaignId, t: issuedAtEpochSe
 
 Inbox replies use the same `MimeBuilder` and a reduced `SendPolicy` (SP-01, SP-02, SP-05, SP-09 footer not required for 1:1 replies, mailbox connected). They require `inbox.reply` permission, are threaded, and are **always** user-initiated (an AI suggestion is never auto-sent, see doc 15 AIC-ACT).
 
+**As built (P4.2, ADR-0066):** `OutboundSender.sendReply` shares the claim, delivery and stuck-send code with campaign emails and reads the reply through the `REPLY_SOURCE` port. `evaluateReplyPolicy` runs SP-01, SP-02 (including `OUTREACH_SENDING`), SP-05 for the recipient and the contact, and the connected part of SP-10. No footer and no `List-Unsubscribe`; signature and threading headers stay. A reply counts in the mailbox's daily total but is never blocked by the cap, and writes no campaign `SENT` event. `messages_reply_once_key` allows one live message per reply; a hard bounce suppresses the address.
+
 ## 7. Inbound pipeline
 
 ```mermaid

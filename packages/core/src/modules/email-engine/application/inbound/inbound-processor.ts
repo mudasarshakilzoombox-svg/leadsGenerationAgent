@@ -191,6 +191,8 @@ export class InboundProcessor {
         data: {
           lastInboundAt: receivedAt,
           ...(kind === 'BOUNCE' ? {} : { isUnread: true }),
+          // A person wrote: done, snoozed and "waiting for them" are over (INB-04, ADR-0066).
+          ...(kind === 'REPLY' ? { status: 'OPEN' as const, snoozedUntil: null } : {}),
           ...(item.providerThreadId ? { providerThreadId: item.providerThreadId } : {}),
         },
       });

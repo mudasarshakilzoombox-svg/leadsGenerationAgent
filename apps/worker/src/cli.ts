@@ -25,13 +25,18 @@ import {
 } from '@lga/contracts';
 import {
   AdminModule,
+  AiModule,
   AppConfigModule,
+  BusinessProfileModule,
   ComplianceModule,
   DatabaseModule,
+  DomainEventsModule,
   ErasureReapplyService,
   FAKE_INBOUND_KINDS,
   type FakeInboundKind,
   FakeInboundInjector,
+  IcpModule,
+  IntegrationsModule,
   KillSwitchAdmin,
   loadWorkerEnv,
   LoggingModule,
@@ -71,8 +76,9 @@ Commands:
       SMTP/IMAP mailbox; the next inbox sync (within about 3 minutes) processes it.
 `;
 
+/** Exported for the test that starts it: a missing import would disable every operator command. */
 @Module({})
-class CliModule {
+export class CliModule {
   static forRoot(env: WorkerEnv): DynamicModule {
     return {
       module: CliModule,
@@ -83,6 +89,11 @@ class CliModule {
         RedisModule.forRoot(),
         QueueModule.forRoot(),
         PlatformServicesModule.forRoot(),
+        DomainEventsModule.forRoot(),
+        AiModule.forRoot(),
+        BusinessProfileModule.forRoot(),
+        IntegrationsModule.forRoot(),
+        IcpModule.forRoot(),
         ProspectingModule.forRoot(),
         ComplianceModule.forRoot(),
         AdminModule.forRoot(),

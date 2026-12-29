@@ -345,7 +345,8 @@ describe('send engine worker', () => {
         },
         (m) => m.some((x) => x.status === 'SENT'),
       );
-      expect(sent).toHaveLength(1);
+      // Step 2 has no delay: waiting for one lead may already have sent it for the other.
+      expect(sent.filter((m) => m.stepId === t.stepIds[0])).toHaveLength(1);
       expect(sent[0]).toMatchObject({
         status: 'SENT',
         deliveryUnconfirmed: false,
@@ -700,6 +701,7 @@ describe('send engine worker', () => {
     // The same collaborators as the running app; only the env differs.
     const deps = sender as unknown as Record<
       | 'source'
+      | 'replies'
       | 'mailboxes'
       | 'mime'
       | 'allowance'
@@ -712,6 +714,7 @@ describe('send engine worker', () => {
     const offSender = new OutboundSender(
       prisma,
       deps.source,
+      deps.replies,
       deps.mailboxes,
       deps.mime,
       deps.allowance,

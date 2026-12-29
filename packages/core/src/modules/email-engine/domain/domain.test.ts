@@ -3,9 +3,12 @@ import {
   classifyDsnStatus,
   classifySendFailure,
   decideStuckSend,
+  evaluateReplyPolicy,
   evaluateSendPolicy,
   lgaRef,
   outboundMessageId,
+  REPLY_CHECKS,
+  type ReplySnapshot,
   SEND_CHECKS,
   type SendSnapshot,
   senderDomain,
@@ -349,5 +352,39 @@ describe('classifyDsnStatus (SND-06)', () => {
   it('never suppresses on an unparseable status', () => {
     expect(classifyDsnStatus(null, 'failed')).toBe('SOFT');
     expect(classifyDsnStatus('550 5.1.1 user unknown', 'failed')).toBe('SOFT');
+  });
+});
+
+describe("the policy of a person's own reply (07 §4.2, INB-04, ADR-0066)", () => {
+  const reply = (over: Partial<ReplySnapshot> = {}) =>
+    evaluateReplyPolicy({
+      now: NOW,
+      workspace: snapshot().workspace,
+      killSwitches: { global: false, workspace: false, mailbox: false },
+      suppressed: false,
+      mailboxConnected: true,
+      ...over,
+    });
+  const off = { global: false, workspace: false, mailbox: false };
+  const ws = snapshot().workspace;
+
+  it('checks SP-01, SP-02, SP-05 and the connected part of SP-10, nothing of a campaign', () => {
+    expect(REPLY_CHECKS).toEqual(['SP-01', 'SP-02', 'SP-05', 'SP-10']);
+    const r = reply();
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.allowed.evaluatedAt).toBe(NOW);
+  });
+
+  it.each<[string, Partial<ReplySnapshot>, string, string]>([
+    ['suspended', { workspace: { ...ws, standing: 'SUSPENDED' } }, 'SP-01', 'WORKSPACE_BLOCKED'],
+    ['read-only', { workspace: { ...ws, status: 'READ_ONLY' } }, 'SP-01', 'WORKSPACE_BLOCKED'],
+    ['switched off', { killSwitches: { ...off, global: true } }, 'SP-02', 'KILL_SWITCH'],
+    ['workspace switch', { killSwitches: { ...off, workspace: true } }, 'SP-02', 'KILL_SWITCH'],
+    ['mailbox switch', { killSwitches: { ...off, mailbox: true } }, 'SP-02', 'KILL_SWITCH'],
+    ['suppressed', { suppressed: true }, 'SP-05', 'SUPPRESSED'],
+    ['disconnected', { mailboxConnected: false }, 'SP-10', 'MAILBOX_CAPACITY'],
+  ])('blocks: %s', (_name, over, check, reason) => {
+    const r = reply(over);
+    expect(r).toMatchObject({ ok: false, block: { check, reason } });
   });
 });

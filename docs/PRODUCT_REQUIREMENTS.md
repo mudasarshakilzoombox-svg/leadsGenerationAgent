@@ -591,10 +591,12 @@ Acceptance criteria (AC) are written to be testable. "User" means any role allow
 - AC1: A list view with tabs or filters by category (default "Needs attention" = Interested, Meeting request, Question, Needs review), mailbox, campaign, business profile, assignee and read state.
 - AC2: The thread view shows the full conversation with safe rendering (no scripts, remote images blocked until "Show images").
 - AC3: The user can reply from the original mailbox, assign the thread to a teammate, mark it done or snooze it.
+- As built (P4.2, ADR-0066): replies follow the global sending switch (owner decision 2026-12-29); while it is off, the composer is closed and says why.
 
 **INB-05 Suggested replies** (MVP)
 - AC1: For Interested, Meeting request and Question replies, an AI-suggested response is drafted, including the booking link if set. It costs 1 credit and is generated when the thread is opened.
 - AC2: Suggested replies are **never sent automatically**. The user edits and sends.
+- As built (P4.2, ADR-0066): opening the thread writes one suggestion per reply; "Write another" costs 1 more credit. No usable text means no charge.
 
 **INB-06 Referral handling** (V1)
 - AC1: For "Referral" replies, the referred person's name and email are extracted. The user can create a new contact (lawful-basis prompt) and add them to a campaign.
@@ -603,6 +605,7 @@ Acceptance criteria (AC) are written to be testable. "User" means any role allow
 
 **MTG-01 Booking link** (MVP)
 - AC1: Owners, Admins and each user can set a booking link (Cal.com, Calendly or any URL). It is used in suggested replies and the `{{booking_link}}` variable.
+- As built (P4.2, ADR-0066): the workspace link and a personal link (used first) in suggested replies. The `{{booking_link}}` variable comes later.
 
 **MTG-02 Log meeting manually** (MVP)
 - AC1: From a thread or lead, the user can record a meeting (date, time, timezone, notes). The lead becomes "Meeting booked" and its sequence stops.

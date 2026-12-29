@@ -63,6 +63,8 @@ export class WorkspaceStandingFlagReconciler implements Reconciler {
         FROM messages m
         JOIN workspaces w ON w.id = m.workspace_id
         WHERE m.direction = 'OUTBOUND'
+          -- Campaign email only: answers written in the inbox are not outreach (ADR-0066).
+          AND m.reply_id IS NULL
           AND m.created_at >= ${since}
           AND (m.status = 'SENT' OR m.bounce_type = 'HARD')
           AND w.sending_standing = 'GOOD'

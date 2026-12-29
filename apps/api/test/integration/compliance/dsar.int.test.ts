@@ -257,6 +257,26 @@ async function seedPerson(local: string, name: string) {
       ],
     },
   });
+  // An answer written in the inbox and a suggested one (P4.2, ADR-0066).
+  await p.conversationReply.create({
+    data: {
+      workspaceId: ws,
+      conversationId: conversation.id,
+      answeredMessageId: reply.id,
+      bodyText: `Hi ${name} Quintessa`,
+      idempotencyKey: `dsar-${local}-${ws}`,
+    },
+  });
+  await p.replySuggestion.create({
+    data: {
+      workspaceId: ws,
+      messageId: reply.id,
+      version: 1,
+      status: 'READY',
+      bodyText: `Dear ${name} Quintessa`,
+      instructions: `Mention ${name}`,
+    },
+  });
   await p.messageEvent.createMany({
     data: [
       {
@@ -735,6 +755,17 @@ describe('erasure (CMP-04 AC2 deletion, Gate 2 R2/R3)', () => {
     });
     expect(classification).toMatchObject({ summary: null, actions: [] });
     expect(JSON.stringify(classification.extracted ?? null)).not.toContain('Quintessa');
+    // An answer that was still waiting does not go out any more, and no text is left.
+    expect(
+      await h.prisma.conversationReply.findFirstOrThrow({
+        where: { answeredMessageId: { in: person.messageIds } },
+      }),
+    ).toMatchObject({ status: 'FAILED', bodyText: null });
+    expect(
+      await h.prisma.replySuggestion.findFirstOrThrow({
+        where: { messageId: { in: person.messageIds } },
+      }),
+    ).toMatchObject({ bodyText: null, instructions: null });
     const run = await h.prisma.aiRun.findUniqueOrThrow({ where: { id: person.runId } });
     expect(run.requestPayload).toBeNull();
     expect(run.responsePayload).toBeNull();

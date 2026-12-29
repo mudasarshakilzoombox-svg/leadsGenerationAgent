@@ -13,11 +13,16 @@ export function proxy(request: NextRequest) {
   // Browser error reports go to the Sentry ingest host only when a DSN is configured.
   const sentry = sentryIngestOrigin(process.env.SENTRY_DSN);
 
+  // "Show images" in one email (01-frontend §10): its sandboxed frame inherits this policy, so
+  // remote images need it here too. Only for that page load; every other page keeps them blocked.
+  const { pathname, searchParams } = request.nextUrl;
+  const emailImages = /^\/[^/]+\/inbox\/?$/.test(pathname) && searchParams.has('images');
+
   const csp = [
     `default-src 'self'`,
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${turnstile}${isDev ? ` 'unsafe-eval'` : ''}`,
     `style-src 'self' 'unsafe-inline'`,
-    `img-src 'self' data: blob:`,
+    `img-src 'self' data: blob:${emailImages ? ' https:' : ''}`,
     `font-src 'self'`,
     `connect-src 'self'${sentry ? ` ${sentry}` : ''}${isDev ? ' ws: wss:' : ''}`,
     `frame-src 'self'${turnstile}`,

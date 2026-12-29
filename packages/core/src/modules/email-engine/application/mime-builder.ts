@@ -23,7 +23,8 @@ export interface MimeInput {
   subject: string;
   bodyText: string;
   signatureText: string | null;
-  footer: MimeFooter;
+  /** Null for a person's own reply in a conversation (ADR-0066): no footer, no List-Unsubscribe. */
+  footer: MimeFooter | null;
   /** The previous message of the thread, for REPLY_IN_THREAD steps. */
   inReplyTo: string | null;
   references: string[];
@@ -96,7 +97,7 @@ export function composeText(
 ): string {
   const parts = [input.bodyText.trim()];
   if (input.signatureText?.trim()) parts.push(input.signatureText.trim());
-  parts.push(`--\n${footerText(input.footer)}`);
+  if (input.footer) parts.push(`--\n${footerText(input.footer)}`);
   return `${parts.join('\n\n')}\n`;
 }
 
@@ -111,7 +112,7 @@ export class MimeBuilder {
     const text = composeText(input);
     const htmlParts = [paragraphs(input.bodyText)];
     if (input.signatureText?.trim()) htmlParts.push(paragraphs(input.signatureText));
-    htmlParts.push(footerHtml(input.footer));
+    if (input.footer) htmlParts.push(footerHtml(input.footer));
     const html = `<!doctype html><html><body>\n${htmlParts.join('\n')}\n</body></html>`;
     const references = input.references.filter((r) => MSG_ID.test(r));
     const composer = new MailComposer({
@@ -125,8 +126,12 @@ export class MimeBuilder {
       ...(input.inReplyTo && MSG_ID.test(input.inReplyTo) ? { inReplyTo: input.inReplyTo } : {}),
       ...(references.length ? { references } : {}),
       headers: {
-        'List-Unsubscribe': `<${input.footer.unsubscribeUrl}>, <mailto:${input.from.address}?subject=unsubscribe>`,
-        'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+        ...(input.footer
+          ? {
+              'List-Unsubscribe': `<${input.footer.unsubscribeUrl}>, <mailto:${input.from.address}?subject=unsubscribe>`,
+              'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+            }
+          : {}),
         'X-LGA-Ref': input.lgaRef,
       },
       disableFileAccess: true,

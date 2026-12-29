@@ -42,6 +42,8 @@ describe('parseInbound + classifyInbound on the fake answers', () => {
     expect(p.references).toContain(ORIGINAL.rfcMessageId);
     expect(p.from).toBe('pat@acme.example');
     expect(p.synthesizedMessageId).toBe(false);
+    expect(p.text).toContain('This sounds interesting');
+    expect(p.html).toContain('https://images.example/logo.gif');
   });
 
   it('a DSN names the recipient, the status and our original Message-ID', async () => {

@@ -576,6 +576,12 @@ Partial UQ(`enrollment_id`,`step_id`) WHERE `direction = 'OUTBOUND' AND status <
 
 Since P4.1 (ADR-0065): `reply_classifications.actions jsonb NOT NULL DEFAULT '[]'` (what was done because of the reply: type, time, lead ids and stages, and when it was taken back), the lead stage `NOT_INTERESTED`, and the partial index `messages_inbound_recent_idx` for the `reply-classification-missing` reconciler. An erasure clears `summary`, `extracted` and `actions`.
 
+Since P4.2 (ADR-0066, owner `inbox`):
+- **`conversation_replies`**: a reply written by a person. `conversation_id`, `answered_message_id` (composite FKs, CASCADE), `author_user_id`, `body_text`, `status` enum(`QUEUED`,`SENT`,`FAILED`,`BLOCKED`), `reason_code`, `idempotency_key` (UQ per workspace), `sent_at`. Partial IDX `conversation_replies_queued_idx` WHERE QUEUED.
+- **`reply_suggestions`**: `message_id`, `version` (UQ per message), `status` enum(`PENDING`,`READY`,`FAILED`), `body_text`, `instructions`, `failure_code`, `requested_by_user_id`, `credit_reservation_id`, `ai_run_id`. Partial UQ `reply_suggestions_one_pending_key`.
+- `messages.reply_id` with the partial UQ `messages_reply_once_key` WHERE OUTBOUND and not FAILED: a reply is sent once. It has no foreign key: `conversation_replies` already references `messages`, and a cycle would take both tables, `contacts` and `leads` out of the batched workspace purge (ADR-0038).
+- `workspace_members.booking_url` (personal booking link; the workspace link is in `workspaces.settings`) and IDX `conversations`(`workspace_id`,`assigned_user_id`,`last_message_at` DESC).
+
 ### 5.6 Meetings
 
 **`meetings`**: `contact_id` FK, `lead_id`, `campaign_id`, `thread_id` NULL, `status` enum(`PROPOSED`,`BOOKED`,`RESCHEDULED`,`CANCELED`,`COMPLETED`,`NO_SHOW`), `source` enum(`BOOKING_LINK`,`CALENDAR_INVITE`,`MANUAL`), `provider` enum(`CAL_COM`,`CALENDLY`,`GOOGLE`,`MICROSOFT`,`MANUAL`), `external_event_id`, `starts_at`, `ends_at`, `timezone`, `meeting_url`, `host_user_id`, `notes`. UQ(`workspace_id`,`provider`,`external_event_id`).
@@ -746,7 +752,7 @@ For email `X` in workspace `O`, in one tenant transaction under an advisory lock
 
 1. Resolve `contacts` where `email_normalized = X`, soft-deleted ones included. Provenance rows hold no address, so nothing else is linked. (When only the hash is known, after a restore, every contact and verification address of the workspace is hashed and compared.)
 2. Run the erasure participants in order (`ERASURE_PARTICIPANTS`, one per owning module):
-   - **outreach history** (10): `messages` keep direction, status, step and timestamps; links (`contact_id`, `recipient_id`, `draft_id`), `from_email`, `to_emails`, `cc_emails`, `subject`, `snippet`, both bodies, `attachments` (since P3.6, ADR-0063) and `error_message` are cleared. `conversations.contact_id` and `subject`, `message_events.contact_id`, `recipient_id` and `metadata`, `meetings.contact_id`, `lead_id`, `notes` and `meeting_url`, and `reply_classifications.summary` and `extracted` are cleared. Aggregates stay correct.
+   - **outreach history** (10): `messages` keep direction, status, step and timestamps; links (`contact_id`, `recipient_id`, `draft_id`), `from_email`, `to_emails`, `cc_emails`, `subject`, `snippet`, both bodies, `attachments` (since P3.6, ADR-0063) and `error_message` are cleared. `conversations.contact_id` and `subject`, `message_events.contact_id`, `recipient_id` and `metadata`, `meetings.contact_id`, `lead_id`, `notes` and `meeting_url`, `reply_classifications.summary` and `extracted`, and (P4.2, ADR-0066) the texts of `conversation_replies` and `reply_suggestions` are cleared. Aggregates stay correct.
    - **compliance** (15): `unsubscribes.contact_id` cleared (the hash stays); the suppression upserted.
    - **campaigns** (20): the `ai_runs` request and response of the person's drafts cleared; a Pending approval or Scheduled campaign returns to Draft; `campaign_recipients` deleted (drafts cascade).
    - **verification** (30): `email_verifications` of the contacts and unlinked rows for `X` deleted.

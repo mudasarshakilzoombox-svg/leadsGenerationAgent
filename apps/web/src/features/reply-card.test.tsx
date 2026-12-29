@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // INB-02 AC1/AC2, INB-03 AC1: what a reply means, the needs-review badge, the actions in the
-// thread, changing the category (with a confirmation for Unsubscribe) and closing the reminder.
+// thread and changing the category (with a confirmation for Unsubscribe).
 import type {
   ConversationDetail,
   ConversationItem,
@@ -12,13 +12,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WorkspaceProvider } from '@/lib/workspace-context';
-import { InboxView } from './outreach';
+import { InboxView } from './inbox/inbox-view';
 import { describeReplyAction } from './reply-card';
 
 vi.setConfig({ testTimeout: 30_000 });
 const CONVERSATION = '00000000-0000-7000-8000-000000000001';
 const MESSAGE = '00000000-0000-7000-8000-000000000002';
-const TASK = '00000000-0000-7000-8000-000000000003';
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
   usePathname: () => '/acme/inbox',
@@ -63,6 +62,8 @@ const item = (over: Partial<ConversationItem> = {}): ConversationItem => ({
   category: 'INTERESTED',
   needsReview: false,
   respondTaskId: null,
+  assignee: null,
+  snoozedUntil: null,
   contact: null,
   mailbox: { id: '00000000-0000-7000-8000-000000000004', emailAddress: 'sam@acme.test' },
   ...over,
@@ -80,10 +81,20 @@ const detail = (
       toEmails: ['sam@acme.test'],
       subject: 'Re: Idea',
       bodyText: 'Sounds good. What does it cost?',
+      bodyHtml: null,
+      hasHiddenImages: false,
+      attachments: [],
+      sentBy: null,
+      failure: null,
       at,
       classification: c,
     },
   ],
+  pendingReplies: [],
+  replyTo: { messageId: MESSAGE, email: 'lee@prospect.example' },
+  replyBlock: null,
+  autoSuggest: false,
+  context: null,
 });
 
 const json = (body: unknown) =>
@@ -103,16 +114,9 @@ function view(
     const url = String(call[0]);
     if (method(call) === 'PATCH') {
       current = next;
-      return url.includes('/tasks/')
-        ? json({
-            id: TASK,
-            type: 'RESPOND_TO_REPLY',
-            status: 'DONE',
-            conversationId: CONVERSATION,
-            completedAt: at,
-          })
-        : json(next);
+      return json(next);
     }
+    if (url.endsWith('/mailboxes')) return json({ items: [], usage: { used: 0, limit: 1 } });
     return url.includes(`/conversations/${CONVERSATION}`)
       ? json(current)
       : json({ data: [current], nextCursor: null });
@@ -207,14 +211,6 @@ describe('a classified reply (INB-02, INB-03)', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Unsubscribe' }));
     await waitFor(() => expect(writes()).toHaveLength(1));
     expect(JSON.parse(String(writes()[0]![1]!.body))).toEqual({ category: 'UNSUBSCRIBE' });
-  });
-
-  it('closes the reminder to answer', async () => {
-    const open = detail(classification(), { respondTaskId: TASK });
-    view(open, ['inbox.reply'], detail(classification()));
-    fireEvent.click(await screen.findByRole('button', { name: 'Mark done' }));
-    await waitFor(() => expect(screen.queryByText(/waiting for your answer/)).toBeNull());
-    expect(String(writes()[0]![0])).toContain(`/tasks/${TASK}`);
   });
 
   it('warns about a reply that tries to steer the AI', async () => {

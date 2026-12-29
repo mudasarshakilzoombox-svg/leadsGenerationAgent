@@ -66,6 +66,7 @@ import {
 } from '@/lib/navigation';
 import { hardNavigate } from '@/lib/navigate';
 import { rememberProject } from '@/lib/project-cookie';
+import { useUnreadReplies } from '@/lib/use-unread';
 import { useCan, useWorkspace } from '@/lib/workspace-context';
 import { CreditsBanner } from './credits-banner';
 import { PendingDeletionBanner } from './pending-deletion-banner';
@@ -375,7 +376,8 @@ function LaunchRequestsCount() {
 }
 
 function Sidebar() {
-  const { membership, unreadReplies } = useWorkspace();
+  const { membership } = useWorkspace();
+  const unreadReplies = useUnreadReplies();
   const [collapsed, setCollapsed] = useCollapsed();
   const rail = collapsed;
   return (
@@ -632,7 +634,8 @@ function MobileAccount() {
 }
 
 function BottomNav() {
-  const { href, unreadReplies } = useWorkspace();
+  const { href } = useWorkspace();
+  const unreadReplies = useUnreadReplies();
   const isActive = useActive();
   const [open, setOpen] = useState(false);
   const primary = BOTTOM_NAV_PATHS.map((p) => NAV_ITEMS.find((i) => i.path === p)!);

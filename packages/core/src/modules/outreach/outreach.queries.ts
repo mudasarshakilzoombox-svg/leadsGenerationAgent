@@ -1,9 +1,17 @@
 // Read models for campaigns, inbox conversations and meetings (Phase 3-4 records, read-only).
 import { Inject, Injectable } from '@nestjs/common';
-import { POSITIVE_REPLY_CATEGORIES, ReplyExtractedSchema } from '@lga/contracts';
+import {
+  POSITIVE_REPLY_CATEGORIES,
+  type ReplyCategory,
+  ReplyExtractedSchema,
+  ReplyFailureCodeSchema,
+  SUGGESTED_REPLY_CATEGORIES,
+} from '@lga/contracts';
+import { z } from 'zod';
 import type {
   ReplyClassificationView,
   ConversationFilter,
+  ConversationQuery,
   CampaignDetail,
   CampaignItem,
   ConversationDetail,
@@ -24,7 +32,12 @@ import {
   resolveCampaignScope,
 } from '../../platform/tenancy/campaign-scope.js';
 import type { WorkspaceAccess } from '../../tenancy/workspace-access.service.js';
-import { parseActions } from '../inbox/index.js';
+import {
+  ConversationsService,
+  notSnoozed,
+  parseActions,
+  ReplyStateReader,
+} from '../inbox/index.js';
 import type { PageResult } from '../prospects/index.js';
 
 const campaignSelect = {
@@ -50,11 +63,16 @@ const conversationSelect = {
   status: true,
   isUnread: true,
   lastMessageAt: true,
+  snoozedUntil: true,
+  assignedUser: { select: { id: true, name: true, email: true } },
   contact: { select: { id: true, fullName: true, email: true } },
   inboxConnection: { select: { id: true, emailAddress: true } },
   messages: {
+    // A reply that failed is in the thread as "not sent", never as a message.
+    where: { NOT: { replyId: { not: null }, status: { not: 'SENT' as const } } },
     orderBy: [{ createdAt: 'desc' as const }, { id: 'desc' as const }],
-    take: 1,
+    // Enough to find the newest classified reply behind our own answer.
+    take: 5,
     select: {
       snippet: true,
       classification: { select: { category: true, overriddenCategory: true } },
@@ -67,6 +85,7 @@ type ConversationRow = Prisma.ConversationGetPayload<{ select: typeof conversati
 
 function toConversation(c: ConversationRow): ConversationItem {
   const last = c.messages[0];
+  const classified = c.messages.find((m) => m.classification)?.classification;
   return {
     id: c.id,
     subject: c.subject,
@@ -74,11 +93,13 @@ function toConversation(c: ConversationRow): ConversationItem {
     isUnread: c.isUnread,
     lastMessageAt: c.lastMessageAt.toISOString(),
     snippet: last?.snippet ?? null,
-    category: last?.classification
-      ? (last.classification.overriddenCategory ?? last.classification.category)
-      : null,
+    category: classified ? (classified.overriddenCategory ?? classified.category) : null,
     needsReview: c.tasks.some((t) => t.type === 'REVIEW_CLASSIFICATION'),
     respondTaskId: c.tasks.find((t) => t.type === 'RESPOND_TO_REPLY')?.id ?? null,
+    assignee: c.assignedUser
+      ? { userId: c.assignedUser.id, name: c.assignedUser.name ?? c.assignedUser.email }
+      : null,
+    snoozedUntil: c.snoozedUntil?.toISOString() ?? null,
     contact: c.contact,
     mailbox: c.inboxConnection,
   };
@@ -87,24 +108,50 @@ function toConversation(c: ConversationRow): ConversationItem {
 const POSITIVE = [...POSITIVE_REPLY_CATEGORIES];
 
 /** The inbox filters (INB-02): a person's choice of category wins over the classifier's. */
+const inCategory = (categories: ReplyCategory[]): Prisma.ReplyClassificationWhereInput => ({
+  OR: [
+    { overriddenCategory: { in: categories } },
+    { overriddenCategory: null, category: { in: categories } },
+  ],
+});
+
+/** The filters that show snoozed conversations too. */
+const WITH_SNOOZED: readonly ConversationFilter[] = ['all', 'snoozed', 'done'];
+
 const CONVERSATION_FILTER: Record<ConversationFilter, Prisma.ConversationWhereInput> = {
-  all: {},
-  unread: { isUnread: true },
-  needs_reply: { tasks: { some: { status: 'OPEN', type: 'RESPOND_TO_REPLY' } } },
-  needs_review: { tasks: { some: { status: 'OPEN', type: 'REVIEW_CLASSIFICATION' } } },
-  interested: {
-    messages: {
+  // INB-01 AC2: an unanswered Interested, Meeting request or Question, or a category to check.
+  needs_attention: {
+    status: { not: 'CLOSED' },
+    tasks: {
       some: {
-        classification: {
-          OR: [
-            { overriddenCategory: { in: POSITIVE } },
-            { overriddenCategory: null, category: { in: POSITIVE } },
-          ],
-        },
+        status: 'OPEN',
+        OR: [
+          { type: 'REVIEW_CLASSIFICATION' },
+          {
+            type: 'RESPOND_TO_REPLY',
+            message: { classification: inCategory([...SUGGESTED_REPLY_CATEGORIES]) },
+          },
+        ],
       },
     },
   },
+  all: {},
+  other: { contactId: null },
+  // Narrowed to the future in `conversations`.
+  snoozed: { snoozedUntil: { not: null } },
+  done: { status: 'CLOSED' },
+  unread: { isUnread: true },
+  needs_reply: { tasks: { some: { status: 'OPEN', type: 'RESPOND_TO_REPLY' } } },
+  needs_review: { tasks: { some: { status: 'OPEN', type: 'REVIEW_CLASSIFICATION' } } },
+  interested: { messages: { some: { classification: inCategory(POSITIVE) } } },
 };
+
+const AttachmentsSchema = z
+  .array(z.object({ name: z.string(), contentType: z.string(), size: z.number().int() }))
+  .catch([]);
+
+/** The sanitiser parked image addresses here (07 §7.4); showing them is the reader's choice. */
+const HIDDEN_IMAGE = /\sdata-lga-src=/g;
 
 const classificationSelect = {
   category: true,
@@ -148,7 +195,11 @@ const UPCOMING_LIMIT = 50;
 
 @Injectable()
 export class OutreachQueries {
-  constructor(@Inject(APP_CONFIG) private readonly env: ApiEnv) {}
+  constructor(
+    @Inject(APP_CONFIG) private readonly env: ApiEnv,
+    private readonly inbox: ConversationsService,
+    private readonly replyState: ReplyStateReader,
+  ) {}
 
   private async eventTotals(access: WorkspaceAccess, campaignIds: string[]) {
     if (campaignIds.length === 0)
@@ -198,7 +249,7 @@ export class OutreachQueries {
 
   /** Projects (business profiles) with their campaigns, for the app sidebar (ADR-0036). */
   async projects(access: WorkspaceAccess): Promise<Projects> {
-    const unread = access.db.conversation.count({ where: { isUnread: true } });
+    const unread = this.inbox.unreadCount(access);
     const rows = await access.db.businessProfile.findMany({
       where: { deletedAt: null, archivedAt: null },
       orderBy: [{ name: 'asc' }, { id: 'asc' }],
@@ -230,7 +281,8 @@ export class OutreachQueries {
     const rows = await access.db.message.findMany({
       where: {
         AND: [
-          { direction: 'OUTBOUND', status: 'SENT' },
+          // Campaign email: a person's replies are in the inbox (ADR-0066).
+          { direction: 'OUTBOUND', status: 'SENT', replyId: null },
           afterDesc('createdAt', position),
           campaignIds ? { step: { campaignId: { in: campaignIds } } } : {},
           query.q
@@ -473,14 +525,28 @@ export class OutreachQueries {
 
   async conversations(
     access: WorkspaceAccess,
-    query: ListQuery & { filter: ConversationFilter },
+    query: ConversationQuery,
   ): Promise<PageResult<ConversationItem>> {
+    const now = new Date();
+    const campaign: Prisma.CampaignRecipientWhereInput = {
+      ...(query.campaign ? { campaignId: query.campaign } : {}),
+      ...(query.project ? { campaign: { businessProfileId: query.project } } : {}),
+    };
+    const assignee = query.assignee === 'me' ? access.userId : query.assignee;
     const position = decodeCursor(query.cursor, this.env.SESSION_PEPPER);
     const rows = await access.db.conversation.findMany({
       where: {
         AND: [
           afterDesc('lastMessageAt', position),
           CONVERSATION_FILTER[query.filter],
+          WITH_SNOOZED.includes(query.filter) ? {} : notSnoozed(now),
+          query.filter === 'snoozed' ? { snoozedUntil: { gt: now } } : {},
+          query.category
+            ? { messages: { some: { classification: inCategory([query.category]) } } }
+            : {},
+          query.mailbox ? { inboxConnectionId: query.mailbox } : {},
+          assignee ? { assignedUserId: assignee === 'none' ? null : assignee } : {},
+          query.campaign || query.project ? { messages: { some: { recipient: campaign } } } : {},
           query.q
             ? {
                 OR: [
@@ -499,54 +565,141 @@ export class OutreachQueries {
     return { data: page.rows.map(toConversation), nextCursor: page.nextCursor };
   }
 
-  async conversation(access: WorkspaceAccess, conversationId: string): Promise<ConversationDetail> {
-    const c = await access.db.conversation.findUnique({
-      where: { id: conversationId },
-      select: {
-        ...conversationSelect,
-        messages: {
-          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-          take: 200,
-          select: {
-            id: true,
-            direction: true,
-            fromEmail: true,
-            toEmails: true,
-            subject: true,
-            snippet: true,
-            bodyText: true,
-            sentAt: true,
-            receivedAt: true,
-            createdAt: true,
-            classification: { select: classificationSelect },
+  /** One thread (INB-01 AC1). `images` puts remote image addresses back into the HTML bodies. */
+  async conversation(
+    access: WorkspaceAccess,
+    conversationId: string,
+    options: { images?: boolean } = {},
+  ): Promise<ConversationDetail> {
+    const { workspaceId } = access;
+    const [c, state, replies] = await Promise.all([
+      access.db.conversation.findUnique({
+        where: { id: conversationId },
+        select: {
+          ...conversationSelect,
+          contact: {
+            select: {
+              id: true,
+              fullName: true,
+              email: true,
+              title: true,
+              company: { select: { name: true } },
+            },
+          },
+          messages: {
+            where: conversationSelect.messages.where,
+            // The newest 200 of a very long thread.
+            orderBy: conversationSelect.messages.orderBy,
+            take: 200,
+            select: {
+              id: true,
+              direction: true,
+              fromEmail: true,
+              toEmails: true,
+              subject: true,
+              snippet: true,
+              bodyText: true,
+              bodyHtmlSanitized: true,
+              attachments: true,
+              sentAt: true,
+              receivedAt: true,
+              createdAt: true,
+              replyId: true,
+              classification: { select: classificationSelect },
+              recipient: {
+                select: {
+                  status: true,
+                  currentStepOrder: true,
+                  campaign: { select: { id: true, name: true, status: true } },
+                  lead: { select: { tier: true, score: true, stage: true } },
+                },
+              },
+            },
           },
         },
-      },
-    });
-    if (!c) throw notFound('Conversation');
-    const lastMessage = c.messages.at(-1);
+      }),
+      this.replyState.read(access.db, workspaceId, conversationId),
+      access.db.conversationReply.findMany({
+        where: { workspaceId, conversationId },
+        orderBy: { createdAt: 'desc' },
+        // At least one per message shown.
+        take: 205,
+        select: {
+          id: true,
+          status: true,
+          reasonCode: true,
+          bodyText: true,
+          createdAt: true,
+          author: { select: { name: true, email: true } },
+        },
+      }),
+    ]);
+    if (!c || !state) throw notFound('Conversation');
+    const recipient = c.messages.find((m) => m.recipient)?.recipient ?? null;
+    const replyById = new Map(replies.map((r) => [r.id, r]));
+    // One that was sent and then bounced is shown on its message.
+    const shown = new Set(c.messages.map((m) => m.replyId));
+    const pending = replies.filter((r) => r.status !== 'SENT' && !shown.has(r.id)).slice(0, 5);
+    const { title, company, ...contact } = c.contact ?? { title: null, company: null };
     return {
       ...toConversation({
         ...c,
-        messages: lastMessage
-          ? [{ snippet: lastMessage.snippet, classification: lastMessage.classification }]
-          : [],
+        contact: c.contact ? (contact as ConversationItem['contact']) : null,
       }),
-      messages: c.messages.map((m) => ({
-        id: m.id,
-        direction: m.direction,
-        fromEmail: m.fromEmail,
-        toEmails: m.toEmails,
-        subject: m.subject,
-        bodyText: m.bodyText,
-        at: (m.sentAt ?? m.receivedAt ?? m.createdAt).toISOString(),
-        classification: m.classification
-          ? toClassification(
-              m.classification,
-              c.tasks.some((t) => t.type === 'REVIEW_CLASSIFICATION' && t.messageId === m.id),
-            )
-          : null,
+      messages: [...c.messages].reverse().map((m) => {
+        const reply = m.replyId ? replyById.get(m.replyId) : undefined;
+        return {
+          id: m.id,
+          direction: m.direction,
+          fromEmail: m.fromEmail,
+          toEmails: m.toEmails,
+          subject: m.subject,
+          bodyText: m.bodyText,
+          bodyHtml:
+            m.bodyHtmlSanitized && options.images
+              ? m.bodyHtmlSanitized.replace(HIDDEN_IMAGE, ' src=')
+              : m.bodyHtmlSanitized,
+          hasHiddenImages:
+            !options.images && (m.bodyHtmlSanitized?.includes('data-lga-src=') ?? false),
+          attachments: AttachmentsSchema.parse(m.attachments ?? []),
+          sentBy: reply?.author?.name ?? reply?.author?.email ?? null,
+          failure:
+            reply?.status === 'FAILED' ? ReplyFailureCodeSchema.parse(reply.reasonCode) : null,
+          at: (m.sentAt ?? m.receivedAt ?? m.createdAt).toISOString(),
+          classification: m.classification
+            ? toClassification(
+                m.classification,
+                c.tasks.some((t) => t.type === 'REVIEW_CLASSIFICATION' && t.messageId === m.id),
+              )
+            : null,
+        };
+      }),
+      pendingReplies: pending.map((r) => ({
+        id: r.id,
+        status: r.status,
+        reasonCode: r.reasonCode ? ReplyFailureCodeSchema.parse(r.reasonCode) : null,
+        bodyText: r.bodyText,
+        authorName: r.author?.name ?? r.author?.email ?? null,
+        createdAt: r.createdAt.toISOString(),
       })),
+      replyTo: state.answering
+        ? { messageId: state.answering.id, email: state.answering.fromEmail }
+        : null,
+      replyBlock: state.block,
+      autoSuggest: state.autoSuggest && access.can('inbox.reply'),
+      context:
+        recipient || c.contact
+          ? {
+              campaign: recipient?.campaign ?? null,
+              stepOrder: recipient?.currentStepOrder ?? null,
+              recipientStatus: recipient?.status ?? null,
+              title,
+              company: company?.name ?? null,
+              tier: recipient?.lead.tier ?? null,
+              score: recipient?.lead.score ?? null,
+              stage: recipient?.lead.stage ?? null,
+            }
+          : null,
     };
   }
 

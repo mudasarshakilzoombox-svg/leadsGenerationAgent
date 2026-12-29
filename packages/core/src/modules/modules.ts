@@ -52,6 +52,7 @@ import { WorkspaceService } from './workspaces/application/workspace.service.js'
 import { AiRunPayloadReconciler } from '../platform/ai/ai-run-payload.reconciler.js';
 import { RECONCILERS, type Reconciler, ReconcilerRunner } from '../platform/jobs/reconciler.js';
 import {
+  MEMBER_REMOVAL_HOOK,
   NoopWorkspaceLifecycleHooks,
   WORKSPACE_LIFECYCLE_HOOKS,
 } from './workspaces/application/workspace-lifecycle-hooks.js';
@@ -117,6 +118,15 @@ import {
 } from './campaigns/index.js';
 import { EmailAllowance } from './billing/index.js';
 import {
+  ConversationsService,
+  InboxReplySource,
+  RepliesService,
+  ReplyJobs,
+  ReplySendPendingReconciler,
+  ReplyStateReader,
+  ReplySuggester,
+  ReplySuggestionStuckReconciler,
+  SuggestionsService,
   ReplyActions,
   ReplyClassificationMissingReconciler,
   ReplyClassifier,
@@ -130,6 +140,7 @@ import {
   EmailSendStuckReconciler,
   MimeBuilder,
   OUTBOUND_SOURCE,
+  REPLY_SOURCE,
   INBOUND_EFFECTS,
   InboundProcessor,
   InboxJobs,
@@ -492,6 +503,9 @@ export class MaintenanceModule {
       // Reply classification (INB-02, INB-03, ADR-0065).
       ReplyClassificationMissingReconciler,
       ReplyTaskNotifyReconciler,
+      // Replies and suggested replies (INB-04, INB-05, ADR-0066).
+      ReplySendPendingReconciler,
+      ReplySuggestionStuckReconciler,
       // Quick start and lead refill (CAM-13, CAM-14, ADR-0064).
       CampaignLeadRunsReconciler,
       CampaignLeadRefillReconciler,
@@ -624,6 +638,9 @@ export class SendingModule {
       MimeBuilder,
       CampaignSendSource,
       { provide: OUTBOUND_SOURCE, useExisting: CampaignSendSource },
+      // Replies written in the inbox leave through the same OutboundSender (INB-04, ADR-0066).
+      InboxReplySource,
+      { provide: REPLY_SOURCE, useExisting: InboxReplySource },
       EmailStatusWriter,
       BounceProcessor,
       OutboundSender,
@@ -653,6 +670,13 @@ export class InboxModule {
       ReplyActions,
       ReplyNotifier,
       ReplyReviewService,
+      // The unified inbox (INB-01, INB-04, INB-05, ADR-0066).
+      ConversationsService,
+      { provide: MEMBER_REMOVAL_HOOK, useExisting: ConversationsService },
+      ReplyJobs,
+      ReplyStateReader,
+      RepliesService,
+      SuggestionsService,
     ];
     return { module: InboxModule, global: true, providers, exports: providers };
   }
@@ -667,7 +691,7 @@ export class InboxModule {
 @Module({})
 export class InboxSyncModule {
   static forRoot(): DynamicModule {
-    const providers = [InboundProcessor, InboxSync, ReplyClassifier];
+    const providers = [InboundProcessor, InboxSync, ReplyClassifier, ReplySuggester];
     return { module: InboxSyncModule, global: true, providers, exports: providers };
   }
 }

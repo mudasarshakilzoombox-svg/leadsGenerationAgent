@@ -50,6 +50,7 @@ const detail = (over: Partial<WorkspaceDetail> = {}): WorkspaceDetail => ({
   launchRequiresApproval: true,
   autoVerify: true,
   autoResearch: true,
+  bookingUrl: null,
   launchReadiness: { ready: false, missing: ['physicalAddress', 'privacyNoticeUrl'] },
   rowVersion: 4,
   deletionRequestedAt: null,
