@@ -6,6 +6,7 @@ import {
   MAX_SUBJECT_CHARS,
 } from '../../../platform/ai/prompts/draft-generate/v1.js';
 import type { TenantClient } from '../../../tenancy/tenant-client.js';
+import { parseWorkspaceSettings } from '../../../tenancy/workspace-settings.js';
 import { brandVoiceOf, fieldsOf, type ProfileRow } from '../../business-profile/index.js';
 import { distributeByCapacity, type MergeValues } from '../domain/index.js';
 
@@ -21,6 +22,11 @@ export type DraftContext = {
   factIdByAlias: Map<string, string>;
   aliasByFactId: Map<string, string>;
   mergeValues: MergeValues;
+  /**
+   * What the text is linted against: `vars`, and for L0 templates also the booking link of the
+   * sender or the workspace (MTG-01, ADR-0067). The Copywriter only ever gets the campaign's own.
+   */
+  lintVars: DraftGenerateVars;
   campaign: { id: string; status: string; autonomyLevel: string; deletedAt: Date | null };
   step: {
     id: string;
@@ -62,6 +68,26 @@ const hostOf = (url: string): string | null => {
     return null;
   }
 };
+
+async function fallbackBookingUrl(
+  db: TenantClient,
+  prisma: PrismaService,
+  workspaceId: string,
+  ownerUserId: string | null,
+): Promise<string | null> {
+  const [member, workspace] = await Promise.all([
+    ownerUserId
+      ? db.workspaceMember.findFirst({
+          where: { workspaceId, userId: ownerUserId },
+          select: { bookingUrl: true },
+        })
+      : null,
+    // `workspaces` is not tenant-scoped: read through the system client (ADR-0033).
+    prisma.workspace.findUnique({ where: { id: workspaceId }, select: { settings: true } }),
+  ]);
+  const url = member?.bookingUrl || parseWorkspaceSettings(workspace?.settings).bookingUrl;
+  return url && hostOf(url) ? url : null;
+}
 
 /** Loads the context of one recipient and step, or null when the rows are gone. */
 export async function loadDraftContext(
@@ -244,6 +270,13 @@ export async function loadDraftContext(
 
   const bookingUrl =
     campaign.bookingUrl && hostOf(campaign.bookingUrl) ? campaign.bookingUrl : null;
+  // MTG-01 (ADR-0067): `{{bookingLink}}` is the campaign's link, then the sender's own, then the
+  // workspace's.
+  const templateLink =
+    campaign.autonomyLevel === 'L0'
+      ? (bookingUrl ??
+        (await fallbackBookingUrl(db, prisma, workspaceId, box?.ownerUserId ?? null)))
+      : bookingUrl;
   const companyName = cut(company?.name, 200) ?? 'your company';
   const segmentPains = strings(recipient.lead.segment?.painPoints);
   const vars: DraftGenerateVars = {
@@ -306,6 +339,10 @@ export async function loadDraftContext(
 
   return {
     vars,
+    lintVars:
+      templateLink === bookingUrl
+        ? vars
+        : { ...vars, links: { ...vars.links, bookingUrl: templateLink } },
     factIdByAlias,
     aliasByFactId,
     mergeValues: {
@@ -314,6 +351,7 @@ export async function loadDraftContext(
       title: contact.title,
       industry: company?.industry ?? null,
       senderName,
+      bookingLink: templateLink,
     },
     campaign: {
       id: campaign.id,

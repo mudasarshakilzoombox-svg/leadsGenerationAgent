@@ -876,6 +876,7 @@ model User {
   assignedTasks         Task[]
   writtenReplies        ConversationReply[]
   hostedMeetings        Meeting[]
+  notifications         Notification[]
   auditLogs             AuditLog[]
 
   @@unique([emailNormalized], map: "users_email_normalized_active_key", where: raw("deleted_at IS NULL"))
@@ -1086,6 +1087,7 @@ model Workspace {
   conversationReplies  ConversationReply[]
   replySuggestions     ReplySuggestion[]
   calendarConnections  CalendarConnection[]
+  notifications        Notification[]
   meetings             Meeting[]
   webhookEvents        WebhookEvent[]
   auditLogs            AuditLog[]
@@ -1102,17 +1104,19 @@ model Workspace {
 }
 
 model WorkspaceMember {
-  id                      String   @id @default(uuid(7)) @db.Uuid
-  workspaceId             String   @map("workspace_id") @db.Uuid
-  userId                  String   @map("user_id") @db.Uuid
-  roleKey                 String   @map("role_key")
-  notificationPreferences Json     @default("{}") @map("notification_preferences")
+  id                      String    @id @default(uuid(7)) @db.Uuid
+  workspaceId             String    @map("workspace_id") @db.Uuid
+  userId                  String    @map("user_id") @db.Uuid
+  roleKey                 String    @map("role_key")
+  notificationPreferences Json      @default("{}") @map("notification_preferences")
   /// Personal booking link (MTG-01, ADR-0066): used before the workspace's own.
-  bookingUrl              String?  @map("booking_url")
-  invitedByUserId         String?  @map("invited_by_user_id") @db.Uuid
-  joinedAt                DateTime @default(now()) @map("joined_at") @db.Timestamptz(3)
-  createdAt               DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt               DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  bookingUrl              String?   @map("booking_url")
+  /// Local date of the last daily digest (NOT-02, ADR-0067): claimed before sending, one per day.
+  digestSentOn            DateTime? @map("digest_sent_on") @db.Date
+  invitedByUserId         String?   @map("invited_by_user_id") @db.Uuid
+  joinedAt                DateTime  @default(now()) @map("joined_at") @db.Timestamptz(3)
+  createdAt               DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt               DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -2916,6 +2920,12 @@ model Meeting {
   timezone             String?
   meetingUrl           String?         @map("meeting_url")
   notes                String?
+  /// Who logged it (MTG-02, ADR-0067).
+  createdByUserId      String?         @map("created_by_user_id") @db.Uuid
+  canceledAt           DateTime?       @map("canceled_at") @db.Timestamptz(3)
+  /// The lead's stage before this meeting moved it, for cancel. Null when it did not move it.
+  previousLeadStage    LeadStage?      @map("previous_lead_stage")
+  rowVersion           Int             @default(1) @map("row_version")
   createdAt            DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt            DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -2938,6 +2948,35 @@ model Meeting {
 // ---------------------------------------------------------------------------
 // System
 // ---------------------------------------------------------------------------
+
+/// In-app notifications (NOT-01, ADR-0067). Ids and codes only: the text is built when it is read,
+/// so there is nothing personal to erase here. No foreign keys to what it is about.
+model Notification {
+  id               String    @id @default(uuid(7)) @db.Uuid
+  workspaceId      String    @map("workspace_id") @db.Uuid
+  userId           String    @map("user_id") @db.Uuid
+  /// A key of NOTIFICATION_CATALOG (@lga/contracts).
+  type             String
+  refs             Json      @default("{}")
+  /// One notification per user and occurrence.
+  dedupeKey        String    @map("dedupe_key")
+  readAt           DateTime? @map("read_at") @db.Timestamptz(3)
+  /// Pending marker for the email; cleared once it is queued.
+  emailRequestedAt DateTime? @map("email_requested_at") @db.Timestamptz(3)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, userId, dedupeKey])
+  @@index([workspaceId, userId, createdAt(sort: Desc)])
+  @@index([workspaceId, userId], map: "notifications_unread_idx", where: raw("read_at IS NULL"))
+  @@index([emailRequestedAt], map: "notifications_email_pending_idx", where: raw("email_requested_at IS NOT NULL"))
+  @@index([createdAt])
+  @@index([userId])
+  @@map("notifications")
+}
 
 /// Inbound webhooks (signature-verified, deduplicated). Workspace is resolved during processing.
 model WebhookEvent {

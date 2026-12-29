@@ -20,7 +20,8 @@ export const MODEL_OWNERS = {
   Plan: ['catalog'],
   Role: ['catalog'],
   Workspace: ['workspaces'],
-  WorkspaceMember: ['workspaces'],
+  // notifications owns the member's notification choices and digest date (ADR-0067).
+  WorkspaceMember: ['workspaces', 'notifications'],
   Invitation: ['workspaces'],
   Subscription: ['billing'],
   Entitlement: ['billing'],
@@ -73,6 +74,7 @@ export const MODEL_OWNERS = {
   ReplySuggestion: ['inbox'],
   CalendarConnection: ['meetings'],
   Meeting: ['meetings'],
+  Notification: ['notifications'],
   WebhookEvent: ['integrations'],
   AuditLog: ['audit'],
   KillSwitch: ['admin'],

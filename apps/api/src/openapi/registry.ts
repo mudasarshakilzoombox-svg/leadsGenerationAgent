@@ -145,6 +145,14 @@ import {
   MeResponseSchema,
   MeetingItemSchema,
   MeetingQuerySchema,
+  CreateMeetingRequestSchema,
+  MeetingFormQuerySchema,
+  MeetingFormSchema,
+  UpdateMeetingRequestSchema,
+  NotificationPageSchema,
+  NotificationPreferencesSchema,
+  NotificationQuerySchema,
+  UpdateNotificationPreferencesSchema,
   MemberSummarySchema,
   MembershipSummarySchema,
   OAuthLinkRequestSchema,
@@ -225,6 +233,8 @@ export type Tag =
   | 'Workspaces'
   | 'Members'
   | 'Invitations'
+  | 'Meetings'
+  | 'Notifications'
   | 'Dashboard'
   | 'Business profiles'
   | 'ICPs'
@@ -720,11 +730,70 @@ export const ROUTE_DOCS: Record<string, RouteDoc> = {
     summary: 'One campaign',
     response: CampaignDetailSchema,
   },
+  // ---- Meetings (MTG-02, ADR-0067)
   'GET workspaces/:workspaceId/meetings': {
-    tag: 'Dashboard',
-    summary: 'Meetings',
+    tag: 'Meetings',
+    summary: 'Upcoming meetings, or past and canceled ones',
     query: MeetingQuerySchema,
     response: z.object({ data: z.array(MeetingItemSchema), nextCursor: z.null() }),
+  },
+  'GET workspaces/:workspaceId/meetings/form': {
+    tag: 'Meetings',
+    summary: 'What logging a meeting with a person needs: leads, sequences that stop, hosts',
+    query: MeetingFormQuerySchema,
+    response: MeetingFormSchema,
+  },
+  'POST workspaces/:workspaceId/meetings': {
+    tag: 'Meetings',
+    summary: "Log a meeting: stops the person's sequences and moves the lead to Meeting booked",
+    body: CreateMeetingRequestSchema,
+    response: MeetingItemSchema,
+  },
+  'PATCH workspaces/:workspaceId/meetings/:meetingId': {
+    tag: 'Meetings',
+    summary: 'Reschedule or edit a meeting',
+    body: UpdateMeetingRequestSchema,
+    response: MeetingItemSchema,
+    ifMatch: true,
+  },
+  'POST workspaces/:workspaceId/meetings/:meetingId/cancel': {
+    tag: 'Meetings',
+    summary: 'Cancel a meeting; the lead gets its earlier stage back, sequences stay stopped',
+    response: MeetingItemSchema,
+    ifMatch: true,
+  },
+  // ---- Notifications (NOT-01, NOT-02, ADR-0067)
+  'GET workspaces/:workspaceId/notifications': {
+    tag: 'Notifications',
+    summary: "The caller's notifications, newest first",
+    query: NotificationQuerySchema,
+    response: NotificationPageSchema,
+  },
+  'GET workspaces/:workspaceId/notifications/unread-count': {
+    tag: 'Notifications',
+    summary: "The caller's unread notifications",
+    response: UnreadCountSchema,
+  },
+  'POST workspaces/:workspaceId/notifications/read-all': {
+    tag: 'Notifications',
+    summary: 'Mark all as read',
+    response: UnreadCountSchema,
+  },
+  'POST workspaces/:workspaceId/notifications/:notificationId/read': {
+    tag: 'Notifications',
+    summary: 'Mark one as read',
+    response: UnreadCountSchema,
+  },
+  'GET workspaces/:workspaceId/notification-preferences': {
+    tag: 'Notifications',
+    summary: "The caller's notification emails and daily digest in this workspace",
+    response: NotificationPreferencesSchema,
+  },
+  'PATCH workspaces/:workspaceId/notification-preferences': {
+    tag: 'Notifications',
+    summary: 'Turn optional notification emails or the daily digest on or off',
+    body: UpdateNotificationPreferencesSchema,
+    response: NotificationPreferencesSchema,
   },
   'GET workspaces/:workspaceId/integrations': {
     tag: 'Dashboard',

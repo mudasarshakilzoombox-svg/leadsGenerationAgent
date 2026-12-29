@@ -17,7 +17,6 @@ import type {
   ConversationDetail,
   ConversationItem,
   ListQuery,
-  MeetingItem,
   Projects,
   SentItem,
   Sequences,
@@ -700,40 +699,6 @@ export class OutreachQueries {
               stage: recipient?.lead.stage ?? null,
             }
           : null,
-    };
-  }
-
-  async meetings(
-    access: WorkspaceAccess,
-    when: 'upcoming' | 'past',
-  ): Promise<{ data: MeetingItem[]; nextCursor: null }> {
-    const now = new Date();
-    const rows = await access.db.meeting.findMany({
-      where: when === 'upcoming' ? { endsAt: { gte: now } } : { endsAt: { lt: now } },
-      orderBy: { startsAt: when === 'upcoming' ? 'asc' : 'desc' },
-      take: 100,
-      select: {
-        id: true,
-        status: true,
-        source: true,
-        provider: true,
-        startsAt: true,
-        endsAt: true,
-        timezone: true,
-        meetingUrl: true,
-        contact: { select: { id: true, fullName: true, email: true } },
-        campaign: { select: { id: true, name: true } },
-        host: { select: { name: true } },
-      },
-    });
-    return {
-      data: rows.map(({ host, ...m }) => ({
-        ...m,
-        startsAt: m.startsAt.toISOString(),
-        endsAt: m.endsAt.toISOString(),
-        hostName: host?.name ?? null,
-      })),
-      nextCursor: null,
     };
   }
 }

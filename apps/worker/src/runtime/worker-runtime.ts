@@ -10,6 +10,7 @@ import {
   closeRedis,
   createJobEnvelope,
   createRedis,
+  DigestService,
   jobId,
   NotificationDeliveryService,
   QueueRegistry,
@@ -59,6 +60,8 @@ const BASE_CONCURRENCY: Record<QueueName, number> = {
 /** The scheduler tick runs every minute (06-background-jobs §2). */
 const SCHEDULE_TICK_MS = 60_000;
 const INBOX_DISPATCH_MS = 60_000;
+/** Every 15 minutes, so half-hour time zones also get their digest at 07:00 (ADR-0067). */
+const DIGEST_DISPATCH_MS = 15 * 60_000;
 
 /**
  * Owns the BullMQ workers and repeatable schedules of this process.
@@ -74,6 +77,7 @@ export class WorkerRuntime implements OnApplicationBootstrap, OnApplicationShutd
     private readonly queues: QueueRegistry,
     private readonly heartbeat: HeartbeatProcessor,
     private readonly notifications: NotificationDeliveryService,
+    private readonly digest: DigestService,
     private readonly aiSelftest: AiSelftestProcessor,
     private readonly maintenance: MaintenanceProcessor,
     private readonly website: WebsiteProcessor,
@@ -173,12 +177,18 @@ export class WorkerRuntime implements OnApplicationBootstrap, OnApplicationShutd
     }
   }
 
-  /** `notify.email`: system email. Errors are retried with backoff (attempts set by the producer). */
+  /** `notify.email`, `notify.digest`: system email. Errors are retried with backoff (attempts set by the producer). */
   private async processNotifications(job: Job): Promise<void> {
     const envelope = JobEnvelopeSchema.parse(job.data);
     switch (job.name) {
       case JOB_NAMES.notifyEmail:
         await this.notifications.deliver(envelope);
+        return;
+      case JOB_NAMES.notifyDigestDispatch:
+        await this.digest.dispatch();
+        return;
+      case JOB_NAMES.notifyDigest:
+        await this.digest.deliver(envelope);
         return;
       default:
         throw new UnrecoverableError(
@@ -263,6 +273,21 @@ export class WorkerRuntime implements OnApplicationBootstrap, OnApplicationShutd
           requestId: 'scheduler',
           actorUserId: null,
           entity: { type: 'system', id: 'inbox-sync-dispatch' },
+        }),
+        opts: { attempts: 1, removeOnComplete: { count: 100 }, removeOnFail: { age: 7 * 86_400 } },
+      },
+    );
+    // Daily digest of replies needing attention: who passed 07:00 (NOT-02, ADR-0067).
+    await this.queues.get(QUEUE_NAMES.notifications).upsertJobScheduler(
+      'notify-digest-dispatch',
+      { every: DIGEST_DISPATCH_MS },
+      {
+        name: JOB_NAMES.notifyDigestDispatch,
+        data: createJobEnvelope({
+          workspaceId: null,
+          requestId: 'scheduler',
+          actorUserId: null,
+          entity: { type: 'system', id: 'digest-dispatch' },
         }),
         opts: { attempts: 1, removeOnComplete: { count: 100 }, removeOnFail: { age: 7 * 86_400 } },
       },

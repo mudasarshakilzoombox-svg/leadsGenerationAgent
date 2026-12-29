@@ -136,8 +136,8 @@ gantt
 | Classification | INB-02 Reply Classifier prompt v1 + eval set (≥200 labeled replies, free of credits), INB-03 auto-actions. **Built (P4.1, ADR-0065, owner decisions 2026-12-29):** `reply.classify` v1 with 211 made-up replies (99.1% correct and 100% UNSUBSCRIBE recall on OpenAI), the opt-out rule without AI, the action gate, inbox tasks with one email per conversation, the lead stage "Not interested" that blocks re-enrollment, category changes with reversal, and the Needs reply and Needs review filters |
 | Unified inbox | INB-01, INB-04: thread list with category filters, sanitized thread view, composer via the mailbox, assignment, snooze, done, classification override. **Built (P4.2, ADR-0066, owner decisions 2026-12-29)** |
 | Reply assistant | INB-05 suggested replies (1 credit), booking link inserted. Human sends. **Built (P4.2, ADR-0066):** `reply.suggest` v1 with 42 made-up conversations |
-| Meetings | MTG-01 booking links (workspace + user; **built in P4.2** for suggested replies, `{{booking_link}}` in campaigns is open), MTG-02 manual meeting logging, sequence stop on meeting |
-| Notifications | NOT-01 in-app bell, NOT-02 critical emails + daily digest + per-type preferences |
+| Meetings | MTG-01 booking links (workspace + user; **built in P4.2** for suggested replies, `{{bookingLink}}` in templates **built in P4.3**), MTG-02 manual meeting logging, sequence stop on meeting. **Built (P4.3, ADR-0067, owner decisions 2026-12-29)** |
+| Notifications | NOT-01 in-app bell, NOT-02 critical emails + daily digest + per-type preferences. **Built (P4.3, ADR-0067):** billing and trial alerts follow in Phase 5 |
 
 **Exit criteria:** classifier ≥90% accuracy on core categories in the eval set. A positive reply can be read, answered with the suggestion and sent in under 2 minutes of user time, including on a 360 px mobile screen. OOO pause/resume verified.
 

@@ -188,5 +188,46 @@ test.describe('answering a positive reply', () => {
     await expect.poll(() => imageLoads).toBeGreaterThan(0);
     await expect(email.getByText(/This sounds interesting/)).toBeVisible();
     await expectNoHorizontalOverflow(page);
+
+    // The bell told the mailbox owner about the reply, and opens the thread (NOT-01).
+    // On a phone the open thread covers the top bar.
+    if (phone) await page.getByRole('button', { name: 'Back to conversations' }).click();
+    await page.getByRole('button', { name: /^Notifications/ }).click();
+    const bell = page.getByRole('dialog', { name: 'Notifications' });
+    const notice = bell.getByRole('link').filter({ hasText: lead }).first();
+    await expect(notice).toBeVisible();
+    await expectAccessible(page);
+    await notice.click();
+    await expect(page).toHaveURL(new RegExp(`c=${conversationId}`));
+    await expect(bell).toBeHidden();
+
+    // They agreed to meet: log it from the thread, then change and cancel it there (MTG-02).
+    await thread.getByRole('button', { name: 'Log meeting' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Log a meeting' });
+    const nextMonth = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
+    await dialog.getByLabel('Date').fill(nextMonth);
+    await dialog.getByLabel('Start time').fill('10:30');
+    await expectNoHorizontalOverflow(page);
+    await expectAccessible(page);
+    await info.attach('log-meeting', { body: await page.screenshot(), contentType: 'image/png' });
+    await dialog.getByRole('button', { name: 'Log meeting' }).click();
+    await expect(dialog).toBeHidden();
+    const planned = thread.getByRole('list', { name: 'Planned meetings' });
+    await expect(planned).toContainText('10:30');
+    const stage = async () =>
+      (
+        await json<{ context: { stage: string } | null }>(
+          await page.request.get(`${base}/conversations/${conversationId}`, { headers: HEADERS }),
+          200,
+        )
+      ).context?.stage;
+    expect(await stage()).toBe('MEETING_BOOKED');
+    await planned.getByRole('button', { name: /^Cancel meeting/ }).click();
+    await page
+      .getByRole('dialog', { name: 'Cancel this meeting?' })
+      .getByRole('button', { name: 'Cancel meeting' })
+      .click();
+    await expect(planned).toBeHidden();
+    expect(await stage()).not.toBe('MEETING_BOOKED');
   });
 });

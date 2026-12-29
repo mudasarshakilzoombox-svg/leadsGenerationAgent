@@ -18,8 +18,6 @@ import {
   type LeadItem,
   type LeadListDetail,
   LeadQuerySchema,
-  type MeetingItem,
-  MeetingQuerySchema,
   type Overview,
   OverviewQuerySchema,
   ProjectFilterSchema,
@@ -180,14 +178,6 @@ export class DashboardController {
     @Param('campaignId', UuidParamPipe) id: string,
   ): Promise<CampaignDetail> {
     return this.outreach.campaign(access, id);
-  }
-
-  @Get('meetings')
-  meetings(
-    @CurrentAccess() access: WorkspaceAccess,
-    @Query(new ZodValidationPipe(MeetingQuerySchema)) query: z.infer<typeof MeetingQuerySchema>,
-  ): Promise<{ data: MeetingItem[]; nextCursor: null }> {
-    return this.outreach.meetings(access, query.when);
   }
 
   @Get('integrations')

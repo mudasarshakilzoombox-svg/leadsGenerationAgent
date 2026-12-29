@@ -308,7 +308,7 @@ interface BookingProvider {
 }
 ```
 
-- **MVP (Phase 4):** booking-link mode. The workspace and each user set a booking link (Cal.com, Calendly or any URL), and the reply assistant drafts a response with the link. Meetings are logged manually from the thread or lead (PRD MTG-01, MTG-02). No calendar or booking API integration is needed for launch.
+- **MVP (Phase 4):** booking-link mode. The workspace and each user set a booking link (Cal.com, Calendly or any URL), and the reply assistant drafts a response with the link. Meetings are logged manually from the thread, the contact or the Meetings page (PRD MTG-01, MTG-02; built in P4.3, ADR-0067). No calendar or booking API integration is needed for launch.
 - **V1:** booking webhooks (Cal.com, Calendly) create or update `meetings` automatically and stop the enrollment. Attendees are matched by email to contacts (PRD MTG-03).
 - **V1:** slot proposals. Read free/busy from the user's connected Google or Microsoft calendar and propose 2–3 slots in the prospect's timezone. On confirmation the user (not AI) sends the invite via `createEvent`.
 

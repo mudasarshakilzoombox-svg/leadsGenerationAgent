@@ -3,6 +3,8 @@ import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { PrismaService } from '../../../database/prisma.service.js';
 import { Prisma } from '../../../generated/prisma/client.js';
 import type { ReconcileResult, Reconciler } from '../../../platform/jobs/reconciler.js';
+import { Notifier } from '../../notifications/index.js';
+import { creditLevel } from '../domain/thresholds.js';
 import { CreditsService } from './credits.service.js';
 
 /** Reservations held longer than this are released (ADR-0018). */
@@ -79,6 +81,66 @@ export class CreditTrialGrantMissingReconciler implements Reconciler {
           continue;
         this.logger.error({ workspaceId: row.id, err: error }, 'credits.trial_grant_failed');
       }
+    }
+    return { examined: rows.length, acted };
+  }
+}
+
+/**
+ * Tells the Owner once when 80% of the credits are used and once when none are left (BIL-03 AC4,
+ * NOT-01 AC1, ADR-0067). "Once" is per latest unexpired grant: new credits start a new period.
+ * Emails for these come with Phase 5 billing.
+ */
+@Injectable()
+export class CreditNoticesReconciler implements Reconciler {
+  readonly key = 'credit-notices';
+  readonly description = 'Notify Owners whose credits run low or are used up';
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notifier: Notifier,
+  ) {}
+
+  async run(): Promise<ReconcileResult> {
+    const rows = await this.prisma.$queryRaw<
+      Array<{ id: string; grant_id: string; owner_id: string; granted: bigint; available: bigint }>
+    >`
+      WITH balance AS (
+        SELECT g.workspace_id,
+          sum(g.granted_millicredits)::bigint AS granted,
+          greatest(sum(g.remaining_millicredits)::bigint - coalesce((
+            SELECT sum(l.quantity) FROM usage_ledger l
+            WHERE l.workspace_id = g.workspace_id AND l.metric = 'CREDITS' AND l.status = 'RESERVED'
+          ), 0)::bigint, 0) AS available,
+          (array_agg(g.id ORDER BY g.created_at DESC, g.id DESC))[1] AS grant_id
+        FROM credit_grants g WHERE g.expires_at > now() GROUP BY g.workspace_id
+      )
+      SELECT w.id, b.grant_id, m.user_id AS owner_id, b.granted, b.available
+      FROM balance b
+      JOIN workspaces w ON w.id = b.workspace_id
+        AND w.deleted_at IS NULL AND w.status NOT IN ('CLOSED', 'PENDING_DELETION')
+      JOIN workspace_members m ON m.workspace_id = w.id AND m.role_key = 'OWNER'
+      WHERE b.granted > 0 AND (b.available < 1000 OR b.available * 5 <= b.granted)
+        AND NOT EXISTS (
+          SELECT 1 FROM notifications n
+          WHERE n.workspace_id = w.id
+            AND n.dedupe_key = (CASE WHEN b.available < 1000 THEN 'credits.empty:'
+              ELSE 'credits.low:' END) || b.grant_id::text)
+      LIMIT ${BATCH}`;
+    let acted = 0;
+    for (const row of rows) {
+      const { level } = creditLevel({
+        availableMillicredits: row.available,
+        grantedMillicredits: row.granted,
+      });
+      if (level === 'ok') continue;
+      const stored = await this.notifier.notify({
+        workspaceId: row.id,
+        type: level === 'empty' ? 'credits.empty' : 'credits.low',
+        userIds: [row.owner_id],
+        occurrence: row.grant_id,
+      });
+      if (stored) acted++;
     }
     return { examined: rows.length, acted };
   }

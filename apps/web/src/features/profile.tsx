@@ -41,6 +41,7 @@ import { formatDate } from '@/lib/format';
 import { timeZones } from '@/lib/timezones';
 import { useWorkspace } from '@/lib/workspace-context';
 import { PersonalBookingLinkCard } from './booking-link';
+import { NotificationPreferencesCard } from './notifications/preferences';
 
 // ------------------------------------------------------------------ name + time zone
 
@@ -417,6 +418,7 @@ export function ProfileTab() {
       <EmailCard />
       <PasswordCard />
       <MethodsCard />
+      <NotificationPreferencesCard />
     </div>
   );
 }

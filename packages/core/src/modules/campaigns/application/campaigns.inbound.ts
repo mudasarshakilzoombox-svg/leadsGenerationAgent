@@ -52,6 +52,35 @@ export class CampaignsInbound implements InboundEffects {
     return effect;
   }
 
+  /**
+   * A meeting was logged with this person (MTG-02, owner decision 2026-12-29): every live
+   * sequence stops. Returns the enrollments that stopped.
+   */
+  async onMeetingBooked(
+    tx: TenantTx,
+    s: { workspaceId: string; contactId: string; at: Date },
+  ): Promise<string[]> {
+    const stopped: string[] = [];
+    for (const r of await this.lockLive(tx, s)) {
+      const next = enrollmentTransition(r.status, { type: 'MEETING_BOOKED' });
+      if (!next) continue;
+      const { count } = await tx.campaignRecipient.updateMany({
+        where: { id: r.id, workspaceId: s.workspaceId, status: r.status },
+        data: {
+          status: next,
+          stopReason: 'meeting_booked',
+          nextActionAt: null,
+          pausedUntil: null,
+          completedAt: s.at,
+          lastBlockReason: null,
+        },
+      });
+      if (count > 0) stopped.push(r.id);
+    }
+    await this.release(tx, s.workspaceId, stopped);
+    return stopped;
+  }
+
   async onOutOfOffice(tx: TenantTx, s: InboundSubject & { until: Date }): Promise<string[]> {
     const live = await this.lockLive(tx, s);
     const paused: string[] = [];
@@ -103,7 +132,10 @@ export class CampaignsInbound implements InboundEffects {
   }
 
   /** The contact's live enrollments, locked (`FOR UPDATE`) in a fixed order. */
-  private lockLive(tx: TenantTx, s: InboundSubject): Promise<LockedRecipient[]> {
+  private lockLive(
+    tx: TenantTx,
+    s: Pick<InboundSubject, 'workspaceId' | 'contactId'>,
+  ): Promise<LockedRecipient[]> {
     return tx.$queryRaw<LockedRecipient[]>`
       SELECT id, status::text AS status, campaign_id, last_sent_at, paused_until
       FROM campaign_recipients

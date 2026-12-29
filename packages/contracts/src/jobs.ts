@@ -30,6 +30,10 @@ export type QueueName = (typeof QUEUE_NAMES)[keyof typeof QUEUE_NAMES];
 export const JOB_NAMES = {
   systemHeartbeat: 'system.heartbeat',
   notifyEmail: 'notify.email',
+  /** Every 15 min: members whose local time passed 07:00 (platform entity; NOT-02, ADR-0067). */
+  notifyDigestDispatch: 'notify.digest-dispatch',
+  /** One member's daily digest (entity: workspace_member, args.localDate; NOT-02). */
+  notifyDigest: 'notify.digest',
   /** Runs `system.selftest` through AiActionPipeline: proves routing, provider and metering. */
   aiSelftest: 'ai.selftest',
   /** Runs every registered reconciler once (every 5 min, system context). */
@@ -136,6 +140,8 @@ export const EMAIL_TEMPLATES = [
   'campaign.lead_refill_stopped',
   // Sent to a `user` with `args.taskId`: someone is interested or asks something (INB-03, ADR-0065).
   'reply.needs_response',
+  // The daily digest of replies still open (NOT-02 AC1, ADR-0067); sent by `notify.digest`.
+  'reply.digest',
   // Sent to a `user` (the Owner); the job envelope carries the workspace (SA-02, ADR-0062).
   'workspace.standing_changed',
   // Sent to a Super Admin; the job envelope carries the workspace (SA-02 auto-flag, ADR-0062).

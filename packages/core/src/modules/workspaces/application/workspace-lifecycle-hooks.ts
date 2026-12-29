@@ -19,7 +19,8 @@ export interface WorkspaceLifecycleHooks {
 
 /**
  * What another module does when a member leaves or is removed (WS-04, ADR-0066), inside the same
- * transaction. The inbox implements it: conversations and open tasks are unassigned.
+ * transaction. The inbox unassigns conversations and open tasks; notifications are deleted.
+ * `MEMBER_REMOVAL_HOOK` provides the list, run in order.
  */
 export interface MemberRemovalHook {
   memberRemoved(tx: TenantTx, s: { workspaceId: string; removedUserId: string }): Promise<void>;

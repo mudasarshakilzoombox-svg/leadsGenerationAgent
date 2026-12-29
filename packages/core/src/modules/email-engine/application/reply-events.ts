@@ -4,7 +4,7 @@ import type { TenantTx } from '../../../tenancy/tenant-client.js';
 /**
  * The POSITIVE_REPLY message event (11-analytics §2, ADR-0065): one per enrollment, on the step
  * last sent, written by the inbox module when a reply is classified as positive and removed when
- * a person changes that.
+ * a person changes that. And MEETING_BOOKED (ADR-0067): one per meeting, gone when it is canceled.
  */
 @Injectable()
 export class ReplyEvents {
@@ -51,5 +51,44 @@ export class ReplyEvents {
     if (events.length === 0) return [];
     await tx.messageEvent.deleteMany({ where });
     return events.flatMap((e) => (e.recipientId ? [e.recipientId] : []));
+  }
+
+  /** One event per meeting, on the enrollment it came from when there is one. */
+  async recordMeeting(
+    tx: TenantTx,
+    s: {
+      workspaceId: string;
+      meetingId: string;
+      contactId: string;
+      recipientId: string | null;
+      at: Date;
+    },
+  ): Promise<void> {
+    const recipient = s.recipientId
+      ? await tx.campaignRecipient.findFirst({
+          where: { id: s.recipientId, workspaceId: s.workspaceId },
+          select: { campaignId: true },
+        })
+      : null;
+    await tx.messageEvent.createMany({
+      data: [
+        {
+          workspaceId: s.workspaceId,
+          campaignId: recipient?.campaignId ?? null,
+          recipientId: s.recipientId,
+          contactId: s.contactId,
+          type: 'MEETING_BOOKED' as const,
+          dedupeKey: `meeting_${s.meetingId}`,
+          occurredAt: s.at,
+        },
+      ],
+      skipDuplicates: true,
+    });
+  }
+
+  async removeMeeting(tx: TenantTx, workspaceId: string, meetingId: string): Promise<void> {
+    await tx.messageEvent.deleteMany({
+      where: { workspaceId, dedupeKey: `meeting_${meetingId}`, type: 'MEETING_BOOKED' },
+    });
   }
 }

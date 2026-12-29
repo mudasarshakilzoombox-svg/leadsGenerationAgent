@@ -36,6 +36,15 @@ import { OAuthService } from './identity/application/oauth.service.js';
 import { ProfileService } from './identity/application/profile.service.js';
 import { InsightsQueries } from './insights/insights.queries.js';
 import { OnboardingQueries, OnboardingService } from './onboarding/index.js';
+import {
+  DigestService,
+  JobFinishedListener,
+  MemberNotifications,
+  NotificationCenter,
+  NotificationEmailPendingReconciler,
+  NotificationsPurgeReconciler,
+  Notifier,
+} from './notifications/index.js';
 import { NotificationDeliveryService } from './notifications/notification-delivery.service.js';
 import { NotificationDispatcher } from './notifications/notification-dispatcher.js';
 import {
@@ -53,6 +62,7 @@ import { AiRunPayloadReconciler } from '../platform/ai/ai-run-payload.reconciler
 import { RECONCILERS, type Reconciler, ReconcilerRunner } from '../platform/jobs/reconciler.js';
 import {
   MEMBER_REMOVAL_HOOK,
+  type MemberRemovalHook,
   NoopWorkspaceLifecycleHooks,
   WORKSPACE_LIFECYCLE_HOOKS,
 } from './workspaces/application/workspace-lifecycle-hooks.js';
@@ -64,6 +74,7 @@ import { WorkspaceStandingWriter } from './workspaces/application/workspace-stan
 import { AgentRunRecorder } from '../platform/ai/agent-runs.js';
 import { Fairness } from '../platform/jobs/fairness.js';
 import {
+  CreditNoticesReconciler,
   CreditReservationsStaleReconciler,
   CreditTrialGrantMissingReconciler,
 } from './billing/application/credit-reconcilers.js';
@@ -151,6 +162,7 @@ import {
   OutboundSender,
   ReplyEvents,
 } from './email-engine/index.js';
+import { MeetingQueries, MeetingsService } from './meetings/index.js';
 import { MailboxSender } from './mailboxes/sending.js';
 import { IcpGenerationService } from './icp/application/icp-generation.service.js';
 import { IcpQueries } from './icp/application/icp.queries.js';
@@ -285,6 +297,9 @@ export class PlatformServicesModule {
       // Super Admin kill switches, read by sending, AI and providers (PRD SA-03, ADR-0062).
       KillSwitches,
       NotificationDispatcher,
+      // The bell and its emails (NOT-01, NOT-02, ADR-0067).
+      Notifier,
+      MemberNotifications,
       // Phase 5 billing replaces this (cancel at period end, archive financial records).
       { provide: WORKSPACE_LIFECYCLE_HOOKS, useClass: NoopWorkspaceLifecycleHooks },
       NotificationDeliveryService,
@@ -354,6 +369,7 @@ export class IdentityModule {
       OutreachQueries,
       AccountQueries,
       CreditQueries,
+      NotificationCenter,
       // Prospect discovery, API side (DISC-02/03, ADR-0047): DiscoveryQueries and
       // DiscoveryService moved to ProspectingModule (lead refill starts runs in the worker).
       // CSV import, API side (DISC-04, ADR-0048).
@@ -472,6 +488,10 @@ export class MaintenanceModule {
       ProviderCallsPurgeReconciler,
       CreditReservationsStaleReconciler,
       CreditTrialGrantMissingReconciler,
+      CreditNoticesReconciler,
+      // Notifications (NOT-01, NOT-02, ADR-0067).
+      NotificationEmailPendingReconciler,
+      NotificationsPurgeReconciler,
       DiscoveryRunStuckReconciler,
       ImportStuckReconciler,
       ImportFilesPurgeReconciler,
@@ -672,7 +692,11 @@ export class InboxModule {
       ReplyReviewService,
       // The unified inbox (INB-01, INB-04, INB-05, ADR-0066).
       ConversationsService,
-      { provide: MEMBER_REMOVAL_HOOK, useExisting: ConversationsService },
+      {
+        provide: MEMBER_REMOVAL_HOOK,
+        inject: [ConversationsService, MemberNotifications],
+        useFactory: (...list: MemberRemovalHook[]): MemberRemovalHook[] => list,
+      },
       ReplyJobs,
       ReplyStateReader,
       RepliesService,
@@ -851,6 +875,27 @@ export class ScoringModule {
   static forRoot(): DynamicModule {
     const providers = [ScoringJobs, ScoringTriggers];
     return { module: ScoringModule, global: true, providers, exports: providers };
+  }
+}
+
+/**
+ * Worker side of notifications (NOT-01, NOT-02, ADR-0067): the daily digest, and the listener for
+ * finished jobs, which only end in the worker. Requires DomainEventsModule and QueueModule.
+ */
+@Module({})
+export class NotificationsWorkerModule {
+  static forRoot(): DynamicModule {
+    const providers = [DigestService, JobFinishedListener];
+    return { module: NotificationsWorkerModule, global: true, providers, exports: providers };
+  }
+}
+
+/** Meetings logged by hand, API only (MTG-02, ADR-0067). Requires InboxModule. */
+@Module({})
+export class MeetingsModule {
+  static forRoot(): DynamicModule {
+    const providers = [MeetingQueries, MeetingsService];
+    return { module: MeetingsModule, global: true, providers, exports: providers };
   }
 }
 

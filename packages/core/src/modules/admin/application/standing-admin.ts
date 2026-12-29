@@ -5,7 +5,7 @@ import { PrismaService } from '../../../database/prisma.service.js';
 import { DomainError } from '../../../errors/domain-error.js';
 import type { RequestMeta } from '../../audit/index.js';
 import { CampaignSuspension } from '../../campaigns/index.js';
-import { NotificationDispatcher } from '../../notifications/index.js';
+import { Notifier } from '../../notifications/index.js';
 import { WorkspaceStandingWriter } from '../../workspaces/index.js';
 
 export interface StandingResult {
@@ -27,7 +27,7 @@ export class StandingAdmin {
     private readonly prisma: PrismaService,
     private readonly writer: WorkspaceStandingWriter,
     private readonly suspension: CampaignSuspension,
-    private readonly notifications: NotificationDispatcher,
+    private readonly notifier: Notifier,
     @InjectPinoLogger(StandingAdmin.name) private readonly logger: PinoLogger,
   ) {}
 
@@ -56,17 +56,14 @@ export class StandingAdmin {
         where: { workspaceId: input.workspaceId, roleKey: 'OWNER', user: { deletedAt: null } },
         select: { userId: true },
       });
-      for (const o of owners) {
-        await this.notifications.email(
-          'workspace.standing_changed',
-          { type: 'user', id: o.userId },
-          {
-            workspaceId: input.workspaceId,
-            actorUserId: input.actorUserId,
-            requestId: meta.requestId,
-          },
-        );
-      }
+      await this.notifier.notify({
+        workspaceId: input.workspaceId,
+        type: 'workspace.standing_changed',
+        userIds: owners.map((o) => o.userId),
+        refs: { code: input.standing },
+        actorUserId: input.actorUserId,
+        requestId: meta.requestId,
+      });
       this.logger.info(
         { workspaceId: input.workspaceId, from: previous, to: input.standing },
         'workspace.standing_changed',

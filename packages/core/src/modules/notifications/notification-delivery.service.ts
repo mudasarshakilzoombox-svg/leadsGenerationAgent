@@ -169,6 +169,7 @@ export class NotificationDeliveryService {
       case 'campaign.lead_run_failed':
       case 'campaign.lead_refill_stopped':
       case 'reply.needs_response':
+      case 'reply.digest':
       case 'workspace.standing_changed':
       case 'admin.workspace_flagged':
       case 'auth.email_change_verify':

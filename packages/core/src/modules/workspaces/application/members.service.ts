@@ -48,7 +48,7 @@ export class MembersService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly mailboxes: MailboxOwnership,
-    @Inject(MEMBER_REMOVAL_HOOK) private readonly removal: MemberRemovalHook,
+    @Inject(MEMBER_REMOVAL_HOOK) private readonly removal: MemberRemovalHook[],
   ) {}
 
   async list(access: WorkspaceAccess): Promise<MemberSummary[]> {
@@ -197,10 +197,12 @@ export class MembersService {
         actorUserId: access.userId,
         meta,
       });
-      await this.removal.memberRemoved(tx, {
-        workspaceId: access.workspaceId,
-        removedUserId: member.userId,
-      });
+      for (const hook of this.removal) {
+        await hook.memberRemoved(tx, {
+          workspaceId: access.workspaceId,
+          removedUserId: member.userId,
+        });
+      }
       await tx.workspaceMember.delete({ where: { id: memberId } });
       await this.audit.record(
         {

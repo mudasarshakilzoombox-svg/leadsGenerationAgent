@@ -92,6 +92,7 @@ export const ERASURE_COVERAGE = {
   ReplySuggestion: 'redacted',
   CalendarConnection: 'none',
   Meeting: 'redacted',
+  Notification: 'none',
   // Inbound provider payloads; purged after 30 days (SECURITY retention, Gate 2 R6).
   WebhookEvent: 'retention',
   // Ids and field names only (append-only).

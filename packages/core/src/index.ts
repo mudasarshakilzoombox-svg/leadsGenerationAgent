@@ -72,6 +72,7 @@ export * from './modules/mailboxes/index.js';
 export * from './modules/campaigns/index.js';
 export * from './modules/email-engine/index.js';
 export * from './modules/inbox/index.js';
+export * from './modules/meetings/index.js';
 export * from './modules/admin/index.js';
 export * from './database/uuidv7.js';
 export * from './platform/events/domain-events.js';

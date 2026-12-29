@@ -85,9 +85,9 @@ export function inboxShortcut(
 ) {
   if (e.metaKey || e.ctrlKey || e.altKey) return null;
   const t = e.target as HTMLElement | null;
+  if (t?.closest?.('[role="dialog"],[role="menu"],[role="listbox"]')) return null;
   if (t && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName)))
     return e.key === 'Escape' ? 'escape' : null;
-  if (t?.closest?.('[role="dialog"],[role="menu"],[role="listbox"]')) return null;
   switch (e.key.toLowerCase()) {
     case 'j':
       return 'next';

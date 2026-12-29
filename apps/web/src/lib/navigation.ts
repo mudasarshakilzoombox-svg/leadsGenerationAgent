@@ -101,7 +101,8 @@ export const PHASE = {
   icpEdit: 1,
   listEdit: 2,
   campaigns: 3,
-  meetings: 4,
+  /** Calendar connection: V1 (MTG-04), no phase yet. */
+  meetings: 0,
   integrations: 2,
   mailboxes: 3,
   billing: 5,

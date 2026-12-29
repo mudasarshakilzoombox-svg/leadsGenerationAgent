@@ -12,8 +12,8 @@ import type { ErasureCounts, ErasureParticipant, ErasureSubject } from './erasur
  * later participants delete (those foreign keys stay NoAction on purpose, so a table nobody
  * redacts makes the erasure fail instead of keeping data).
  *
- * The owning modules (email-engine, inbox, meetings) do not exist yet, so this participant lives
- * in compliance with ownership exemptions. It moves to those modules when they are created.
+ * It predates the owning modules (email-engine, inbox, meetings), so it lives in compliance with
+ * ownership exemptions: one place redacts a person's history, in one order.
  */
 @Injectable()
 export class OutreachHistoryErasure implements ErasureParticipant {
@@ -174,7 +174,7 @@ export class OutreachHistoryErasure implements ErasureParticipant {
       ...(leadIds.length ? [{ leadId: { in: leadIds } }] : []),
     ];
     const { count: meetings } = meetingOr.length
-      ? // ownership-exempt: meetings does not exist yet (ADR-0059)
+      ? // ownership-exempt: ADR-0059 history redaction
         await tx.meeting.updateMany({
           where: { workspaceId, OR: meetingOr },
           data: { contactId: null, leadId: null, notes: null, meetingUrl: null },

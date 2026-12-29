@@ -20,7 +20,7 @@ import type { TenantClient } from '../../../tenancy/tenant-client.js';
 import type { WorkspaceAccess } from '../../../tenancy/workspace-access.service.js';
 import { AuditService, type RequestMeta } from '../../audit/index.js';
 import { CreditsService } from '../../billing/index.js';
-import { NotificationDispatcher } from '../../notifications/index.js';
+import { Notifier } from '../../notifications/index.js';
 import { launchReadiness } from '../../workspaces/index.js';
 import {
   campaignConfigHash,
@@ -83,7 +83,7 @@ export class LaunchService {
     private readonly audit: AuditService,
     private readonly credits: CreditsService,
     private readonly queries: CampaignQueries,
-    private readonly notifications: NotificationDispatcher,
+    private readonly notifier: Notifier,
   ) {}
 
   // ---------------------------------------------------------------- checks
@@ -260,7 +260,7 @@ export class LaunchService {
     if (!result.ready) throw checksFailed(result);
     const configHash = await this.configHash(access.db, workspaceId, campaignId);
 
-    await access.db.$transaction(async (raw) => {
+    const approvalId = await access.db.$transaction(async (raw) => {
       const tx = raw as unknown as TenantClient;
       const { count } = await tx.campaign.updateMany({
         where: { id: campaignId, workspaceId, rowVersion: expectedVersion, status: 'DRAFT' },
@@ -289,6 +289,7 @@ export class LaunchService {
         meta,
         tx,
       );
+      return approval.id;
     });
 
     // APR-04 AC1: every Owner and Admin except the requester is told (after commit).
@@ -297,13 +298,15 @@ export class LaunchService {
       select: { userId: true, user: { select: { name: true, deletedAt: true } } },
     });
     const live = approvers.filter((a) => !a.user.deletedAt);
-    for (const a of live) {
-      await this.notifications.email(
-        'campaign.launch_requested',
-        { type: 'user', id: a.userId },
-        { workspaceId, requestId: meta.requestId, actorUserId: access.userId, campaignId },
-      );
-    }
+    await this.notifier.notify({
+      workspaceId,
+      type: 'campaign.launch_requested',
+      userIds: live.map((a) => a.userId),
+      refs: { campaignId, approvalId },
+      occurrence: approvalId,
+      requestId: meta.requestId,
+      actorUserId: access.userId,
+    });
     return {
       campaign: await this.queries.setup(access, campaignId),
       approvers: live.map((a) => a.user.name ?? 'an Admin'),
@@ -398,7 +401,7 @@ export class LaunchService {
         tx,
       );
     });
-    await this.notifyRequester(workspaceId, approval.requestedByUserId, campaignId, access, meta);
+    await this.notifyRequester(approval, access, meta);
     return { campaign: await this.queries.setup(access, campaignId) };
   }
 
@@ -448,7 +451,7 @@ export class LaunchService {
         tx,
       );
     });
-    await this.notifyRequester(workspaceId, approval.requestedByUserId, campaignId, access, meta);
+    await this.notifyRequester(approval, access, meta);
     return { campaign: await this.queries.setup(access, campaignId) };
   }
 
@@ -749,18 +752,20 @@ export class LaunchService {
   }
 
   private async notifyRequester(
-    workspaceId: string,
-    requesterId: string | null,
-    campaignId: string,
+    approval: { id: string; campaignId: string; requestedByUserId: string | null },
     access: WorkspaceAccess,
     meta: RequestMeta,
   ): Promise<void> {
-    if (!requesterId) return;
-    await this.notifications.email(
-      'campaign.launch_decided',
-      { type: 'user', id: requesterId },
-      { workspaceId, requestId: meta.requestId, actorUserId: access.userId, campaignId },
-    );
+    if (!approval.requestedByUserId) return;
+    await this.notifier.notify({
+      workspaceId: access.workspaceId,
+      type: 'campaign.launch_decided',
+      userIds: [approval.requestedByUserId],
+      refs: { campaignId: approval.campaignId, approvalId: approval.id },
+      occurrence: approval.id,
+      requestId: meta.requestId,
+      actorUserId: access.userId,
+    });
   }
 
   private illegal(status: CampaignStatus, verb: string): DomainError {

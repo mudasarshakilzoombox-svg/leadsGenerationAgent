@@ -126,6 +126,7 @@ Rules:
   - Turning lead refill on needs the same three permissions, and a verified email.
   - A lead run acts as the user who started it, or who turned refill on. It re-checks that user's membership and permissions at every stage; when they no longer hold, the run fails and refill turns itself off.
   - *Approve all that pass* is `drafts.approve`, with the Member rule of footnote ².
+- Notifications and notification preferences (ADR-0067) need no permission: every route reads and changes only the signed-in member's own rows, and another member's notification is a 404. Rows hold ids and codes, never names or addresses.
 - Future Viewer/Client role: read-only analytics, optionally restricted to specific business profiles.
 
 ### 3.3 Tenant isolation [MVP]

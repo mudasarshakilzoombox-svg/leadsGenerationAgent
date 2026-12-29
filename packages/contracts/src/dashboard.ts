@@ -664,6 +664,11 @@ export const MeetingItemSchema = z.object({
   contact: ContactRefSchema.nullable(),
   campaign: z.object({ id, name: z.string() }).nullable(),
   hostName: z.string().nullable(),
+  hostUserId: id.nullable(),
+  conversationId: id.nullable(),
+  notes: z.string().nullable(),
+  /** For If-Match on edit and cancel (ADR-0067). */
+  rowVersion: z.number().int(),
 });
 export type MeetingItem = z.infer<typeof MeetingItemSchema>;
 

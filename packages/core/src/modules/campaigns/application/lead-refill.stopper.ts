@@ -3,7 +3,7 @@ import type { LeadRefillStopReason } from '@lga/contracts';
 import { PrismaService } from '../../../database/prisma.service.js';
 import { createTenantClient, type TenantClient } from '../../../tenancy/tenant-client.js';
 import { AuditService } from '../../audit/index.js';
-import { NotificationDispatcher } from '../../notifications/index.js';
+import { Notifier } from '../../notifications/index.js';
 import { stopLeadRefill } from './lead-refill.settings.js';
 
 /**
@@ -16,7 +16,7 @@ export class LeadRefillStopper {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
-    private readonly notifications: NotificationDispatcher,
+    private readonly notifier: Notifier,
   ) {}
 
   async stop(
@@ -56,13 +56,13 @@ export class LeadRefillStopper {
     const to = new Set<string>();
     if (typeof enabledBy === 'string') to.add(enabledBy);
     if (owner) to.add(owner.userId);
-    for (const id of to) {
-      await this.notifications.email(
-        'campaign.lead_refill_stopped',
-        { type: 'user', id },
-        { workspaceId, requestId: options.requestId, campaignId },
-      );
-    }
+    await this.notifier.notify({
+      workspaceId,
+      type: 'campaign.lead_refill_stopped',
+      userIds: to,
+      refs: { campaignId, code: reason },
+      requestId: options.requestId,
+    });
     return true;
   }
 }

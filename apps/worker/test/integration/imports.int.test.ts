@@ -122,7 +122,12 @@ describe('CSV import worker', () => {
       await sleep(200);
       status = (await prisma.importBatch.findUniqueOrThrow({ where: { id } })).status;
     }
-    const done = await prisma.importBatch.findUniqueOrThrow({ where: { id } });
+    let done = await prisma.importBatch.findUniqueOrThrow({ where: { id } });
+    // The error report is attached just after the status changes.
+    for (let i = 0; i < 25 && !done.errorReportKey; i++) {
+      await sleep(200);
+      done = await prisma.importBatch.findUniqueOrThrow({ where: { id } });
+    }
     expect(done).toMatchObject({ status: 'COMPLETED', rowsImported: 2, rowsFailed: 1 });
     expect(
       await prisma.contact.count({

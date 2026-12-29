@@ -27,7 +27,7 @@
 | `billing` | `billing.period-rollover`, `billing.trial-expiry`, `billing.usage-alerts`, `billing.reconcile` | 1 | `standard` | — |
 | `maintenance` | reconcilers, `mailbox.token-refresh` (as implemented in P3.1b: through the `mailbox-token-refresh-due` reconciler, job id per mailbox, expiry and hour, 4 attempts, exponential backoff from 15 s, ADR-0054), `domain.dns-check`, `mailbox.health-check` (as implemented in P3.1a: IDs only, one job per mailbox or domain per day, ADR-0053; OAuth mailboxes too since P3.1b), retention purges, `workspace.purge`, `crypto.reencrypt` | 1 | `standard` | — |
 | `webhooks` | `webhook.process` | 2 | `standard` | — |
-| `notifications` | `notify.email`, `notify.in-app`, `notify.digest` | 2 | `standard` | — |
+| `notifications` | `notify.email`, `notify.digest-dispatch`, `notify.digest` (as built in P4.3, ADR-0067: no `notify.in-app` job, the row is written with the event) | 2 | `standard` | — |
 
 Total worker concurrency is about 40, which is fine for I/O-bound Node in 1.5 GB. While the staging stack runs, the production values are multiplied by 0.7 (`WORKER_CONCURRENCY_FACTOR`).
 
@@ -221,6 +221,7 @@ BullMQ OSS has no per-group concurrency, so fairness uses two mechanisms:
   - `mailbox-token-refresh-due`: enqueues `mailbox.token-refresh` for active MAILBOX connections whose `token_expires_at` is within 15 min (job id `mbx-token` + mailbox id + expiry + hour, IDs only). The job refreshes under `lock:mbx-token:<connectionId>` with an optimistic write guarded on the old expiry; `invalid_grant` marks the connection `EXPIRED` and the mailbox `DISCONNECTED`, a transient error retries and is caught by the next sweep (ADR-0054 §8).
   - `sending-domain-dns-due`: enqueues `domain.dns-check` for domains with an active mailbox not checked for 24 h.
   - `mailbox-throttle-resume`: resumes `THROTTLED` pauses whose `health.pausedUntil` has passed.
+  - `notification-email-pending` (P4.3, ADR-0067): queues notification emails whose job was lost. `notifications-purge`: deletes notifications after 90 days. `credit-notices`: writes the 80% and empty credit notices, once per credit period.
 
 ## 10. Repeatable schedules
 
@@ -237,7 +238,7 @@ BullMQ OSS has no per-group concurrency, so fairness uses two mechanisms:
 | `billing.trial-expiry`, `billing.usage-alerts` | hourly | |
 | `billing.reconcile` | nightly 05:00 UTC | Compare provider subscriptions with the DB |
 | Retention purges | nightly 02:00 UTC | [04-database.md](04-database.md) §10 |
-| `notify.digest` | daily 07:00 in each user's timezone (hourly job selects due users) | |
+| `notify.digest-dispatch` | every 15 min | Enqueues `notify.digest` for members whose local time is 07:00 to 12:00 and who had none today (`digest_sent_on`, claimed before sending). ADR-0067 §3 |
 
 Schedulers are registered with `upsertJobScheduler` at worker startup (idempotent) and are owned by code, never created ad hoc.
 

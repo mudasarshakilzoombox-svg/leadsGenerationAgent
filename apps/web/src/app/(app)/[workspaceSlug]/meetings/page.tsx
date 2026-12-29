@@ -1,6 +1,6 @@
 import { MeetingItemSchema, Page } from '@lga/contracts';
 import type { Metadata } from 'next';
-import { MeetingsView } from '@/features/outreach';
+import { MeetingsView } from '@/features/meetings/meetings-view';
 import { serverApi, wsPath } from '@/lib/api/server';
 import { loadWorkspace } from '@/lib/auth/session';
 
