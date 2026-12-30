@@ -1,6 +1,6 @@
 # ADR-0019: Hosted checkout behind a `PaymentProvider` port
 
-- **Status:** Proposed · **Date:** 2026-11-26 · **Maps to:** AD-19, PRD D8
+- **Status:** Accepted (with Stripe, [ADR-0069](ADR-0069-payments-subscriptions.md)) · **Date:** 2026-11-26 · **Maps to:** AD-19, PRD D8
 
 ## Context
 Self-serve billing is in MVP. The company's country isn't confirmed, and Stripe isn't available everywhere. We must avoid handling card data (PCI scope) and tax calculation ourselves.

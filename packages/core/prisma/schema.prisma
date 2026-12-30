@@ -102,6 +102,31 @@ enum SubscriptionStatus {
   @@map("subscription_status")
 }
 
+enum ReadOnlyReason {
+  TRIAL_ENDED
+  CANCELED
+
+  @@map("read_only_reason")
+}
+
+enum BillingCheckoutKind {
+  SUBSCRIPTION
+  PACK
+
+  @@map("billing_checkout_kind")
+}
+
+enum BillingCheckoutStatus {
+  OPEN
+  /// Finished by the customer; the money has not arrived yet (delayed payment methods).
+  PROCESSING
+  COMPLETED
+  EXPIRED
+  FAILED
+
+  @@map("billing_checkout_status")
+}
+
 enum EntitlementSource {
   PLAN
   ADD_ON
@@ -1022,6 +1047,9 @@ model Workspace {
   sendingStanding      SendingStanding  @default(GOOD) @map("sending_standing")
   standingReason       String?          @map("standing_reason")
   trialEndsAt          DateTime?        @map("trial_ends_at") @db.Timestamptz(3)
+  /// When and why the workspace became READ_ONLY (BIL-01, BIL-06, ADR-0069). null otherwise.
+  readOnlySince        DateTime?        @map("read_only_since") @db.Timestamptz(3)
+  readOnlyReason       ReadOnlyReason?  @map("read_only_reason")
   /// Required before any campaign launch (email footer).
   physicalAddress      Json?            @map("physical_address")
   privacyNoticeUrl     String?          @map("privacy_notice_url")
@@ -1040,6 +1068,7 @@ model Workspace {
   members              WorkspaceMember[]
   invitations          Invitation[]
   subscription         Subscription?
+  billingCheckouts     BillingCheckout[]
   entitlements         Entitlement[]
   creditGrants         CreditGrant[]
   usageLedger          UsageLedger[]
@@ -1101,6 +1130,8 @@ model Workspace {
 
   @@unique([slug], map: "workspaces_slug_active_key", where: raw("deleted_at IS NULL"))
   @@index([status])
+  /// Partial index for `billing.trial-expiry` (ADR-0069).
+  @@index([trialEndsAt], map: "workspaces_trial_due_idx", where: raw("status = 'TRIALING'"))
   /// Partial index for the workspace-purge-due reconciler (ADR-0038).
   @@index([purgeAfter], map: "workspaces_purge_due_idx", where: raw("status = 'PENDING_DELETION'"))
   @@map("workspaces")
@@ -1175,6 +1206,22 @@ model Subscription {
   currentPeriodEnd       DateTime?          @map("current_period_end") @db.Timestamptz(3)
   cancelAt               DateTime?          @map("cancel_at") @db.Timestamptz(3)
   gracePeriodEndsAt      DateTime?          @map("grace_period_ends_at") @db.Timestamptz(3)
+  /// Start of the paid period monthly credits are counted from, and its paid invoice (ADR-0069).
+  creditAnchor           DateTime?          @map("credit_anchor") @db.Timestamptz(3)
+  creditInvoiceRef       String?            @map("credit_invoice_ref")
+  /// A downgrade waiting for the period end, and the provider schedule that applies it (BIL-02).
+  pendingPlanKey         String?            @map("pending_plan_key")
+  pendingInterval        BillingInterval?   @map("pending_interval")
+  pendingExtraSeats      Int?               @map("pending_extra_seats")
+  pendingExtraMailboxes  Int?               @map("pending_extra_mailboxes")
+  pendingChangeAt        DateTime?          @map("pending_change_at") @db.Timestamptz(3)
+  externalScheduleId     String?            @map("external_schedule_id")
+  /// Version of the price map the plan was read with.
+  priceMapVersion        Int?               @map("price_map_version")
+  /// We stopped the renewal because the workspace is being deleted; a restore undoes it (WS-07).
+  stoppedForDeletion     Boolean            @default(false) @map("stopped_for_deletion")
+  /// When the request whose answer is stored here started: an older answer never overwrites it.
+  lastSyncedAt           DateTime?          @map("last_synced_at") @db.Timestamptz(3)
   createdAt              DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt              DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -1184,6 +1231,58 @@ model Subscription {
   @@unique([workspaceId, id])
   @@unique([provider, externalSubscriptionId])
   @@map("subscriptions")
+}
+
+/// One hosted checkout (a plan or a credit pack). Payment details stay with the provider.
+model BillingCheckout {
+  id                     String                @id @default(uuid(7)) @db.Uuid
+  workspaceId            String                @map("workspace_id") @db.Uuid
+  provider               PaymentProvider
+  kind                   BillingCheckoutKind
+  status                 BillingCheckoutStatus @default(OPEN)
+  /// SUBSCRIPTION only.
+  planKey                String?               @map("plan_key")
+  billingInterval        BillingInterval?      @map("billing_interval")
+  extraSeats             Int                   @default(0) @map("extra_seats")
+  extraMailboxes         Int                   @default(0) @map("extra_mailboxes")
+  /// PACK only.
+  packKey                String?               @map("pack_key")
+  priceMapVersion        Int                   @map("price_map_version")
+  externalSessionId      String?               @map("external_session_id")
+  externalSubscriptionId String?               @map("external_subscription_id")
+  /// The provider's payment id of a paid pack: links a refund to its credits.
+  externalPaymentRef     String?               @map("external_payment_ref")
+  createdByUserId        String?               @map("created_by_user_id") @db.Uuid
+  expiresAt              DateTime              @map("expires_at") @db.Timestamptz(3)
+  completedAt            DateTime?             @map("completed_at") @db.Timestamptz(3)
+  refundedAt             DateTime?             @map("refunded_at") @db.Timestamptz(3)
+  createdAt              DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt              DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, id])
+  @@unique([provider, externalSessionId])
+  @@index([provider, externalPaymentRef])
+  @@index([workspaceId, createdAt(sort: Desc)])
+  @@map("billing_checkouts")
+}
+
+/// Financial records kept 7 years after their workspace is purged (DATABASE_DESIGN §8.1,
+/// ADR-0069): ids, amounts, plans and dates only. No foreign key, no personal data.
+model BillingArchive {
+  id                String   @id @default(uuid(7)) @db.Uuid
+  formerWorkspaceId String   @map("former_workspace_id") @db.Uuid
+  /// SUBSCRIPTION, CREDIT_GRANT, PAYMENT or CHECKOUT.
+  kind              String
+  sourceId          String   @map("source_id") @db.Uuid
+  data              Json
+  archivedAt        DateTime @default(now()) @map("archived_at") @db.Timestamptz(3)
+  retainUntil       DateTime @map("retain_until") @db.Timestamptz(3)
+
+  @@unique([formerWorkspaceId, kind, sourceId])
+  @@index([retainUntil])
+  @@map("billing_archives")
 }
 
 /// Effective limits per workspace: plan defaults, paid add-ons and Super Admin overrides.

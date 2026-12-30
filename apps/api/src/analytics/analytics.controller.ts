@@ -33,6 +33,7 @@ import {
 import type { Response } from 'express';
 import type { z } from 'zod';
 import {
+  AllowRestrictedWorkspace,
   CurrentAccess,
   Meta,
   RequirePermission,
@@ -99,6 +100,7 @@ export class AnalyticsController {
   }
 
   @Post('exports/leads')
+  @AllowRestrictedWorkspace()
   @RequirePermission('contacts.export')
   @RequireRecentAuth()
   @HttpCode(200)
@@ -112,6 +114,7 @@ export class AnalyticsController {
   }
 
   @Post('exports/campaign-results')
+  @AllowRestrictedWorkspace()
   @RequirePermission('contacts.export')
   @RequireRecentAuth()
   @HttpCode(200)
@@ -126,6 +129,7 @@ export class AnalyticsController {
   }
 
   @Post('exports/meetings')
+  @AllowRestrictedWorkspace()
   @RequirePermission('contacts.export')
   @RequireRecentAuth()
   @HttpCode(200)

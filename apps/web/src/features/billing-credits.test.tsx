@@ -3,8 +3,10 @@
 import type { CreditBalance, CreditHistoryPage, MembershipSummary } from '@lga/contracts';
 import { TooltipProvider } from '@lga/ui/components/misc';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
+import { hydrateRoot } from 'react-dom/client';
+import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CreditsBanner } from '@/components/shell/credits-banner';
 import { WorkspaceProvider } from '@/lib/workspace-context';
@@ -70,7 +72,10 @@ const entry = (i: number, over: Partial<CreditHistoryPage['data'][number]> = {})
   ...over,
 });
 
-function wrap(ui: ReactNode, permissions: string[] = OWNER) {
+const newClient = () =>
+  new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+
+function page(ui: ReactNode, permissions: string[] = OWNER, client = newClient()) {
   const m: MembershipSummary = {
     membershipId: 'm',
     roleKey: permissions.includes('billing.manage')
@@ -81,12 +86,8 @@ function wrap(ui: ReactNode, permissions: string[] = OWNER) {
     permissions,
     workspace: { id: 'w1', name: 'Acme', slug: 'acme', status: 'TRIALING', planKey: 'trial' },
   };
-  return render(
-    <QueryClientProvider
-      client={
-        new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
-      }
-    >
+  return (
+    <QueryClientProvider client={client}>
       <TooltipProvider>
         <WorkspaceProvider
           user={{
@@ -108,9 +109,11 @@ function wrap(ui: ReactNode, permissions: string[] = OWNER) {
           {ui}
         </WorkspaceProvider>
       </TooltipProvider>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
 }
+
+const wrap = (ui: ReactNode, permissions?: string[]) => render(page(ui, permissions));
 
 describe('CreditsSection', () => {
   it('shows available and held credits, grants in spend order and history with load more', async () => {
@@ -145,12 +148,15 @@ describe('CreditsSection', () => {
     expect(screen.getByText('No credits used yet')).toBeTruthy();
   });
 
-  it('offers Buy credits (coming in Phase 5) to the Owner only', () => {
+  it('shows the action the page gives it', () => {
     wrap(
-      <CreditsSection initialBalance={balance()} initialHistory={{ data: [], nextCursor: null }} />,
-      MEMBER,
+      <CreditsSection
+        initialBalance={balance()}
+        initialHistory={{ data: [], nextCursor: null }}
+        action={<button type="button">Buy credits</button>}
+      />,
     );
-    expect(screen.queryByText('Buy credits')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Buy credits' })).toBeTruthy();
   });
 });
 
@@ -203,4 +209,27 @@ describe('CreditsBanner (BIL-03 AC4, in-app)', () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     expect(screen.queryByRole('status')).toBeNull();
   });
+});
+
+it('hydrates with the balance the server rendered, then shows a newer one from the cache', async () => {
+  const section = (client?: QueryClient) =>
+    page(
+      <CreditsSection initialBalance={balance()} initialHistory={{ data: [], nextCursor: null }} />,
+      OWNER,
+      client,
+    );
+  const container = document.createElement('div');
+  document.body.append(container);
+  container.innerHTML = renderToString(section());
+  // The banner in the shell was faster, and credits were added in between.
+  const client = newClient();
+  client.setQueryData(['ws', 'w1', 'credits'], balance({ available: 2150, granted: 2150 }));
+  const onRecoverableError = vi.fn();
+  const root = await act(() =>
+    Promise.resolve(hydrateRoot(container, section(client), { onRecoverableError })),
+  );
+  expect(onRecoverableError).not.toHaveBeenCalled();
+  expect(container.textContent).toContain('2,150');
+  await act(() => Promise.resolve(root.unmount()));
+  container.remove();
 });

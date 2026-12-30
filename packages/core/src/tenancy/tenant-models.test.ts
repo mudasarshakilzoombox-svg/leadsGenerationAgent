@@ -68,7 +68,14 @@ describe('tenancy invariants in schema.prisma', () => {
     (name, model) => {
       const scope = MODEL_SCOPES[name as ModelName];
       const workspaceId = model.fields.find((f) => f.name === 'workspaceId');
-      if (scope === 'tenant') {
+      if (name === 'BillingArchive') {
+        // Outlives its workspace (ADR-0069): it names the former one and must not relate to it.
+        expect(scope).toBe('system');
+        expect(workspaceId).toBeUndefined();
+        const former = model.fields.find((f) => f.name === 'formerWorkspaceId');
+        expect(former).toMatchObject({ type: 'String', optional: false });
+        expect(model.fields.some((f) => f.type === 'Workspace')).toBe(false);
+      } else if (scope === 'tenant') {
         expect(workspaceId).toMatchObject({ type: 'String', optional: false });
       } else if (scope === 'tenant-optional' || scope === 'system') {
         expect(workspaceId).toMatchObject({ type: 'String', optional: true });

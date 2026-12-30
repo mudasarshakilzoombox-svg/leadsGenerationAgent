@@ -43,6 +43,8 @@ export type SendBlockReason =
  */
 export type SendBlockDetail =
   | 'SUSPENDED'
+  /** The plan is not paid: read-only, or past due after its grace period. */
+  | 'UNPAID'
   | 'GLOBAL'
   | 'WORKSPACE'
   | 'MAILBOX'
@@ -146,7 +148,9 @@ export const SEND_CHECKS: readonly [SendCheckId, Check][] = [
         w.status === 'ACTIVE' ||
         (w.status === 'PAST_DUE' && !w.pastDueGraceOver);
       if (w.standing === 'SUSPENDED') return block('SP-01', 'WORKSPACE_BLOCKED', 'SUSPENDED');
-      return statusOk ? null : block('SP-01', 'WORKSPACE_BLOCKED');
+      if (statusOk) return null;
+      const unpaid = w.status === 'PAST_DUE' || w.status === 'READ_ONLY';
+      return block('SP-01', 'WORKSPACE_BLOCKED', unpaid ? 'UNPAID' : null);
     },
   ],
   [

@@ -133,6 +133,9 @@ export class WorkspaceService {
             purgeAfter: true,
             sendingStanding: true,
             standingReason: true,
+            trialEndsAt: true,
+            readOnlyReason: true,
+            subscription: { select: { gracePeriodEndsAt: true } },
           },
         },
       },
@@ -151,6 +154,12 @@ export class WorkspaceService {
         sendingStanding: m.workspace.sendingStanding,
         standingReason: m.workspace.standingReason,
         sendingPaused: blocked.has(m.workspace.id),
+        trialEndsAt: m.workspace.trialEndsAt?.toISOString() ?? null,
+        readOnlyReason: m.workspace.readOnlyReason,
+        gracePeriodEndsAt:
+          m.workspace.status === 'PAST_DUE'
+            ? (m.workspace.subscription?.gracePeriodEndsAt?.toISOString() ?? null)
+            : null,
       },
       roleKey: m.roleKey as RoleKeyValue,
       permissions: [

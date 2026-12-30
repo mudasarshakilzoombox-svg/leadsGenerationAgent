@@ -234,6 +234,147 @@ export interface SentMime {
   providerThreadId: string | null;
 }
 
+// ---------------------------------------------------------------- payments (ADR-0019, ADR-0069)
+// Provider answers trimmed to what billing needs: ids, amounts, dates and states. Never a payer's
+// name, address or card.
+
+export interface PaymentLine {
+  priceId: string;
+  quantity: number;
+}
+
+/** What we attached when the checkout was created; it proves whose payment this is. */
+export interface PaymentRef {
+  workspaceId: string | null;
+  checkoutId: string | null;
+}
+
+export interface PaymentSubscription {
+  id: string;
+  customerId: string;
+  status: 'ACTIVE' | 'PAST_DUE' | 'CANCELED' | 'INCOMPLETE' | 'UNPAID';
+  items: Array<PaymentLine & { itemId: string }>;
+  periodStart: Date;
+  periodEnd: Date;
+  /** It ends then instead of renewing. */
+  cancelAt: Date | null;
+  endedAt: Date | null;
+  latestInvoiceId: string | null;
+  scheduleId: string | null;
+  /** A change that waits for its payment. */
+  hasPendingUpdate: boolean;
+  ref: PaymentRef;
+}
+
+export interface PaymentInvoice {
+  id: string;
+  customerId: string | null;
+  subscriptionId: string | null;
+  status: 'DRAFT' | 'OPEN' | 'PAID' | 'UNCOLLECTIBLE' | 'VOID';
+  /** The provider's reason: first payment, renewal, change, or something else. */
+  reason: 'CREATE' | 'CYCLE' | 'UPDATE' | 'OTHER';
+  amountPaidMinor: number;
+  amountDueMinor: number;
+  currency: string;
+  createdAt: Date;
+  attempts: number;
+  /** Where the customer can pay an open invoice. */
+  payUrl: string | null;
+  lines: Array<{
+    priceId: string;
+    amountMinor: number;
+    quantity: number;
+    start: Date;
+    end: Date;
+    proration: boolean;
+  }>;
+  ref: PaymentRef;
+}
+
+export interface PaymentCheckout {
+  id: string;
+  /** null once it is finished or expired. */
+  url: string | null;
+  status: 'OPEN' | 'COMPLETE' | 'EXPIRED';
+  /** The money has arrived (delayed methods finish the page first and pay later). */
+  paid: boolean;
+  customerId: string | null;
+  subscriptionId: string | null;
+  paymentId: string | null;
+  amountMinor: number | null;
+  currency: string | null;
+  createdAt: Date;
+  ref: PaymentRef;
+}
+
+export interface PaymentCharge {
+  id: string;
+  paymentId: string | null;
+  customerId: string | null;
+  currency: string;
+  amountMinor: number;
+  refundedMinor: number;
+  /** Refunded in full. */
+  refunded: boolean;
+}
+
+export interface NewCheckout {
+  mode: 'SUBSCRIPTION' | 'PACK';
+  lines: PaymentLine[];
+  ref: { workspaceId: string; checkoutId: string };
+  /** The workspace's customer at the provider, when it has one. */
+  customerId: string | null;
+  successUrl: string;
+  cancelUrl: string;
+  expiresAt: Date;
+}
+
+/** Lines of a changed subscription: an existing item keeps its id; quantity 0 switches it off. */
+export type ChangedItem = PaymentLine & { itemId: string | null };
+
+export interface PaymentsPort {
+  createCheckout(http: ProviderHttp, key: string, input: NewCheckout): Promise<PaymentCheckout>;
+  getCheckout(http: ProviderHttp, id: string): Promise<PaymentCheckout>;
+  /** The checkout a payment came from, if any. */
+  findCheckout(http: ProviderHttp, paymentId: string): Promise<PaymentCheckout | null>;
+  expireCheckout(http: ProviderHttp, key: string, id: string): Promise<PaymentCheckout>;
+  createPortal(
+    http: ProviderHttp,
+    key: string,
+    input: { customerId: string; returnUrl: string },
+  ): Promise<{ url: string }>;
+  getSubscription(http: ProviderHttp, id: string): Promise<PaymentSubscription>;
+  /** What a change would cost now, tax included. */
+  previewChange(
+    http: ProviderHttp,
+    input: { subscriptionId: string; items: ChangedItem[]; pricedAt: number },
+  ): Promise<{ dueNowMinor: number; currency: string }>;
+  /** Charges the difference now; the change applies only when that payment succeeds. */
+  changeNow(
+    http: ProviderHttp,
+    key: string,
+    input: { subscriptionId: string; items: ChangedItem[]; pricedAt: number },
+  ): Promise<PaymentSubscription>;
+  /** Plans the change for the end of the paid period. Returns the schedule id. */
+  changeAtPeriodEnd(
+    http: ProviderHttp,
+    key: string,
+    input: { subscription: PaymentSubscription; lines: PaymentLine[]; yearly: boolean },
+  ): Promise<string>;
+  releaseSchedule(http: ProviderHttp, key: string, scheduleId: string): Promise<void>;
+  setCancelAtPeriodEnd(
+    http: ProviderHttp,
+    key: string,
+    id: string,
+    cancel: boolean,
+  ): Promise<PaymentSubscription>;
+  cancelNow(http: ProviderHttp, key: string, id: string): Promise<PaymentSubscription>;
+  getInvoice(http: ProviderHttp, id: string): Promise<PaymentInvoice>;
+  /** Newest first. */
+  paidInvoices(http: ProviderHttp, subscriptionId: string): Promise<PaymentInvoice[]>;
+  getCharge(http: ProviderHttp, id: string): Promise<PaymentCharge>;
+}
+
 /**
  * A vendor adapter (INTEGRATIONS.md §1.1). Every adapter can test a credential; capability
  * ports are optional and declared per provider.
@@ -268,4 +409,5 @@ export interface ProviderAdapter {
   readonly emailVerifier?: EmailVerifierProvider;
   readonly mailboxOAuth?: MailboxOAuthPort;
   readonly mailboxApi?: MailboxApiPort;
+  readonly payments?: PaymentsPort;
 }

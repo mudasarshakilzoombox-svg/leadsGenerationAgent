@@ -7,6 +7,8 @@
 >
 > **Navigation (2026-11-27, ADR-0036):** project-scoped, Explee-style shell. A project switcher (business profile, `lga_project_<workspaceId>` cookie), the project's campaigns in the sidebar, Leads / Mailbox (Inbox, Sent, Meetings) / Setup (Project docs, Channels, Email sequences) groups, a collapsible icon rail, a project dashboard with Performance cards and a floating "Get started" checklist. Routes are unchanged except the new `/sent` and `/sequences`. Since P4.3 (ADR-0067) the notification bell sits above the account menu in the sidebar, and in the top bar on phones. It polls the unread count every 60 s and opens a sheet, full screen on phones.
 
+> **Billing (P5.2, ADR-0069):** `/billing` (plan, usage, credits, plans, credit packs) and `/billing/return`, which polls the checkout until the server has confirmed the payment and never trusts the address. `PlanBanner` in the shell shows the end of a trial, a missed payment and read-only to every member; only the Owner gets the button. Dialogs show Stripe's price for today before a change.
+
 > **Reports (P5.1, ADR-0068):** `/analytics` (overview), `/analytics/deliverability`, `/analytics/usage` and `/analytics/campaigns/[id]`. Range and tab are links, so a report can be bookmarked. The Export CSV menu is shown to Owners and Admins.
 
 > **Guided setup (P1.4, ADR-0043):** `/[workspace]/onboarding` walks a new user from the website to an active ICP in four steps (website, review the business, review ICPs, activate). The step comes from `GET /workspaces/:id/onboarding` (derived, so it resumes). New workspaces, the WS-08 checklist, the next-step banner, the empty project switcher and the empty Project docs / Businesses states all lead into it.

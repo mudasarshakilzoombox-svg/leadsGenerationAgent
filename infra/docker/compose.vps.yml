@@ -4,6 +4,12 @@
 # The env file sets IMAGE_PREFIX=ghcr.io/<owner>/lga, LGA_APP_DOMAIN, LGA_LINKS_DOMAIN and
 # COMPOSE_PROFILES=ops (backup + observability). First certificate: docs/OPS_SETUP.md step 3.
 services:
+  # The Stripe price map (docs/OPS_SETUP.md step 11): price ids only, no secrets.
+  api:
+    volumes: ['/opt/lga/stripe:/opt/lga/stripe:ro']
+  worker:
+    volumes: ['/opt/lga/stripe:/opt/lga/stripe:ro']
+
   nginx:
     ports: !override
       - '80:80'

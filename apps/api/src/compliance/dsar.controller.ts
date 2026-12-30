@@ -38,6 +38,7 @@ import {
 import type { Response } from 'express';
 import { API_PREFIX } from '../api-prefix.js';
 import {
+  AllowRestrictedWorkspace,
   CurrentAccess,
   Meta,
   RequirePermission,
@@ -139,6 +140,7 @@ export class DsarController {
 
   /** AC2 access: everything held about the address as one JSON file; nothing is stored. */
   @Post(':requestId/export')
+  @AllowRestrictedWorkspace()
   @RequirePermission('compliance.manage')
   @RequireRecentAuth()
   @HttpCode(200)

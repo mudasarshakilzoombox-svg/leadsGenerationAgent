@@ -12,7 +12,8 @@ import type { Prisma } from '../generated/prisma/client.js';
  *                      the tenant client.
  * - `global`:          identity and the workspace row itself. Owned by the identity and tenancy
  *                      modules, never reachable through the tenant client.
- * - `system`:          ingest tables resolved to a workspace later (webhooks). System context only.
+ * - `system`:          ingest tables resolved to a workspace later (webhooks) and archives
+ *                      that outlive theirs. System context only.
  */
 export type ModelScope = 'tenant' | 'tenant-optional' | 'catalog' | 'global' | 'system';
 
@@ -28,6 +29,7 @@ export const MODEL_SCOPES = {
   WorkspaceMember: 'tenant',
   Invitation: 'tenant',
   Subscription: 'tenant',
+  BillingCheckout: 'tenant',
   Entitlement: 'tenant',
   CreditGrant: 'tenant',
   UsageLedger: 'tenant',
@@ -83,6 +85,7 @@ export const MODEL_SCOPES = {
   MailboxDailyStat: 'tenant',
   AnalyticsRollupState: 'tenant',
   WebhookEvent: 'system',
+  BillingArchive: 'system',
   AuditLog: 'tenant-optional',
   KillSwitch: 'tenant-optional',
   BackgroundJob: 'tenant-optional',

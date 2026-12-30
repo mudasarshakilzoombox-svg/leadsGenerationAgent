@@ -181,7 +181,7 @@ export async function seedDevData(prisma: PrismaClient, now = new Date()): Promi
     }),
   );
 
-  // Billing -----------------------------------------------------------------------------------
+  // Billing: plans arranged by hand (MANUAL), so no job ever looks for them at Stripe -----------
   add(
     await prisma.subscription.createMany({
       skipDuplicates,
@@ -190,9 +190,7 @@ export async function seedDevData(prisma: PrismaClient, now = new Date()): Promi
           id: seedId(4, 1),
           workspaceId: W.acme,
           planKey: 'agency',
-          provider: 'STRIPE',
-          externalCustomerId: 'cus_dev_acme',
-          externalSubscriptionId: 'sub_dev_acme',
+          provider: 'MANUAL',
           status: 'ACTIVE',
           extraMailboxes: 2,
           currentPeriodStart: at(-10),
@@ -202,9 +200,7 @@ export async function seedDevData(prisma: PrismaClient, now = new Date()): Promi
           id: seedId(4, 2),
           workspaceId: W.northwind,
           planKey: 'starter',
-          provider: 'STRIPE',
-          externalCustomerId: 'cus_dev_northwind',
-          externalSubscriptionId: 'sub_dev_northwind',
+          provider: 'MANUAL',
           billingInterval: 'ANNUAL',
           status: 'ACTIVE',
           currentPeriodStart: at(-40),
@@ -213,6 +209,11 @@ export async function seedDevData(prisma: PrismaClient, now = new Date()): Promi
       ],
     }),
   );
+  // Databases seeded before ADR-0069 hold made-up Stripe ids that no Stripe account knows.
+  await prisma.subscription.updateMany({
+    where: { externalSubscriptionId: { in: ['sub_dev_acme', 'sub_dev_northwind'] } },
+    data: { provider: 'MANUAL', externalCustomerId: null, externalSubscriptionId: null },
+  });
   add(
     await prisma.entitlement.createMany({
       skipDuplicates,

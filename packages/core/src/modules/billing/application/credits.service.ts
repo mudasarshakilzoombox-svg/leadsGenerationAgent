@@ -12,6 +12,7 @@ import {
   creditLevel,
   type GrantSource,
   orderGrants,
+  paymentBlocks,
   toCredits,
 } from '../domain/index.js';
 
@@ -27,7 +28,7 @@ import {
  * - Logs carry ids and amounts only.
  */
 
-/** Workspace statuses that may spend credits (10-billing §4). Grace rules arrive in Phase 5. */
+/** Workspace statuses that may spend credits (10-billing §4); PAST_DUE only during its grace. */
 const SPENDABLE_STATUSES = new Set(['TRIALING', 'ACTIVE', 'PAST_DUE']);
 
 export type ReleaseReason = 'FAILED' | 'CANCELLED' | 'NOT_STARTED' | 'RECONCILER_TIMEOUT';
@@ -131,7 +132,12 @@ export class CreditsService {
       const { available } = await this.totals(tx);
       const ws = await this.workspaceStatus(tx, workspaceId);
       // SA-02: a suspended workspace cannot spend credits (ADR-0062).
-      if (!ws || !SPENDABLE_STATUSES.has(ws.status) || ws.standing === 'SUSPENDED')
+      if (
+        !ws ||
+        !SPENDABLE_STATUSES.has(ws.status) ||
+        paymentBlocks(ws.status, ws.grace_ends_at, new Date()) ||
+        ws.standing === 'SUSPENDED'
+      )
         return {
           ok: false as const,
           reason: 'SPENDING_BLOCKED' as const,
@@ -419,14 +425,17 @@ export class CreditsService {
     return { available: remaining > held ? remaining - held : 0n };
   }
 
-  /** Workspace status and standing, read in the ledger transaction (a global table). */
+  /** Workspace status, standing and grace period, read in the ledger transaction. */
   private async workspaceStatus(
     tx: LedgerTx,
     workspaceId: string,
-  ): Promise<{ status: string; standing: string } | null> {
+  ): Promise<{ status: string; standing: string; grace_ends_at: Date | null } | null> {
     const rows = await tx.$queryRaw<
-      Array<{ status: string; standing: string }>
-    >`SELECT status::text AS status, sending_standing::text AS standing FROM workspaces WHERE id = ${workspaceId}::uuid`;
+      Array<{ status: string; standing: string; grace_ends_at: Date | null }>
+    >`SELECT w.status::text AS status, w.sending_standing::text AS standing,
+        s.grace_period_ends_at AS grace_ends_at
+      FROM workspaces w LEFT JOIN subscriptions s ON s.workspace_id = w.id
+      WHERE w.id = ${workspaceId}::uuid`;
     return rows[0] ?? null;
   }
 }

@@ -28,6 +28,7 @@ export class PlanLimitPolicy {
       where: { id: workspaceId },
       select: {
         planKey: true,
+        subscription: { select: { extraMailboxes: true } },
         entitlements: {
           where: {
             key,
@@ -40,7 +41,9 @@ export class PlanLimitPolicy {
     });
     const override = workspace.entitlements[0];
     if (override) return override.value === null ? Number.MAX_SAFE_INTEGER : Number(override.value);
-    return isPlanKey(workspace.planKey) ? PLANS[workspace.planKey].limits[key] : 0;
+    const included = isPlanKey(workspace.planKey) ? PLANS[workspace.planKey].limits[key] : 0;
+    // Extra mailboxes are bought with the plan (BIL-02).
+    return included + (key === 'mailboxes' ? (workspace.subscription?.extraMailboxes ?? 0) : 0);
   }
 
   /** Throws QUOTA_EXCEEDED with the limit object the UI's LimitReachedPanel shows. */

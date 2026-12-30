@@ -149,3 +149,46 @@ not backed up on purpose (originals are deleted after each import, reports expir
    - **UptimeRobot:** green.
 4. Run the first restore drill (`infra/runbooks/restore.md`), commit `restore-log.md`, and mark
    Gate 1 in `docs/reviews/GATE-1.md`.
+
+## 11. Stripe payments (ADR-0069)
+Do the sandbox part first, on your own computer. Nothing here costs money until customers pay.
+
+**Sandbox**
+1. Create a free account at [stripe.com](https://stripe.com) and stay in **test mode** (a sandbox).
+2. Copy the test secret key into your local `.env` as `STRIPE_SECRET_KEY`. Never share it, also not
+   with an AI assistant.
+3. `pnpm build`, then `pnpm billing:prices`. It creates our products and prices and writes
+   `infra/stripe/prices.test.json` (ids only).
+4. In Stripe, open **Settings → Billing → Customer portal**. Allow changing the payment method,
+   viewing invoices and cancelling **at the end of the period**. Turn **switching plans off**. Save it
+   once, or the portal does not open.
+5. In **Settings → Tax**, set your business address and turn Stripe Tax on. Add a registration for each
+   place where you must collect tax. Ask your accountant which ones apply.
+6. `pnpm billing:sandbox`. It takes 5 to 10 minutes and plays a plan's whole life with test money.
+   Send us the output if a check fails: it holds no keys.
+7. Try it in the app. Run `stripe listen --forward-to localhost:4000/webhooks/stripe` (the Stripe
+   CLI) and add these lines to `.env`. All three `STRIPE_*` values are needed together:
+   ```
+   STRIPE_WEBHOOK_SECRET=<printed by stripe listen>
+   STRIPE_PRICE_MAP_FILE=<full path to infra/stripe/prices.test.json>
+   INTEGRATIONS_MODE=real
+   ```
+   Pay with card `4242 4242 4242 4242`, any future date and any code.
+
+**Live**
+1. Finish Stripe's account check (business details and bank account). Repeat steps 4 and 5 in live mode.
+2. Run `STRIPE_SECRET_KEY=<live key> pnpm billing:prices --live` and copy
+   `infra/stripe/prices.live.json` to `/opt/lga/stripe/prices.live.json` on the server (mode `644`).
+3. **Developers → Webhooks → Add endpoint:** `https://app.<product-domain>/webhooks/stripe` with these
+   events: `checkout.session.completed`, `checkout.session.expired`,
+   `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`,
+   `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`,
+   `invoice.paid`, `invoice.payment_failed`, `charge.refunded` and `charge.dispute.created`.
+4. Add `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` and
+   `STRIPE_PRICE_MAP_FILE=/opt/lga/stripe/prices.live.json` to `production.env`.
+5. Live keys are refused until engineering switches `realAdapter` on for `stripe`, after the sandbox
+   run passed.
+
+**Running it:** refunds are made in the Stripe dashboard; a pack refunded in full loses its remaining
+credits by itself. These log lines need a person: `billing.duplicate_subscription` (refund the second
+payment), `billing.payment_disputed`, `billing.mismatch` and `billing.drift_repaired`.

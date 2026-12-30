@@ -25,6 +25,9 @@ import { AnalyticsController } from '../analytics/analytics.controller.js';
 import { MeetingsController } from '../meetings/meetings.controller.js';
 import { NotificationsController } from '../notifications/notifications.controller.js';
 import { IcpsController } from '../icps/icps.controller.js';
+import { BillingController } from '../billing/billing.controller.js';
+import { FakeStripeController } from '../billing/fake-stripe.controller.js';
+import { StripeWebhookController } from '../webhooks/stripe-webhook.controller.js';
 import { CreditsController } from '../billing/credits.controller.js';
 import { DiscoveryController } from '../discovery/discovery.controller.js';
 import { ImportsController } from '../imports/imports.controller.js';
@@ -78,6 +81,9 @@ export const CONTROLLERS: Type[] = [
   OnboardingController,
   IntegrationsController,
   CreditsController,
+  BillingController,
+  FakeStripeController,
+  StripeWebhookController,
   DiscoveryController,
   ImportsController,
   RecordsController,

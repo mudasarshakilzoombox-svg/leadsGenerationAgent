@@ -70,6 +70,7 @@ import { useUnreadReplies } from '@/lib/use-unread';
 import { useCan, useWorkspace } from '@/lib/workspace-context';
 import { NotificationBell } from '@/features/notifications/bell';
 import { CreditsBanner } from './credits-banner';
+import { PlanBanner, trialDaysLeft } from './plan-banner';
 import { PendingDeletionBanner } from './pending-deletion-banner';
 import { SendingStandingBanner } from './sending-standing-banner';
 
@@ -381,6 +382,13 @@ function Sidebar() {
   const unreadReplies = useUnreadReplies();
   const [collapsed, setCollapsed] = useCollapsed();
   const rail = collapsed;
+  const daysLeft = trialDaysLeft(membership.workspace.trialEndsAt);
+  const trial =
+    membership.workspace.status !== 'TRIALING'
+      ? null
+      : daysLeft === null
+        ? 'Trial'
+        : `Trial: ${daysLeft} ${daysLeft === 1 ? 'day' : 'days'} left`;
   return (
     <aside
       className={cn(
@@ -397,18 +405,18 @@ function Sidebar() {
         <Link
           href="/workspaces"
           className="flex items-center gap-2"
-          // The visible "Trial" text is part of the name (WCAG 2.5.3 label in name).
-          aria-label={`${APP_NAME}${membership.workspace.status === 'TRIALING' ? ' Trial' : ''}: all workspaces`}
+          // The visible trial text is part of the name (WCAG 2.5.3 label in name).
+          aria-label={`${APP_NAME}${trial ? ` ${trial}` : ''}: all workspaces`}
         >
           <LogoMark />
-          {membership.workspace.status === 'TRIALING' && (
+          {trial && (
             <span
               className={cn(
                 'rounded-md bg-brand-soft px-2 py-0.5 text-xs font-medium text-brand-text',
                 rail ? 'hidden' : 'hidden lg:inline',
               )}
             >
-              Trial
+              {trial}
             </span>
           )}
         </Link>
@@ -726,6 +734,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="flex min-w-0 flex-1 flex-col">
         <OfflineBanner />
         <PendingDeletionBanner />
+        <PlanBanner />
         <SendingStandingBanner />
         <CreditsBanner />
         <TopBar />

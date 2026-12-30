@@ -1,4 +1,5 @@
 // Nest wiring for the identity, workspace and notification modules (shared by api and worker).
+import path from 'node:path';
 import { type DynamicModule, Module } from '@nestjs/common';
 import { PinoLogger } from 'nestjs-pino';
 import { APP_CONFIG } from '../config/config.module.js';
@@ -12,6 +13,7 @@ import { FieldCrypto } from '../security/field-crypto.js';
 import { SafeFetch } from '../security/safe-fetch.js';
 import { UnsubscribeTokens } from '../security/signed-token.js';
 import { AccountQueries } from './account/account.queries.js';
+import { PlanUsageCounter } from './account/plan-usage.js';
 import { AuditService } from './audit/audit.service.js';
 import { AuthService } from './identity/application/auth.service.js';
 import { SessionService } from './identity/application/session.service.js';
@@ -64,7 +66,6 @@ import { RECONCILERS, type Reconciler, ReconcilerRunner } from '../platform/jobs
 import {
   MEMBER_REMOVAL_HOOK,
   type MemberRemovalHook,
-  NoopWorkspaceLifecycleHooks,
   WORKSPACE_LIFECYCLE_HOOKS,
 } from './workspaces/application/workspace-lifecycle-hooks.js';
 import { WorkspaceLifecycleService } from './workspaces/application/workspace-lifecycle.service.js';
@@ -72,6 +73,7 @@ import { WorkspacePurgeDueReconciler } from './workspaces/application/workspace-
 import { WorkspacePurgeService } from './workspaces/application/workspace-purge.service.js';
 import { WorkspaceSettingsService } from './workspaces/application/workspace-settings.service.js';
 import { WorkspaceStandingWriter } from './workspaces/application/workspace-standing.js';
+import { WorkspaceBillingWriter } from './workspaces/application/workspace-billing.js';
 import { AgentRunRecorder } from '../platform/ai/agent-runs.js';
 import { Fairness } from '../platform/jobs/fairness.js';
 import {
@@ -128,7 +130,26 @@ import {
   LaunchService,
   SendJobs,
 } from './campaigns/index.js';
-import { EmailAllowance } from './billing/index.js';
+import {
+  BillingArchivesPurgeReconciler,
+  BillingJobs,
+  BillingLifecycle,
+  BillingNotices,
+  BillingQueries,
+  BillingService,
+  BillingUpkeep,
+  BillingWebhooks,
+  EmailAllowance,
+  FakeStripeDelivery,
+  Payments,
+  PAYMENTS_CONFIG,
+  paymentsConfigFromEnv,
+  PLAN_USAGE,
+  PlanCredits,
+  SubscriptionSync,
+  WebhookEventsPendingReconciler,
+  WORKSPACE_BILLING_STORE,
+} from './billing/index.js';
 import {
   ConversationsService,
   InboxReplySource,
@@ -184,6 +205,8 @@ import {
   ProviderCallsPurgeReconciler,
   ProviderCredentialReencryptReconciler,
   SharedCircuitBreaker,
+  WebhookEventsPurgeReconciler,
+  WebhookInbox,
 } from './integrations/index.js';
 import {
   ComplianceErasure,
@@ -302,8 +325,6 @@ export class PlatformServicesModule {
       // The bell and its emails (NOT-01, NOT-02, ADR-0067).
       Notifier,
       MemberNotifications,
-      // Phase 5 billing replaces this (cancel at period end, archive financial records).
-      { provide: WORKSPACE_LIFECYCLE_HOOKS, useClass: NoopWorkspaceLifecycleHooks },
       NotificationDeliveryService,
       {
         provide: SYSTEM_MAILER,
@@ -495,6 +516,10 @@ export class MaintenanceModule {
       CreditReservationsStaleReconciler,
       CreditTrialGrantMissingReconciler,
       CreditNoticesReconciler,
+      // Payments (BIL-01, ADR-0069).
+      WebhookEventsPendingReconciler,
+      WebhookEventsPurgeReconciler,
+      BillingArchivesPurgeReconciler,
       // Notifications (NOT-01, NOT-02, ADR-0067).
       NotificationEmailPendingReconciler,
       NotificationsPurgeReconciler,
@@ -755,6 +780,7 @@ export class IntegrationsModule {
           createProviderTransports(
             env.INTEGRATIONS_MODE,
             `LeadGenAgent/1.0 (+${new URL('/bot', env.APP_ORIGIN).href})`,
+            path.join(env.FILE_STORAGE_DIR ?? DEFAULT_FILE_STORAGE_DIR, 'fake-stripe'),
           ),
       },
       { provide: PROVENANCE_SINK, useClass: DataSourceRecorder },
@@ -767,8 +793,43 @@ export class IntegrationsModule {
       ConnectionsService,
       MailboxCredentials,
       DataProviderAccess,
+      WebhookInbox,
     ];
     return { module: IntegrationsModule, global: true, providers, exports: providers };
+  }
+}
+
+/**
+ * Subscriptions, payments and credit packs, shared by api and worker (BIL-01 to BIL-06,
+ * ADR-0069): checkout and plan changes, verified webhooks, the sync with the payment provider,
+ * the hourly and nightly upkeep, and what a workspace deletion means for its plan. Requires
+ * IntegrationsModule, PlatformServicesModule and QueueModule.
+ */
+@Module({})
+export class BillingModule {
+  static forRoot(): DynamicModule {
+    const providers = [
+      {
+        provide: PAYMENTS_CONFIG,
+        inject: [APP_CONFIG],
+        useFactory: (env: BaseServerEnv) => paymentsConfigFromEnv(env),
+      },
+      { provide: WORKSPACE_BILLING_STORE, useClass: WorkspaceBillingWriter },
+      { provide: PLAN_USAGE, useClass: PlanUsageCounter },
+      Payments,
+      PlanCredits,
+      BillingNotices,
+      BillingJobs,
+      SubscriptionSync,
+      BillingQueries,
+      BillingService,
+      BillingWebhooks,
+      BillingLifecycle,
+      { provide: WORKSPACE_LIFECYCLE_HOOKS, useExisting: BillingLifecycle },
+      BillingUpkeep,
+      FakeStripeDelivery,
+    ];
+    return { module: BillingModule, global: true, providers, exports: providers };
   }
 }
 

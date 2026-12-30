@@ -609,6 +609,7 @@ function ConnectMailboxDialog({
             used={limit.used}
             limit={limit.limit}
             isOwner={membership.roleKey === 'OWNER'}
+            upgradeHref={`/${membership.workspace.slug}/billing#plans`}
           />
         ) : !p ? (
           <div className="space-y-4">

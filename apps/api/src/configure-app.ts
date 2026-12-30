@@ -23,10 +23,16 @@ export function configureApp(app: NestExpressApplication, env: ApiEnv): void {
   app.disable('etag');
 
   // Body limits (docs/architecture/03-api.md). CSV uploads will stream through a dedicated route.
+  // Webhook signatures cover the exact bytes, so those bodies are never parsed (ADR-0069).
+  app.useBodyParser('raw', {
+    limit: '256kb',
+    type: (req: { url?: string }) => (req.url ?? '').startsWith('/webhooks/'),
+  });
   app.useBodyParser('json', { limit: '1mb' });
   app.useBodyParser('urlencoded', { limit: '64kb', extended: false });
 
-  // Health endpoints stay unversioned for load balancers and uptime monitors; so do unsubscribe links.
+  // Health endpoints stay unversioned for load balancers and uptime monitors; so do unsubscribe links
+  // and provider webhooks.
   app.setGlobalPrefix(API_PREFIX, {
     exclude: [
       { path: 'health/live', method: RequestMethod.GET },
@@ -34,6 +40,7 @@ export function configureApp(app: NestExpressApplication, env: ApiEnv): void {
       // Unsubscribe links sit at /u/:token on the links domain and the app host (ADR-0062).
       { path: 'u/:token', method: RequestMethod.GET },
       { path: 'u/:token', method: RequestMethod.POST },
+      { path: 'webhooks/stripe', method: RequestMethod.POST },
     ],
   });
 

@@ -18,6 +18,9 @@ import { OAuthController } from './oauth.controller.js';
 import { ProfileController } from './profile.controller.js';
 import { SessionGuard } from './session.guard.js';
 import { TenantGuard } from './tenant.guard.js';
+import { BillingController } from '../billing/billing.controller.js';
+import { FakeStripeController } from '../billing/fake-stripe.controller.js';
+import { StripeWebhookController } from '../webhooks/stripe-webhook.controller.js';
 import { CreditsController } from '../billing/credits.controller.js';
 import { DiscoveryController } from '../discovery/discovery.controller.js';
 import { ImportsController } from '../imports/imports.controller.js';
@@ -63,6 +66,9 @@ import {
     OnboardingController,
     IntegrationsController,
     CreditsController,
+    BillingController,
+    FakeStripeController,
+    StripeWebhookController,
     DiscoveryController,
     ImportsController,
     RecordsController,

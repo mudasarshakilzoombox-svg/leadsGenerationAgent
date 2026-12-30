@@ -23,6 +23,10 @@ export interface TemplateData {
   /** `campaign.lead_run_*`: Quick start or refill, and what the run did (ADR-0064). */
   refill?: boolean;
   summaryLines?: string[];
+  /** `billing.*_ended`: not the first notice. */
+  reminder?: boolean;
+  /** `billing.payment_failed`: the last day everything works. */
+  dateText?: string;
   /** `reply.digest`: how many replies are open, and the first of them (ADR-0067). */
   count?: number;
   items?: Array<{ label: string; link: string }>;
@@ -280,6 +284,50 @@ function content(template: EmailTemplate, d: TemplateData): Content {
         ],
         action: { label: 'Open campaigns', link: d.link! },
         footer: 'Questions about this change? Reply to this email.',
+      };
+    case 'billing.trial_ended':
+      return {
+        subject: d.reminder
+          ? `Your ${APP_NAME} workspace is still read-only`
+          : `Your ${APP_NAME} trial has ended`,
+        paragraphs: [
+          hello,
+          `The trial of ${d.workspaceName ?? 'your workspace'} has ended, so the workspace is read-only: you can view and export everything, but nothing is sent and no credits are used.`,
+          'Choose a plan to continue where you left off.',
+        ],
+        action: { label: 'Choose a plan', link: d.link! },
+      };
+    case 'billing.plan_ended':
+      return {
+        subject: d.reminder
+          ? `${d.workspaceName ?? 'Your workspace'} is still read-only`
+          : `The plan for ${d.workspaceName ?? 'your workspace'} has ended`,
+        paragraphs: [
+          hello,
+          `The plan for ${d.workspaceName ?? 'your workspace'} has ended, so the workspace is read-only: you can view and export everything, but nothing is sent and no credits are used.`,
+          'Choose a plan at any time to continue where you left off.',
+        ],
+        action: { label: 'Choose a plan', link: d.link! },
+      };
+    case 'billing.payment_failed':
+      return {
+        subject: `A payment for ${d.workspaceName ?? 'your workspace'} did not go through`,
+        paragraphs: [
+          hello,
+          `We could not collect the payment for ${d.workspaceName ?? 'your workspace'}. Everything keeps working until ${d.dateText ?? 'the end of the 7-day grace period'}.`,
+          'Update your card before then. After that date, campaigns pause and credits cannot be used until the payment arrives.',
+        ],
+        action: { label: 'Fix the payment', link: d.link! },
+      };
+    case 'billing.sending_paused':
+      return {
+        subject: `Sending is paused for ${d.workspaceName ?? 'your workspace'}`,
+        paragraphs: [
+          hello,
+          `The plan for ${d.workspaceName ?? 'your workspace'} is still not paid, so campaigns are paused and credits cannot be used. Replies, unsubscribes and bounces are still processed.`,
+          'Once the payment arrives, the campaigns we paused resume by themselves.',
+        ],
+        action: { label: 'Fix the payment', link: d.link! },
       };
     case 'admin.workspace_flagged':
       return {

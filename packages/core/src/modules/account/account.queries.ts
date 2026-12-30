@@ -4,7 +4,7 @@ import type { Billing, Integrations } from '@lga/contracts';
 import { APP_CONFIG } from '../../config/config.module.js';
 import type { BaseServerEnv } from '../../config/env.js';
 import { PrismaService } from '../../database/prisma.service.js';
-import { isPlanKey, PLAN_KEYS, PLANS } from '../../platform/billing/plans.js';
+import { CREDIT_PACKS, isPlanKey, PLAN_KEYS, PLANS } from '../../platform/billing/plans.js';
 import type { WorkspaceAccess } from '../../tenancy/workspace-access.service.js';
 import { CreditsService } from '../billing/index.js';
 import {
@@ -152,8 +152,16 @@ export class AccountQueries {
           emailsPerMonth: p.limits.emailsPerMonth,
           monthlyCredits: p.limits.monthlyCredits || p.limits.trialCredits,
           contactsStored: p.limits.contactsStored,
+          businessProfiles: p.limits.businessProfiles,
+          activeCampaigns: p.limits.activeCampaigns,
+          addOns: p.addOns ? { seat: p.addOns.seat, mailbox: p.addOns.mailbox } : null,
         };
       }),
+      packs: Object.entries(CREDIT_PACKS).map(([key, p]) => ({
+        key,
+        credits: p.credits,
+        priceCents: p.price,
+      })),
     };
   }
 }

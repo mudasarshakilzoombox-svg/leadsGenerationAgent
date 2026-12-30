@@ -58,6 +58,41 @@ export const NOTIFICATION_CATALOG = {
     label: 'Sending standing',
     description: 'The sending standing of the workspace changed.',
   },
+  'billing.trial_ended': {
+    email: 'always',
+    label: 'Trial ended',
+    description: 'The trial is over and the workspace is read-only.',
+  },
+  'billing.plan_ended': {
+    email: 'always',
+    label: 'Plan ended',
+    description: 'The plan was cancelled and the workspace is read-only.',
+  },
+  'billing.payment_failed': {
+    email: 'always',
+    label: 'Failed payments',
+    description: 'A payment for the plan did not go through.',
+  },
+  'billing.sending_paused': {
+    email: 'always',
+    label: 'Sending paused for payment',
+    description: 'The plan was not paid in time, so sending stopped.',
+  },
+  'billing.payment_recovered': {
+    email: 'none',
+    label: 'Payment received',
+    description: 'A late payment arrived and everything works again.',
+  },
+  'billing.plan_changed': {
+    email: 'none',
+    label: 'Plan changed',
+    description: 'The plan or its add-ons changed.',
+  },
+  'billing.credits_added': {
+    email: 'none',
+    label: 'Credits added',
+    description: 'A credit pack was paid and added.',
+  },
   'credits.low': {
     email: 'none',
     label: 'Credits running low',

@@ -25,6 +25,10 @@ export const QUEUE_NAMES = {
   inbox: 'inbox',
   /** Analytics rollups (concurrency 1; ADR-0068). */
   analytics: 'analytics',
+  /** Verified provider webhooks (payments; ADR-0069). */
+  webhooks: 'webhooks',
+  /** Trial expiry, credit rollover and the nightly comparison with Stripe (ADR-0069). */
+  billing: 'billing',
 } as const;
 export type QueueName = (typeof QUEUE_NAMES)[keyof typeof QUEUE_NAMES];
 
@@ -88,6 +92,14 @@ export const JOB_NAMES = {
   campaignLeadRun: 'campaign.lead-run',
   /** Rolls up email events per day (platform entity, args.pass; ADR-0025, ADR-0068). */
   analyticsRollup: 'analytics.rollup',
+  /** Applies one stored webhook event (entity: webhook_event; BIL-01, ADR-0069). */
+  webhookProcess: 'webhook.process',
+  /** Hourly: ends trials, grace periods and sends the read-only notices (platform entity). */
+  billingTrialExpiry: 'billing.trial-expiry',
+  /** Hourly: monthly credits of yearly plans and grants a webhook missed (platform entity). */
+  billingPeriodRollover: 'billing.period-rollover',
+  /** Nightly: compares every subscription with Stripe and fixes drift (platform entity). */
+  billingReconcile: 'billing.reconcile',
 } as const;
 export type JobName = (typeof JOB_NAMES)[keyof typeof JOB_NAMES];
 
@@ -148,6 +160,11 @@ export const EMAIL_TEMPLATES = [
   'reply.digest',
   // Sent to a `user` (the Owner); the job envelope carries the workspace (SA-02, ADR-0062).
   'workspace.standing_changed',
+  // Sent to a `user` (the Owner); the job envelope carries the workspace (BIL-05, ADR-0069).
+  'billing.trial_ended',
+  'billing.plan_ended',
+  'billing.payment_failed',
+  'billing.sending_paused',
   // Sent to a Super Admin; the job envelope carries the workspace (SA-02 auto-flag, ADR-0062).
   'admin.workspace_flagged',
 ] as const;

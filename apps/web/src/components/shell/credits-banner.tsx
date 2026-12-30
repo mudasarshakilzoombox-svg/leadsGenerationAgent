@@ -35,7 +35,8 @@ export function CreditsBanner() {
     setDismissed(stored);
   }, [dismissKey]);
 
-  if (!data || membership.workspace.status === 'PENDING_DELETION') return null;
+  // Read-only and past due have their own banner, which says what to do first.
+  if (!data || !['TRIALING', 'ACTIVE'].includes(membership.workspace.status)) return null;
   const empty = data.level === 'empty';
   if (data.level === 'ok' || (empty ? !isAdmin : !isOwner) || (!empty && dismissed)) return null;
 
@@ -60,7 +61,13 @@ export function CreditsBanner() {
       </p>
       <div className="flex shrink-0 items-center gap-2">
         <Button asChild size="sm" variant="outline" className="min-h-11 sm:min-h-9">
-          <Link href={href('billing')}>View credits</Link>
+          {isOwner && membership.workspace.status === 'ACTIVE' ? (
+            <Link href={href('billing#credits')}>Buy credits</Link>
+          ) : isOwner && membership.workspace.status === 'TRIALING' ? (
+            <Link href={href('billing#plans')}>Choose a plan</Link>
+          ) : (
+            <Link href={href('billing')}>View credits</Link>
+          )}
         </Button>
         {!empty && (
           <Button

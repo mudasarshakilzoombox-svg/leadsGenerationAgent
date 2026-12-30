@@ -162,6 +162,44 @@ export function notificationText(
                 : 'Sending works normally.',
         path: 'campaigns',
       };
+    case 'billing.trial_ended':
+      return {
+        title: 'Your trial has ended',
+        body: 'The workspace is read-only. Choose a plan to continue.',
+        path: 'billing',
+      };
+    case 'billing.plan_ended':
+      return {
+        title: 'Your plan has ended',
+        body: 'The workspace is read-only. Choose a plan to continue.',
+        path: 'billing',
+      };
+    case 'billing.payment_failed':
+      return {
+        title: 'A payment did not go through',
+        body: 'Update your card within 7 days to keep sending.',
+        path: 'billing',
+      };
+    case 'billing.sending_paused':
+      return {
+        title: 'Sending is paused: the plan is not paid',
+        body: 'Campaigns and credits work again as soon as the payment arrives.',
+        path: 'billing',
+      };
+    case 'billing.payment_recovered':
+      return {
+        title: 'Payment received',
+        body: 'Your plan is active. Campaigns we paused for the payment resume by themselves.',
+        path: 'billing',
+      };
+    case 'billing.plan_changed':
+      return { title: 'Your plan has changed', body: null, path: 'billing' };
+    case 'billing.credits_added':
+      return {
+        title: 'Credits added',
+        body: 'Your credit pack is ready to use for 12 months.',
+        path: 'billing',
+      };
     case 'credits.low':
       return {
         title: 'Credits are running low',

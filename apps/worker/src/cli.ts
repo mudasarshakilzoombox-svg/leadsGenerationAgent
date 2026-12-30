@@ -13,6 +13,10 @@
 //   dev:inbound --message <outbound message uuid> --kind <kind>
 //     Fake mode only: delivers a reply, out-of-office, auto-reply, DSN or mailto unsubscribe to
 //     the fake SMTP/IMAP mailbox that sent the message (ADR-0063); the next inbox sync reads it.
+//
+//   dev:billing <renew|fail|pay|cancel|end|refund> --workspace <uuid>
+//     Fake mode only: what time or the customer does at the fake Stripe (ADR-0069); its signed
+//     webhooks go through the real receiver and the running worker applies them.
 import 'reflect-metadata';
 import { pathToFileURL } from 'node:url';
 import { type DynamicModule, Module } from '@nestjs/common';
@@ -25,6 +29,7 @@ import {
 } from '@lga/contracts';
 import {
   AdminModule,
+  BillingModule,
   AiModule,
   AppConfigModule,
   BusinessProfileModule,
@@ -32,6 +37,7 @@ import {
   DatabaseModule,
   DomainEventsModule,
   ErasureReapplyService,
+  FakeStripeDelivery,
   FAKE_INBOUND_KINDS,
   type FakeInboundKind,
   FakeInboundInjector,
@@ -51,6 +57,9 @@ import {
 import { EnvValidationError } from '@lga/shared';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export const DEV_BILLING_ACTIONS = ['renew', 'fail', 'pay', 'cancel', 'end', 'refund'] as const;
+export type DevBillingAction = (typeof DEV_BILLING_ACTIONS)[number];
 
 const USAGE = `Usage: node dist/cli.js <command> [options]
 
@@ -74,6 +83,11 @@ Commands:
   dev:inbound --message <outbound message uuid> --kind <${FAKE_INBOUND_KINDS.join('|')}>
       INTEGRATIONS_MODE=fake only. Delivers a test answer to that sent message into its fake
       SMTP/IMAP mailbox; the next inbox sync (within about 3 minutes) processes it.
+
+  dev:billing <${DEV_BILLING_ACTIONS.join('|')}> --workspace <uuid>
+      INTEGRATIONS_MODE=fake only. renew: the paid period ends now. fail: the same, with a
+      declined card. pay: a working card pays what is open. cancel: at period end. end: cancel
+      now. refund: the newest credit pack.
 `;
 
 /** Exported for the test that starts it: a missing import would disable every operator command. */
@@ -97,6 +111,7 @@ export class CliModule {
         ProspectingModule.forRoot(),
         ComplianceModule.forRoot(),
         AdminModule.forRoot(),
+        BillingModule.forRoot(),
       ],
       providers: [FakeInboundInjector],
     };
@@ -258,11 +273,28 @@ export function parseInboundArgs(argv: readonly string[]): InboundCommand {
   };
 }
 
+/** Parses `dev:billing <action> --workspace <uuid>`. */
+export function parseBillingArgs(argv: readonly string[]): {
+  action: DevBillingAction;
+  workspaceId: string;
+} {
+  const [action, ...rest] = argv;
+  if (!(DEV_BILLING_ACTIONS as readonly string[]).includes(action ?? '')) {
+    throw new Error(`dev:billing needs one of ${DEV_BILLING_ACTIONS.join(', ')}`);
+  }
+  const v = parseOptions(rest, ['--workspace']);
+  return {
+    action: action as DevBillingAction,
+    workspaceId: uuid('--workspace', required(v, '--workspace'))!,
+  };
+}
+
 type Parsed =
   | { command: 'compliance:reapply-erasures'; args: ReapplyArgs }
   | { command: 'admin:kill-switch'; args: KillSwitchCommand }
   | { command: 'admin:standing'; args: StandingCommand }
-  | { command: 'dev:inbound'; args: InboundCommand };
+  | { command: 'dev:inbound'; args: InboundCommand }
+  | { command: 'dev:billing'; args: ReturnType<typeof parseBillingArgs> };
 
 function parse(command: string | undefined, rest: readonly string[]): Parsed | null {
   switch (command) {
@@ -274,6 +306,8 @@ function parse(command: string | undefined, rest: readonly string[]): Parsed | n
       return { command, args: parseStandingArgs(rest) };
     case 'dev:inbound':
       return { command, args: parseInboundArgs(rest) };
+    case 'dev:billing':
+      return { command, args: parseBillingArgs(rest) };
     default:
       return null;
   }
@@ -346,6 +380,8 @@ async function main(argv: readonly string[]): Promise<number> {
         );
       }
       report = injected;
+    } else if (parsed.command === 'dev:billing') {
+      report = await app.get(FakeStripeDelivery).act(parsed.args.workspaceId, parsed.args.action);
     } else {
       const a = parsed.args;
       const actor = await superAdmin(app.get(PrismaService), a.actor);

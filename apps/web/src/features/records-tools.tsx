@@ -833,6 +833,7 @@ export function AddContactButton() {
                 used={limit.used}
                 limit={limit.limit}
                 isOwner={membership.roleKey === 'OWNER'}
+                upgradeHref={`/${membership.workspace.slug}/billing#plans`}
               />
             )}
             <DialogFooter>

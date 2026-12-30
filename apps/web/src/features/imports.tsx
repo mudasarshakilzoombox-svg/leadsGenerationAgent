@@ -565,6 +565,7 @@ function ImportFlow({ icps }: { icps: Array<{ id: string; name: string; profileN
                 used={limit.used}
                 limit={limit.limit}
                 isOwner={membership.roleKey === 'OWNER'}
+                upgradeHref={`/${membership.workspace.slug}/billing#plans`}
               />
             )}
             <div className="flex flex-col gap-2 sm:flex-row">
@@ -673,6 +674,7 @@ export function ImportRunView({ initial }: { initial: ImportBatch }) {
           used={billing.data.usage.contacts.used}
           limit={billing.data.usage.contacts.limit}
           isOwner={membership.roleKey === 'OWNER'}
+          upgradeHref={`/${membership.workspace.slug}/billing#plans`}
         />
       )}
 

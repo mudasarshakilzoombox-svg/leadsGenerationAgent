@@ -121,6 +121,11 @@ export const MembershipSummarySchema = z.object({
     standingReason: z.string().nullable().optional(),
     /** A platform kill switch stops this workspace's sending (SA-03). */
     sendingPaused: z.boolean().optional(),
+    /** Plan state for the header and banners (BIL-01, BIL-05, ADR-0069). */
+    trialEndsAt: z.iso.datetime().nullable().optional(),
+    readOnlyReason: z.enum(['TRIAL_ENDED', 'CANCELED']).nullable().optional(),
+    /** Past due only: sending and credits stop then. */
+    gracePeriodEndsAt: z.iso.datetime().nullable().optional(),
   }),
   roleKey: RoleKeySchema,
   permissions: z.array(z.string()),

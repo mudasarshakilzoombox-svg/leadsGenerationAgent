@@ -19,7 +19,7 @@ import { afterDesc, decodeCursor, pageOf } from '../../../platform/pagination/cu
 import type { TenantClient } from '../../../tenancy/tenant-client.js';
 import type { WorkspaceAccess } from '../../../tenancy/workspace-access.service.js';
 import { AuditService, type RequestMeta } from '../../audit/index.js';
-import { CreditsService } from '../../billing/index.js';
+import { CreditsService, paymentBlocks } from '../../billing/index.js';
 import { Notifier } from '../../notifications/index.js';
 import { launchReadiness } from '../../workspaces/index.js';
 import {
@@ -38,7 +38,8 @@ import { campaignSenders } from './campaign-senders.js';
 import { personOf, userNames } from './people.js';
 
 /** Campaigns that use a plan slot (10-billing §4: ACTIVE + SCHEDULED). */
-const SLOT_STATUSES: CampaignStatus[] = ['ACTIVE', 'SCHEDULED'];
+/** Campaigns that take one of the plan's active-campaign slots. */
+export const SLOT_STATUSES: CampaignStatus[] = ['ACTIVE', 'SCHEDULED'];
 const APPROVER_ROLES = ['OWNER', 'ADMIN'];
 
 const approvalNotFound = () => new DomainError('NOT_FOUND', 'Launch request not found.');
@@ -134,6 +135,7 @@ export class LaunchService {
           physicalAddress: true,
           privacyNoticeUrl: true,
           planKey: true,
+          subscription: { select: { gracePeriodEndsAt: true } },
         },
       }),
       access.db.campaignRecipient.count({
@@ -167,11 +169,12 @@ export class LaunchService {
         physicalAddress: !footer.missing.includes('physicalAddress'),
         privacyNotice: !footer.missing.includes('privacyNoticeUrl'),
       },
-      // The grace period arrives with Stripe billing (Phase 5); PAST_DUE warns until then.
       workspace: {
         status: workspace.status,
         sendingStanding: workspace.sendingStanding,
-        pastDueGraceOver: false,
+        pastDueGraceOver:
+          workspace.status === 'PAST_DUE' &&
+          paymentBlocks(workspace.status, workspace.subscription?.gracePeriodEndsAt, new Date()),
       },
       pendingLeads,
       steps: steps.length,

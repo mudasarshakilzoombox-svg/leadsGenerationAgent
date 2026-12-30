@@ -31,6 +31,15 @@ const EXPECTED_PUBLIC = [
   // Unsubscribe links (SND-05, ADR-0062): the signed token is the credential; GET changes nothing.
   'GET u/:token',
   'POST u/:token',
+  // Stripe webhooks: the signature over the raw body is the credential (ADR-0069).
+  'POST webhooks/stripe',
+  // Fake payment pages (ADR-0069): fake mode only, 404 otherwise.
+  'GET billing/fake/checkout/:id',
+  'GET billing/fake/checkout/:id/:act',
+  'GET billing/fake/portal/:id',
+  'GET billing/fake/portal/:id/:act',
+  'GET billing/fake/invoice/:id',
+  'GET billing/fake/invoice/:id/pay',
   'GET health/live',
   'GET health/ready',
   'GET system/info',

@@ -307,9 +307,15 @@ describe('mailbox jobs against real infrastructure', () => {
     const sent = mailer.to(ownerEmail).filter((m) => m.template === 'mailbox.attention');
     expect(sent.length).toBe(before + 1);
     expect(sent.at(-1)!.text).toContain('Reconnect needed');
-    expect(
-      mailer.to(memberEmail).filter((m) => m.template === 'mailbox.attention').length,
-    ).toBeGreaterThan(0);
+    // The two owners are emailed one after the other: wait for the second one too.
+    const toMember = await until(
+      () =>
+        Promise.resolve(
+          mailer.to(memberEmail).filter((m) => m.template === 'mailbox.attention').length,
+        ),
+      (n) => n > 0,
+    );
+    expect(toMember).toBeGreaterThan(0);
     // An EXPIRED connection is not refreshed again until the user consents.
     await app.get(ReconcilerRunner).sweep(['mailbox-token-refresh-due']);
     expect(

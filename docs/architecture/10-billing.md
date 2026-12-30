@@ -2,6 +2,12 @@
 
 > Status: Draft for review · Related: [ADR-0018](adr/ADR-0018-credit-ledger.md), [ADR-0019](adr/ADR-0019-hosted-checkout-payment-port.md), PRD §8 and BIL-01 to BIL-06, [INTEGRATIONS.md](../INTEGRATIONS.md) §9
 
+> **As implemented (P5.2, 2026-12-30, [ADR-0069](adr/ADR-0069-payments-subscriptions.md)):** Stripe behind `PaymentsPort` in `integrations`, and `BillingModule` with one entry for every change: `SubscriptionSync`. Where this page differs, the ADR is right:
+> - Nothing is deleted automatically (§4). Extra mailboxes count towards the limit; `EntitlementService` and `QuotaService` (§3) are P5.3.
+> - `PLAN` grants belong to an invoice **and a month**, so yearly plans get credits every month (§5.4).
+> - Plans change on our Billing page, not in the portal (§6). Disputes are recorded too.
+> - `billing.usage-alerts` (§7) is P5.3.
+
 ## 1. Components
 
 ```mermaid

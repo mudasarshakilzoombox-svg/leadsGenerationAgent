@@ -657,11 +657,13 @@ Acceptance criteria (AC) are written to be testable. "User" means any role allow
 **BIL-01 Trial** (MVP)
 - AC1: A new workspace gets a 14-day trial with trial limits (§8.2). The days remaining are shown in the header.
 - AC2: At trial end without a plan, sending and credit spending stop. Data is kept for 30 days, and reply sync continues for 14 days so no reply is lost.
+- As built (P5.2, ADR-0069, owner decision 2026-12-30): the workspace becomes read-only and the Owner is reminded on days 14 and 25. Nothing is deleted automatically yet.
 
 **BIL-02 Subscribe and change plan** (MVP)
 - AC1: The Owner can choose a plan (monthly or annual) and pay via hosted checkout.
 - AC2: Upgrades apply immediately (prorated) and downgrades at period end. If current usage exceeds the target plan (for example seats or mailboxes), the UI lists what must be reduced.
 - AC3: Invoices and the payment method are managed via the billing portal.
+- As built (P5.2, ADR-0069): the price for today is shown before an upgrade, which applies only once it is paid. One change goes up or down, not both. A planned downgrade can be undone.
 
 **BIL-03 Credits** (MVP)
 - AC1: Plan credits are added at the start of each billing period and expire at period end. Purchased credit packs last 12 months.
@@ -671,12 +673,15 @@ Acceptance criteria (AC) are written to be testable. "User" means any role allow
 
 **BIL-04 Buy credit packs** (MVP)
 - AC1: The Owner can buy packs (§8.5) via checkout. Credits are available within 1 minute of payment confirmation.
+- As built (P5.2, ADR-0069, owner decision 2026-12-30): packs are for paid plans only. A pack refunded in full loses its remaining credits.
 
 **BIL-05 Failed payments** (MVP)
 - AC1: On a failed renewal, the Owner is notified and given a 7-day grace period. After that, sending and credit spending pause until payment succeeds. Data is kept.
+- As built (P5.2, ADR-0069, owner decision 2026-12-30): campaigns paused for the payment resume by themselves; those a person paused do not.
 
 **BIL-06 Cancellation** (MVP)
 - AC1: The Owner can cancel. Access continues until period end, after which the workspace becomes read-only (export allowed) for 30 days before deletion warnings start.
+- As built (P5.2, ADR-0069, owner decision 2026-12-30): the Owner cancels in the billing portal, and is told when the plan ends and 30 days later. Nothing is deleted automatically yet.
 
 ### 6.16 Compliance and data controls (`CMP`)
 

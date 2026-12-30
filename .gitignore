@@ -39,3 +39,6 @@ apps/web/e2e/.auth/
 
 # Local file storage for CSV imports and error reports (ADR-0048); never committed.
 .data/
+
+# Stripe price ids of this machine (pnpm billing:prices, ADR-0069)
+infra/stripe/

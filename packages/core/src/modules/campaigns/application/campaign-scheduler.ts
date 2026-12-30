@@ -11,7 +11,7 @@ import { valkeyKey } from '../../../queue/jobs.js';
 import { REDIS } from '../../../redis/redis.module.js';
 import { createTenantClient, type TenantTx } from '../../../tenancy/tenant-client.js';
 import { EmailAllowance } from '../../billing/index.js';
-import { startOfUtcDay } from '../../billing/domain/index.js';
+import { paymentBlocks, startOfUtcDay } from '../../billing/domain/index.js';
 import { lockSendingMailbox, reserveMailboxSlot, standingDailyCap } from '../../mailboxes/index.js';
 import {
   campaignTransition,
@@ -292,11 +292,22 @@ export class CampaignScheduler {
     // `workspaces` is not tenant-scoped: the system client reads it (ADR-0033).
     const workspace = await this.prisma.workspace.findUniqueOrThrow({
       where: { id: workspaceId },
-      select: { planKey: true, defaultTimezone: true, sendingStanding: true },
+      select: {
+        planKey: true,
+        defaultTimezone: true,
+        sendingStanding: true,
+        status: true,
+        subscription: { select: { gracePeriodEndsAt: true } },
+      },
     });
     if (workspace.sendingStanding === 'SUSPENDED') {
       // Normally paused when the standing was set; this catches a campaign started since.
       await pauseCampaignForReason(tx, workspaceId, r.campaignId, 'WORKSPACE_SUSPENDED');
+      return null;
+    }
+    if (paymentBlocks(workspace.status, workspace.subscription?.gracePeriodEndsAt, now)) {
+      // Not paid (BIL-05): `campaign-auto-pause-resume` resumes it after the payment.
+      await pauseCampaignForReason(tx, workspaceId, r.campaignId, 'PAST_DUE');
       return null;
     }
 

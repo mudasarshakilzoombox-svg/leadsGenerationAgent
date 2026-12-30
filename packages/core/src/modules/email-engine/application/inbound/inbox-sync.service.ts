@@ -9,6 +9,7 @@ import { reportError } from '../../../../observability/sentry.js';
 import { valkeyKey } from '../../../../queue/jobs.js';
 import { REDIS } from '../../../../redis/redis.module.js';
 import { createTenantClient } from '../../../../tenancy/tenant-client.js';
+import { READ_ONLY_SYNC_DAYS } from '../../../billing/domain/index.js';
 import { InboxReadError, MailboxReader } from '../../../mailboxes/index.js';
 import { syncRetryDelayMs } from '../../domain/inbound.js';
 import { InboxJobs } from '../../infrastructure/inbox-jobs.js';
@@ -74,6 +75,13 @@ export class InboxSync {
         status: { in: [...SYNCABLE_STATUSES] },
         providerConnectionId: { not: null },
         workspace: { deletedAt: null },
+        // A read-only workspace is still read for 14 days, then sync stops (10-billing §4).
+        NOT: {
+          workspace: {
+            status: 'READ_ONLY',
+            readOnlySince: { lt: new Date(now.getTime() - READ_ONLY_SYNC_DAYS * 86_400_000) },
+          },
+        },
         AND: [
           {
             OR: [

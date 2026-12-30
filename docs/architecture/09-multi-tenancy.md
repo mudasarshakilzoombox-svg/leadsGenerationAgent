@@ -105,6 +105,11 @@ stateDiagram-v2
     CLOSED --> [*]
 ```
 
+**As implemented (P5.2, ADR-0069):**
+- `PAST_DUE` keeps everything working for 7 days. Then campaigns pause and credits stop, until the payment arrives.
+- `READ_ONLY` (`read_only_since`, `read_only_reason`) allows viewing, exports and the billing routes. Inbox sync stops after 14 days.
+- The two arrows from `READ_ONLY` that delete data are **not** built (owner decision 2026-12-30): only an Owner can start a deletion.
+
 **As implemented (P0.4, ADR-0038):**
 - `DELETE /workspaces/:id` is Owner only, with a typed name and recent re-auth. It moves `TRIALING`, `ACTIVE`, `PAST_DUE` or `READ_ONLY` to `PENDING_DELETION` and records `status_before_deletion`.
 - `POST …/restore` puts that status back, so restore does not always mean `ACTIVE`.

@@ -5,6 +5,7 @@ export * from './application/invitations.service.js';
 export * from './application/seat-policy.js';
 export * from './application/workspace-settings.service.js';
 export * from './application/workspace-standing.js';
+export * from './application/workspace-billing.js';
 export * from './application/workspace-lifecycle.service.js';
 export * from './application/workspace-lifecycle-hooks.js';
 export * from './application/workspace-purge.service.js';

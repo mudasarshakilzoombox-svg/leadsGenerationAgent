@@ -1,9 +1,9 @@
 import type { TenantTx } from '../../../tenancy/tenant-client.js';
 
 /**
- * Extension points for other modules when a workspace's lifecycle changes (ADR-0038). Phase 5
- * billing implements them: cancel the subscription at period end (PRD WS-07 AC2) and archive
- * financial records before the purge (DATABASE_DESIGN §8.1). Until then they do nothing.
+ * Extension points for other modules when a workspace's lifecycle changes (ADR-0038). Billing
+ * implements them (ADR-0069): cancel the subscription at period end (PRD WS-07 AC2) and archive
+ * financial records before the purge (DATABASE_DESIGN §8.1).
  *
  * Hooks receive ids only and must be idempotent: a failed hook is retried by the next request or
  * the next purge run, never assumed done.

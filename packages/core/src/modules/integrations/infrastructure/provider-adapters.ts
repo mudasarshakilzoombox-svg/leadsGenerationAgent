@@ -16,6 +16,8 @@ import { millionVerifierAdapter } from './providers/millionverifier/millionverif
 import { createMillionVerifierFake } from './providers/millionverifier/millionverifier.fake.js';
 import { microsoftGraphAdapter } from './providers/microsoft-graph/microsoft-graph.adapter.js';
 import { createMicrosoftGraphFake } from './providers/microsoft-graph/microsoft-graph.fake.js';
+import { stripeAdapter } from './providers/stripe/stripe.adapter.js';
+import { FakeStripe } from './providers/stripe/stripe.fake.js';
 import type { ProviderTransport, ProviderTransports } from './transport.js';
 
 export const PROVIDER_ADAPTERS: Readonly<Record<ProviderKey, ProviderAdapter>> = {
@@ -24,18 +26,21 @@ export const PROVIDER_ADAPTERS: Readonly<Record<ProviderKey, ProviderAdapter>> =
   millionverifier: millionVerifierAdapter,
   microsoft_graph: microsoftGraphAdapter,
   google_gmail: googleGmailAdapter,
+  stripe: stripeAdapter,
 };
 
 export function providerAdapter(key: string): ProviderAdapter | null {
   return providerDefinition(key) ? PROVIDER_ADAPTERS[key as ProviderKey] : null;
 }
 
-const FAKES: Readonly<Record<ProviderKey, () => ProviderTransport>> = {
+const FAKES: Readonly<Record<ProviderKey, (stateDir?: string) => ProviderTransport>> = {
   hunter: () => createHunterFake(),
   apollo: () => createApolloFake(),
   millionverifier: () => createMillionVerifierFake(),
   microsoft_graph: () => createMicrosoftGraphFake(),
   google_gmail: () => createGoogleGmailFake(),
+  // Keeps its state in a file shared by api and worker (memory without a directory).
+  stripe: (stateDir) => new FakeStripe(stateDir),
 };
 
 /**
@@ -45,6 +50,8 @@ const FAKES: Readonly<Record<ProviderKey, () => ProviderTransport>> = {
 export function createProviderTransports(
   mode: IntegrationsMode,
   userAgent: string,
+  /** Fake mode: where stateful fakes keep their files. */
+  stateDir?: string,
 ): ProviderTransports {
   const cache = new Map<string, ProviderTransport>();
   return {
@@ -55,7 +62,7 @@ export function createProviderTransports(
       if (!def) throw new Error(`Unknown provider ${provider}`);
       const transport =
         mode === 'fake'
-          ? FAKES[def.key]()
+          ? FAKES[def.key](stateDir)
           : new ProviderHttpClient({
               provider: def.key,
               hosts: PROVIDER_DEFINITIONS[def.key].hosts,

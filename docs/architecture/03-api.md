@@ -102,7 +102,7 @@
 | `POST …/drafts/:id/regenerate`, `POST …/conversations/:id/suggestion` (P4.2, ADR-0066) | Spends credits |
 | `POST …/conversations/:id/replies` (P4.2, ADR-0066; the key is also kept on `conversation_replies`) | Sends an email |
 | `POST …/meetings` (P4.3, ADR-0067) | Stops sequences and counts in reports |
-| `POST …/billing/checkout` | Payment session |
+| `POST …/billing/checkout`, `POST` and `DELETE …/billing/change`, `POST …/billing/portal` (P5.2, ADR-0069) | Opens a payment page or changes what is paid |
 | `POST …/members/invitations` | Sends an email |
 
 **Mechanics** (`IdempotencyInterceptor`):
@@ -170,6 +170,7 @@ Details and threats are in [14-threat-model.md](14-threat-model.md) TM-08. The o
 - Pipeline: verify signature over the raw bytes (provider SDK or HMAC with constant-time compare) → check timestamp tolerance (±5 min where provided) → `INSERT … ON CONFLICT (provider, external_id) DO NOTHING` into `webhook_events` → `200` immediately → enqueue `webhook.process` by id.
 - Processing is idempotent and, for billing, **re-fetches the authoritative object** from the provider API rather than trusting payload ordering ([10-billing.md](10-billing.md) §6).
 - Invalid signature: `400`, stored with `signature_valid=false` (payload truncated), and a metric is incremented.
+- *As implemented for Stripe (P5.2, ADR-0069):* `POST /webhooks/stripe` with a 256 KB raw body. An invalid signature gets `400` and a log line, and is **not** stored, so strangers cannot fill the table. Only the ids an event mentions are stored. `404` when payments are not set up.
 
 ## 11. Public endpoints
 

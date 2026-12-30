@@ -1025,6 +1025,45 @@ describe('send engine worker', () => {
     });
   });
 
+  it('an unpaid plan pauses campaigns after its grace period and resumes them once paid (BIL-05)', async () => {
+    const t = await tenant('unpaid', { steps: 1 });
+    const l = await lead(t, { scheduled: true });
+    const manual = await tenant('unpaid-manual', { steps: 1 });
+    await prisma.campaign.update({
+      where: { id: manual.campaignId },
+      data: { status: 'PAUSED', pausedReason: 'MANUAL' },
+    });
+    const pay = async (status: 'PAST_DUE' | 'ACTIVE' | 'READ_ONLY', graceMs: number | null) => {
+      for (const { workspaceId } of [t, manual]) {
+        const gracePeriodEndsAt = graceMs === null ? null : new Date(Date.now() + graceMs);
+        const sub = {
+          status: status === 'ACTIVE' ? status : 'PAST_DUE',
+          gracePeriodEndsAt,
+        } as const;
+        await prisma.workspace.update({ where: { id: workspaceId }, data: { status } });
+        await prisma.subscription.upsert({
+          where: { workspaceId },
+          create: { workspaceId, planKey: 'growth', provider: 'STRIPE', ...sub },
+          update: sub,
+        });
+      }
+      await app.get(CampaignAutoPauseResumeReconciler).run();
+      return prisma.campaign.findUniqueOrThrow({ where: { id: t.campaignId } });
+    };
+    // Within the 7 days everything keeps working.
+    expect(await pay('PAST_DUE', 60_000)).toMatchObject({ status: 'ACTIVE' });
+    // After them it stops, also for an email that was already queued.
+    expect(await pay('PAST_DUE', -1)).toMatchObject({ status: 'PAUSED', pausedReason: 'PAST_DUE' });
+    expect(await sender.send(ref(t, l.recipientId))).not.toBe('sent');
+    expect(await outbound(l.recipientId)).toHaveLength(0);
+    expect(await pay('READ_ONLY', null)).toMatchObject({ status: 'PAUSED' });
+    // Paid: ours resume, the one a person paused does not (owner decision 2026-12-30).
+    expect(await pay('ACTIVE', null)).toMatchObject({ status: 'ACTIVE', pausedReason: null });
+    expect(
+      await prisma.campaign.findUniqueOrThrow({ where: { id: manual.campaignId } }),
+    ).toMatchObject({ status: 'PAUSED', pausedReason: 'MANUAL' });
+  });
+
   it('RESTRICTED halves the mailbox cap in the scheduler (SA-02)', async () => {
     const t = await tenant('restricted', { steps: 1 });
     await prisma.inboxConnection.update({ where: { id: t.mailboxId }, data: { dailyLimit: 4 } });

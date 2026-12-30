@@ -47,6 +47,15 @@ describe('backend env', () => {
     );
   });
 
+  it('takes the Stripe settings together or not at all in real mode (ADR-0069)', () => {
+    const real = { ...apiBase, INTEGRATIONS_MODE: 'real', TURNSTILE_SECRET_KEY: 'unit-test' };
+    expect(loadApiEnv({ ...real, STRIPE_SECRET_KEY: '' }).STRIPE_SECRET_KEY).toBeUndefined();
+    const message = messageOf(() => loadApiEnv({ ...real, STRIPE_SECRET_KEY: 'not-shown' }));
+    expect(message).toContain('STRIPE_WEBHOOK_SECRET');
+    expect(message).toContain('STRIPE_PRICE_MAP_FILE');
+    expect(message).not.toContain('not-shown');
+  });
+
   it('requires long session and email-hash peppers, naming them without values', () => {
     const { EMAIL_HASH_PEPPER: _pepper, ...withoutPepper } = base;
     const missing = messageOf(() => loadApiEnv(withoutPepper));

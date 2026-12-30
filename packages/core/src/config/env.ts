@@ -62,6 +62,14 @@ const baseShape = {
    */
   HUNTER_API_KEY: z.string().min(1).optional(),
   /**
+   * Stripe (ADR-0069), real mode only and all three together: the secret (test) key, the signing
+   * secret of the `/webhooks/stripe` endpoint and the price ids file written by
+   * `pnpm billing:prices`. Unset = the billing buttons explain that payments are not set up.
+   */
+  STRIPE_SECRET_KEY: z.string().min(1).optional(),
+  STRIPE_WEBHOOK_SECRET: z.string().min(1).optional(),
+  STRIPE_PRICE_MAP_FILE: z.string().min(1).optional(),
+  /**
    * Microsoft Entra app (api and worker): sign-in with Microsoft (AUTH-03) and Microsoft 365
    * mailboxes through Graph (MBX-01, ADR-0054). The worker refreshes mailbox tokens with it.
    * Enabled in real mode when both values are set.
@@ -157,6 +165,16 @@ function refineKeyrings(env: BaseServerEnv, ctx: z.RefinementCtx): void {
 
 function refineServerEnv(env: BaseServerEnv, ctx: z.RefinementCtx): void {
   refineKeyrings(env, ctx);
+  const stripe = ['STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET', 'STRIPE_PRICE_MAP_FILE'] as const;
+  if (stripe.some((k) => env[k]) && env.INTEGRATIONS_MODE === 'real') {
+    for (const key of stripe.filter((k) => !env[k])) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [key],
+        message: 'is required together with the other STRIPE_* settings',
+      });
+    }
+  }
   if (env.APP_ENV !== 'production') return;
   if (env.INTEGRATIONS_MODE === 'fake') {
     ctx.addIssue({

@@ -227,9 +227,13 @@ describe('inbox sync worker', () => {
         },
       });
     }
-    expect(
-      await sender.send({ workspaceId: t.workspaceId, recipientId: r.id, stepId: t.stepIds[0]! }),
-    ).toBe('sent');
+    const outcome = await sender.send({
+      workspaceId: t.workspaceId,
+      recipientId: r.id,
+      stepId: t.stepIds[0]!,
+    });
+    const after = await prisma.campaignRecipient.findUniqueOrThrow({ where: { id: r.id } });
+    expect(outcome, `last block reason: ${after.lastBlockReason}`).toBe('sent');
     const message = await prisma.message.findFirstOrThrow({
       where: { recipientId: r.id, direction: 'OUTBOUND', status: 'SENT' },
     });

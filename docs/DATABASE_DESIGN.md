@@ -638,7 +638,7 @@ Since P4.3 (ADR-0067, owner `meetings`): `conversation_id` (instead of `thread_i
 - No payloads, keys or personal data.
 - IDX(`workspace_id`,`created_at` desc), IDX(`provider`,`created_at` desc). **Deleted after 90 days** (`provider-calls-purge` reconciler).
 
-**`webhook_events`** (not tenant-scoped at intake): `provider`, `external_id`, `workspace_id` NULL (resolved during processing), `event_type`, `payload jsonb`, `signature_valid`, `status` enum(`RECEIVED`,`PROCESSED`,`FAILED`,`IGNORED`), `received_at`, `processed_at`, `error`. UQ(`provider`,`external_id`).
+**`webhook_events`** (not tenant-scoped at intake): `provider`, `external_id`, `workspace_id` NULL (resolved during processing), `event_type`, `payload jsonb`, `signature_valid`, `status` enum(`RECEIVED`,`PROCESSED`,`FAILED`,`IGNORED`), `received_at`, `processed_at`, `error`. UQ(`provider`,`external_id`). As built (P5.2, ADR-0069): the payload holds only the ids the event mentions; invalid signatures are not stored.
 
 **`file_objects`**: `kind` enum(`IMPORT_CSV`,`EXPORT_CSV`,`DSAR_EXPORT`,`ERROR_REPORT`), `storage_key`, `content_type`, `size_bytes`, `sha256`, `created_by_user_id`, `expires_at`.
 
@@ -649,6 +649,13 @@ Since P4.3 (ADR-0067, owner `meetings`): `conversation_id` (instead of `thread_i
 **`agent_runs`**: `agent_type` enum(`WEBSITE_ANALYST`,`ICP_STRATEGIST`,`SEARCH_PLANNER`,`RESEARCHER`,`LEAD_SCORER`,`COPYWRITER`,`REPLY_CLASSIFIER`,`REPLY_ASSISTANT`), `status`, `entity_type`, `entity_id`, `steps jsonb` (`[{key,status,startedAt,finishedAt,errorCode}]`), `total_cost_micros`, `created_by_user_id`, `started_at`, `finished_at`.
 
 **`subscriptions`**: `workspace_id` UQ, `provider` enum(`STRIPE`,`PADDLE`,`LEMON_SQUEEZY`), `external_customer_id`, `external_subscription_id`, `plan_key`, `billing_interval` enum(`MONTHLY`,`ANNUAL`), `status` enum(`ACTIVE`,`PAST_DUE`,`CANCELED`,`INCOMPLETE`), `extra_seats`, `extra_mailboxes`, `current_period_start`, `current_period_end`, `cancel_at`, `grace_period_ends_at` (failed payment + 7 days). Trials have no row here. They live on `workspaces.trial_ends_at`.
+
+> **As implemented (P5.2, ADR-0069, owner `billing`):**
+> - `subscriptions` also has `credit_anchor` and `credit_invoice_ref` (the paid period that monthly credits are counted from), `pending_*` and `external_schedule_id` (a planned downgrade), `price_map_version`, `stopped_for_deletion` and `last_synced_at`. `status` gained `UNPAID`.
+> - `billing_checkouts`: one hosted checkout (`kind` `SUBSCRIPTION` or `PACK`, what was chosen, `status` `OPEN`, `PROCESSING`, `COMPLETED`, `EXPIRED` or `FAILED`, Stripe ids, `refunded_at`). UQ(`provider`,`external_session_id`).
+> - `payment_events`: one row per payment, failed attempt, refund or dispute. Ids and amounts only.
+> - `billing_archives`: financial records of purged workspaces. No foreign key, no personal data. **Deleted after 7 years** (`billing-archives-purge`).
+> - `workspaces.read_only_since` and `read_only_reason` (`TRIAL_ENDED`, `CANCELED`).
 
 **`credit_grants`** (credit ledger, "buckets")
 
@@ -740,9 +747,9 @@ Prisma cannot express partial or GIN-trigram indexes, so these are added as hand
 | `audit_logs` | 24 months | Deleted (or archived to object storage) |
 | `suppressions` | Indefinite | Required to honor opt-outs |
 | Deleted workspaces | 30-day restorable grace (`PENDING_DELETION`), then full deletion | `workspace.purge` job |
-| Expired trials without a plan | Data kept 30 days (reply sync for 14 days), then deletion with warnings at day 14 and 25 | `billing.trial-expiry` + `workspace.purge` |
-| Cancelled subscriptions | Read-only (export allowed) for 30 days after period end, then deletion warnings and purge after a further 30 days | `workspace.purge` |
-| `credit_grants`, `usage_records`, `subscriptions` | 7 years (financial records), with personal data minimized | Retained. **Until Phase 5** the workspace purge deletes them with the workspace (no real payments exist yet). Phase 5 archives them through the `WorkspaceLifecycleHooks.beforePurge` hook before billing goes live (ADR-0038) |
+| Expired trials without a plan | Data kept 30 days (reply sync for 14 days), then deletion with warnings at day 14 and 25. **As built (owner decision 2026-12-30): read-only with reminders at day 14 and 25; nothing is deleted automatically yet** | `billing.trial-expiry` |
+| Cancelled subscriptions | Read-only (export allowed) for 30 days after period end, then deletion warnings and purge after a further 30 days. **As built (owner decision 2026-12-30): read-only with a reminder at day 30; nothing is deleted automatically yet** | `billing.trial-expiry` |
+| `credit_grants`, `usage_records`, `subscriptions` | 7 years (financial records), with personal data minimized | Retained. As built (P5.2, ADR-0069): the purge first copies them to `billing_archives` (except single credit uses) |
 | Backups | Up to 6 months (monthly) | Erased data disappears as backups age out. This is documented in the privacy policy |
 
 ### 8.2 Re-verification freshness
