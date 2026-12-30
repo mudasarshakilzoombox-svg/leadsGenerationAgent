@@ -36,7 +36,10 @@ export const METRICS: Record<
 /** Raw counts for one range, from `message_events`. */
 export interface EventCounts {
   sent: number;
+  /** All hard bounces, the rejected ones included. */
   hardBounced: number;
+  /** Hard bounces refused while sending: attempts that never became a sent email. */
+  rejected: number;
   unsubscribed: number;
   meetingsBooked: number;
   /** Distinct enrollments with at least one SENT event. */
@@ -52,13 +55,25 @@ export function rate(numerator: number, denominator: number): number | null {
   return denominator > 0 ? numerator / denominator : null;
 }
 
+/** Hard bounces per email we tried to deliver, sent or rejected at once (ADR-0068). */
+export function hardBounceRate(
+  c: Pick<EventCounts, 'sent' | 'hardBounced' | 'rejected'>,
+): number | null {
+  return rate(c.hardBounced, c.sent + c.rejected);
+}
+
+/** Sent emails that did not bounce for good. Rejected ones were never counted as sent. */
+export function delivered(c: Pick<EventCounts, 'sent' | 'hardBounced' | 'rejected'>): number {
+  return Math.max(0, c.sent - (c.hardBounced - c.rejected));
+}
+
 export function computeMetrics(c: EventCounts, newLeads: number): Record<MetricKey, number | null> {
   return {
     emailsSent: c.sent,
     replyRate: rate(c.enrollmentsReplied, c.enrollmentsSent),
     positiveReplyRate: rate(c.enrollmentsPositive, c.enrollmentsSent),
     meetingsBooked: c.meetingsBooked,
-    hardBounceRate: rate(c.hardBounced, c.sent),
+    hardBounceRate: hardBounceRate(c),
     unsubscribeRate: rate(c.unsubscribed, c.enrollmentsSent),
     newLeads,
   };

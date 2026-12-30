@@ -340,7 +340,12 @@ describe('inbox sync worker', () => {
       where: { recipientId: l.recipientId, type: 'REPLIED' },
     });
     expect(events).toHaveLength(1);
-    expect(events[0]!.stepId).toBe(t.stepIds[0]);
+    expect(events[0]).toMatchObject({
+      stepId: t.stepIds[0],
+      campaignId: expect.any(String) as unknown,
+      inboxConnectionId: t.mailboxId,
+      occurredAt: reply!.receivedAt,
+    });
 
     // The stored reply is classified by its own job (INB-02).
     await vi.waitFor(

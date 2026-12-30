@@ -23,7 +23,7 @@
 | `email-send` | `email.send` (as implemented: 3 attempts, exponential from 60 s, covering failures before the provider call only; no Fairness lease, the tick's per-workspace cap bounds bursts, ADR-0060) | 4 | `send` | 2 |
 | `inbox` | `inbox.sync-dispatch`, `inbox.sync`, `inbox.process-message`, `reply.classify` (as built in P3.6: `inbox.sync-dispatch` and `inbox.sync` only, concurrency 4; `inbox.process-message` is folded into `inbox.sync`, which processes each message in its own transaction; read-failure backoff is kept in PostgreSQL (`inbox_connections.sync_retry_at`: 3 min, doubling, capped at 60 min); `reply.classify` is Phase 4, ADR-0063) | 4 | `standard` | 2 |
 | `meetings` | `meeting.suggest-slots`, `meeting.sync` | 2 | `provider` | 1 |
-| `analytics` | `analytics.rollup` | 1 | `standard` | — |
+| `analytics` | `analytics.rollup` (as built in P5.1, ADR-0068: one pass over all workspaces, 1 attempt; a missed pass only costs speed) | 1 | `none` (repeatable) | — |
 | `billing` | `billing.period-rollover`, `billing.trial-expiry`, `billing.usage-alerts`, `billing.reconcile` | 1 | `standard` | — |
 | `maintenance` | reconcilers, `mailbox.token-refresh` (as implemented in P3.1b: through the `mailbox-token-refresh-due` reconciler, job id per mailbox, expiry and hour, 4 attempts, exponential backoff from 15 s, ADR-0054), `domain.dns-check`, `mailbox.health-check` (as implemented in P3.1a: IDs only, one job per mailbox or domain per day, ADR-0053; OAuth mailboxes too since P3.1b), retention purges, `workspace.purge`, `crypto.reencrypt` | 1 | `standard` | — |
 | `webhooks` | `webhook.process` | 2 | `standard` | — |
@@ -234,7 +234,7 @@ BullMQ OSS has no per-group concurrency, so fairness uses two mechanisms:
 | `domain.dns-check` | daily + on demand | As implemented: the `sending-domain-dns-due` reconciler enqueues domains 24 h after their last check instead of a 04:00 scheduler; after connect and on Re-check (ADR-0053 §7) |
 | `mailbox.health-check` | daily | The `mailbox-health-due` reconciler; login recheck plus the 7-day bounce rate (MBX-06) |
 | `ai.batch-poll`, `verify.batch-poll` | every 5 min while batches are open | `verify.batch-poll` deferred until volume needs the bulk-file API (ADR-0050) |
-| `analytics.rollup` | hourly (today) + nightly 01:00 UTC (last 3 days) | |
+| `analytics.rollup` | hourly at minute 10 (what changed) + nightly 01:00 UTC (last 3 days and the consistency check) | ADR-0068 |
 | `billing.trial-expiry`, `billing.usage-alerts` | hourly | |
 | `billing.reconcile` | nightly 05:00 UTC | Compare provider subscriptions with the DB |
 | Retention purges | nightly 02:00 UTC | [04-database.md](04-database.md) §10 |

@@ -626,6 +626,7 @@ Acceptance criteria (AC) are written to be testable. "User" means any role allow
 - AC1: KPI tiles for a selectable date range (default last 30 days) with comparison to the previous period: emails sent, reply rate, positive reply rate, meetings booked, bounce rate, unsubscribe rate, new leads (by tier).
 - AC2: "Needs attention" panel: replies awaiting response, drafts awaiting approval, launch requests, mailbox issues.
 - AC3: Numbers match the underlying records exactly (verified by automated reconciliation tests).
+- As built (P5.1, ADR-0068): ranges are whole days in the workspace time zone, today included. Bounce rate = hard bounces / (sent + refused while sending). "Replies awaiting response" are open respond tasks.
 
 **ANA-02 Campaign report** (MVP)
 - AC1: Per-campaign metrics overall, per step and per mailbox, with a daily chart of sent vs replies.
@@ -647,6 +648,7 @@ Acceptance criteria (AC) are written to be testable. "User" means any role allow
 
 **ANA-08 CSV export** (MVP)
 - AC1: Owners and Admins can export leads, campaign results and meetings to CSV. Exports are audited, and cells are protected against spreadsheet formula injection.
+- As built (P5.1, ADR-0068): direct downloads after a recent password check, 10 per hour each. Meeting notes and email text are left out.
 
 **ANA-09 AI weekly insights** (Future)
 

@@ -93,6 +93,10 @@ export const ERASURE_COVERAGE = {
   CalendarConnection: 'none',
   Meeting: 'redacted',
   Notification: 'none',
+  // Counts per day, no person.
+  CampaignDailyStat: 'none',
+  MailboxDailyStat: 'none',
+  AnalyticsRollupState: 'none',
   // Inbound provider payloads; purged after 30 days (SECURITY retention, Gate 2 R6).
   WebhookEvent: 'retention',
   // Ids and field names only (append-only).

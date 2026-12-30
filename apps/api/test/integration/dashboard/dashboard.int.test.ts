@@ -278,6 +278,14 @@ async function seedGraph(workspaceId: string) {
       receivedAt: ago(1),
     },
   });
+  await p.task.create({
+    data: {
+      workspaceId,
+      type: 'RESPOND_TO_REPLY',
+      conversationId: conversation.id,
+      messageId: reply.id,
+    },
+  });
   await p.replyClassification.create({
     data: {
       workspaceId,
@@ -402,7 +410,11 @@ describe('overview and analytics', () => {
     expect(o.newLeadsByTier).toEqual({ A: 1, B: 1, C: 1, D: 0 });
     expect(o.series.reduce((s, p) => s + p.sent, 0)).toBe(3);
     expect(o.series.reduce((s, p) => s + p.replies, 0)).toBe(1);
-    expect(o.attention).toMatchObject({ unreadReplies: 1, draftsToReview: 0, pendingApprovals: 0 });
+    expect(o.attention).toMatchObject({
+      repliesWaiting: 1,
+      draftsToReview: 0,
+      pendingApprovals: 0,
+    });
     const checklist = Object.fromEntries(o.checklist.map((c) => [c.key, c.done]));
     expect(checklist).toMatchObject({
       verify_email: true,
@@ -703,6 +715,8 @@ describe('account', () => {
 const ENDPOINTS = [
   'overview',
   'analytics',
+  'analytics/deliverability',
+  'analytics/usage',
   'leads',
   'companies',
   'contacts',
@@ -722,6 +736,7 @@ const DETAIL = () => [
   `contacts/${ids.contact}`,
   `lead-lists/${ids.list}`,
   `campaigns/${ids.campaign}`,
+  `analytics/campaigns/${ids.campaign}`,
   `conversations/${ids.conversation}`,
 ];
 

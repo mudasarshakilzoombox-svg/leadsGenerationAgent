@@ -1,10 +1,11 @@
 'use client';
 
-import type { Kpi, SeriesPoint } from '@lga/contracts';
+import type { Kpi } from '@lga/contracts';
 import { cn } from '@lga/ui/lib/utils';
 import { ArrowDownRight, ArrowUpRight, Minus } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { ChartSkeleton } from '@/components/states';
+import type { TrendPoint, TrendSeries } from './recharts-impl';
 import { formatChange, formatCount, formatPercent } from '@/lib/format';
 
 const TrendChartImpl = dynamic(() => import('./recharts-impl'), {
@@ -47,28 +48,39 @@ export function KpiTile({ kpi }: { kpi: Kpi }) {
   );
 }
 
-/** Sent vs replies per day, with a screen-reader table alternative (PRD §10.3). */
-export function TrendChart({ data, className }: { data: SeriesPoint[]; className?: string }) {
+const REPLIES: TrendSeries = { key: 'replies', name: 'Replies', color: 'var(--chart-1)' };
+
+/** Sent per day against replies or bounces, with a table for screen readers (PRD §10.3). */
+export function TrendChart({
+  data,
+  second = REPLIES,
+  className,
+}: {
+  data: TrendPoint[];
+  second?: TrendSeries;
+  className?: string;
+}) {
   return (
     <figure className={cn('space-y-3', className)}>
       <div className="h-64" aria-hidden>
-        <TrendChartImpl data={data} />
+        <TrendChartImpl data={data} second={second} />
       </div>
       <figcaption className="flex items-center gap-4 text-xs text-muted-foreground">
         <span className="inline-flex items-center gap-1.5">
           <span className="size-2 rounded-full bg-chart-2" /> Sent
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="size-2 rounded-full bg-chart-1" /> Replies
+          <span className="size-2 rounded-full" style={{ background: second.color }} />{' '}
+          {second.name}
         </span>
       </figcaption>
       <table className="sr-only">
-        <caption>Emails sent and replies per day</caption>
+        <caption>Emails sent and {second.name.toLowerCase()} per day</caption>
         <thead>
           <tr>
             <th scope="col">Date</th>
             <th scope="col">Sent</th>
-            <th scope="col">Replies</th>
+            <th scope="col">{second.name}</th>
           </tr>
         </thead>
         <tbody>
@@ -76,7 +88,7 @@ export function TrendChart({ data, className }: { data: SeriesPoint[]; className
             <tr key={p.date}>
               <td>{p.date}</td>
               <td>{p.sent}</td>
-              <td>{p.replies}</td>
+              <td>{p[second.key]}</td>
             </tr>
           ))}
         </tbody>

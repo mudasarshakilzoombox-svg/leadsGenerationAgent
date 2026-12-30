@@ -21,6 +21,7 @@ import {
 } from '@lga/core';
 import { type Job, UnrecoverableError, Worker } from 'bullmq';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
+import { AnalyticsProcessor } from '../processors/analytics.processor.js';
 import { AiSelftestProcessor } from '../processors/ai-selftest.processor.js';
 import { CampaignSchedulerProcessor } from '../processors/campaign-scheduler.processor.js';
 import { EmailSendProcessor } from '../processors/email-send.processor.js';
@@ -55,6 +56,8 @@ const BASE_CONCURRENCY: Record<QueueName, number> = {
   [QUEUE_NAMES.emailSend]: 4,
   // One mailbox per job (with its own Valkey lock); reads mostly wait on the provider.
   [QUEUE_NAMES.inbox]: 4,
+  // One pass at a time, one workspace after the other.
+  [QUEUE_NAMES.analytics]: 1,
 };
 
 /** The scheduler tick runs every minute (06-background-jobs §2). */
@@ -62,6 +65,12 @@ const SCHEDULE_TICK_MS = 60_000;
 const INBOX_DISPATCH_MS = 60_000;
 /** Every 15 minutes, so half-hour time zones also get their digest at 07:00 (ADR-0067). */
 const DIGEST_DISPATCH_MS = 15 * 60_000;
+
+/** Hourly for what changed; nightly at 01:00 UTC for the last 3 days and the check (11 §4). */
+const ROLLUP_PASSES = [
+  { pass: 'hourly', pattern: '10 * * * *' },
+  { pass: 'nightly', pattern: '0 1 * * *' },
+] as const;
 
 /**
  * Owns the BullMQ workers and repeatable schedules of this process.
@@ -91,6 +100,7 @@ export class WorkerRuntime implements OnApplicationBootstrap, OnApplicationShutd
     private readonly emailSend: EmailSendProcessor,
     private readonly inbox: InboxProcessor,
     private readonly replySuggest: ReplySuggestProcessor,
+    private readonly analytics: AnalyticsProcessor,
     @InjectPinoLogger(WorkerRuntime.name) private readonly logger: PinoLogger,
   ) {}
 
@@ -116,6 +126,7 @@ export class WorkerRuntime implements OnApplicationBootstrap, OnApplicationShutd
     this.startWorker(QUEUE_NAMES.inbox, (job) =>
       this.inbox.handle(job, JobEnvelopeSchema.parse(job.data)),
     );
+    this.startWorker(QUEUE_NAMES.analytics, (job) => this.analytics.handle(job));
     await this.registerSchedules();
   }
 
@@ -292,6 +303,28 @@ export class WorkerRuntime implements OnApplicationBootstrap, OnApplicationShutd
         opts: { attempts: 1, removeOnComplete: { count: 100 }, removeOnFail: { age: 7 * 86_400 } },
       },
     );
+    // Analytics rollups (ADR-0068): pages stay exact between runs, so a missed run only costs speed.
+    for (const { pass, pattern } of ROLLUP_PASSES) {
+      await this.queues.get(QUEUE_NAMES.analytics).upsertJobScheduler(
+        `analytics-rollup-${pass}`,
+        { pattern, tz: 'UTC' },
+        {
+          name: JOB_NAMES.analyticsRollup,
+          data: createJobEnvelope({
+            workspaceId: null,
+            requestId: 'scheduler',
+            actorUserId: null,
+            entity: { type: 'system', id: 'analytics-rollup' },
+            args: { pass },
+          }),
+          opts: {
+            attempts: 1,
+            removeOnComplete: { count: 100 },
+            removeOnFail: { age: 7 * 86_400 },
+          },
+        },
+      );
+    }
     // One immediate heartbeat so readiness turns green right after start.
     await queue.add(JOB_NAMES.systemHeartbeat, data, {
       jobId: jobId('heartbeat', 'boot', Date.now()),

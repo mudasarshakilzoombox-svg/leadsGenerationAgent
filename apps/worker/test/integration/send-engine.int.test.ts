@@ -386,7 +386,15 @@ describe('send engine worker', () => {
     });
     expect(done.every((r) => r.status === 'COMPLETED' && r.completedAt)).toBe(true);
     const events = await prisma.messageEvent.findMany({ where: { workspaceId: t.workspaceId } });
-    expect(events.filter((e) => e.type === 'SENT')).toHaveLength(4);
+    expect(events.map((e) => e.type)).toEqual(['SENT', 'SENT', 'SENT', 'SENT']);
+    // Reports count by campaign, step and mailbox (ADR-0068): every event names them.
+    for (const e of events)
+      expect(e).toMatchObject({
+        campaignId: t.campaignId,
+        inboxConnectionId: t.mailboxId,
+        stepId: expect.any(String) as unknown,
+        recipientId: expect.any(String) as unknown,
+      });
     const ledger = await prisma.usageLedger.findMany({
       where: { workspaceId: t.workspaceId, metric: 'EMAIL_SENT' },
     });
@@ -576,13 +584,35 @@ describe('send engine worker', () => {
     ).toBe(1);
     const [bounced] = await outbound(bounce.recipientId);
     expect(bounced).toMatchObject({ status: 'FAILED', bounceType: 'HARD' });
-    expect(
-      await prisma.messageEvent.count({ where: { messageId: bounced!.id, type: 'BOUNCED' } }),
-    ).toBe(1);
+    expect(await prisma.messageEvent.findMany({ where: { messageId: bounced!.id } })).toEqual([
+      expect.objectContaining({
+        type: 'BOUNCED',
+        metadata: expect.objectContaining({ bounceType: 'HARD', synchronous: true }) as unknown,
+        ...{
+          campaignId: t.campaignId,
+          inboxConnectionId: t.mailboxId,
+          stepId: expect.any(String) as unknown,
+          recipientId: bounce.recipientId,
+        },
+      }),
+    ]);
 
     const transient = await lead(t, { scheduled: true });
     fake.scriptSends(t.mailboxId, smtp(451, '4.3.0', 'ENVELOPE'));
     expect(await sender.send(ref(t, transient.recipientId))).toBe('failed');
+    expect(
+      await prisma.messageEvent.findMany({ where: { recipientId: transient.recipientId } }),
+    ).toEqual([
+      expect.objectContaining({
+        type: 'FAILED',
+        ...{
+          campaignId: t.campaignId,
+          inboxConnectionId: t.mailboxId,
+          stepId: expect.any(String) as unknown,
+          recipientId: transient.recipientId,
+        },
+      }),
+    ]);
     const held = await prisma.campaignRecipient.findUniqueOrThrow({
       where: { id: transient.recipientId },
     });
@@ -837,6 +867,21 @@ describe('send engine worker', () => {
 
     const soft = await sent();
     expect(await dsn(soft, '4.2.2', 's1')).toBe('SOFT_RETRY');
+    expect(
+      await prisma.messageEvent.findMany({
+        where: { recipientId: soft.recipientId, type: 'BOUNCED' },
+      }),
+    ).toEqual([
+      expect.objectContaining({
+        metadata: expect.objectContaining({ bounceType: 'SOFT' }) as unknown,
+        ...{
+          campaignId: t.campaignId,
+          inboxConnectionId: t.mailboxId,
+          stepId: expect.any(String) as unknown,
+          recipientId: soft.recipientId,
+        },
+      }),
+    ]);
     const retry = await prisma.campaignRecipient.findUniqueOrThrow({
       where: { id: soft.recipientId },
     });

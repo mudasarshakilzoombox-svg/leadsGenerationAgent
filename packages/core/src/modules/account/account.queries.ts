@@ -102,7 +102,12 @@ export class AccountQueries {
       }),
       access.db.contact.count({ where: { deletedAt: null } }),
       access.db.usageLedger.aggregate({
-        where: { metric: 'EMAIL_SENT', status: 'SETTLED', period },
+        // The trial's limit covers the whole trial, a plan's the calendar month.
+        where: {
+          metric: 'EMAIL_SENT',
+          status: 'SETTLED',
+          ...(plan.limits.emailsPerMonth === null ? {} : { period }),
+        },
         _sum: { quantity: true },
       }),
       this.credits.balance(access.workspaceId),

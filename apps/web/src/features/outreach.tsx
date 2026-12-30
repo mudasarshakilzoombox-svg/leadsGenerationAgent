@@ -265,6 +265,11 @@ export function CampaignDetailView({ campaign: initial }: { campaign: CampaignDe
         actions={
           <>
             <StatusBadge status={campaign.status} />
+            {campaign.sent > 0 && (
+              <Button asChild variant="outline" className="h-11 sm:h-9">
+                <Link href={href(`analytics/campaigns/${campaign.id}`)}>View report</Link>
+              </Button>
+            )}
             <EditCampaignLink campaignId={campaign.id} status={campaign.status} />
             <PauseResumeAction campaign={campaign} onRefused={setRefused} />
             {campaign.status === 'DRAFT' && <LaunchAction campaignId={campaign.id} />}

@@ -35,6 +35,11 @@ export function formatDate(
   return new Intl.DateTimeFormat('en-US', opts).format(new Date(iso));
 }
 
+/** A calendar day (`2026-12-30`), the same in every time zone. */
+export function formatDay(day: string): string {
+  return formatDate(day, { dateStyle: 'medium', timeZone: 'UTC' });
+}
+
 export function formatDateTime(iso: string | null | undefined): string {
   return formatDate(iso, { dateStyle: 'medium', timeStyle: 'short' });
 }
@@ -59,7 +64,10 @@ export function formatRelative(iso: string | null | undefined, now = Date.now())
 /** `MEETING_REQUEST` -> "Meeting request". */
 export function humanize(value: string | null | undefined): string {
   if (!value) return '—';
-  const s = value.replaceAll('_', ' ').toLowerCase();
+  const s = value
+    .replaceAll('_', ' ')
+    .toLowerCase()
+    .replace(/\b(ai|icp)\b/g, (word) => word.toUpperCase());
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 

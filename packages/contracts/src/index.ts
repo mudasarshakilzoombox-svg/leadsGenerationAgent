@@ -6,6 +6,7 @@ export * from './campaigns.js';
 export * from './drafts.js';
 export * from './compliance.js';
 export * from './dsar.js';
+export * from './analytics.js';
 export * from './dashboard.js';
 export * from './discovery.js';
 export * from './dns-guidance.js';

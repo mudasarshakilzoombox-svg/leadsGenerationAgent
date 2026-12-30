@@ -321,6 +321,9 @@ export const INBOX_STATUS_LABELS: Record<InboxStatusValue, string> = {
   DISCONNECTED: 'Reconnect needed',
 };
 
+/** A mailbox pauses above this hard bounce rate over the window, once it has sent enough (07 §8). */
+export const MAILBOX_BOUNCE_PAUSE = { minSends: 20, maxRate: 0.05, windowDays: 7 } as const;
+
 /** Why a mailbox is not CONNECTED (`inbox_connections.status_reason`). */
 export const MAILBOX_STATUS_REASONS = [
   'MANUAL',

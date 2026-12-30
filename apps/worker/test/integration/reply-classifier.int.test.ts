@@ -309,6 +309,14 @@ describe('reply classifier worker', () => {
     const events = () =>
       prisma.messageEvent.count({ where: { recipientId: p.recipientId, type: 'POSITIVE_REPLY' } });
     expect(await events()).toBe(1);
+    expect(
+      await prisma.messageEvent.findFirst({
+        where: { recipientId: p.recipientId, type: 'POSITIVE_REPLY' },
+      }),
+    ).toMatchObject({
+      campaignId: expect.any(String) as unknown,
+      occurredAt: expect.any(Date) as unknown,
+    });
     const [task] = await tasks(t);
     expect(task).toMatchObject({ status: 'OPEN', assigneeUserId: t.ownerId });
     expect(task!.notifiedAt).not.toBeNull();

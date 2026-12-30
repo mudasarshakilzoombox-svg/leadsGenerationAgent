@@ -53,6 +53,9 @@ const ACTION_LABEL: Record<string, string> = {
   COMPANY_ENRICHMENT: 'Company details filled',
 };
 
+export const creditActionLabel = (action: string): string =>
+  ACTION_LABEL[action] ?? humanize(action);
+
 const STATUS_LABEL: Record<CreditHistoryItem['status'], string> = {
   RESERVED: 'Held',
   SETTLED: 'Charged',
@@ -74,7 +77,7 @@ const historyColumns: Column<CreditHistoryItem>[] = [
   {
     key: 'action',
     header: 'Action',
-    cell: (row) => (row.action ? (ACTION_LABEL[row.action] ?? humanize(row.action)) : 'Credits'),
+    cell: (row) => (row.action ? creditActionLabel(row.action) : 'Credits'),
     mobile: 'title',
   },
   {

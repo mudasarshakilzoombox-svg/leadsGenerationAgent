@@ -1,29 +1,17 @@
-import { Readable } from 'node:stream';
 import { Injectable } from '@nestjs/common';
-import {
-  CONTACT_EXPORT_COLUMNS,
-  type ContactExportRequest,
-  EXPORT_LIMIT_PER_HOUR,
-} from '@lga/contracts';
+import { CONTACT_EXPORT_COLUMNS, type ContactExportRequest } from '@lga/contracts';
 import type { Prisma } from '../../../generated/prisma/client.js';
 import {
   keysetAfter,
   keysetOrderBy,
   type SortCursor,
 } from '../../../platform/pagination/cursor.js';
-import { RateLimiter } from '../../../platform/rate-limit/rate-limiter.js';
 import type { WorkspaceAccess } from '../../../tenancy/workspace-access.service.js';
-import { AuditService, type RequestMeta } from '../../audit/index.js';
+import type { RequestMeta } from '../../audit/index.js';
 import { contactSort, contactWhere } from '../../prospects/index.js';
-import { csvLine } from '../domain/index.js';
+import { CsvExporter, type CsvFile } from './csv-export.js';
 
-const EXPORT_LIMIT = {
-  scope: 'ws:contacts-export',
-  limit: EXPORT_LIMIT_PER_HOUR,
-  windowSeconds: 60 * 60,
-} as const;
 const PAGE = 1000;
-const BOM = String.fromCharCode(0xfeff);
 
 const exportSelect = {
   id: true,
@@ -64,67 +52,55 @@ const rowValues = (c: ExportRow) => [
 ];
 
 /**
- * Contacts CSV export (ANA-08 pulled forward for contacts, ADR-0049): Owners and Admins after a
- * recent re-auth (the controller), 10 per hour, audited before the first byte with the match
- * count and the filter names. Streamed page by page with formula-escaped cells; no file is kept.
+ * Contacts CSV export (ANA-08 pulled forward for contacts, ADR-0049): the active contacts that
+ * match the grid's filters, through CsvExporter. The audit entry has the filter names only.
  */
 @Injectable()
 export class ContactExportService {
-  constructor(
-    private readonly limiter: RateLimiter,
-    private readonly audit: AuditService,
-  ) {}
+  constructor(private readonly csv: CsvExporter) {}
 
   async export(
     access: WorkspaceAccess,
     filters: ContactExportRequest,
     meta: RequestMeta,
-  ): Promise<{ fileName: string; count: number; stream: Readable }> {
-    await this.limiter.consume(
-      EXPORT_LIMIT,
-      access.workspaceId,
-      'You have exported contacts 10 times in the last hour. Try again later.',
-    );
+  ): Promise<CsvFile> {
     const where = contactWhere({ ...filters, deleted: false });
-    const count = await access.db.contact.count({ where });
     const filterNames = Object.entries(filters)
       .filter(([key, value]) => key !== 'sort' && value !== undefined)
       .map(([key]) => key)
       .sort();
-    await this.audit.record(
-      {
-        action: 'contacts.exported',
-        workspaceId: access.workspaceId,
-        actorUserId: access.userId,
-        targetType: 'contact',
-        // Filter names only: a search term can be a person's name.
-        metadata: { count, filters: filterNames.join(','), sort: filters.sort },
-      },
-      meta,
-      access.db,
-    );
     const sort = contactSort(filters.sort);
     const db = access.db;
-    async function* lines(): AsyncGenerator<string> {
-      // A BOM so spreadsheet apps read the file as UTF-8.
-      yield `${BOM}${csvLine([...CONTACT_EXPORT_COLUMNS])}`;
-      let position: SortCursor | undefined;
-      for (;;) {
-        const rows = await db.contact.findMany({
-          where: { AND: [where, keysetAfter(sort, position)] },
-          select: exportSelect,
-          orderBy: keysetOrderBy(sort) as Prisma.ContactOrderByWithRelationInput[],
-          take: PAGE,
-        });
-        if (rows.length === 0) return;
-        yield rows.map((r) => csvLine(rowValues(r))).join('');
-        if (rows.length < PAGE) return;
-        const last = rows[rows.length - 1]!;
-        const k = sort.field === 'fullName' ? last.fullName : last.createdAt.toISOString();
-        position = { s: sort.key, k, id: last.id };
-      }
-    }
-    const day = new Date().toISOString().slice(0, 10);
-    return { fileName: `contacts-${day}.csv`, count, stream: Readable.from(lines()) };
+    return this.csv.export(
+      access,
+      {
+        kind: 'contacts',
+        audit: {
+          action: 'contacts.exported',
+          targetType: 'contact',
+          // Filter names only: a search term can be a person's name.
+          metadata: { filters: filterNames.join(','), sort: filters.sort },
+        },
+        count: () => db.contact.count({ where }),
+        columns: CONTACT_EXPORT_COLUMNS,
+        pages: async function* () {
+          let position: SortCursor | undefined;
+          for (;;) {
+            const rows = await db.contact.findMany({
+              where: { AND: [where, keysetAfter(sort, position)] },
+              select: exportSelect,
+              orderBy: keysetOrderBy(sort) as Prisma.ContactOrderByWithRelationInput[],
+              take: PAGE,
+            });
+            yield rows.map(rowValues);
+            if (rows.length < PAGE) return;
+            const last = rows[rows.length - 1]!;
+            const k = sort.field === 'fullName' ? last.fullName : last.createdAt.toISOString();
+            position = { s: sort.key, k, id: last.id };
+          }
+        },
+      },
+      meta,
+    );
   }
 }

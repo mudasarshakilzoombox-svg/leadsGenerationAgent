@@ -54,6 +54,7 @@ export * from './modules/audit/index.js';
 export * from './modules/identity/index.js';
 export * from './modules/notifications/index.js';
 export * from './modules/workspaces/index.js';
+export * from './modules/analytics/index.js';
 export * from './modules/insights/index.js';
 export * from './modules/prospects/index.js';
 export * from './modules/outreach/index.js';

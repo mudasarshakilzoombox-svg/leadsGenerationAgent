@@ -129,7 +129,8 @@ Enforced by nginx (per IP, coarse) and `ThrottlerGuard` (Valkey, fine-grained). 
 |-------|-----|-------|
 | Auth: login, signup, reset, verify-resend | IP + account | 10/min per IP, 5 failed logins per 15 min per account (progressive delay, [08-authentication.md](08-authentication.md) §5) |
 | General authenticated | user | 300/min |
-| Expensive reads (analytics, search) | workspace | 60/min |
+| Expensive reads (analytics, search) | workspace | 60/min (as implemented for `/analytics*`, ADR-0068) |
+| CSV exports, per kind | workspace | 10/hour (ADR-0049, ADR-0068) |
 | Credit-spending commands | workspace | 30/min (as implemented for verification and enrichment requests, scope `enrichment:request`, ADR-0050) |
 | AI preview and regenerate | user | 20/min |
 | Inbox replies | user | 120/hour (ADR-0066) |

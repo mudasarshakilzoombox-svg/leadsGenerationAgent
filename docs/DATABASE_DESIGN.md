@@ -74,7 +74,7 @@
 | Meetings | `meetings` | meetings |
 | Compliance | `suppressions`, `dsar_requests` | compliance |
 | Platform | `integration_connections`, `webhook_events`, `file_objects`, `notifications`, `ai_runs`, `agent_runs`, `subscriptions`, `credit_grants`, `usage_records` | integrations, files, notifications, ai, billing |
-| Analytics | `campaign_daily_stats`, `mailbox_daily_stats` | analytics |
+| Analytics | `campaign_daily_stats`, `mailbox_daily_stats`, `analytics_rollup_state` | analytics |
 
 ---
 
@@ -671,10 +671,13 @@ Plan definitions (prices, seats, mailboxes, emails/month, monthly credits, conta
 
 ### 5.9 Analytics rollups
 
-**`campaign_daily_stats`**: PK(`campaign_id`,`date`,`step_order`) where `step_order = 0` means the campaign total. Columns: `workspace_id`, `sent`, `failed`, `bounced`, `replied`, `positive_replies`, `unsubscribed`, `meetings_booked`, `opened`, `clicked`, `ai_cost_micros`, `data_cost_micros`.
-**`mailbox_daily_stats`**: PK(`mailbox_id`,`date`), plus `workspace_id`, `sent`, `bounced`, `replied`, `errors`.
+As built in P5.1 (ADR-0068, owner `analytics`):
 
-Rollups are recomputed idempotently from `email_events`, `meetings` and `usage_records` for a date range (hourly for today, nightly for the trailing 3 days).
+**`campaign_daily_stats`**: PK(`workspace_id`,`campaign_id`,`date`), `sent`, `failed`, `hard_bounced`, `soft_bounced`, `rejected`, `replied`, `positive`, `unsubscribed`, `meetings`. IDX(`workspace_id`,`date`). No per-step rows (step figures come from events) and no cost columns until ANA-06.
+**`mailbox_daily_stats`**: PK(`workspace_id`,`inbox_connection_id`,`date`) with the same counts.
+**`analytics_rollup_state`**: PK(`workspace_id`), `timezone`, `rolled_through` (events stored up to here are included), `complete_before` (days before it are complete), `dirty_from` (the earliest removed event). All CASCADE from `workspaces`.
+
+Late events are found through IDX `message_events(workspace_id, created_at)`; ranges use IDX `message_events(workspace_id, occurred_at)`. Rollups are recomputed idempotently from `message_events` (hourly for today, nightly for the trailing 3 days).
 
 ---
 

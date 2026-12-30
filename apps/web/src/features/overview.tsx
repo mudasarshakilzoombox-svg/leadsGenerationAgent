@@ -17,46 +17,13 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { KpiTile, MiniLineChart } from '@/components/charts/charts';
+import { RANGES } from '@/components/range-switch';
 import { GetStarted } from '@/components/get-started';
 import { Milestones } from '@/components/milestone';
 import { formatCount } from '@/lib/format';
 import { useWorkspace } from '@/lib/workspace-context';
 
-const RANGES = [
-  { key: '7d', label: 'Last 7 days' },
-  { key: '30d', label: 'Last 30 days' },
-  { key: '90d', label: 'Last 90 days' },
-] as const;
-
 const ALL = 'all';
-
-/** Segmented 7d/30d/90d links (used by Analytics). */
-export function RangeSwitch({ value, basePath }: { value: string; basePath: string }) {
-  return (
-    <div
-      role="group"
-      aria-label="Date range"
-      className="inline-flex rounded-lg border bg-background p-0.5"
-    >
-      {RANGES.map((r) => (
-        <Link
-          key={r.key}
-          href={`${basePath}?range=${r.key}`}
-          scroll={false}
-          aria-current={value === r.key ? 'true' : undefined}
-          className={cn(
-            'inline-flex min-h-9 items-center rounded-md px-3 text-sm transition-colors',
-            value === r.key
-              ? 'bg-foreground text-background'
-              : 'text-muted-foreground hover:text-foreground',
-          )}
-        >
-          {r.label.replace('Last ', '')}
-        </Link>
-      ))}
-    </div>
-  );
-}
 
 // ------------------------------------------------------------------ next-step banner
 
@@ -193,7 +160,7 @@ const CHART_COLOR: Record<PerformanceMetric['key'], string> = {
 
 const HINT: Record<PerformanceMetric['key'], string> = {
   sent: 'Emails sent from your connected mailboxes.',
-  delivered: 'Sent minus hard bounces.',
+  delivered: 'Sent emails that did not hard-bounce.',
   hotLeads: 'People who replied with interest (positive replies).',
   creditsUsed: 'Credits spent on verification, AI drafts and research.',
 };
@@ -288,7 +255,12 @@ export function PerformanceCard({ metric, range }: { metric: PerformanceMetric; 
 function Attention({ data }: { data: Overview['attention'] }) {
   const { href } = useWorkspace();
   const items = [
-    { label: 'Replies waiting for you', count: data.unreadReplies, icon: Inbox, to: href('inbox') },
+    {
+      label: 'Replies waiting for you',
+      count: data.repliesWaiting,
+      icon: Inbox,
+      to: href('inbox'),
+    },
     {
       label: 'Drafts to review',
       count: data.draftsToReview,

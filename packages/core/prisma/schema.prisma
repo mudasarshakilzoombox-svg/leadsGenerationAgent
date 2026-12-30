@@ -1078,6 +1078,9 @@ model Workspace {
   conversations        Conversation[]
   messages             Message[]
   messageEvents        MessageEvent[]
+  campaignDailyStats   CampaignDailyStat[]
+  mailboxDailyStats    MailboxDailyStat[]
+  analyticsRollupState AnalyticsRollupState?
   suppressions         Suppression[]
   dsarRequests         DsarRequest[]
   killSwitches         KillSwitch[]
@@ -2213,6 +2216,7 @@ model InboxConnection {
   conversations      Conversation[]
   messages           Message[]
   messageEvents      MessageEvent[]
+  dailyStats         MailboxDailyStat[]
 
   @@unique([workspaceId, id])
   @@unique([workspaceId, emailNormalized], map: "inbox_connections_email_active_key", where: raw("deleted_at IS NULL"))
@@ -2266,6 +2270,7 @@ model Campaign {
   leadRuns      CampaignLeadRun[]
   recipients    CampaignRecipient[]
   messageEvents MessageEvent[]
+  dailyStats    CampaignDailyStat[]
   unsubscribes  Unsubscribe[]
   meetings      Meeting[]
 
@@ -2616,6 +2621,10 @@ model MessageEvent {
   @@unique([workspaceId, id])
   @@unique([workspaceId, dedupeKey])
   @@index([workspaceId, campaignId, occurredAt])
+  /// Distinct-person rates over a whole workspace, and the live part of a report (ADR-0068).
+  @@index([workspaceId, occurredAt])
+  /// Events stored after the last rollup, which may belong to an old day (ADR-0068).
+  @@index([workspaceId, createdAt])
   @@index([occurredAt], type: Brin)
   @@index([workspaceId, contactId])
   @@index([workspaceId, recipientId])
@@ -2943,6 +2952,79 @@ model Meeting {
   @@index([workspaceId, contactId])
   @@index([workspaceId, leadId])
   @@map("meetings")
+}
+
+// ---------------------------------------------------------------------------
+// Analytics rollups (ADR-0025, ADR-0068). Rebuilt from message_events at any time.
+// ---------------------------------------------------------------------------
+
+/// Event counts per campaign and workspace-calendar day. A day is only trusted when
+/// AnalyticsRollupState says it is complete.
+model CampaignDailyStat {
+  workspaceId  String   @map("workspace_id") @db.Uuid
+  campaignId   String   @map("campaign_id") @db.Uuid
+  date         DateTime @db.Date
+  sent         Int      @default(0)
+  failed       Int      @default(0)
+  /// Hard bounces, including the rejected ones.
+  hardBounced  Int      @default(0) @map("hard_bounced")
+  softBounced  Int      @default(0) @map("soft_bounced")
+  /// Hard bounces refused while sending: they have no SENT event.
+  rejected     Int      @default(0)
+  replied      Int      @default(0)
+  positive     Int      @default(0)
+  unsubscribed Int      @default(0)
+  meetings     Int      @default(0)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  campaign  Campaign  @relation(fields: [workspaceId, campaignId], references: [workspaceId, id], onDelete: Cascade)
+
+  @@id([workspaceId, campaignId, date])
+  @@index([workspaceId, date])
+  @@map("campaign_daily_stats")
+}
+
+/// Event counts per sending mailbox and workspace-calendar day.
+model MailboxDailyStat {
+  workspaceId       String   @map("workspace_id") @db.Uuid
+  inboxConnectionId String   @map("inbox_connection_id") @db.Uuid
+  date              DateTime @db.Date
+  sent              Int      @default(0)
+  failed            Int      @default(0)
+  /// Hard bounces, including the rejected ones.
+  hardBounced       Int      @default(0) @map("hard_bounced")
+  softBounced       Int      @default(0) @map("soft_bounced")
+  /// Hard bounces refused while sending: they have no SENT event.
+  rejected          Int      @default(0)
+  replied           Int      @default(0)
+  positive          Int      @default(0)
+  unsubscribed      Int      @default(0)
+  meetings          Int      @default(0)
+
+  workspace       Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  inboxConnection InboxConnection @relation(fields: [workspaceId, inboxConnectionId], references: [workspaceId, id], onDelete: Cascade)
+
+  @@id([workspaceId, inboxConnectionId, date])
+  @@index([workspaceId, date])
+  @@map("mailbox_daily_stats")
+}
+
+/// Up to where one workspace's rollups can be trusted.
+model AnalyticsRollupState {
+  workspaceId    String    @id @map("workspace_id") @db.Uuid
+  /// The time zone the days were cut in; another one makes every day live again.
+  timezone       String?
+  /// Events stored up to here are in the rollups. Null: no rollup yet.
+  rolledThrough  DateTime? @map("rolled_through") @db.Timestamptz(3)
+  /// Days before this one are complete.
+  completeBefore DateTime? @map("complete_before") @db.Date
+  /// The earliest removed event since the last rollup: days from here on are counted live.
+  dirtyFrom      DateTime? @map("dirty_from") @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@map("analytics_rollup_state")
 }
 
 // ---------------------------------------------------------------------------
