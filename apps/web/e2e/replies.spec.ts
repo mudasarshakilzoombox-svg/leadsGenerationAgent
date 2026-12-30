@@ -228,6 +228,7 @@ test.describe('answering a positive reply', () => {
       .getByRole('button', { name: 'Cancel meeting' })
       .click();
     await expect(planned).toBeHidden();
-    expect(await stage()).not.toBe('MEETING_BOOKED');
+    // The open dialog hides the page behind it from role queries, so the list can look gone early.
+    await expect.poll(stage).not.toBe('MEETING_BOOKED');
   });
 });

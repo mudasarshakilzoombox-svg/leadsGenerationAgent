@@ -2,6 +2,8 @@
 
 > Status: Draft for review · Related: [ADR-0025](adr/ADR-0025-postgres-analytics-rollups.md), PRD ANA-01 to ANA-09 and §13
 
+> **As implemented (P5.1, [ADR-0068](adr/ADR-0068-analytics-rollups-reports.md)):** the event table is `message_events`. Rollups are per campaign and day and per mailbox and day, without per-step rows. Late, removed and same-day events are counted live, so pages are exact between rollups.
+
 ## 1. Approach
 
 - **No separate warehouse or third-party product analytics at launch.** Customer analytics come from an append-only event table plus rollups in PostgreSQL. Our own product KPIs (activation, conversion, retention) are **derived from existing domain tables**. There's zero extra cost and no extra sub-processor.
@@ -11,23 +13,24 @@
 
 | `type` | Emitted by | When | `dedupe_key` |
 |--------|-----------|------|--------------|
-| `SENT` | email-engine | Provider accepted the message | `sent:{messageId}` |
-| `FAILED` | email-engine | Permanent send failure | `failed:{messageId}` |
-| `BOUNCED` | inbox (bounce parser) | Hard or soft DSN matched (`metadata.bounceType`) | `bounce:{messageId}:{dsnMessageId}` |
-| `REPLIED` | inbox | First human reply per enrollment | `reply:{enrollmentId}` |
+| `SENT` | email-engine | Provider accepted the message | `sent_{messageId}` |
+| `FAILED` | email-engine | Permanent send failure | `failed_{messageId}` |
+| `BOUNCED` | email-engine (`BounceProcessor`) | Refused while sending, or a hard or soft DSN matched (`metadata.bounceType`) | `bounce_{messageId}_hard`, `bounce_{messageId}_soft` |
+| `REPLIED` | email-engine (inbox sync) | First human reply per enrollment | `reply_{enrollmentId}` |
 | `POSITIVE_REPLY` | inbox (after classification or override) | Category ∈ {INTERESTED, MEETING_REQUEST} (first per enrollment). Removed if overridden to a non-positive category | `positive_{enrollmentId}` (as built, ADR-0065; confidence ≥ 0.7) |
-| `UNSUBSCRIBED` | compliance | Unsubscribe applied | `unsub:{workspaceId}:{contactId}:{campaignId}` |
-| `MEETING_BOOKED` | meetings | Meeting created with status BOOKED | `meeting:{meetingId}` |
+| `UNSUBSCRIBED` | compliance | Unsubscribe applied | `unsub_{workspaceId}_{contactId}_{campaignId}` |
+| `MEETING_BOOKED` | meetings | Meeting created with status BOOKED | `meeting_{meetingId}` (removed when the meeting is canceled) |
 | `OPENED`, `CLICKED` | (V1, when tracking enabled) | | `open:{messageId}` (first only), `click:{messageId}:{linkId}` |
 
-`email_events.dedupe_key` is **UNIQUE**, so emission is idempotent (`INSERT … ON CONFLICT DO NOTHING`). Overrides that invalidate an event delete it and enqueue a recompute for that day. Every event carries `workspace_id, campaign_id, step_id, mailbox_id, contact_id, occurred_at`.
+`email_events.dedupe_key` is **UNIQUE**, so emission is idempotent (`INSERT … ON CONFLICT DO NOTHING`). Overrides that invalidate an event delete it and mark its day in the same transaction (`AnalyticsInvalidation`). Every event carries `workspace_id, campaign_id, step_id, mailbox_id, contact_id, occurred_at`.
 
 ## 3. Metric definitions (single source: `packages/contracts/metrics.ts`)
 
 | Metric | Definition |
 |--------|-----------|
 | Emails sent | count `SENT` |
-| Hard bounce rate | count `BOUNCED` (hard) / count `SENT` |
+| Hard bounce rate | count `BOUNCED` (hard) / (count `SENT` + hard bounces refused while sending) |
+| Delivered | count `SENT` − hard bounces of sent emails |
 | Reply rate | distinct enrollments with `REPLIED` / distinct enrollments with ≥ 1 `SENT` (per contact, not per email) |
 | Positive reply rate | distinct enrollments with `POSITIVE_REPLY` / distinct enrollments with ≥ 1 `SENT` |
 | Unsubscribe rate | count `UNSUBSCRIBED` / distinct enrollments with ≥ 1 `SENT` |
@@ -41,28 +44,23 @@ Attribution: replies, positive replies, unsubscribes and meetings are attributed
 
 ## 4. Rollups
 
-Tables (DATABASE_DESIGN.md §5.9): `campaign_daily_stats (campaign_id, date, step_order)`, `mailbox_daily_stats (mailbox_id, date)`. Dates are the **workspace's default timezone** calendar date (changing the workspace timezone triggers a full recompute for that workspace).
-
-```sql
--- analytics.rollup for (workspace, date range), idempotent upsert
-INSERT INTO campaign_daily_stats (workspace_id, campaign_id, date, step_order, sent, bounced, replied, positive_replies, unsubscribed, meetings_booked)
-SELECT e.workspace_id, e.campaign_id, (e.occurred_at AT TIME ZONE $tz)::date, COALESCE(s.step_order, 0),
-       count(*) FILTER (WHERE type='SENT'), count(*) FILTER (WHERE type='BOUNCED' AND metadata->>'bounceType'='HARD'),
-       count(*) FILTER (WHERE type='REPLIED'), count(*) FILTER (WHERE type='POSITIVE_REPLY'),
-       count(*) FILTER (WHERE type='UNSUBSCRIBED'), count(*) FILTER (WHERE type='MEETING_BOOKED')
-FROM email_events e LEFT JOIN campaign_steps s ON s.id = e.step_id
-WHERE e.workspace_id = $ws AND e.occurred_at >= $from AND e.occurred_at < $to
-GROUP BY GROUPING SETS ((1,2,3,4),(1,2,3))          -- per step and campaign total (step_order 0)
-ON CONFLICT (campaign_id, date, step_order) DO UPDATE SET sent = EXCLUDED.sent, …;
-```
+Tables (DATABASE_DESIGN.md §5.9): `campaign_daily_stats (campaign_id, date)`, `mailbox_daily_stats (inbox_connection_id, date)` and `analytics_rollup_state` (one row per workspace). Dates are the **workspace's default timezone** calendar date. A time zone change makes every day live until the next rollup rebuilds them.
 
 | Schedule | Range |
 |----------|-------|
-| Hourly | Today (workspace tz) for workspaces with events in the last hour |
-| Nightly 01:00 UTC | Last 3 days for all active workspaces (late bounces and overrides) |
-| On demand | Recompute range after override deletions or timezone change |
+| Hourly, minute 10 | From the earliest new or removed event, for workspaces that have one |
+| Nightly 01:00 UTC | At least the last 3 days for all workspaces with events, then the check in §6 |
 
-Distinct-enrollment rates can't be summed across days, so dashboards compute rates for arbitrary ranges **directly from `email_events`** using `count(DISTINCT enrollment_id)` with the `(workspace_id, campaign_id, occurred_at)` index. Rollups serve counts and charts. At launch scale (≤ 6M events/year) this is well within budget, and it's re-evaluated at 20M rows.
+Which days a page reads from where:
+
+| Day | Source |
+|-----|--------|
+| Before `liveFrom` | Rollups |
+| `liveFrom` and later | `message_events` |
+
+`liveFrom` is the earliest of the last rollup's own day, the day of the earliest removed event and the day of the earliest event stored since the rollup. No rollup or another time zone means everything is live.
+
+Distinct-enrollment rates can't be summed across days, so dashboards compute rates for arbitrary ranges **directly from `email_events`** using `count(DISTINCT enrollment_id)` with the `(workspace_id, campaign_id, occurred_at)` index. Per-step figures come from events too. Rollups serve counts and charts. At launch scale (≤ 6M events/year) this is well within budget, and it's re-evaluated at 20M rows.
 
 ## 5. Dashboard data flow
 
@@ -71,7 +69,7 @@ flowchart LR
     ev[("email_events")] --> roll["analytics.rollup"]
     roll --> cds[("campaign_daily_stats")]
     roll --> mds[("mailbox_daily_stats")]
-    cds --> q["AnalyticsQueryService"]
+    cds --> q["insights read models"]
     mds --> q
     ev -- "distinct rates, today partial" --> q
     leads[("leads, meetings, usage_records")] --> q
@@ -79,9 +77,9 @@ flowchart LR
     api --> ui["Dashboard tiles, charts"]
 ```
 
-- `AnalyticsQueryService` runs read-only queries (it's allowed to read across module tables per ARCHITECTURE.md §6.3 rule 2) in the tenant context.
-- Responses are cached for 60 s (`ws:{id}:analytics:{hash(params)}`). "Needs attention" counts (replies awaiting response, drafts awaiting approval, launch requests, mailbox issues) are **not** cached.
-- Comparison with the previous period is the same query for the shifted range.
+- `InsightsQueries` and `ReportQueries` (`modules/insights`) run read-only queries (it's allowed to read across module tables per ARCHITECTURE.md §6.3 rule 2) in the tenant context.
+- Responses are cached for 60 s (`ws:{id}:analytics:{hash(params)}`). "Needs attention" counts (open respond tasks, drafts awaiting approval, launch requests, mailbox issues) are **not** cached.
+- Ranges are whole days in the workspace time zone: today plus the 6, 29 or 89 days before. The comparison is the same number of days before that.
 
 ## 6. Correctness guarantees
 
@@ -90,9 +88,7 @@ flowchart LR
 
 ## 7. Exports (ANA-08)
 
-`contacts.export` permission + step-up. Generated by a `maintenance` export job streaming rows into CSV in object storage (`ws/{id}/exports/`), with formula-injection escaping (TM-08), downloadable via a 15-minute signed URL, deleted after 24 h, and audited.
-
-*As implemented for contacts (P2.5, ADR-0049):* `POST /contacts/export` streams the CSV in the response (keyset pages of 1,000, formula-escaped, UTF-8 BOM), 10 per workspace per hour, with no stored file. Lead, result and meeting exports (Phase 5) use the job design above.
+`contacts.export` permission + recent re-auth. `POST /contacts/export`, `/exports/leads`, `/exports/campaign-results` and `/exports/meetings` stream the CSV in the response through `CsvExporter` (keyset pages, formula-escaped (TM-08), UTF-8 BOM), 10 per workspace, kind and hour, audited before the first byte, with no stored file (ADR-0049, ADR-0068). Meeting notes and email text are left out.
 
 ## 8. Platform analytics (Super Admin)
 

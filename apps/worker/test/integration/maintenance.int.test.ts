@@ -150,4 +150,50 @@ describe('maintenance queue against real infrastructure', () => {
       await prisma.auditLog.findFirst({ where: { action: 'workspace.purged', targetId: due } }),
     ).not.toBeNull();
   });
+
+  it('the analytics queue rolls up new events (ADR-0068)', async () => {
+    const id = await workspace('rollup', null);
+    const mailbox = await prisma.inboxConnection.create({
+      data: {
+        workspaceId: id,
+        provider: 'SMTP_IMAP',
+        emailAddress: `rollup-${id.slice(-6)}@maint.example`,
+        emailNormalized: `rollup-${id.slice(-6)}@maint.example`,
+      },
+    });
+    await prisma.messageEvent.create({
+      data: {
+        workspaceId: id,
+        inboxConnectionId: mailbox.id,
+        type: 'SENT',
+        dedupeKey: `rollup-${id}`,
+        occurredAt: new Date(Date.now() - 2 * 86_400_000),
+      },
+    });
+    const queue = app.get(QueueRegistry).get(QUEUE_NAMES.analytics);
+    const stats = () => prisma.mailboxDailyStat.findMany({ where: { workspaceId: id } });
+    for (const pass of ['hourly', 'nightly']) {
+      const job = await queue.add(
+        JOB_NAMES.analyticsRollup,
+        createJobEnvelope({
+          workspaceId: null,
+          requestId: 'it-rollup',
+          actorUserId: null,
+          entity: { type: 'system', id: 'analytics' },
+          args: { pass },
+        }),
+        { jobId: jobId('it-rollup', pass, Date.now()), attempts: 1 },
+      );
+      let state = '';
+      for (let i = 0; i < 120 && state !== 'completed' && state !== 'failed'; i++) {
+        await sleep(250);
+        state = await job.getState();
+      }
+      expect(state, pass).toBe('completed');
+      // The second pass writes the same row again.
+      expect(await stats()).toEqual([
+        expect.objectContaining({ inboxConnectionId: mailbox.id, sent: 1, hardBounced: 0 }),
+      ]);
+    }
+  });
 });

@@ -83,10 +83,10 @@ import { z } from 'zod';
 import type { Column } from '@/components/data';
 import { applyApiError, Field, SubmitButton } from '@/components/forms';
 import { MultiSelect, type Option } from '@/components/multi-select';
-import { ReauthDialog } from '@/components/reauth-dialog';
 import { ConfirmDialog, LimitReachedPanel } from '@/components/states';
 import { api, idempotencyKey } from '@/lib/api/client';
 import { ApiError, errorMessage } from '@/lib/api/errors';
+import { useCsvExport } from '@/lib/use-csv-export';
 import { useCan, useWorkspace } from '@/lib/workspace-context';
 import { humanize } from '@/lib/format';
 import { countryOptions } from './icps';
@@ -453,9 +453,6 @@ export function ColumnsMenu<T>({
 
 // ------------------------------------------------------------------ export
 
-const fileNameOf = (disposition: string | null) =>
-  /filename="([^"]+)"/.exec(disposition ?? '')?.[1] ?? 'contacts.csv';
-
 /**
  * Contacts CSV (Owner/Admin, ADR-0049): asks for the password when the session has not been
  * re-authenticated recently, then downloads the file the API streams. Members do not see it.
@@ -465,52 +462,14 @@ export function ExportContactsButton({
 }: {
   filters: Record<string, string[] | string | undefined>;
 }) {
-  const { base } = useWorkspace();
   const canExport = useCan('contacts.export');
-  const [reauth, setReauth] = useState(false);
-  const [pending, setPending] = useState(false);
+  const { run, pending, dialog } = useCsvExport();
   if (!canExport) return null;
-
-  const run = async () => {
-    setPending(true);
-    try {
-      const body = Object.fromEntries(
-        Object.entries(filters).filter(
-          ([, v]) => v !== undefined && v !== '' && !(Array.isArray(v) && v.length === 0),
-        ),
-      );
-      const res = await fetch(`/api/v1${base}/contacts/export`, {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'content-type': 'application/json', 'x-requested-with': 'lga-web' },
-        body: JSON.stringify(body),
-      });
-      if (!res.ok) {
-        const error = await ApiError.fromResponse(res);
-        if (error.code === 'REAUTH_REQUIRED') {
-          setReauth(true);
-          return;
-        }
-        throw error;
-      }
-      const count = Number(res.headers.get('x-export-count') ?? '0');
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = fileNameOf(res.headers.get('content-disposition'));
-      document.body.append(link);
-      link.click();
-      link.remove();
-      URL.revokeObjectURL(url);
-      toast.success(`Exported ${plural(count, 'contact')}.`);
-    } catch (error) {
-      toast.error(errorMessage(error));
-    } finally {
-      setPending(false);
-    }
-  };
-
+  const body = Object.fromEntries(
+    Object.entries(filters).filter(
+      ([, v]) => v !== undefined && v !== '' && !(Array.isArray(v) && v.length === 0),
+    ),
+  );
   return (
     <>
       <Button
@@ -518,12 +477,12 @@ export function ExportContactsButton({
         variant="outline"
         className="min-h-11 sm:min-h-9"
         disabled={pending}
-        onClick={() => void run()}
+        onClick={() => void run({ path: 'contacts/export', body, noun: 'contact' })}
       >
         {pending ? <Loader2 className="animate-spin" aria-hidden /> : <Download aria-hidden />}
         {pending ? 'Exporting…' : 'Export CSV'}
       </Button>
-      <ReauthDialog open={reauth} onOpenChange={setReauth} onDone={() => void run()} />
+      {dialog}
     </>
   );
 }

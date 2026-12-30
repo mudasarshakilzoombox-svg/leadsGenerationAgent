@@ -34,7 +34,8 @@ import {
 } from './identity/infrastructure/oidc-provider.js';
 import { OAuthService } from './identity/application/oauth.service.js';
 import { ProfileService } from './identity/application/profile.service.js';
-import { InsightsQueries } from './insights/insights.queries.js';
+import { AnalyticsInvalidation, AnalyticsRollup, EventStats } from './analytics/index.js';
+import { AnalyticsCache, InsightsQueries, ReportExports, ReportQueries } from './insights/index.js';
 import { OnboardingQueries, OnboardingService } from './onboarding/index.js';
 import {
   DigestService,
@@ -217,6 +218,7 @@ import {
   ImportRunner,
   ImportService,
   ImportStuckReconciler,
+  CsvExporter,
   ContactExportService,
   LeadListsService,
   ProspectingErasure,
@@ -362,7 +364,10 @@ export class IdentityModule {
       InvitationsService,
       SeatPolicy,
       // Read models for the dashboard (ADR-0035).
+      AnalyticsCache,
       InsightsQueries,
+      ReportQueries,
+      ReportExports,
       OnboardingQueries,
       OnboardingService,
       ProspectsQueries,
@@ -378,6 +383,7 @@ export class IdentityModule {
       // Records management (DISC-05/06, ADR-0049).
       RecordsService,
       LeadListsService,
+      CsvExporter,
       ContactExportService,
       // Campaign model: setup, sequence and enrollment (CAM-01/02/03/06/07, ADR-0057).
       // CampaignsService, EnrollmentsService and DraftGenerationService are in CampaignsModule.
@@ -887,6 +893,18 @@ export class NotificationsWorkerModule {
   static forRoot(): DynamicModule {
     const providers = [DigestService, JobFinishedListener];
     return { module: NotificationsWorkerModule, global: true, providers, exports: providers };
+  }
+}
+
+/**
+ * Analytics rollups and the figures read through them (ADR-0068), shared by api (reads, canceled
+ * meetings) and worker (`analytics.rollup`, changed classifications). Requires DatabaseModule only.
+ */
+@Module({})
+export class AnalyticsModule {
+  static forRoot(): DynamicModule {
+    const providers = [AnalyticsInvalidation, AnalyticsRollup, EventStats];
+    return { module: AnalyticsModule, global: true, providers, exports: providers };
   }
 }
 

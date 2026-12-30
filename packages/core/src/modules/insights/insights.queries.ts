@@ -1,149 +1,72 @@
-// Overview and analytics read models (PRD ANA-01/02/04, docs/architecture/11-analytics.md).
-// Rates are computed for the whole range straight from message_events (distinct enrollments),
-// never summed from daily values. All queries go through the tenant-scoped client.
+// Overview and analytics read models (PRD ANA-01, docs/architecture/11-analytics.md, ADR-0068).
+// Email figures come from EventStats: rollups for complete days, events for the rest. Rates are
+// computed for the whole range (distinct enrollments), never summed from daily values.
 import { Injectable } from '@nestjs/common';
 import {
   type Analytics,
-  computeMetrics,
+  ANALYTICS_CAMPAIGN_LIMIT,
+  delivered,
   type EventCounts,
   type Kpi,
-  METRIC_KEYS,
-  METRICS,
   type Overview,
   type OverviewQuery,
   type PerformanceMetric,
   RANGE_DAYS,
   type RangeKey,
-  rate,
   relativeChange,
   type SeriesPoint,
 } from '@lga/contracts';
-import { PrismaService } from '../../database/prisma.service.js';
-import type { Prisma } from '../../generated/prisma/client.js';
 import { resolveCampaignScope } from '../../platform/tenancy/campaign-scope.js';
 import type { WorkspaceAccess } from '../../tenancy/workspace-access.service.js';
-import { OnboardingQueries } from '../onboarding/index.js';
+import {
+  addCounts,
+  type DailyCounts,
+  type DayRange,
+  dayRanges,
+  eachDay,
+  EventStats,
+  NO_COUNTS,
+  NO_PEOPLE,
+  type StatsScope,
+  type StatsWindow,
+} from '../analytics/index.js';
 import { CreditsService } from '../billing/index.js';
+import { OnboardingQueries } from '../onboarding/index.js';
+import { AnalyticsCache } from './analytics-cache.js';
+import { figures, toEventCounts, toKpis, toSeries } from './figures.js';
 
-const DAY_MS = 86_400_000;
-
-export interface RangeWindow {
-  from: Date;
-  to: Date;
-  previousFrom: Date;
+export function sumDays(byDay: ReadonlyMap<string, DailyCounts>, range: DayRange): DailyCounts {
+  return eachDay(range.from, range.to).reduce(
+    (sum, day) => addCounts(sum, byDay.get(day) ?? NO_COUNTS),
+    NO_COUNTS,
+  );
 }
 
-export function rangeWindow(range: RangeKey, now = new Date()): RangeWindow {
-  const span = RANGE_DAYS[range] * DAY_MS;
-  return {
-    from: new Date(now.getTime() - span),
-    to: now,
-    previousFrom: new Date(now.getTime() - 2 * span),
-  };
+const roundCredits = (n: number) => Math.round(n * 1000) / 1000;
+
+interface Dashboard {
+  from: string;
+  to: string;
+  timezone: string;
+  kpis: Kpi[];
+  newLeadsByTier: Overview['newLeadsByTier'];
+  series: SeriesPoint[];
+  performance: PerformanceMetric[];
 }
-
-/**
- * One formatter per time zone: building an Intl.DateTimeFormat costs far more than using one, and
- * dayKey runs once per event and ledger row (thousands once verification charges per email).
- */
-const DAY_FORMATTERS = new Map<string, Intl.DateTimeFormat>();
-
-/** Calendar day in the workspace time zone (rollups use the workspace calendar, 11-analytics §4). */
-function dayKey(date: Date, timezone: string): string {
-  let formatter = DAY_FORMATTERS.get(timezone);
-  if (!formatter) {
-    formatter = new Intl.DateTimeFormat('en-CA', {
-      timeZone: timezone,
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    });
-    DAY_FORMATTERS.set(timezone, formatter);
-  }
-  return formatter.format(date);
-}
-
-function daysBetween(from: Date, to: Date, timezone: string): string[] {
-  const days = new Set<string>();
-  for (let t = from.getTime(); t <= to.getTime(); t += DAY_MS)
-    days.add(dayKey(new Date(t), timezone));
-  days.add(dayKey(to, timezone));
-  return [...days];
-}
-
-type EventWhere = Prisma.MessageEventWhereInput;
 
 @Injectable()
 export class InsightsQueries {
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly stats: EventStats,
+    private readonly cache: AnalyticsCache,
     private readonly onboarding: OnboardingQueries,
     private readonly credits: CreditsService,
   ) {}
 
-  private async workspaceTimezone(workspaceId: string): Promise<string> {
-    const ws = await this.prisma.workspace.findUniqueOrThrow({
-      where: { id: workspaceId },
-      select: { defaultTimezone: true },
-    });
-    return ws.defaultTimezone;
-  }
-
-  /** Raw counts for one window. BOUNCED events are hard bounces (soft bounces are retried, not events). */
-  async eventCounts(access: WorkspaceAccess, where: EventWhere): Promise<EventCounts> {
-    const rows = await access.db.messageEvent.groupBy({
-      by: ['type', 'recipientId'],
-      where,
-      _count: { _all: true },
-    });
-    const counts: EventCounts = {
-      sent: 0,
-      hardBounced: 0,
-      unsubscribed: 0,
-      meetingsBooked: 0,
-      enrollmentsSent: 0,
-      enrollmentsReplied: 0,
-      enrollmentsPositive: 0,
-    };
-    const sent = new Set<string>();
-    const replied = new Set<string>();
-    const positive = new Set<string>();
-    for (const row of rows) {
-      const n = row._count._all;
-      switch (row.type) {
-        case 'SENT':
-          counts.sent += n;
-          if (row.recipientId) sent.add(row.recipientId);
-          break;
-        case 'BOUNCED':
-          counts.hardBounced += n;
-          break;
-        case 'UNSUBSCRIBED':
-          counts.unsubscribed += n;
-          break;
-        case 'MEETING_BOOKED':
-          counts.meetingsBooked += n;
-          break;
-        case 'REPLIED':
-          if (row.recipientId) replied.add(row.recipientId);
-          break;
-        case 'POSITIVE_REPLY':
-          if (row.recipientId) positive.add(row.recipientId);
-          break;
-        default:
-          break;
-      }
-    }
-    counts.enrollmentsSent = sent.size;
-    counts.enrollmentsReplied = replied.size;
-    counts.enrollmentsPositive = positive.size;
-    return counts;
-  }
-
-  private async newLeadsByTier(access: WorkspaceAccess, from: Date, to: Date) {
+  private async newLeadsByTier(access: WorkspaceAccess, w: StatsWindow, range: DayRange) {
     const rows = await access.db.lead.groupBy({
       by: ['tier'],
-      where: { createdAt: { gte: from, lt: to } },
+      where: { createdAt: await this.stats.bounds(w, range) },
       _count: { _all: true },
     });
     const byTier = { A: 0, B: 0, C: 0, D: 0 };
@@ -155,121 +78,69 @@ export class InsightsQueries {
     return { byTier, total };
   }
 
-  private async kpis(access: WorkspaceAccess, w: RangeWindow, scope: EventWhere = {}) {
-    const [current, previous, leadsNow, leadsBefore] = await Promise.all([
-      this.eventCounts(access, { ...scope, occurredAt: { gte: w.from, lt: w.to } }),
-      this.eventCounts(access, { ...scope, occurredAt: { gte: w.previousFrom, lt: w.from } }),
-      this.newLeadsByTier(access, w.from, w.to),
-      this.newLeadsByTier(access, w.previousFrom, w.from),
-    ]);
-    const now = computeMetrics(current, leadsNow.total);
-    const before = computeMetrics(previous, leadsBefore.total);
-    const kpis: Kpi[] = METRIC_KEYS.map((key) => ({
-      key,
-      ...METRICS[key],
-      value: now[key],
-      previous: before[key],
-      change: relativeChange(now[key], before[key]),
-    }));
-    return { kpis, newLeadsByTier: leadsNow.byTier };
-  }
-
-  private async series(
+  /** Everything on the dashboard that does not depend on who reads it (cached for 60 s). */
+  private async dashboard(
     access: WorkspaceAccess,
-    w: RangeWindow,
-    timezone: string,
-    where: EventWhere = {},
-  ): Promise<SeriesPoint[]> {
-    const events = await access.db.messageEvent.findMany({
-      where: { ...where, occurredAt: { gte: w.from, lt: w.to }, type: { in: ['SENT', 'REPLIED'] } },
-      select: { type: true, occurredAt: true },
-    });
-    const points = new Map(
-      daysBetween(w.from, w.to, timezone).map((d) => [d, { date: d, sent: 0, replies: 0 }]),
-    );
-    for (const e of events) {
-      const point = points.get(dayKey(e.occurredAt, timezone));
-      if (!point) continue;
-      if (e.type === 'SENT') point.sent += 1;
-      else point.replies += 1;
-    }
-    return [...points.values()];
+    range: RangeKey,
+    scope: StatsScope,
+  ): Promise<Dashboard> {
+    const w = await this.stats.window(access.workspaceId);
+    const { current, previous } = dayRanges(RANGE_DAYS[range], w.timezone, new Date());
+    const [byDay, peopleNow, peopleBefore, leadsNow, leadsBefore] = await Promise.all([
+      this.stats.counts(w, { from: previous.from, to: current.to }, 'day', scope),
+      this.stats.people(w, current, 'all', scope),
+      this.stats.people(w, previous, 'all', scope),
+      this.newLeadsByTier(access, w, current),
+      this.newLeadsByTier(access, w, previous),
+    ]);
+    const now = toEventCounts(sumDays(byDay, current), peopleNow.get('all') ?? NO_PEOPLE);
+    const before = toEventCounts(sumDays(byDay, previous), peopleBefore.get('all') ?? NO_PEOPLE);
+    return {
+      from: current.from,
+      to: current.to,
+      timezone: w.timezone,
+      kpis: toKpis(
+        { counts: now, newLeads: leadsNow.total },
+        { counts: before, newLeads: leadsBefore.total },
+      ),
+      newLeadsByTier: leadsNow.byTier,
+      series: toSeries(byDay, current),
+      performance: await this.performance(w, { current, previous }, byDay, { now, before }, scope),
+    };
   }
 
   /**
    * Dashboard performance cards (ADR-0036): totals, previous period, change and a daily series.
-   * Sent and Delivered count events; Hot leads counts distinct contacts with a positive reply;
-   * Credits used sums settled ledger rows (workspace-wide: the ledger has no campaign link).
+   * Hot leads counts distinct contacts with a positive reply. Credits used sums settled ledger
+   * rows, workspace-wide because the ledger has no campaign link.
    */
   private async performance(
-    access: WorkspaceAccess,
-    w: RangeWindow,
-    timezone: string,
-    scope: EventWhere,
-    filtered: boolean,
+    w: StatsWindow,
+    ranges: { current: DayRange; previous: DayRange },
+    byDay: ReadonlyMap<string, DailyCounts>,
+    totals: { now: EventCounts; before: EventCounts },
+    scope: StatsScope,
   ): Promise<PerformanceMetric[]> {
-    const [events, ledger] = await Promise.all([
-      access.db.messageEvent.findMany({
-        where: {
-          ...scope,
-          occurredAt: { gte: w.previousFrom, lt: w.to },
-          type: { in: ['SENT', 'BOUNCED', 'POSITIVE_REPLY'] },
-        },
-        select: { id: true, type: true, occurredAt: true, contactId: true, recipientId: true },
-      }),
-      access.db.usageLedger.findMany({
-        where: {
-          metric: 'CREDITS',
-          status: 'SETTLED',
-          createdAt: { gte: w.previousFrom, lt: w.to },
-        },
-        select: { quantity: true, createdAt: true },
-      }),
+    const { current, previous } = ranges;
+    const [hotNow, hotBefore, ledger] = await Promise.all([
+      this.stats.hotLeads(w, current, scope),
+      this.stats.hotLeads(w, previous, scope),
+      this.stats.credits(w, { from: previous.from, to: current.to }),
     ]);
-
-    const days = daysBetween(w.from, w.to, timezone);
-    const zeroes = () => new Map(days.map((d) => [d, 0]));
-    const bump = (map: Map<string, number>, day: string, by = 1) => {
-      if (map.has(day)) map.set(day, (map.get(day) ?? 0) + by);
-    };
-    const period = () => ({ sent: 0, bounced: 0, credits: 0, hot: new Set<string>() });
-    const now = period();
-    const before = period();
-    const daily = { sent: zeroes(), bounced: zeroes(), credits: zeroes() };
-    const dailyHot = new Map(days.map((d) => [d, new Set<string>()]));
-
-    for (const e of events) {
-      const current = e.occurredAt >= w.from;
-      const bucket = current ? now : before;
-      const day = dayKey(e.occurredAt, timezone);
-      if (e.type === 'SENT') {
-        bucket.sent += 1;
-        if (current) bump(daily.sent, day);
-      } else if (e.type === 'BOUNCED') {
-        bucket.bounced += 1;
-        if (current) bump(daily.bounced, day);
-      } else {
-        const who = e.contactId ?? e.recipientId ?? e.id;
-        bucket.hot.add(who);
-        if (current) dailyHot.get(day)?.add(who);
-      }
-    }
+    const spent = new Map<string, number>();
     for (const row of ledger) {
-      const credits = Number(row.quantity) / 1000;
-      const current = row.createdAt >= w.from;
-      (current ? now : before).credits += credits;
-      if (current) bump(daily.credits, dayKey(row.createdAt, timezone), credits);
+      spent.set(row.day, (spent.get(row.day) ?? 0) + row.millicredits / 1000);
     }
+    const spentIn = (range: DayRange) =>
+      roundCredits(eachDay(range.from, range.to).reduce((sum, d) => sum + (spent.get(d) ?? 0), 0));
 
-    // No sends means nothing could be delivered: show "no data", not 0.
-    const delivered = (p: ReturnType<typeof period>) => (p.sent > 0 ? p.sent - p.bounced : null);
-    const round = (n: number) => Math.round(n * 1000) / 1000;
+    const days = eachDay(current.from, current.to);
     const metric = (
       key: PerformanceMetric['key'],
       label: string,
       value: number | null,
-      previous: number | null,
-      series: Array<{ date: string; value: number }>,
+      before: number | null,
+      daily: (day: string) => number,
       extra: Partial<PerformanceMetric> = {},
     ): PerformanceMetric => ({
       key,
@@ -278,44 +149,36 @@ export class InsightsQueries {
       higherIsBetter: true,
       scope: 'filtered',
       value,
-      previous,
-      change: relativeChange(value, previous),
-      series,
+      previous: before,
+      change: relativeChange(value, before),
+      series: days.map((date) => ({ date, value: daily(date) })),
       ...extra,
     });
+    // No sends means nothing could be delivered: show "no data", not 0.
+    const deliveredOf = (c: EventCounts) => (c.sent > 0 ? delivered(c) : null);
     return [
-      metric(
-        'sent',
-        'Sent',
-        now.sent,
-        before.sent,
-        days.map((d) => ({ date: d, value: daily.sent.get(d) ?? 0 })),
-      ),
-      metric(
-        'delivered',
-        'Delivered',
-        delivered(now),
-        delivered(before),
-        days.map((d) => ({
-          date: d,
-          value: Math.max(0, (daily.sent.get(d) ?? 0) - (daily.bounced.get(d) ?? 0)),
-        })),
+      metric('sent', 'Sent', totals.now.sent, totals.before.sent, (d) => byDay.get(d)?.sent ?? 0),
+      metric('delivered', 'Delivered', deliveredOf(totals.now), deliveredOf(totals.before), (d) =>
+        delivered(byDay.get(d) ?? NO_COUNTS),
       ),
       metric(
         'hotLeads',
         'Hot leads',
-        now.hot.size,
-        before.hot.size,
-        days.map((d) => ({ date: d, value: dailyHot.get(d)?.size ?? 0 })),
+        hotNow.total,
+        hotBefore.total,
+        (d) => hotNow.byDay.get(d) ?? 0,
       ),
       metric(
         'creditsUsed',
         'Credits used',
-        round(now.credits),
-        round(before.credits),
-        days.map((d) => ({ date: d, value: round(daily.credits.get(d) ?? 0) })),
-        // The ledger has no campaign link, so a filtered dashboard still shows workspace spend.
-        { format: 'credits', higherIsBetter: false, scope: filtered ? 'workspace' : 'filtered' },
+        spentIn(current),
+        spentIn(previous),
+        (d) => roundCredits(spent.get(d) ?? 0),
+        {
+          format: 'credits',
+          higherIsBetter: false,
+          scope: scope.campaignIds ? 'workspace' : 'filtered',
+        },
       ),
     ];
   }
@@ -326,17 +189,11 @@ export class InsightsQueries {
     user: { emailVerified: boolean },
   ): Promise<Overview> {
     const { range } = query;
-    const w = rangeWindow(range);
-    const [timezone, campaignIds] = await Promise.all([
-      this.workspaceTimezone(access.workspaceId),
-      resolveCampaignScope(access, query),
-    ]);
-    const scope: EventWhere = campaignIds ? { campaignId: { in: campaignIds } } : {};
+    const campaignIds = await resolveCampaignScope(access, query);
     const db = access.db;
     const [
-      { kpis, newLeadsByTier },
-      series,
-      unreadReplies,
+      dashboard,
+      repliesWaiting,
       draftsToReview,
       pendingApprovals,
       mailboxIssues,
@@ -348,9 +205,13 @@ export class InsightsQueries {
       launched,
       milestones,
     ] = await Promise.all([
-      this.kpis(access, w, scope),
-      this.series(access, w, timezone, scope),
-      db.conversation.count({ where: { isUnread: true } }),
+      this.cache.remember(
+        access.workspaceId,
+        'overview',
+        { range, project: query.project, campaign: query.campaign },
+        () => this.dashboard(access, range, { campaignIds }),
+      ),
+      db.task.count({ where: { status: 'OPEN', type: 'RESPOND_TO_REPLY' } }),
       db.messageDraft.count({ where: { status: 'NEEDS_REVIEW' } }),
       db.campaignApproval.count({ where: { status: 'PENDING' } }),
       db.inboxConnection.count({
@@ -370,16 +231,10 @@ export class InsightsQueries {
     ]);
     return {
       range,
-      from: w.from.toISOString(),
-      to: w.to.toISOString(),
-      timezone,
-      kpis,
-      newLeadsByTier,
-      series,
-      attention: { unreadReplies, draftsToReview, pendingApprovals, mailboxIssues },
+      ...dashboard,
+      attention: { repliesWaiting, draftsToReview, pendingApprovals, mailboxIssues },
       projectId: query.project ?? null,
       campaignId: query.campaign ?? null,
-      performance: await this.performance(access, w, timezone, scope, campaignIds !== null),
       // WS-08 onboarding checklist, derived from real records. The first steps deep-link into
       // the guided setup until they are done (ADR-0043).
       checklistDismissed: access.settings.onboardingDismissedAt !== null,
@@ -428,71 +283,65 @@ export class InsightsQueries {
   }
 
   async analytics(access: WorkspaceAccess, range: RangeKey): Promise<Analytics> {
-    const w = rangeWindow(range);
-    const timezone = await this.workspaceTimezone(access.workspaceId);
-    const inRange = { occurredAt: { gte: w.from, lt: w.to } };
-    const [{ kpis }, series, campaigns, mailboxes, credits, grants] = await Promise.all([
-      this.kpis(access, w),
-      this.series(access, w, timezone),
-      access.db.campaign.findMany({
-        where: { deletedAt: null },
-        select: { id: true, name: true, status: true },
-        orderBy: { createdAt: 'desc' },
-        take: 100,
-      }),
-      access.db.inboxConnection.findMany({
-        where: { deletedAt: null },
-        select: { id: true, emailAddress: true, status: true, dailyLimit: true },
-        orderBy: { createdAt: 'asc' },
-      }),
-      access.db.usageLedger.groupBy({
-        by: ['action'],
-        where: { metric: 'CREDITS', status: 'SETTLED', createdAt: { gte: w.from, lt: w.to } },
-        _sum: { quantity: true },
-      }),
-      this.credits.balance(access.workspaceId),
-    ]);
-
-    const campaignStats = await Promise.all(
-      campaigns.map(async (c) => {
-        const counts = await this.eventCounts(access, { ...inRange, campaignId: c.id });
-        return {
+    return this.cache.remember(access.workspaceId, 'analytics', { range }, async () => {
+      const w = await this.stats.window(access.workspaceId);
+      const { current } = dayRanges(RANGE_DAYS[range], w.timezone, new Date());
+      const [dashboard, campaigns, mailboxes, credits, balance] = await Promise.all([
+        this.dashboard(access, range, {}),
+        access.db.campaign.findMany({
+          where: { deletedAt: null },
+          select: { id: true, name: true, status: true },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          take: ANALYTICS_CAMPAIGN_LIMIT,
+        }),
+        access.db.inboxConnection.findMany({
+          where: { deletedAt: null },
+          select: { id: true, emailAddress: true, status: true, dailyLimit: true },
+          orderBy: { createdAt: 'asc' },
+        }),
+        this.stats.credits(w, current),
+        this.credits.balance(access.workspaceId),
+      ]);
+      const scope = { campaignIds: campaigns.map((c) => c.id) };
+      const [byCampaign, peopleByCampaign, byMailbox] = await Promise.all([
+        this.stats.counts(w, current, 'campaign', scope),
+        this.stats.people(w, current, 'campaign', scope),
+        this.stats.counts(w, current, 'mailbox'),
+      ]);
+      const { from, to, timezone, kpis, series } = dashboard;
+      return {
+        range,
+        from,
+        to,
+        timezone,
+        kpis,
+        series,
+        campaigns: campaigns.map((c) => ({
           ...c,
-          sent: counts.sent,
-          replies: counts.enrollmentsReplied,
-          positive: counts.enrollmentsPositive,
-          meetings: counts.meetingsBooked,
-          replyRate: rate(counts.enrollmentsReplied, counts.enrollmentsSent),
-          positiveReplyRate: rate(counts.enrollmentsPositive, counts.enrollmentsSent),
-          hardBounceRate: rate(counts.hardBounced, counts.sent),
-        };
-      }),
-    );
-    const mailboxStats = await Promise.all(
-      mailboxes.map(async (m) => {
-        const counts = await this.eventCounts(access, { ...inRange, inboxConnectionId: m.id });
-        return {
-          ...m,
-          sent: counts.sent,
-          hardBounced: counts.hardBounced,
-          hardBounceRate: rate(counts.hardBounced, counts.sent),
-        };
-      }),
-    );
-    return {
-      range,
-      from: w.from.toISOString(),
-      to: w.to.toISOString(),
-      kpis,
-      series,
-      campaigns: campaignStats,
-      mailboxes: mailboxStats,
-      credits: {
-        usedByAction: credits
-          .filter((c) => c.action)
-          .map((c) => ({ action: c.action!, credits: Number(c._sum.quantity ?? 0n) / 1000 })),
-        remaining: Number(grants.availableMillicredits) / 1000,
-      },
-    };
+          ...figures(byCampaign.get(c.id), peopleByCampaign.get(c.id)),
+        })),
+        mailboxes: mailboxes.map((m) => {
+          const { sent, hardBounced, hardBounceRate } = figures(byMailbox.get(m.id));
+          return { ...m, sent, hardBounced, hardBounceRate };
+        }),
+        credits: {
+          usedByAction: creditsByAction(credits),
+          remaining: Number(balance.availableMillicredits) / 1000,
+        },
+      };
+    });
   }
+}
+
+/** Credits per action, most used first. */
+export function creditsByAction(
+  rows: ReadonlyArray<{ action: string | null; millicredits: number }>,
+): Array<{ action: string; credits: number }> {
+  const sums = new Map<string, number>();
+  for (const r of rows) {
+    if (r.action) sums.set(r.action, (sums.get(r.action) ?? 0) + r.millicredits);
+  }
+  return [...sums]
+    .map(([action, millicredits]) => ({ action, credits: roundCredits(millicredits / 1000) }))
+    .sort((a, b) => b.credits - a.credits);
 }

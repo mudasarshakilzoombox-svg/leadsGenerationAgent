@@ -1,6 +1,5 @@
 import { Controller, Get, Param, Query, Res, UseGuards } from '@nestjs/common';
 import {
-  type Analytics,
   type Billing,
   type CampaignDetail,
   type CampaignItem,
@@ -22,7 +21,6 @@ import {
   OverviewQuerySchema,
   ProjectFilterSchema,
   type Projects,
-  RangeQuerySchema,
   type SentItem,
   SentQuerySchema,
   type Sequences,
@@ -88,14 +86,6 @@ export class DashboardController {
     @Query(new ZodValidationPipe(ProjectFilterSchema)) query: z.infer<typeof ProjectFilterSchema>,
   ): Promise<Sequences> {
     return this.outreach.sequences(access, query);
-  }
-
-  @Get('analytics')
-  analytics(
-    @CurrentAccess() access: WorkspaceAccess,
-    @Query(new ZodValidationPipe(RangeQuerySchema)) query: z.infer<typeof RangeQuerySchema>,
-  ): Promise<Analytics> {
-    return this.insights.analytics(access, query.range);
   }
 
   @Get('leads')

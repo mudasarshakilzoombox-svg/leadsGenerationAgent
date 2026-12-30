@@ -38,6 +38,9 @@ test.describe('signed in', () => {
     '/companies',
     '/contacts',
     '/lead-lists',
+    '/analytics',
+    '/analytics/deliverability',
+    '/analytics/usage',
   ]) {
     test(`/${SEED.workspace}${path} has no serious accessibility issues`, async ({ page }) => {
       await page.goto(`/${SEED.workspace}${path}`);

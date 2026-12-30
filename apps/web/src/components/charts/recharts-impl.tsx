@@ -2,7 +2,6 @@
 
 // Recharts implementations. Imported only through `next/dynamic` (charts.tsx) to keep the
 // initial bundle small (01-frontend §12).
-import type { SeriesPoint } from '@lga/contracts';
 import {
   Area,
   AreaChart,
@@ -47,22 +46,41 @@ function TooltipBox({
   );
 }
 
-export default function TrendChartImpl({ data }: { data: SeriesPoint[] }) {
+export interface TrendPoint {
+  date: string;
+  sent: number;
+  replies?: number;
+  bounces?: number;
+}
+export interface TrendSeries {
+  key: 'replies' | 'bounces';
+  name: string;
+  color: string;
+}
+
+export default function TrendChartImpl({
+  data,
+  second,
+}: {
+  data: TrendPoint[];
+  second: TrendSeries;
+}) {
+  const fill = `fill-${second.key}`;
   return (
     <ResponsiveContainer width="100%" height="100%">
       <AreaChart
         accessibilityLayer={false}
         data={data}
-        margin={{ top: 8, right: 8, left: -16, bottom: 0 }}
+        margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
       >
         <defs>
           <linearGradient id="fill-sent" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor="var(--chart-2)" stopOpacity={0.25} />
             <stop offset="100%" stopColor="var(--chart-2)" stopOpacity={0} />
           </linearGradient>
-          <linearGradient id="fill-replies" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="var(--chart-1)" stopOpacity={0.3} />
-            <stop offset="100%" stopColor="var(--chart-1)" stopOpacity={0} />
+          <linearGradient id={fill} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={second.color} stopOpacity={0.3} />
+            <stop offset="100%" stopColor={second.color} stopOpacity={0} />
           </linearGradient>
         </defs>
         <CartesianGrid vertical={false} stroke="var(--border)" />
@@ -74,7 +92,7 @@ export default function TrendChartImpl({ data }: { data: SeriesPoint[] }) {
           axisLine={false}
           minTickGap={24}
         />
-        <YAxis allowDecimals={false} tick={tick} tickLine={false} axisLine={false} width={40} />
+        <YAxis allowDecimals={false} tick={tick} tickLine={false} axisLine={false} width="auto" />
         <Tooltip content={<TooltipBox />} cursor={{ stroke: 'var(--border)' }} />
         <Area
           animationDuration={500}
@@ -88,11 +106,11 @@ export default function TrendChartImpl({ data }: { data: SeriesPoint[] }) {
         <Area
           animationDuration={500}
           type="monotone"
-          name="Replies"
-          dataKey="replies"
-          stroke="var(--chart-1)"
+          name={second.name}
+          dataKey={second.key}
+          stroke={second.color}
           strokeWidth={2}
-          fill="url(#fill-replies)"
+          fill={`url(#${fill})`}
         />
       </AreaChart>
     </ResponsiveContainer>
@@ -111,11 +129,11 @@ export function BarChartImpl({
       <BarChart
         accessibilityLayer={false}
         data={data}
-        margin={{ top: 8, right: 8, left: -16, bottom: 0 }}
+        margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
       >
         <CartesianGrid vertical={false} stroke="var(--border)" />
         <XAxis dataKey="label" tick={tick} tickLine={false} axisLine={false} />
-        <YAxis allowDecimals={false} tick={tick} tickLine={false} axisLine={false} width={40} />
+        <YAxis allowDecimals={false} tick={tick} tickLine={false} axisLine={false} width="auto" />
         <Tooltip content={<TooltipBox />} cursor={{ fill: 'var(--muted)' }} />
         <Bar
           animationDuration={500}
@@ -153,7 +171,7 @@ export function MiniLineChartImpl({
       <LineChart
         accessibilityLayer={false}
         data={data}
-        margin={{ top: 6, right: 10, left: -18, bottom: 0 }}
+        margin={{ top: 6, right: 10, left: 0, bottom: 0 }}
       >
         <CartesianGrid vertical={false} stroke="var(--border)" strokeDasharray="3 4" />
         <XAxis
@@ -170,7 +188,7 @@ export function MiniLineChartImpl({
           tick={tick}
           tickLine={false}
           axisLine={false}
-          width={36}
+          width="auto"
           tickCount={3}
           domain={[0, (max: number) => Math.max(1, max)]}
         />

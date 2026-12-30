@@ -113,11 +113,15 @@ export const SeriesPointSchema = z.object({
 });
 export type SeriesPoint = z.infer<typeof SeriesPointSchema>;
 
-export const OverviewSchema = z.object({
+/** Whole days in the workspace time zone, both included; `to` is today (ADR-0068). */
+export const ReportRangeSchema = z.object({
   range: RangeKeySchema,
-  from: iso,
-  to: iso,
+  from: day,
+  to: day,
   timezone: z.string(),
+});
+
+export const OverviewSchema = ReportRangeSchema.extend({
   kpis: z.array(KpiSchema),
   newLeadsByTier: z.object({
     A: z.number().int(),
@@ -127,7 +131,8 @@ export const OverviewSchema = z.object({
   }),
   series: z.array(SeriesPointSchema),
   attention: z.object({
-    unreadReplies: z.number().int(),
+    /** Replies a person still has to answer (open tasks), not unread threads. */
+    repliesWaiting: z.number().int(),
     draftsToReview: z.number().int(),
     pendingApprovals: z.number().int(),
     mailboxIssues: z.number().int(),
@@ -166,23 +171,33 @@ export type Projects = z.infer<typeof ProjectsSchema>;
 
 export const ProjectFilterSchema = z.object({ project: id.optional() });
 
-export const CampaignStatsSchema = z.object({
-  id,
-  name: z.string(),
-  status: z.enum(CAMPAIGN_STATUSES),
+/** The figures every report row shows, for a campaign, a step or a mailbox. */
+export const CampaignFiguresSchema = z.object({
   sent: z.number().int(),
+  hardBounced: z.number().int(),
+  /** Distinct people with at least one email sent in the range. */
+  contacted: z.number().int(),
   replies: z.number().int(),
   positive: z.number().int(),
+  unsubscribed: z.number().int(),
   meetings: z.number().int(),
   replyRate: z.number().nullable(),
   positiveReplyRate: z.number().nullable(),
   hardBounceRate: z.number().nullable(),
+  unsubscribeRate: z.number().nullable(),
+});
+export type CampaignFigures = z.infer<typeof CampaignFiguresSchema>;
+
+export const CampaignStatsSchema = CampaignFiguresSchema.extend({
+  id,
+  name: z.string(),
+  status: z.enum(CAMPAIGN_STATUSES),
 });
 
-export const AnalyticsSchema = z.object({
-  range: RangeKeySchema,
-  from: iso,
-  to: iso,
+/** The campaigns listed in Analytics, newest first; the export has all of them. */
+export const ANALYTICS_CAMPAIGN_LIMIT = 100;
+
+export const AnalyticsSchema = ReportRangeSchema.extend({
   kpis: z.array(KpiSchema),
   series: z.array(SeriesPointSchema),
   campaigns: z.array(CampaignStatsSchema),

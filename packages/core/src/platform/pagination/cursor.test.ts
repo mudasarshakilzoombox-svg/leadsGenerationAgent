@@ -63,6 +63,7 @@ describe('metric formulas (11-analytics §3)', () => {
       {
         sent: 10,
         hardBounced: 1,
+        rejected: 0,
         unsubscribed: 1,
         meetingsBooked: 2,
         enrollmentsSent: 5,

@@ -145,8 +145,8 @@ gantt
 
 | Area | Deliverables |
 |------|-------------|
-| Events and rollups | Completeness audit of `email_events` emission. `analytics.rollup` (hourly + nightly), idempotent recompute |
-| Dashboards | ANA-01 dashboard with "needs attention", ANA-02 campaign report, ANA-03 deliverability health, ANA-04 usage and credits, ANA-08 CSV export (formula-injection safe) |
+| Events and rollups | Completeness audit of `email_events` emission. `analytics.rollup` (hourly + nightly), idempotent recompute. **Built (P5.1, ADR-0068, owner decisions 2026-12-30)** |
+| Dashboards | ANA-01 dashboard with "needs attention", ANA-02 campaign report, ANA-03 deliverability health, ANA-04 usage and credits, ANA-08 CSV export (formula-injection safe). **Built (P5.1, ADR-0068)** |
 | **Billing** | BIL-01 trial lifecycle (expiry, read-only, 14-day reply sync), BIL-02 hosted checkout (Starter, Growth, Agency, monthly and annual, seat and mailbox add-ons) + customer portal, BIL-03 plan credit grants on renewal, BIL-04 credit packs, BIL-05 failed payment grace, BIL-06 cancellation. Webhook processing with idempotency. Stripe Tax or merchant of record |
 | Quotas | Enforcement for seats, business profiles, mailboxes, monthly emails, contacts stored and active campaigns, with limit-reached states (PRD §8.3, §9.1) |
 

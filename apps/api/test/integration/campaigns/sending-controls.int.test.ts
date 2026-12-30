@@ -398,8 +398,8 @@ describe('unsubscribe links (SND-05)', () => {
     expect(suppression.reason).toBe('UNSUBSCRIBED');
     expect((await recipients(id))[0]).toMatchObject({ status: 'UNSUBSCRIBED' });
     expect(
-      await h.prisma.messageEvent.count({ where: { workspaceId: ws, type: 'UNSUBSCRIBED' } }),
-    ).toBe(1);
+      await h.prisma.messageEvent.findMany({ where: { workspaceId: ws, type: 'UNSUBSCRIBED' } }),
+    ).toEqual([expect.objectContaining({ campaignId: id, contactId: c.l10 })]);
     expect(
       await h.prisma.auditLog.count({
         where: { workspaceId: ws, action: 'contact.unsubscribed', targetId: c.l10 },

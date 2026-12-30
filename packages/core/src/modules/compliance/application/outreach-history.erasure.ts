@@ -4,6 +4,9 @@ import { clearAiRunPayloads } from '../../../platform/ai/ai-run-redaction.js';
 import type { TenantTx } from '../../../tenancy/tenant-client.js';
 import type { ErasureCounts, ErasureParticipant, ErasureSubject } from './erasure.js';
 
+const bounceTypeOf = (metadata: Prisma.JsonValue): unknown =>
+  metadata && typeof metadata === 'object' && !Array.isArray(metadata) ? metadata.bounceType : null;
+
 /**
  * Redacts the person's outreach history (DATABASE_DESIGN §8.3 step 2, ADR-0059): messages,
  * conversations, message events, meetings and reply classifications are KEPT, so campaign and
@@ -161,13 +164,28 @@ export class OutreachHistoryErasure implements ErasureParticipant {
       ...(recipientIds.length ? [{ recipientId: { in: recipientIds } }] : []),
       ...(messageIds.length ? [{ messageId: { in: messageIds } }] : []),
     ];
-    const { count: events } = eventOr.length
-      ? // ownership-exempt: email-engine does not exist yet (ADR-0059)
+    let events = 0;
+    if (eventOr.length) {
+      // Reports still tell hard from soft bounces afterwards (ADR-0068); nothing else is kept.
+      const kept = await tx.messageEvent.findMany({
+        where: { workspaceId, OR: eventOr, type: 'BOUNCED' },
+        select: { id: true, metadata: true },
+      });
+      // ownership-exempt: history redaction (ADR-0059)
+      ({ count: events } = await tx.messageEvent.updateMany({
+        where: { workspaceId, OR: eventOr },
+        data: { contactId: null, recipientId: null, metadata: {} },
+      }));
+      for (const bounceType of ['HARD', 'SOFT']) {
+        const ids = kept.filter((e) => bounceTypeOf(e.metadata) === bounceType).map((e) => e.id);
+        if (ids.length === 0) continue;
+        // ownership-exempt: as above
         await tx.messageEvent.updateMany({
-          where: { workspaceId, OR: eventOr },
-          data: { contactId: null, recipientId: null, metadata: {} },
-        })
-      : { count: 0 };
+          where: { workspaceId, id: { in: ids } },
+          data: { metadata: { bounceType } },
+        });
+      }
+    }
 
     const meetingOr: Prisma.MeetingWhereInput[] = [
       ...(contactIds.length ? [{ contactId: { in: contactIds } }] : []),

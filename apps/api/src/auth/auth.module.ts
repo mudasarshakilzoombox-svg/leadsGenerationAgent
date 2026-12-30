@@ -34,6 +34,7 @@ import {
 import { DsarController } from '../compliance/dsar.controller.js';
 import { EnrichmentController } from '../enrichment/enrichment.controller.js';
 import { InboxController } from '../inbox/inbox.controller.js';
+import { AnalyticsController } from '../analytics/analytics.controller.js';
 import { MeetingsController } from '../meetings/meetings.controller.js';
 import { NotificationsController } from '../notifications/notifications.controller.js';
 import { ScoringController } from '../scoring/scoring.controller.js';
@@ -75,6 +76,7 @@ import {
     DsarController,
     ScoringController,
     InboxController,
+    AnalyticsController,
     MeetingsController,
     NotificationsController,
     MailboxOAuthStartController,

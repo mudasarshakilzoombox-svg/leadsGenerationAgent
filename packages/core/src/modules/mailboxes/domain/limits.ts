@@ -1,4 +1,9 @@
-import { type InboxStatusValue, MAILBOX_LIMITS, type MailboxStatusReason } from '@lga/contracts';
+import {
+  type InboxStatusValue,
+  MAILBOX_BOUNCE_PAUSE,
+  MAILBOX_LIMITS,
+  type MailboxStatusReason,
+} from '@lga/contracts';
 
 // Daily limits, ramp-up and status rules for mailboxes (PRD MBX-05, MBX-06, ADR-0053). Pure.
 
@@ -83,7 +88,7 @@ export function checkSettings(
 }
 
 /** Bounce-rate auto-pause (MBX-06 AC2, 07 §8): above 5% hard bounces over 7 days, from 20 sends. */
-export const BOUNCE_PAUSE = { minSends: 20, maxRate: 0.05, windowDays: 7 } as const;
+export const BOUNCE_PAUSE = MAILBOX_BOUNCE_PAUSE;
 
 export function bounceRate(sent: number, hardBounces: number): number | null {
   if (sent < BOUNCE_PAUSE.minSends) return null;

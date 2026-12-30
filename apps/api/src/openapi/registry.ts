@@ -83,6 +83,11 @@ import {
   StartDiscoveryRunRequestSchema,
   UpdateDiscoveryRunRequestSchema,
   AnalyticsSchema,
+  CampaignReportSchema,
+  CampaignResultsExportRequestSchema,
+  DeliverabilitySchema,
+  FullExportRequestSchema,
+  UsageSchema,
   AuthIdentitiesResponseSchema,
   BillingSchema,
   CampaignDetailSchema,
@@ -234,6 +239,7 @@ export type Tag =
   | 'Members'
   | 'Invitations'
   | 'Meetings'
+  | 'Analytics'
   | 'Notifications'
   | 'Dashboard'
   | 'Business profiles'
@@ -526,11 +532,48 @@ export const ROUTE_DOCS: Record<string, RouteDoc> = {
     query: ProjectFilterSchema,
     response: SequencesSchema,
   },
+  // ---- Reports and exports (ANA-01 to ANA-04, ANA-08, ADR-0068)
   'GET workspaces/:workspaceId/analytics': {
-    tag: 'Dashboard',
-    summary: 'Analytics for a date range',
+    tag: 'Analytics',
+    summary: 'Key figures, campaigns, mailboxes and credits for a date range',
     query: RangeQuerySchema,
     response: AnalyticsSchema,
+  },
+  'GET workspaces/:workspaceId/analytics/deliverability': {
+    tag: 'Analytics',
+    summary: 'Bounces per mailbox and sending domain, DNS records and pauses',
+    query: RangeQuerySchema,
+    response: DeliverabilitySchema,
+  },
+  'GET workspaces/:workspaceId/analytics/usage': {
+    tag: 'Analytics',
+    summary: 'Credits used by type, and use against the plan',
+    query: RangeQuerySchema,
+    response: UsageSchema,
+  },
+  'GET workspaces/:workspaceId/analytics/campaigns/:campaignId': {
+    tag: 'Analytics',
+    summary: 'One campaign overall, per day, per step and per mailbox',
+    query: RangeQuerySchema,
+    response: CampaignReportSchema,
+  },
+  'POST workspaces/:workspaceId/exports/leads': {
+    tag: 'Analytics',
+    summary: 'Export all leads as CSV (Owner/Admin, recent re-auth, 10 per hour)',
+    body: FullExportRequestSchema,
+    response: 'csv',
+  },
+  'POST workspaces/:workspaceId/exports/campaign-results': {
+    tag: 'Analytics',
+    summary: 'Export campaign results as CSV (Owner/Admin, recent re-auth, 10 per hour)',
+    body: CampaignResultsExportRequestSchema,
+    response: 'csv',
+  },
+  'POST workspaces/:workspaceId/exports/meetings': {
+    tag: 'Analytics',
+    summary: 'Export all meetings as CSV (Owner/Admin, recent re-auth, 10 per hour)',
+    body: FullExportRequestSchema,
+    response: 'csv',
   },
   'GET workspaces/:workspaceId/leads': {
     tag: 'Dashboard',

@@ -423,15 +423,17 @@ describe('Campaign lead runs', () => {
     expect(run.draftsQueued).toBe(run.enrolled);
     const recipients = await prisma.campaignRecipient.count({ where: { workspaceId, campaignId } });
     expect(recipients).toBe(run.enrolled);
-    const actions = (
-      await prisma.auditLog.findMany({
+    // The audit entry follows the status change, so it can arrive a moment later.
+    await until('quick start and finish audited', async () => {
+      const rows = await prisma.auditLog.findMany({
         where: { workspaceId, targetId: campaignId },
         select: { action: true },
-      })
-    ).map((a) => a.action);
-    expect(actions).toEqual(
-      expect.arrayContaining(['campaign.quick_started', 'campaign.lead_run_finished']),
-    );
+      });
+      const actions = rows.map((a) => a.action);
+      return ['campaign.quick_started', 'campaign.lead_run_finished'].every((a) =>
+        actions.includes(a),
+      );
+    });
   }, 240_000);
 
   describe('stages driven by hand', () => {

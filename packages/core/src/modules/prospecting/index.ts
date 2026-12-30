@@ -19,6 +19,7 @@ export * from './application/records.service.js';
 export * from './application/lead-lists.service.js';
 export * from './application/icp-leads.js';
 export * from './application/contact-export.service.js';
+export * from './application/csv-export.js';
 export * from './application/records.reconcilers.js';
 export * from './application/prospecting.erasure.js';
 export * from './infrastructure/discovery-jobs.js';

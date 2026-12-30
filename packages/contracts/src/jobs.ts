@@ -23,6 +23,8 @@ export const QUEUE_NAMES = {
   emailSend: 'email-send',
   /** Inbox sync: `inbox.sync-dispatch` every 60 s and `inbox.sync` per mailbox (ADR-0063). */
   inbox: 'inbox',
+  /** Analytics rollups (concurrency 1; ADR-0068). */
+  analytics: 'analytics',
 } as const;
 export type QueueName = (typeof QUEUE_NAMES)[keyof typeof QUEUE_NAMES];
 
@@ -84,6 +86,8 @@ export const JOB_NAMES = {
   replySuggest: 'reply.suggest',
   /** Advances one campaign lead run: Quick start or lead refill (entity: campaign_lead_run; ADR-0064). */
   campaignLeadRun: 'campaign.lead-run',
+  /** Rolls up email events per day (platform entity, args.pass; ADR-0025, ADR-0068). */
+  analyticsRollup: 'analytics.rollup',
 } as const;
 export type JobName = (typeof JOB_NAMES)[keyof typeof JOB_NAMES];
 
