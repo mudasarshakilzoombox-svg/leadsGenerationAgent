@@ -18,6 +18,7 @@ import {
   type SearchPlan,
   SENIORITIES,
   SENIORITY_LABELS,
+  type LimitInfo,
 } from '@lga/contracts';
 import { Button } from '@lga/ui/components/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@lga/ui/components/card';
@@ -33,13 +34,8 @@ import { DetailList, PageHeader, StatusBadge } from '@/components/data';
 import { applyApiError, Field, SubmitButton } from '@/components/forms';
 import { JobProgress } from '@/components/job-progress';
 import { ChipInput, MultiSelect, type Option } from '@/components/multi-select';
-import {
-  ConfirmDialog,
-  EmptyState,
-  ErrorPanel,
-  LimitReachedPanel,
-  PermissionPanel,
-} from '@/components/states';
+import { ContactsLimitNotice, limitOfError, LimitReachedPanel } from '@/components/limits';
+import { ConfirmDialog, EmptyState, ErrorPanel, PermissionPanel } from '@/components/states';
 import { api, idempotencyKey } from '@/lib/api/client';
 import { ApiError } from '@/lib/api/errors';
 import { formatDateTime, formatRelative, humanize } from '@/lib/format';
@@ -230,10 +226,13 @@ export function DiscoverView({
   );
 
   const header = (
-    <PageHeader
-      title="Run discovery"
-      description="Search your data provider with an active ICP. You review the filters and the estimate before anything runs."
-    />
+    <>
+      <PageHeader
+        title="Run discovery"
+        description="Search your data provider with an active ICP. You review the filters and the estimate before anything runs."
+      />
+      <ContactsLimitNotice />
+    </>
   );
   if (!canDiscover) {
     return (
@@ -325,7 +324,7 @@ function DiscoverFlow({
   const [run, setRun] = useState<DiscoveryRun | null>(null);
   const [plan, setPlan] = useState<SearchPlan | null>(null);
   const [confirmed, setConfirmed] = useState(false);
-  const [limit, setLimit] = useState<{ used: number; limit: number } | null>(null);
+  const [limit, setLimit] = useState<LimitInfo | null>(null);
   const startKey = useRef<{ runId: string; key: string } | null>(null);
 
   const chooseIcp = (id: string) => {
@@ -379,9 +378,9 @@ function DiscoverFlow({
       router.push(href(`find-leads/runs/${started.id}`));
     },
     onError: (error) => {
-      if (error instanceof ApiError && error.code === 'QUOTA_EXCEEDED') {
-        const l = error.extensions.limit as { used?: number; limit?: number } | undefined;
-        setLimit({ used: l?.used ?? 0, limit: l?.limit ?? 0 });
+      const reached = limitOfError(error);
+      if (reached) {
+        setLimit(reached);
         return;
       }
       if (error instanceof ApiError && error.code === 'CREDITS_INSUFFICIENT') {
@@ -586,15 +585,7 @@ function DiscoverFlow({
                     </span>
                   </label>
                 )}
-                {limit && (
-                  <LimitReachedPanel
-                    label="Stored contacts"
-                    used={limit.used}
-                    limit={limit.limit}
-                    isOwner={membership.roleKey === 'OWNER'}
-                    upgradeHref={`/${membership.workspace.slug}/billing#plans`}
-                  />
-                )}
+                {limit && <LimitReachedPanel limit={limit} />}
                 <SubmitButton
                   pending={start.isPending}
                   pendingLabel="Starting…"

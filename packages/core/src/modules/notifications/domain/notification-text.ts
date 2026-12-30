@@ -33,6 +33,17 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 const labelOf = (labels: Record<string, string>, code: string | undefined) =>
   code && Object.hasOwn(labels, code) ? labels[code]! : null;
 
+const count = (n: number) => n.toLocaleString('en-US');
+/** "2,400 of 3,000 emails sent." */
+export function usageLine(
+  refs: Pick<NotificationRefs, 'used' | 'limit'>,
+  what: string,
+  done: string,
+): string | null {
+  if (refs.used === undefined || refs.limit === undefined) return null;
+  return `${count(refs.used)} of ${count(refs.limit)} ${what} ${done}.`;
+}
+
 /**
  * The words of a notification (NOT-01, ADR-0067), pure and built when it is read: nothing personal
  * is stored. What was deleted since gets a neutral text and no link.
@@ -204,6 +215,27 @@ export function notificationText(
       return {
         title: 'Credits are running low',
         body: 'More than 80% of your credits are used.',
+        path: 'billing',
+      };
+    case 'usage.emails_low':
+      return {
+        title: 'Emails are running low',
+        body: usageLine(refs, 'emails', 'sent'),
+        path: 'billing',
+      };
+    case 'usage.emails_reached':
+      return {
+        title: 'Email limit reached: campaigns are paused',
+        body:
+          refs.period === 'total'
+            ? 'All trial emails are sent. Choose a plan to continue.'
+            : 'All emails of this month are sent. Campaigns resume next month or after an upgrade.',
+        path: 'billing',
+      };
+    case 'usage.contacts_high':
+      return {
+        title: 'Your contact storage is almost full',
+        body: usageLine(refs, 'contacts', 'stored'),
         path: 'billing',
       };
     case 'credits.empty':

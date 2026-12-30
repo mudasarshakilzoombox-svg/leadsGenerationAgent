@@ -9,12 +9,13 @@ import path from 'node:path';
 import { text } from 'node:stream/consumers';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import type { ColumnMapping } from '@lga/contracts';
+import type { Redis } from 'ioredis';
 import type { PinoLogger } from 'nestjs-pino';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BaseServerEnv } from '../../src/config/env.js';
 import { uuidv7 } from '../../src/database/uuidv7.js';
 import type { PrismaClient } from '../../src/generated/prisma/client.js';
-import { PlanLimitPolicy } from '../../src/modules/billing/index.js';
+import { EntitlementService } from '../../src/modules/billing/index.js';
 import { SuppressionChecker, suppressionEmailHash } from '../../src/modules/compliance/index.js';
 import {
   ImportFilesPurgeReconciler,
@@ -23,6 +24,7 @@ import {
   ImportStuckReconciler,
 } from '../../src/modules/prospecting/index.js';
 import { fileKey, LocalFileStorage, readableOf } from '../../src/platform/files/index.js';
+import { createTenantClient } from '../../src/tenancy/tenant-client.js';
 import {
   asPrismaService,
   createTenantFixture,
@@ -131,7 +133,7 @@ beforeEach(async () => {
     service,
     files,
     new SuppressionChecker(service, env),
-    new PlanLimitPolicy(service),
+    new EntitlementService(service, {} as Redis, env, logger),
     new EventEmitter2(),
     logger,
   );
@@ -371,6 +373,52 @@ describe('ImportRunner', () => {
     const report = await text(await files.get(done.errorReportKey!));
     expect(report).toContain('5,Not imported');
     expect(report).toContain('6,Not imported');
+  });
+
+  it('an import and another writer fill the plan exactly, never past it (ADR-0070)', async () => {
+    const where = { workspaceId: W.workspaceId, deletedAt: null };
+    const limit = (await prisma.contact.count({ where })) + 300;
+    await prisma.entitlement.create({
+      data: {
+        workspaceId: W.workspaceId,
+        key: 'contactsStored',
+        value: BigInt(limit),
+        source: 'OVERRIDE',
+      },
+    });
+    const rows = Array.from({ length: 600 }, (_, i) => `a${i}@race.io,A${i},Q,,,,`);
+    const { id } = await queuedImport(HEADER + rows.join('\r\n') + '\r\n');
+    const service = asPrismaService(prisma);
+    const entitlements = new EntitlementService(service, {} as Redis, env, logger);
+    let added = 0;
+    const others = async () => {
+      for (let i = 0; i < 40; i++) {
+        await createTenantClient(prisma, W.workspaceId).$transaction(
+          async (tx) => {
+            const { left } = await entitlements.room(tx, W.workspaceId, 'contactsStored', () =>
+              tx.contact.count({ where }),
+            );
+            if (left < 1) return;
+            await tx.contact.create({
+              data: {
+                workspaceId: W.workspaceId,
+                fullName: `M${i}`,
+                source: 'MANUAL',
+                lawfulBasis: 'CUSTOMER_PROVIDED',
+              },
+            });
+            added++;
+          },
+          { maxWait: 15_000, timeout: 15_000 },
+        );
+      }
+    };
+    await Promise.all([runner.run(ref(id)), others()]);
+    const done = await batch(id);
+    expect(added).toBeGreaterThan(0);
+    expect(done.rowsImported + added).toBe(300);
+    expect(done.rowsImported + done.rowsSkipped).toBe(600);
+    expect(await prisma.contact.count({ where })).toBe(limit);
   });
 
   it('resumes after a crash mid-file without duplicates', async () => {

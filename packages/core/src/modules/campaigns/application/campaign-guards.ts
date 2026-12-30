@@ -1,4 +1,4 @@
-import type { CampaignStatus } from '@lga/contracts';
+import { AUTO_RESUMING_PAUSE_REASONS, type CampaignStatus } from '@lga/contracts';
 import { DomainError } from '../../../errors/domain-error.js';
 import { staleVersion } from '../../../platform/http/etag.js';
 import type { TenantClient } from '../../../tenancy/tenant-client.js';
@@ -145,6 +145,19 @@ export async function releaseScheduledSends(
   });
   return count;
 }
+
+/**
+ * Campaigns that take one of the plan's active-campaign slots (PRD §8.3, ADR-0070): running,
+ * scheduled, and paused by the system until something ends by itself (owner decision
+ * 2026-12-30), so their slot is still theirs when they resume. A pause by a person frees it.
+ */
+export const CAMPAIGN_SLOT_WHERE = {
+  deletedAt: null,
+  OR: [
+    { status: { in: ['ACTIVE', 'SCHEDULED'] as CampaignStatus[] } },
+    { status: 'PAUSED' as const, pausedReason: { in: [...AUTO_RESUMING_PAUSE_REASONS] } },
+  ],
+};
 
 /** Why the system paused a campaign (ADR-0062); MANUAL is the user's own pause. */
 export type SystemPauseReason =

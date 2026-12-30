@@ -662,6 +662,55 @@ describe('bulk actions (DISC-05 AC3) per role', () => {
     expect((await contactIds(reader, `companyId=${co.zeta}`)).sort()).toEqual(
       [c.ada, c.alan, c.noname].sort(),
     );
+    // At the contact limit only what fits comes back (owner decision 2026-12-30, ADR-0070).
+    const stored = () => h.prisma.contact.count({ where: { workspaceId: ws, deletedAt: null } });
+    await admin.client.post(path('/companies/bulk'), { action: 'delete', ids: [co.zeta] }, idem());
+    const left = await stored();
+    const limit = await h.prisma.entitlement.create({
+      data: {
+        workspaceId: ws,
+        key: 'contactsStored',
+        value: BigInt(left + 1),
+        source: 'OVERRIDE',
+      },
+    });
+    const part = await admin.client.post(
+      path('/companies/bulk'),
+      { action: 'restore', ids: [co.zeta] },
+      idem(),
+    );
+    expect(part.body).toMatchObject({ updated: 1, skipped: [], contactsNotRestored: 2 });
+    expect(await stored()).toBe(left + 1);
+    const waiting = [c.ada!, c.alan!, c.noname!];
+    const back = await contactIds(reader, `companyId=${co.zeta}`);
+    const rest = waiting.filter((id) => !back.includes(id));
+    const none = await admin.client.post(
+      path('/contacts/bulk'),
+      { action: 'restore', ids: rest },
+      idem(),
+    );
+    expect(none.body).toMatchObject({
+      updated: 0,
+      skipped: rest.map((id) => ({ id, reason: 'CONTACT_LIMIT' })),
+    });
+    await h.prisma.entitlement.update({
+      where: { id: limit.id },
+      data: { value: BigInt(left + 2) },
+    });
+    // The first one asked for comes back.
+    const one = await admin.client.post(
+      path('/contacts/bulk'),
+      { action: 'restore', ids: [rest[1]!, rest[0]!] },
+      idem(),
+    );
+    expect(one.body).toMatchObject({
+      updated: 1,
+      skipped: [{ id: rest[0], reason: 'CONTACT_LIMIT' }],
+    });
+    await h.prisma.entitlement.delete({ where: { id: limit.id } });
+    await admin.client.post(path('/contacts/bulk'), { action: 'restore', ids: [rest[0]!] }, idem());
+    expect(await contactIds(reader, `companyId=${co.zeta}`)).toHaveLength(3);
+
     const ex = await member.client.post(
       path('/companies/bulk'),
       { action: 'exclude', ids: [co.bank] },

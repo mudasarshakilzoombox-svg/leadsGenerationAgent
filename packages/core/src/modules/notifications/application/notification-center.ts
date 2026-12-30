@@ -127,7 +127,7 @@ export class NotificationCenter {
     rows: Array<{ type: NotificationType; refs: NotificationRefs }>,
   ): Promise<NotificationFacts> {
     const { db, workspaceId } = access;
-    const where = (key: Exclude<keyof NotificationRefs, 'code'>) => ({
+    const where = (key: Exclude<keyof NotificationRefs, 'code' | 'used' | 'limit' | 'period'>) => ({
       workspaceId,
       id: { in: [...new Set(rows.flatMap((r) => r.refs[key] ?? []))] },
     });

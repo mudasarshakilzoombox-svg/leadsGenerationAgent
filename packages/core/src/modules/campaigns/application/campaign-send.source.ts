@@ -4,6 +4,7 @@ import { PrismaService } from '../../../database/prisma.service.js';
 import type { TenantTx } from '../../../tenancy/tenant-client.js';
 import { parseWorkspaceSettings } from '../../../tenancy/workspace-settings.js';
 import { AuditService } from '../../audit/index.js';
+import { UsageAlerts } from '../../billing/index.js';
 import { startOfUtcDay } from '../../billing/domain/index.js';
 import { evaluateCountryPolicy, workspaceCountryPolicy } from '../../compliance/index.js';
 import type {
@@ -70,6 +71,7 @@ export class CampaignSendSource implements OutboundSource {
     private readonly verification: VerificationService,
     private readonly audit: AuditService,
     private readonly notifier: Notifier,
+    private readonly usageAlerts: UsageAlerts,
     @InjectPinoLogger(CampaignSendSource.name) private readonly logger: PinoLogger,
   ) {}
 
@@ -348,12 +350,10 @@ export class CampaignSendSource implements OutboundSource {
           return null;
         }
         await hold(now);
-        await this.systemPause(tx, workspaceId, plan.campaignId, 'EMAIL_LIMIT_REACHED');
-        return null;
+        return this.pauseAtEmailLimit(tx, workspaceId, plan.campaignId);
       case 'EMAIL_LIMIT_REACHED':
         await hold(now);
-        await this.systemPause(tx, workspaceId, plan.campaignId, 'EMAIL_LIMIT_REACHED');
-        return null;
+        return this.pauseAtEmailLimit(tx, workspaceId, plan.campaignId);
       case 'DRAFT_NOT_APPROVED':
         await hold(later(DRAFT_HOLD_MS));
         return null;
@@ -567,6 +567,16 @@ export class CampaignSendSource implements OutboundSource {
    * SP-11, trial total and suspension pauses; they resume by themselves when the cause clears
    * (`campaign-auto-pause-resume`). Audited as a system action.
    */
+  /** No emails left in the plan: pause until there is room, and tell the Owner after commit. */
+  private async pauseAtEmailLimit(
+    tx: TenantTx,
+    workspaceId: string,
+    campaignId: string,
+  ): Promise<AfterCommit | null> {
+    if (!(await this.systemPause(tx, workspaceId, campaignId, 'EMAIL_LIMIT_REACHED'))) return null;
+    return () => this.usageAlerts.emailsReached(workspaceId);
+  }
+
   private async systemPause(
     tx: TenantTx,
     workspaceId: string,

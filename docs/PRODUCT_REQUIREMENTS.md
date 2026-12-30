@@ -820,6 +820,11 @@ BIZ-07 change detection · ICP-05 ICP insights · DISC-08 lookalike discovery, D
 | Active campaigns | — | Launch blocked | Pause or complete to free a slot |
 | Per-mailbox daily limit | Above 50/day needs acknowledgement | Hard maximum 100/day | Deliverability safety, not a commercial limit |
 
+As built (P5.3, ADR-0070, owner decisions 2026-12-30):
+- When all emails are used, the Owner is told at once, in the app and by email. The warning emails at 80% (credits, emails) and 90% (contacts) are optional and on by default.
+- At the contact limit, restoring deleted contacts brings back only what fits. The rest stay deleted and the user is told how many.
+- A campaign the system paused and will resume by itself keeps its active-campaign slot. A campaign paused by a person frees it.
+
 ### 8.4 Credit costs
 
 | Action | Credits | Notes |

@@ -20,7 +20,7 @@ import { RateLimiter } from '../../../platform/rate-limit/rate-limiter.js';
 import type { TenantTx } from '../../../tenancy/tenant-client.js';
 import type { WorkspaceAccess } from '../../../tenancy/workspace-access.service.js';
 import { AuditService, type RequestMeta } from '../../audit/index.js';
-import { limitLockKey, PlanLimitPolicy } from '../../billing/index.js';
+import { EntitlementService } from '../../billing/index.js';
 import { MailboxCredentials, type MailboxServerConfig } from '../../integrations/index.js';
 import {
   addressDomain,
@@ -85,7 +85,7 @@ export class MailboxesService {
   constructor(
     @Inject(MAILBOX_PROVIDER) private readonly provider: MailboxProvider,
     private readonly credentials: MailboxCredentials,
-    private readonly limits: PlanLimitPolicy,
+    private readonly entitlements: EntitlementService,
     private readonly limiter: RateLimiter,
     private readonly audit: AuditService,
     private readonly jobs: MailboxJobs,
@@ -100,9 +100,9 @@ export class MailboxesService {
       select: mailboxSelect,
       orderBy: { createdAt: 'asc' },
     });
-    const [configs, limit] = await Promise.all([
+    const [configs, limits] = await Promise.all([
       this.configs(access, rows),
-      this.limits.limitFor(access.workspaceId, 'mailboxes'),
+      this.entitlements.get(access.workspaceId),
     ]);
     const now = new Date();
     return {
@@ -114,7 +114,10 @@ export class MailboxesService {
           now,
         ),
       ),
-      usage: { used: rows.filter((r) => r.status !== 'DISCONNECTED').length, limit },
+      usage: {
+        used: rows.filter((r) => r.status !== 'DISCONNECTED').length,
+        limit: limits.mailboxes,
+      },
     };
   }
 
@@ -141,8 +144,12 @@ export class MailboxesService {
       select: { id: true },
     });
     if (existing) throw duplicate();
-    const limit = await this.limits.limitFor(access.workspaceId, 'mailboxes');
-    this.limits.assertWithin('mailboxes', await this.used(access.db), limit, LIMIT_HINT);
+    await this.entitlements.precheck(
+      access.workspaceId,
+      'mailboxes',
+      () => this.used(access.db),
+      LIMIT_HINT,
+    );
 
     const password = normalizeMailPassword(req.preset, req.password);
     const config: MailboxServerConfig = {
@@ -161,8 +168,13 @@ export class MailboxesService {
     let sendingDomainId: string;
     try {
       sendingDomainId = await access.db.$transaction(async (tx) => {
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${limitLockKey(access.workspaceId, 'mailboxes')}, 0))`;
-        this.limits.assertWithin('mailboxes', await this.used(tx), limit, LIMIT_HINT);
+        await this.entitlements.assertRoom(
+          tx,
+          access.workspaceId,
+          'mailboxes',
+          () => this.used(tx),
+          LIMIT_HINT,
+        );
         await this.credentials.create(tx, {
           id: connectionId,
           workspaceId: access.workspaceId,
@@ -327,12 +339,16 @@ export class MailboxesService {
     const health = await this.verify(access.workspaceId, row.id, config, password);
     if (!health.ok) throw testFailed(mailFailure(health.server, health.code));
 
-    const limit = await this.limits.limitFor(access.workspaceId, 'mailboxes');
     await access.db.$transaction(async (tx) => {
       if (row.status === 'DISCONNECTED') {
         // A disconnected mailbox does not count against the plan; reconnecting it does.
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${limitLockKey(access.workspaceId, 'mailboxes')}, 0))`;
-        this.limits.assertWithin('mailboxes', await this.used(tx), limit, LIMIT_HINT);
+        await this.entitlements.assertRoom(
+          tx,
+          access.workspaceId,
+          'mailboxes',
+          () => this.used(tx),
+          LIMIT_HINT,
+        );
       }
       await this.credentials.replace(
         tx,

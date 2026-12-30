@@ -19,6 +19,7 @@ import { Badge } from '@lga/ui/components/badge';
 import { Button } from '@lga/ui/components/button';
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Loader2, OctagonX, Pause, PauseCircle, Play, Trash2, Users } from 'lucide-react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { toast } from 'sonner';
@@ -149,6 +150,7 @@ export function PausedBanner({
   campaign: CampaignDetail;
   refused: LaunchCheck[] | null;
 }) {
+  const { membership, href } = useWorkspace();
   if (campaign.status !== 'PAUSED') return null;
   const reason = pauseReason(campaign.pausedReason);
   return (
@@ -163,10 +165,17 @@ export function PausedBanner({
             {reason ? CAMPAIGN_PAUSE_REASON_LABELS[reason] : 'Paused'}
           </p>
           <p className="text-sm text-muted-foreground">
-            {reason
-              ? CAMPAIGN_PAUSE_REASON_TEXT[reason]
-              : 'Nothing is sent until the campaign resumes.'}
+            {reason === 'EMAIL_LIMIT_REACHED'
+              ? emailLimitText(membership.workspace.planKey)
+              : reason
+                ? CAMPAIGN_PAUSE_REASON_TEXT[reason]
+                : 'Nothing is sent until the campaign resumes.'}
           </p>
+          {reason === 'EMAIL_LIMIT_REACHED' && membership.roleKey === 'OWNER' && (
+            <Button asChild variant="outline" size="sm" className="mt-2 h-11 sm:h-8">
+              <Link href={href('billing#plans')}>See plans</Link>
+            </Button>
+          )}
         </div>
       </div>
       {refused && refused.length > 0 && (
@@ -180,6 +189,18 @@ export function PausedBanner({
       )}
     </div>
   );
+}
+
+/** When a campaign paused at the email limit goes on (PRD §8.3): the UTC month, or never on a trial. */
+export function emailLimitText(planKey: string, now = new Date()): string {
+  if (planKey === 'trial') {
+    return 'All emails of the trial are sent. The campaign resumes by itself when a plan is chosen.';
+  }
+  const next = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
+  const date = new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'UTC' }).format(
+    next,
+  );
+  return `All emails of this month are sent. The campaign resumes by itself on ${date}, or as soon as the plan is upgraded.`;
 }
 
 // ------------------------------------------------------------------ leads

@@ -23,7 +23,7 @@ import {
 import { RateLimiter } from '../../../platform/rate-limit/rate-limiter.js';
 import type { WorkspaceAccess } from '../../../tenancy/workspace-access.service.js';
 import { AuditService, type RequestMeta } from '../../audit/index.js';
-import { PlanLimitPolicy } from '../../billing/index.js';
+import { EntitlementService } from '../../billing/index.js';
 import {
   type CsvEncoding,
   detectMapping,
@@ -56,7 +56,7 @@ export class ImportService {
   constructor(
     @Inject(FILE_STORAGE) private readonly files: FileStorage,
     private readonly queries: ImportQueries,
-    private readonly limits: PlanLimitPolicy,
+    private readonly entitlements: EntitlementService,
     private readonly limiter: RateLimiter,
     private readonly audit: AuditService,
     private readonly jobs: ImportJobs,
@@ -227,14 +227,10 @@ export class ImportService {
       }
     }
     // Stored-contact limit (PRD §8.3, 10-billing §4): pre-check here, per batch in the runner.
-    const [used, limit] = await Promise.all([
-      access.db.contact.count({ where: { workspaceId: access.workspaceId, deletedAt: null } }),
-      this.limits.limitFor(access.workspaceId, 'contactsStored'),
-    ]);
-    this.limits.assertWithin(
+    await this.entitlements.precheck(
+      access.workspaceId,
       'contactsStored',
-      used,
-      limit,
+      () => access.db.contact.count({ where: { deletedAt: null } }),
       'Delete contacts you no longer need, or upgrade, to import more.',
     );
 

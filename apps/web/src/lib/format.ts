@@ -62,6 +62,11 @@ export function formatRelative(iso: string | null | undefined, now = Date.now())
 }
 
 /** `MEETING_REQUEST` -> "Meeting request". */
+/** The email limit's label: a calendar month (`YYYY-MM`), or the whole trial (`total`). */
+export function emailsLabel(period: string): string {
+  return period === 'total' ? 'Emails sent in the trial' : `Emails sent (${period})`;
+}
+
 export function humanize(value: string | null | undefined): string {
   if (!value) return '—';
   const s = value

@@ -1,7 +1,6 @@
 'use client';
 
 import {
-  BillingSchema,
   type ColumnMapping,
   IMPORT_FIELD_LABELS,
   IMPORT_FIELDS,
@@ -17,6 +16,7 @@ import {
   type ImportStatus,
   ImportUploadResultSchema,
   type LawfulBasis,
+  type LimitInfo,
 } from '@lga/contracts';
 import { Button } from '@lga/ui/components/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@lga/ui/components/card';
@@ -38,7 +38,8 @@ import { type DragEvent, type FormEvent, useMemo, useRef, useState } from 'react
 import { DetailList, PageHeader, StatusBadge } from '@/components/data';
 import { applyApiError, Field, SubmitButton } from '@/components/forms';
 import { JobProgress } from '@/components/job-progress';
-import { ErrorPanel, LimitReachedPanel, PermissionPanel } from '@/components/states';
+import { ContactsLimitNotice, limitOfError, LimitReachedPanel } from '@/components/limits';
+import { ErrorPanel, PermissionPanel } from '@/components/states';
 import { api, idempotencyKey, uploadFile } from '@/lib/api/client';
 import { ApiError, errorMessage } from '@/lib/api/errors';
 import { formatDateTime, formatRelative } from '@/lib/format';
@@ -173,10 +174,13 @@ export function ImportsSection({ initial }: { initial: ImportPage | null }) {
 export function ImportView({ overview }: { overview: IcpOverview }) {
   const canImport = useCan('prospects.import');
   const header = (
-    <PageHeader
-      title="Import CSV"
-      description="Bring your own contacts. You map the columns and confirm the lawful basis before anything is imported."
-    />
+    <>
+      <PageHeader
+        title="Import CSV"
+        description="Bring your own contacts. You map the columns and confirm the lawful basis before anything is imported."
+      />
+      <ContactsLimitNotice />
+    </>
   );
   const icps = useMemo(
     () =>
@@ -217,7 +221,7 @@ function ImportFlow({ icps }: { icps: Array<{ id: string; name: string; profileN
   const [lawfulBasis, setLawfulBasis] = useState<LawfulBasis | null>(null);
   const [sourceDescription, setSourceDescription] = useState('');
   const [icpId, setIcpId] = useState<string>(NONE);
-  const [limit, setLimit] = useState<{ used: number; limit: number } | null>(null);
+  const [limit, setLimit] = useState<LimitInfo | null>(null);
   const startKey = useRef<{ importId: string; key: string } | null>(null);
   const [dragging, setDragging] = useState(false);
 
@@ -274,9 +278,9 @@ function ImportFlow({ icps }: { icps: Array<{ id: string; name: string; profileN
       router.push(href(`find-leads/imports/${started.id}`));
     },
     onError: (error) => {
-      if (error instanceof ApiError && error.code === 'QUOTA_EXCEEDED') {
-        const l = error.extensions.limit as { used?: number; limit?: number } | undefined;
-        setLimit({ used: l?.used ?? 0, limit: l?.limit ?? 0 });
+      const reached = limitOfError(error);
+      if (reached) {
+        setLimit(reached);
         return;
       }
       applyApiError(error);
@@ -559,15 +563,7 @@ function ImportFlow({ icps }: { icps: Array<{ id: string; name: string; profileN
                 </Select>
               )}
             </Field>
-            {limit && (
-              <LimitReachedPanel
-                label="Stored contacts"
-                used={limit.used}
-                limit={limit.limit}
-                isOwner={membership.roleKey === 'OWNER'}
-                upgradeHref={`/${membership.workspace.slug}/billing#plans`}
-              />
-            )}
+            {limit && <LimitReachedPanel limit={limit} />}
             <div className="flex flex-col gap-2 sm:flex-row">
               <SubmitButton
                 pending={start.isPending}
@@ -607,12 +603,6 @@ export function ImportRunView({ initial }: { initial: ImportBatch }) {
   });
   const batch = query.data;
   const limited = batch.errorCode === 'CONTACT_LIMIT';
-  const billing = useQuery({
-    queryKey: ['ws', wsId, 'billing'],
-    queryFn: () => api(`/workspaces/${wsId}/billing`, BillingSchema),
-    enabled: limited,
-    staleTime: 60_000,
-  });
   const p = batch.progress;
   const active = ACTIVE.has(batch.status);
   const notImported = p.failed + p.skipped + p.suppressed;
@@ -668,15 +658,7 @@ export function ImportRunView({ initial }: { initial: ImportBatch }) {
         </Card>
       )}
 
-      {limited && billing.data && (
-        <LimitReachedPanel
-          label="Stored contacts"
-          used={billing.data.usage.contacts.used}
-          limit={billing.data.usage.contacts.limit}
-          isOwner={membership.roleKey === 'OWNER'}
-          upgradeHref={`/${membership.workspace.slug}/billing#plans`}
-        />
-      )}
+      {limited && <ContactsLimitNotice />}
 
       {batch.status === 'FAILED' && (
         <div className="space-y-3">

@@ -24,12 +24,7 @@ import { SafeFetchError } from '../../../security/address-policy.js';
 import { assertFetchableUrl } from '../../../security/safe-fetch.js';
 import type { WorkspaceAccess } from '../../../tenancy/workspace-access.service.js';
 import { AuditService, type RequestMeta } from '../../audit/index.js';
-import {
-  CreditsService,
-  creditRefusalError,
-  limitLockKey,
-  PlanLimitPolicy,
-} from '../../billing/index.js';
+import { CreditsService, creditRefusalError, EntitlementService } from '../../billing/index.js';
 import { ACTIVE_STATUSES, editedKeys, type ProfileFields, siteScopeOf } from '../domain/index.js';
 import { contentHashOf } from '../infrastructure/html-text.js';
 import { AnalysisJobs } from '../infrastructure/analysis-jobs.js';
@@ -72,6 +67,11 @@ export function assertNotArchived(row: { archivedAt: Date | null }): void {
 
 export type Tx = Parameters<Parameters<WorkspaceAccess['db']['$transaction']>[0]>[0];
 
+/** Profiles that take a plan slot (PRD §8.3): archived ones do not. */
+function activeProfiles(tx: Tx): Promise<number> {
+  return tx.businessProfile.count({ where: { deletedAt: null, archivedAt: null } });
+}
+
 /**
  * Business profiles and website analysis requests (BIZ-01 to BIZ-03). API side: validates,
  * writes the DB state, then enqueues the crawl or extraction after commit (ADR-0005). The AI
@@ -82,7 +82,7 @@ export class BusinessProfilesService {
   constructor(
     private readonly audit: AuditService,
     private readonly credits: CreditsService,
-    private readonly limits: PlanLimitPolicy,
+    private readonly entitlements: EntitlementService,
     private readonly limiter: RateLimiter,
     private readonly agentRuns: AgentRunRecorder,
     private readonly jobs: AnalysisJobs,
@@ -104,19 +104,15 @@ export class BusinessProfilesService {
         access.workspaceId,
         'Too many website analyses recently. Try again later.',
       );
-    const limit = await this.limits.limitFor(access.workspaceId, 'businessProfiles');
 
     let created: { profileId: string; analysisId: string | null };
     try {
       created = await access.db.$transaction(async (tx) => {
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${limitLockKey(access.workspaceId, 'businessProfiles')}, 0))`;
-        const used = await tx.businessProfile.count({
-          where: { deletedAt: null, archivedAt: null },
-        });
-        this.limits.assertWithin(
+        await this.entitlements.assertRoom(
+          tx,
+          access.workspaceId,
           'businessProfiles',
-          used,
-          limit,
+          () => activeProfiles(tx),
           'Upgrade your plan to add another business.',
         );
         const profile = await tx.businessProfile.create({
@@ -335,19 +331,15 @@ export class BusinessProfilesService {
     expectedVersion: number,
     meta: RequestMeta,
   ): Promise<BusinessProfileDetail> {
-    const limit = await this.limits.limitFor(access.workspaceId, 'businessProfiles');
     await access.db.$transaction(async (tx) => {
-      const lockKey = limitLockKey(access.workspaceId, 'businessProfiles');
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`;
+      await this.entitlements.lock(tx, access.workspaceId, 'businessProfiles');
       const row = await this.lockedProfile(tx, access, profileId, expectedVersion);
       if (!row.archivedAt) return;
-      const used = await tx.businessProfile.count({
-        where: { deletedAt: null, archivedAt: null },
-      });
-      this.limits.assertWithin(
+      await this.entitlements.assertRoom(
+        tx,
+        access.workspaceId,
         'businessProfiles',
-        used,
-        limit,
+        () => activeProfiles(tx),
         'Archive another business or upgrade your plan to restore this one.',
       );
       await this.setArchived(tx, access, profileId, expectedVersion, null, meta);

@@ -6,6 +6,7 @@ import {
   JobEnvelopeSchema,
   ProblemDetailsSchema,
   problemType,
+  usageLevel,
 } from './index.js';
 
 describe('error catalog', () => {
@@ -34,6 +35,25 @@ describe('error catalog', () => {
     expect(() =>
       ProblemDetailsSchema.parse({ type: 'x', title: 'x', status: 400, code: 'NOPE' }),
     ).toThrow();
+  });
+});
+
+describe('usage level (ADR-0070)', () => {
+  it.each([
+    [79, 100, 'ok'],
+    [80, 100, 'high'],
+    [99, 100, 'high'],
+    [100, 100, 'full'],
+    [120, 100, 'full'],
+    [0, 0, 'full'],
+    [1_000_000, null, 'ok'],
+  ] as const)('%s of %s is %s', (used, limit, level) => {
+    expect(usageLevel({ used, limit })).toBe(level);
+  });
+
+  it('takes another warning level', () => {
+    expect(usageLevel({ used: 89, limit: 100 }, 90)).toBe('ok');
+    expect(usageLevel({ used: 90, limit: 100 }, 90)).toBe('high');
   });
 });
 

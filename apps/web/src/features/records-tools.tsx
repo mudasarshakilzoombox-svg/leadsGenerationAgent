@@ -24,6 +24,7 @@ import {
   LeadListSchema,
   Page,
   type RecordSort,
+  type LimitInfo,
 } from '@lga/contracts';
 import { Badge } from '@lga/ui/components/badge';
 import { Button } from '@lga/ui/components/button';
@@ -83,7 +84,8 @@ import { z } from 'zod';
 import type { Column } from '@/components/data';
 import { applyApiError, Field, SubmitButton } from '@/components/forms';
 import { MultiSelect, type Option } from '@/components/multi-select';
-import { ConfirmDialog, LimitReachedPanel } from '@/components/states';
+import { limitOfError, LimitReachedPanel } from '@/components/limits';
+import { ConfirmDialog } from '@/components/states';
 import { api, idempotencyKey } from '@/lib/api/client';
 import { ApiError, errorMessage } from '@/lib/api/errors';
 import { useCsvExport } from '@/lib/use-csv-export';
@@ -194,9 +196,15 @@ export function bulkToast(result: BulkResult, noun: string) {
     delete: 'deleted. You can restore them for 30 days',
     restore: 'restored',
   };
-  const message = `${plural(result.updated, noun)} ${done[result.action]}.`;
+  const left = result.contactsNotRestored;
+  const message =
+    `${plural(result.updated, noun)} ${done[result.action]}.` +
+    (left > 0
+      ? ` ${plural(left, 'contact')} did not fit in your plan and ${left === 1 ? 'stays' : 'stay'} deleted.`
+      : '');
   if (result.skipped.length === 0) {
-    toast.success(message);
+    if (left > 0) toast.warning(message);
+    else toast.success(message);
     return;
   }
   const reasons = [...new Set(result.skipped.map((s) => BULK_SKIP_REASONS[s.reason]))];
@@ -605,14 +613,6 @@ function LawfulBasisField({
   );
 }
 
-function limitOf(error: unknown) {
-  if (error instanceof ApiError && error.code === 'QUOTA_EXCEEDED') {
-    const limit = error.extensions.limit as { used?: number; limit?: number } | undefined;
-    if (typeof limit?.used === 'number' && typeof limit.limit === 'number') return limit;
-  }
-  return null;
-}
-
 // ------------------------------------------------------------------ add contact
 
 const contactForm = z
@@ -664,7 +664,7 @@ export function AddContactButton() {
   const router = useRouter();
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
-  const [limit, setLimit] = useState<{ used: number; limit: number } | null>(null);
+  const [limit, setLimit] = useState<LimitInfo | null>(null);
   const [key, setKey] = useState(idempotencyKey);
   const { icps } = useActiveIcps(open);
   const form = useForm<ContactForm>({
@@ -744,9 +744,9 @@ export function AddContactButton() {
                 setKey(idempotencyKey());
                 router.push(href(`contacts/${contact.id}`));
               } catch (error) {
-                const reached = limitOf(error);
+                const reached = limitOfError(error);
                 if (reached) {
-                  setLimit(reached as { used: number; limit: number });
+                  setLimit(reached);
                   return;
                 }
                 if (
@@ -827,15 +827,7 @@ export function AddContactButton() {
                 />
               )}
             </Field>
-            {limit && (
-              <LimitReachedPanel
-                label="Stored contacts"
-                used={limit.used}
-                limit={limit.limit}
-                isOwner={membership.roleKey === 'OWNER'}
-                upgradeHref={`/${membership.workspace.slug}/billing#plans`}
-              />
-            )}
+            {limit && <LimitReachedPanel limit={limit} onManagePage />}
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setOpen(false)}>
                 Cancel

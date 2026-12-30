@@ -639,7 +639,7 @@ All paths except Auth, Public, Platform admin and the Workspaces row are prefixe
 | `meetings` | `meeting.suggest-slots`, `meeting.sync` | 2 | |
 | `analytics` | `analytics.rollup` (hourly and nightly) | 1 | |
 | `maintenance` | token refresh, DNS checks, retention purges, reconcilers, key rotation | 1 | |
-| `billing` | `billing.period-rollover` (grant plan credits, expire old grants), `billing.trial-expiry`, `billing.usage-alerts` | 1 | Daily plus on Stripe webhook |
+| `billing` | `billing.period-rollover` (grant plan credits, expire old grants), `billing.trial-expiry`, `billing.usage-alerts`, `billing.reconcile` | 1 | Hourly, nightly and on Stripe webhook (ADR-0069, ADR-0070) |
 | `webhooks` | `webhook.process` | 2 | |
 | `notifications` | `notify.email`, `notify.in-app` | 2 | |
 

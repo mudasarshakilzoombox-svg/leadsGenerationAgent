@@ -15,7 +15,10 @@ test.setTimeout(120_000);
 
 test('an Owner adds, edits, lists, excludes, deletes, restores and exports a contact', async ({
   page,
+  allowedConsole,
 }, testInfo) => {
+  // Signed in over 15 minutes ago: the export answers 403 first and asks for the password.
+  allowedConsole.push(/403/);
   test.skip(testInfo.project.name !== 'desktop-chrome', 'runs once; it adds a contact');
   const run = Date.now().toString(36);
   const email = `rec.${run}@e2e-records.example`;

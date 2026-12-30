@@ -88,7 +88,7 @@ describe('businesses list (BIZ-06)', () => {
   it('replaces the add action with the limit panel at the plan limit', () => {
     view(list({ usage: { used: 3, limit: 3 } }));
     expect(screen.queryByRole('link', { name: /Add business/ })).toBeNull();
-    expect(screen.getByText(/3 of 3|limit/i)).toBeTruthy();
+    expect(screen.getByText('Business profile limit reached (3 of 3)')).toBeTruthy();
   });
 
   it('archives after confirmation with If-Match', async () => {

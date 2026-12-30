@@ -2,6 +2,7 @@
 
 // Data display building blocks (01-frontend §9, PRD §10.3): one column definition drives the
 // desktop table (priority columns per breakpoint) and the mobile card list.
+import { usageLevel } from '@lga/contracts';
 import { Badge } from '@lga/ui/components/badge';
 import { Button } from '@lga/ui/components/button';
 import { Checkbox } from '@lga/ui/components/checkbox';
@@ -516,12 +517,17 @@ export function Meter({
   used,
   limit,
   format = (n) => n.toLocaleString('en-US'),
+  warnPercent,
 }: {
   label: string;
   used: number;
+  /** null = unlimited. */
   limit: number | null;
   format?: (n: number) => string;
+  /** When it counts as almost used up; 80% unless the plan rule says otherwise. */
+  warnPercent?: number;
 }) {
+  const level = limit ? usageLevel({ used, limit }, warnPercent) : 'ok';
   const pct = limit ? Math.min(100, Math.round((used / limit) * 100)) : 0;
   return (
     <div className="space-y-2">
@@ -546,11 +552,20 @@ export function Meter({
         <div
           className={cn(
             'h-full rounded-full',
-            pct >= 90 ? 'bg-destructive' : pct >= 80 ? 'bg-warning' : 'bg-brand',
+            level === 'full' ? 'bg-destructive' : level === 'high' ? 'bg-warning' : 'bg-brand',
           )}
           style={{ width: `${pct}%` }}
         />
       </div>
+      {level !== 'ok' && (
+        <p className="text-xs text-muted-foreground">
+          {level === 'high'
+            ? 'Almost used up'
+            : used > limit!
+              ? 'Over the limit: nothing is removed, but nothing can be added'
+              : 'All used'}
+        </p>
+      )}
     </div>
   );
 }

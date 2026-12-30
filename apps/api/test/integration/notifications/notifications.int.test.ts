@@ -104,7 +104,8 @@ describe('the bell (NOT-01)', () => {
     const id = randomUUID();
     await Promise.all([1, 2, 3].map(() => notify('credits.low', [owner.id], {}, id)));
     expect(await unread(owner)).toBe(before + 1);
-    expect(await h.lastEmail(owner.email, 'credits.low')).toBeUndefined();
+    // BIL-03 AC4: emailed too, unless the Owner turned it off.
+    expect(await h.lastEmail(owner.email, 'credits.low')).toBeDefined();
   });
 
   it('pages, and marks one or all as read for the caller only', async () => {

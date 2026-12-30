@@ -15,7 +15,7 @@ import { CREDIT_COSTS_MILLI } from '../../../platform/billing/plans.js';
 import { RateLimiter } from '../../../platform/rate-limit/rate-limiter.js';
 import type { WorkspaceAccess } from '../../../tenancy/workspace-access.service.js';
 import { AuditService, type RequestMeta } from '../../audit/index.js';
-import { CreditsService, PlanLimitPolicy } from '../../billing/index.js';
+import { CreditsService, EntitlementService } from '../../billing/index.js';
 import { IcpQueries } from '../../icp/index.js';
 import {
   DataProviderAccess,
@@ -54,7 +54,7 @@ export class DiscoveryService {
   constructor(
     private readonly caller: ProviderCaller,
     private readonly icps: IcpQueries,
-    private readonly limits: PlanLimitPolicy,
+    private readonly entitlements: EntitlementService,
     private readonly limiter: RateLimiter,
     private readonly audit: AuditService,
     private readonly jobs: DiscoveryJobs,
@@ -218,14 +218,10 @@ export class DiscoveryService {
       }
     }
     // Stored-contact limit (PRD §8.3, 10-billing §4): pre-check here, per batch in the runner.
-    const [used, limit] = await Promise.all([
-      access.db.contact.count({ where: { workspaceId: access.workspaceId, deletedAt: null } }),
-      this.limits.limitFor(access.workspaceId, 'contactsStored'),
-    ]);
-    this.limits.assertWithin(
+    await this.entitlements.precheck(
+      access.workspaceId,
       'contactsStored',
-      used,
-      limit,
+      () => access.db.contact.count({ where: { deletedAt: null } }),
       'Delete contacts you no longer need, or upgrade, to discover more.',
     );
     await this.limiter.consume(

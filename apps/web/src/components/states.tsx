@@ -17,14 +17,12 @@ import { cn } from '@lga/ui/lib/utils';
 import {
   AlertTriangle,
   Clock,
-  Gauge,
   Loader2,
   Lock,
   type LucideIcon,
   ShieldAlert,
   WifiOff,
 } from 'lucide-react';
-import Link from 'next/link';
 import { type ComponentProps, type ReactNode, useId, useState, useSyncExternalStore } from 'react';
 
 // ------------------------------------------------------------------ empty
@@ -124,40 +122,6 @@ export function PermissionPanel({ what = 'this' }: { what?: string }) {
       <p className="text-sm text-muted-foreground">
         Ask an Owner or Admin of this workspace to change your role.
       </p>
-    </div>
-  );
-}
-
-export function LimitReachedPanel({
-  label,
-  used,
-  limit,
-  isOwner,
-  upgradeHref,
-}: {
-  label: string;
-  used: number;
-  limit: number;
-  isOwner: boolean;
-  /** The plans on the Billing page: `href('billing#plans')`. */
-  upgradeHref?: string;
-}) {
-  return (
-    <div className="flex flex-col gap-3 rounded-lg border border-warning/40 bg-warning/5 p-5">
-      <div className="flex items-center gap-2 font-medium">
-        <Gauge className="size-4 text-warning" aria-hidden />
-        {label} limit reached ({used} of {limit})
-      </div>
-      <p className="text-sm text-muted-foreground">
-        {isOwner
-          ? 'Upgrade your plan or free up space to continue.'
-          : 'Ask your workspace Owner to upgrade the plan.'}
-      </p>
-      {isOwner && upgradeHref && (
-        <Button asChild variant="outline" className="h-11 self-start sm:h-9">
-          <Link href={upgradeHref}>See plans</Link>
-        </Button>
-      )}
     </div>
   );
 }

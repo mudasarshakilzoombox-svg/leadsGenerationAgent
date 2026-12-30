@@ -126,6 +126,33 @@ export const OverLimitSchema = z.object({
 });
 export type OverLimit = z.infer<typeof OverLimitSchema>;
 
+/** What a QUOTA_EXCEEDED error and a failed limit check carry (PRD §9.1). */
+export const LimitInfoSchema = OverLimitSchema;
+export type LimitInfo = OverLimit;
+
+/** Use of one limit; `limit` null = unlimited. */
+export const UsageMeterSchema = z.object({
+  used: z.number().int(),
+  limit: z.number().int().nullable(),
+});
+export type UsageMeter = z.infer<typeof UsageMeterSchema>;
+
+/** When a limit counts as nearly used up, in percent (PRD §8.3; ADR-0070). */
+export const USAGE_WARN_PERCENT = 80;
+export const CONTACTS_WARN_PERCENT = 90;
+
+export type UsageLevel = 'ok' | 'high' | 'full';
+
+/** `full` at the limit or above, `high` from the warning percentage. */
+export function usageLevel(
+  { used, limit }: UsageMeter,
+  warnPercent: number = USAGE_WARN_PERCENT,
+): UsageLevel {
+  if (limit === null) return 'ok';
+  if (used >= limit) return 'full';
+  return used * 100 >= limit * warnPercent ? 'high' : 'ok';
+}
+
 export const ChangePreviewSchema = z.object({
   /** NOW: paid and applied right away. PERIOD_END: applies when the paid period ends. */
   when: z.enum(['NOW', 'PERIOD_END']),

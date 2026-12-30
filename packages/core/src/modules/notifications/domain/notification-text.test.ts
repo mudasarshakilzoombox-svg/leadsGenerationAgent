@@ -56,10 +56,21 @@ describe('notification text (NOT-01)', () => {
       const text = notificationText(type, refs, empty);
       expect(text.title).not.toMatch(/undefined|null/);
       // These have no subject: they lead to Billing or the workspace.
-      if (!/^(credits|billing)\./.test(type) && type !== 'workspace.standing_changed')
+      if (!/^(credits|billing|usage)\./.test(type) && type !== 'workspace.standing_changed')
         expect(text.path).toBeNull();
     },
   );
+
+  it('usage notices carry the numbers, and tell a trial from a month (ADR-0070)', () => {
+    const at = (
+      type: 'usage.emails_low' | 'usage.contacts_high' | 'usage.emails_reached',
+      period: string,
+    ) => notificationText(type, { used: 2400, limit: 3000, period }, empty);
+    expect(at('usage.emails_low', '2026-12').body).toBe('2,400 of 3,000 emails sent.');
+    expect(at('usage.contacts_high', '2026-12').body).toBe('2,400 of 3,000 contacts stored.');
+    expect(at('usage.emails_reached', '2026-12').body).toContain('resume next month');
+    expect(at('usage.emails_reached', 'total').body).toContain('Choose a plan');
+  });
 
   it('says who, what and why', () => {
     expect(notificationText('reply.needs_response', refs, facts)).toEqual({

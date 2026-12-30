@@ -5,11 +5,11 @@ import type { ApiEnv } from '../../../config/env.js';
 import { PrismaService } from '../../../database/prisma.service.js';
 import { afterDesc, decodeCursor, pageOf } from '../../../platform/pagination/cursor.js';
 import type { WorkspaceAccess } from '../../../tenancy/workspace-access.service.js';
+import { EntitlementService } from '../../billing/index.js';
 import { effectiveDailyLimit, parseRampUp } from '../../mailboxes/index.js';
 import { combinedDailyCapacity, editableIn, sendWindowOf } from '../domain/index.js';
 import { campaignNotFound } from './campaign-guards.js';
 import { LeadRunQueries } from './lead-run.queries.js';
-import { allowedAutonomy } from './campaigns.service.js';
 import { personOf, userNames } from './people.js';
 
 /** Read models for the campaign wizard (CAM-01, ADR-0057). List and detail stay in outreach. */
@@ -19,6 +19,7 @@ export class CampaignQueries {
     @Inject(APP_CONFIG) private readonly env: ApiEnv,
     private readonly prisma: PrismaService,
     private readonly leadRuns: LeadRunQueries,
+    private readonly entitlements: EntitlementService,
   ) {}
 
   async setup(access: WorkspaceAccess, campaignId: string): Promise<CampaignSetup> {
@@ -146,7 +147,7 @@ export class CampaignQueries {
       icp: row.icp,
       offering: row.offering,
       autonomyLevel: row.autonomyLevel,
-      allowedAutonomy: allowedAutonomy(access.workspace.planKey),
+      allowedAutonomy: (await this.entitlements.get(access.workspaceId)).autonomy,
       timezoneMode: row.timezoneMode,
       timezone: row.timezone,
       workspaceTimezone: workspace.defaultTimezone,

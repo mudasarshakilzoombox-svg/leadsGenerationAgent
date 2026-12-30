@@ -107,6 +107,22 @@ describe('launch checks (APR-03, ADR-0058)', () => {
     expect(result.checks.find((c) => c.id === id)).toMatchObject({ status: 'FAIL', fix });
   });
 
+  it('the campaign limit carries its numbers for the panel; no limit always passes (ADR-0070)', () => {
+    const full = statusOf(
+      ready({ activeCampaigns: { used: 5, limit: 5 } }),
+      'ACTIVE_CAMPAIGN_LIMIT',
+    );
+    expect(full!.limit).toEqual({ key: 'activeCampaigns', used: 5, limit: 5 });
+    for (const activeCampaigns of [
+      { used: 4, limit: 5 },
+      { used: 900, limit: null },
+    ]) {
+      const check = statusOf(ready({ activeCampaigns }), 'ACTIVE_CAMPAIGN_LIMIT')!;
+      expect(check.status).toBe('PASS');
+      expect(check.limit).toBeUndefined();
+    }
+  });
+
   it('warns without blocking: DMARC p=none, past due in grace, credits short of every draft', () => {
     const dmarcNone = ready({
       senders: [

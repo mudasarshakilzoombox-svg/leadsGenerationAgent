@@ -25,6 +25,9 @@ export interface TemplateData {
   summaryLines?: string[];
   /** `billing.*_ended`: not the first notice. */
   reminder?: boolean;
+  /** `usage.*`: "2,400 of 3,000 emails sent.", and whether the limit is the trial's. */
+  usageText?: string | null;
+  trial?: boolean;
   /** `billing.payment_failed`: the last day everything works. */
   dateText?: string;
   /** `reply.digest`: how many replies are open, and the first of them (ADR-0067). */
@@ -328,6 +331,46 @@ function content(template: EmailTemplate, d: TemplateData): Content {
           'Once the payment arrives, the campaigns we paused resume by themselves.',
         ],
         action: { label: 'Fix the payment', link: d.link! },
+      };
+    case 'credits.low':
+      return {
+        subject: `Credits are running low in ${d.workspaceName ?? 'your workspace'}`,
+        paragraphs: [
+          hello,
+          `More than 80% of the credits of ${d.workspaceName ?? 'your workspace'} are used. Without credits, email checks, AI drafts and research stop. Replies and unsubscribes keep working.`,
+        ],
+        action: { label: 'See credits', link: d.link! },
+      };
+    case 'usage.emails_low':
+      return {
+        subject: `Emails are running low in ${d.workspaceName ?? 'your workspace'}`,
+        paragraphs: [
+          hello,
+          `${d.usageText ?? 'More than 80% of the emails in your plan are sent.'} When all are sent, campaigns pause${d.trial ? ' until you choose a plan' : ' until next month or an upgrade'}.`,
+        ],
+        action: { label: 'See your plan', link: d.link! },
+      };
+    case 'usage.emails_reached':
+      return {
+        subject: `Campaigns are paused in ${d.workspaceName ?? 'your workspace'}: email limit reached`,
+        paragraphs: [
+          hello,
+          `${d.usageText ?? 'All emails in your plan are sent.'} Campaigns in ${d.workspaceName ?? 'your workspace'} are paused. Replies are still received, and you can still answer them.`,
+          d.trial
+            ? 'Choose a plan and the campaigns resume by themselves.'
+            : 'They resume by themselves next month, or as soon as you upgrade.',
+        ],
+        action: { label: d.trial ? 'Choose a plan' : 'See your plan', link: d.link! },
+      };
+    case 'usage.contacts_high':
+      return {
+        subject: `Contact storage is almost full in ${d.workspaceName ?? 'your workspace'}`,
+        paragraphs: [
+          hello,
+          `${d.usageText ?? 'More than 90% of the contacts your plan can store are used.'} When it is full, searches and imports stop adding contacts. Nothing you have is deleted.`,
+          'Delete contacts you no longer need, or upgrade.',
+        ],
+        action: { label: 'See your plan', link: d.link! },
       };
     case 'admin.workspace_flagged':
       return {

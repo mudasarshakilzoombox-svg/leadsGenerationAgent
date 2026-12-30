@@ -16,6 +16,7 @@ import {
   type ProofPoint,
   UpdateBusinessProfileRequestSchema,
   WebsiteInputSchema,
+  type LimitInfo,
 } from '@lga/contracts';
 import { Badge } from '@lga/ui/components/badge';
 import { Button } from '@lga/ui/components/button';
@@ -50,13 +51,8 @@ import { z } from 'zod';
 import { PageHeader, StatusBadge } from '@/components/data';
 import { applyApiError, Field, FormMessage, SubmitButton } from '@/components/forms';
 import { JobProgress } from '@/components/job-progress';
-import {
-  ConfirmDialog,
-  ErrorPanel,
-  LimitReachedPanel,
-  LockedBanner,
-  PermissionPanel,
-} from '@/components/states';
+import { limitOfError, LimitReachedPanel } from '@/components/limits';
+import { ConfirmDialog, ErrorPanel, LockedBanner, PermissionPanel } from '@/components/states';
 import { api, idempotencyKey } from '@/lib/api/client';
 import { ApiError, errorMessage } from '@/lib/api/errors';
 import { rememberProject } from '@/lib/project-cookie';
@@ -132,7 +128,7 @@ export function CreateProfileForm({
   const { base, membership } = useWorkspace();
   const canEdit = useCan('business.edit');
   const [intentKey, setIntentKey] = useState(idempotencyKey);
-  const [limit, setLimit] = useState<{ used: number; limit: number } | null>(null);
+  const [limit, setLimit] = useState<LimitInfo | null>(null);
   const [manual, setManual] = useState(false);
   const form = useForm<CreateForm>({
     resolver: zodResolver(CreateFormSchema),
@@ -158,26 +154,14 @@ export function CreateProfileForm({
         onCreated(created.profile.id, analyze);
       } catch (error) {
         setIntentKey(idempotencyKey());
-        if (error instanceof ApiError && error.code === 'QUOTA_EXCEEDED') {
-          const l = error.extensions.limit as { used: number; limit: number } | undefined;
-          setLimit(l ?? { used: 0, limit: 0 });
-          return;
-        }
+        const reached = limitOfError(error);
+        if (reached) return setLimit(reached);
         applyApiError(error, form.setError, ['name', 'websiteUrl']);
       }
     });
 
   if (!canEdit) return <PermissionPanel what="adding businesses" />;
-  if (limit)
-    return (
-      <LimitReachedPanel
-        label="Business profile"
-        used={limit.used}
-        limit={limit.limit}
-        isOwner={membership.roleKey === 'OWNER'}
-        upgradeHref={`/${membership.workspace.slug}/billing#plans`}
-      />
-    );
+  if (limit) return <LimitReachedPanel limit={limit} />;
   return (
     <Card>
       <CardContent className="pt-6">
@@ -402,7 +386,7 @@ function ArchiveButton({
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
-  const [limit, setLimit] = useState<{ used: number; limit: number } | null>(null);
+  const [limit, setLimit] = useState<LimitInfo | null>(null);
   const archived = Boolean(profile.archivedAt);
 
   const call = async (action: 'archive' | 'unarchive', rowVersion: number) => {
@@ -425,9 +409,9 @@ function ArchiveButton({
         });
       else toast.success(`${profile.name} restored`);
     } catch (error) {
-      if (error instanceof ApiError && error.code === 'QUOTA_EXCEEDED') {
-        const l = error.extensions.limit as { used: number; limit: number } | undefined;
-        setLimit(l ?? { used: 0, limit: 0 });
+      const reached = limitOfError(error);
+      if (reached) {
+        setLimit(reached);
       } else if (error instanceof ApiError && error.code === 'PRECONDITION_FAILED') {
         toast.error('This business changed since you opened it. Reload and try again.');
       } else toast.error(errorMessage(error));
@@ -464,15 +448,7 @@ function ArchiveButton({
               Archive another business or upgrade to restore this one.
             </DialogDescription>
           </DialogHeader>
-          {limit && (
-            <LimitReachedPanel
-              label="Business profile"
-              used={limit.used}
-              limit={limit.limit}
-              isOwner={membership.roleKey === 'OWNER'}
-              upgradeHref={`/${membership.workspace.slug}/billing#plans`}
-            />
-          )}
+          {limit && <LimitReachedPanel limit={limit} />}
         </DialogContent>
       </Dialog>
     </>

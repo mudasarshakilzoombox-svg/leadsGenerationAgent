@@ -3,10 +3,10 @@
 > Status: Draft for review · Related: [ADR-0018](adr/ADR-0018-credit-ledger.md), [ADR-0019](adr/ADR-0019-hosted-checkout-payment-port.md), PRD §8 and BIL-01 to BIL-06, [INTEGRATIONS.md](../INTEGRATIONS.md) §9
 
 > **As implemented (P5.2, 2026-12-30, [ADR-0069](adr/ADR-0069-payments-subscriptions.md)):** Stripe behind `PaymentsPort` in `integrations`, and `BillingModule` with one entry for every change: `SubscriptionSync`. Where this page differs, the ADR is right:
-> - Nothing is deleted automatically (§4). Extra mailboxes count towards the limit; `EntitlementService` and `QuotaService` (§3) are P5.3.
+> - Nothing is deleted automatically (§4). Extra mailboxes count towards the limit.
 > - `PLAN` grants belong to an invoice **and a month**, so yearly plans get credits every month (§5.4).
 > - Plans change on our Billing page, not in the portal (§6). Disputes are recorded too.
-> - `billing.usage-alerts` (§7) is P5.3.
+> - Limits and warnings (§3, §7) are built in P5.3, [ADR-0070](adr/ADR-0070-plan-limits-usage-alerts.md).
 
 ## 1. Components
 
@@ -15,7 +15,7 @@ flowchart LR
     plans["plans.ts<br/>catalog, versioned"] --> ent["EntitlementService<br/>effective limits"]
     over["workspaces.settings.limitOverrides<br/>Super Admin"] --> ent
     subs["subscriptions"] --> ent
-    ent --> quota["QuotaService<br/>check limit at enforcement points"]
+    ent --> quota["room and assertRoom<br/>count under a lock at enforcement points"]
     credit["CreditService<br/>reserve, settle, release, grant"] --> ledger[("credit_grants<br/>usage_records")]
     pay["PaymentProvider port"] --> stripe["StripeAdapter"]
     pay --> mor["PaddleAdapter or LemonSqueezyAdapter"]
@@ -59,13 +59,15 @@ export const CREDIT_COSTS_MILLI = { VERIFICATION: 1000, AI_DRAFT: 1000, AI_REPLY
 
 `EntitlementService.get(workspaceId)` returns effective limits = plan + paid add-ons (`subscriptions.extra_seats`, `extra_mailboxes`) + Super Admin overrides. It's cached in Valkey `ws:{id}:entitlements` (TTL 5 min, invalidated on subscription or override change).
 
+> **As implemented (P5.3, 2026-12-30, [ADR-0070](adr/ADR-0070-plan-limits-usage-alerts.md)):** the cache is for screens and warnings only. Every check that allows or refuses reads the database and counts under a per-workspace lock (`room`, `assertRoom`); there is no separate `QuotaService`.
+
 | Limit | Enforcement point | Check |
 |-------|------------------|-------|
 | Seats | Invite create, invite accept | `members + pending invites < seats` |
 | Business profiles | Create profile, unarchive | count non-archived |
 | Mailboxes | Connect mailbox | count non-disconnected |
-| Contacts stored | Discovery, import, manual add (pre-check + per-batch check) | count non-deleted contacts. 90% warning |
-| Active campaigns | Launch, resume, approve | count `ACTIVE`+`SCHEDULED` |
+| Contacts stored | Discovery, import, manual add, restore (pre-check + per-batch check under the lock) | count non-deleted contacts. 90% warning |
+| Active campaigns | Launch, resume, approve | count `ACTIVE`, `SCHEDULED` and `PAUSED` by the system with automatic resume (`CAMPAIGN_SLOT_WHERE`) |
 | Emails per month / trial totals | `SendPolicy` SP-11/SP-12 via `usage_records EMAIL_SENT` reservation | sum in current period |
 | Autonomy level | Campaign settings update | allowed set |
 | Credits | `CreditService.reserve` before every credit action | balance |
@@ -169,7 +171,7 @@ interface PaymentProvider {
 |-----|----------|----------|
 | `billing.trial-expiry` | hourly | Trials past `trial_ends_at` become `READ_ONLY` + notify. Day 14/25 deletion warnings |
 | `billing.period-rollover` | hourly sweep (webhooks are primary) | Safety net: active subscriptions whose current period has no `PLAN` grant → fetch the invoice and grant |
-| `billing.usage-alerts` | hourly | 80% credits, 80% emails, 90% contacts → notify Owner once per period per threshold |
+| `billing.usage-alerts` | hourly | 80% credits, 80% emails, 90% contacts → notify Owner once per period and limit. All emails used: told at once when a campaign is paused, this job is the safety net (ADR-0070) |
 | `billing.reconcile` | nightly | Compare every `subscriptions` row with `fetchSubscription`. Fix drift, alert on mismatch |
 
 ## 8. Security (see SECURITY.md §7.7 and threat model TM-09)

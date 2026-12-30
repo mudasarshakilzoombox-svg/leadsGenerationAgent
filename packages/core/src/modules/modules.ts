@@ -77,13 +77,11 @@ import { WorkspaceBillingWriter } from './workspaces/application/workspace-billi
 import { AgentRunRecorder } from '../platform/ai/agent-runs.js';
 import { Fairness } from '../platform/jobs/fairness.js';
 import {
-  CreditNoticesReconciler,
   CreditReservationsStaleReconciler,
   CreditTrialGrantMissingReconciler,
 } from './billing/application/credit-reconcilers.js';
 import { CreditQueries } from './billing/application/credit.queries.js';
 import { CreditsService } from './billing/application/credits.service.js';
-import { PlanLimitPolicy } from './billing/plan-limits.js';
 import { BusinessProfileQueries } from './business-profile/application/business-profile.queries.js';
 import { BusinessProfilesService } from './business-profile/application/business-profiles.service.js';
 import { OfferingsService } from './business-profile/application/offerings.service.js';
@@ -140,6 +138,8 @@ import {
   BillingUpkeep,
   BillingWebhooks,
   EmailAllowance,
+  EntitlementService,
+  UsageAlerts,
   FakeStripeDelivery,
   Payments,
   PAYMENTS_CONFIG,
@@ -515,7 +515,6 @@ export class MaintenanceModule {
       ProviderCallsPurgeReconciler,
       CreditReservationsStaleReconciler,
       CreditTrialGrantMissingReconciler,
-      CreditNoticesReconciler,
       // Payments (BIL-01, ADR-0069).
       WebhookEventsPendingReconciler,
       WebhookEventsPurgeReconciler,
@@ -586,7 +585,8 @@ export class BusinessProfileModule {
   static forRoot(): DynamicModule {
     const providers = [
       CreditsService,
-      PlanLimitPolicy,
+      EntitlementService,
+      EmailAllowance,
       AgentRunRecorder,
       AnalysisJobs,
       BusinessProfileQueries,
@@ -684,7 +684,6 @@ export class CampaignsWorkerModule {
 export class SendingModule {
   static forRoot(): DynamicModule {
     const providers = [
-      EmailAllowance,
       MailboxSender,
       MimeBuilder,
       CampaignSendSource,
@@ -819,6 +818,7 @@ export class BillingModule {
       Payments,
       PlanCredits,
       BillingNotices,
+      UsageAlerts,
       BillingJobs,
       SubscriptionSync,
       BillingQueries,

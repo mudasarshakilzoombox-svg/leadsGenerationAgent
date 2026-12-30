@@ -14,12 +14,14 @@ import {
   type MailboxStatusReason,
   NotifyEmailArgsSchema,
   REPLY_CATEGORY_LABELS,
+  NotificationRefsSchema,
 } from '@lga/contracts';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { APP_CONFIG } from '../../config/config.module.js';
 import type { BaseServerEnv } from '../../config/env.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { AUTH_TOKEN_TTL, generateToken, hashToken, maskEmail } from '../identity/domain/index.js';
+import { usageLine } from './domain/index.js';
 import { SYSTEM_MAILER, type SystemMailer } from './system-mailer.js';
 import { renderEmail, type TemplateData } from './templates.js';
 
@@ -84,27 +86,29 @@ export class NotificationDeliveryService {
             ? await this.deliverMailboxAttention(envelope.entity.id, mailboxId)
             : template === 'reply.needs_response'
               ? await this.deliverReplyNotice(envelope.entity.id, taskId)
-              : template.startsWith('billing.')
-                ? await this.deliverBillingNotice(
-                    template,
-                    envelope.entity.id,
-                    envelope.workspaceId,
-                  )
-                : template === 'workspace.standing_changed' ||
-                    template === 'admin.workspace_flagged'
-                  ? await this.deliverStandingNotice(
+              : template.startsWith('usage.') || template === 'credits.low'
+                ? await this.deliverUsageNotice(template, envelope.entity.id, envelope.workspaceId)
+                : template.startsWith('billing.')
+                  ? await this.deliverBillingNotice(
                       template,
                       envelope.entity.id,
                       envelope.workspaceId,
                     )
-                  : template.startsWith('campaign.')
-                    ? await this.deliverCampaignNotice(
+                  : template === 'workspace.standing_changed' ||
+                      template === 'admin.workspace_flagged'
+                    ? await this.deliverStandingNotice(
                         template,
                         envelope.entity.id,
-                        campaignId,
-                        leadRunId,
+                        envelope.workspaceId,
                       )
-                    : await this.deliverToUser(template, envelope.entity.id);
+                    : template.startsWith('campaign.')
+                      ? await this.deliverCampaignNotice(
+                          template,
+                          envelope.entity.id,
+                          campaignId,
+                          leadRunId,
+                        )
+                      : await this.deliverToUser(template, envelope.entity.id);
     this.logger.info(
       { template, entityType: envelope.entity.type, entityId: envelope.entity.id, outcome },
       'System email processed',
@@ -182,6 +186,10 @@ export class NotificationDeliveryService {
       case 'billing.plan_ended':
       case 'billing.payment_failed':
       case 'billing.sending_paused':
+      case 'credits.low':
+      case 'usage.emails_low':
+      case 'usage.emails_reached':
+      case 'usage.contacts_high':
       case 'admin.workspace_flagged':
       case 'auth.email_change_verify':
       case 'auth.email_changed':
@@ -586,6 +594,47 @@ export class NotificationDeliveryService {
             }).format(graceEndsAt),
           }
         : {}),
+      link: this.link(`/${ws.slug}/billing`),
+    });
+    return 'sent';
+  }
+
+  /**
+   * Warnings about plan limits, to the Owner (BIL-03 AC4, ADR-0070). The numbers are the ones of
+   * the notification. A workspace that became read-only or was closed meanwhile gets nothing.
+   */
+  private async deliverUsageNotice(
+    template: EmailTemplate,
+    userId: string,
+    workspaceId: string | null,
+  ): Promise<DeliveryOutcome> {
+    if (!workspaceId) return 'skipped';
+    const [membership, notice] = await Promise.all([
+      this.prisma.workspaceMember.findFirst({
+        where: { workspaceId, userId, roleKey: 'OWNER', user: { deletedAt: null } },
+        select: {
+          user: { select: { email: true, name: true } },
+          workspace: { select: { name: true, slug: true, status: true, deletedAt: true } },
+        },
+      }),
+      this.prisma.notification.findFirst({
+        where: { workspaceId, userId, type: template },
+        orderBy: { createdAt: 'desc' },
+        select: { refs: true },
+      }),
+    ]);
+    if (!membership || membership.workspace.deletedAt) return 'skipped';
+    const { user, workspace: ws } = membership;
+    if (['READ_ONLY', 'PENDING_DELETION', 'CLOSED'].includes(ws.status)) return 'skipped';
+    const refs = NotificationRefsSchema.safeParse(notice?.refs).data ?? {};
+    await this.send(template, user.email, {
+      name: user.name,
+      workspaceName: ws.name,
+      trial: refs.period === 'total',
+      usageText:
+        template === 'usage.contacts_high'
+          ? usageLine(refs, 'contacts', 'stored')
+          : usageLine(refs, 'emails', 'sent'),
       link: this.link(`/${ws.slug}/billing`),
     });
     return 'sent';

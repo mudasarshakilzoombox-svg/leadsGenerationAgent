@@ -1,6 +1,7 @@
 // Copywriter drafts, lint, review queue and launch approval (P3.3: PRD CAM-04, CAM-05, APR-01 to
 // APR-04; ADR-0017, ADR-0058).
 import { z } from 'zod';
+import { LimitInfoSchema } from './billing.js';
 import { CampaignSetupSchema, STEP_INTENTS } from './campaigns.js';
 import { CAMPAIGN_STATUSES, Page } from './dashboard.js';
 import { TIERS } from './scoring.js';
@@ -277,6 +278,8 @@ export const LaunchCheckSchema = z.object({
   blocking: z.boolean(),
   detail: z.string().nullable(),
   fix: z.enum(LAUNCH_FIX_TARGETS).nullable(),
+  /** A plan limit that failed the check: the screen shows how to get more (ADR-0070). */
+  limit: LimitInfoSchema.optional(),
 });
 export type LaunchCheck = z.infer<typeof LaunchCheckSchema>;
 

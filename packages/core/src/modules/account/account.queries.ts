@@ -6,20 +6,28 @@ import type { BaseServerEnv } from '../../config/env.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { CREDIT_PACKS, isPlanKey, PLAN_KEYS, PLANS } from '../../platform/billing/plans.js';
 import type { WorkspaceAccess } from '../../tenancy/workspace-access.service.js';
-import { CreditsService } from '../billing/index.js';
+import {
+  CreditsService,
+  EmailAllowance,
+  EntitlementService,
+  PLAN_USAGE,
+  type PlanUsage,
+} from '../billing/index.js';
+import { emailMeter } from '../billing/domain/index.js';
 import {
   connectionSelect,
   effectiveDefaultId,
   providerCatalog,
   toProviderConnection,
 } from '../integrations/index.js';
-import { SeatPolicy } from '../workspaces/index.js';
 
 @Injectable()
 export class AccountQueries {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly seats: SeatPolicy,
+    private readonly entitlements: EntitlementService,
+    private readonly allowance: EmailAllowance,
+    @Inject(PLAN_USAGE) private readonly planUsage: PlanUsage,
     private readonly credits: CreditsService,
     @Inject(APP_CONFIG) private readonly env: BaseServerEnv,
   ) {}
@@ -93,23 +101,12 @@ export class AccountQueries {
       },
     });
     const plan = isPlanKey(workspace.planKey) ? PLANS[workspace.planKey] : PLANS.trial;
-    const period = new Date().toISOString().slice(0, 7);
-    const [seatLimit, members, pendingInvites, contacts, emails, credits] = await Promise.all([
-      this.seats.limitFor(access.workspaceId),
-      access.db.workspaceMember.count(),
-      access.db.invitation.count({
-        where: { acceptedAt: null, revokedAt: null, expiresAt: { gt: new Date() } },
-      }),
-      access.db.contact.count({ where: { deletedAt: null } }),
-      access.db.usageLedger.aggregate({
-        // The trial's limit covers the whole trial, a plan's the calendar month.
-        where: {
-          metric: 'EMAIL_SENT',
-          status: 'SETTLED',
-          ...(plan.limits.emailsPerMonth === null ? {} : { period }),
-        },
-        _sum: { quantity: true },
-      }),
+    const now = new Date();
+    // Not cached: this page is opened right after buying more (ADR-0070).
+    const [limits, used, emails, credits] = await Promise.all([
+      this.entitlements.fresh(access.workspaceId),
+      this.planUsage.count(access.workspaceId),
+      this.allowance.usage(access.db, access.workspaceId, now),
       this.credits.balance(access.workspaceId),
     ]);
     return {
@@ -128,13 +125,16 @@ export class AccountQueries {
           }
         : null,
       usage: {
-        seats: { used: members + pendingInvites, limit: seatLimit },
-        contacts: { used: contacts, limit: plan.limits.contactsStored },
-        emails: {
-          used: Number(emails._sum.quantity ?? 0n),
-          limit: plan.limits.emailsPerMonth ?? plan.limits.emailsTotal,
-          period,
-        },
+        seats: { used: used.seats, limit: limits.seats },
+        mailboxes: { used: used.mailboxes, limit: limits.mailboxes },
+        businessProfiles: { used: used.businessProfiles, limit: limits.businessProfiles },
+        contacts: { used: used.contactsStored, limit: limits.contactsStored },
+        activeCampaigns: { used: used.activeCampaigns, limit: limits.activeCampaigns },
+        emails: emailMeter(
+          { perMonth: limits.emailsPerMonth, total: limits.emailsTotal },
+          emails,
+          now,
+        ),
         credits: {
           remaining: Number(credits.availableMillicredits) / 1000,
           monthlyIncluded: plan.limits.monthlyCredits || plan.limits.trialCredits,

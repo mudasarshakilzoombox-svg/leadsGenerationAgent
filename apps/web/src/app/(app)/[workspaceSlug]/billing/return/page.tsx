@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { PermissionPanel } from '@/components/states';
 import { CheckoutReturn } from '@/features/billing/checkout-return';
+import { ApiError } from '@/lib/api/errors';
 import { serverApi, wsPath } from '@/lib/api/server';
 import { loadWorkspace } from '@/lib/auth/session';
 
@@ -25,6 +26,9 @@ export default async function BillingReturnPage({
   const initial = await serverApi(
     wsPath(membership.workspace.id, `billing/checkouts/${checkout}`),
     CheckoutStateSchema,
-  );
+  ).catch((error: unknown) => {
+    if (error instanceof ApiError && error.status === 404) notFound();
+    throw error;
+  });
   return <CheckoutReturn initial={initial} />;
 }

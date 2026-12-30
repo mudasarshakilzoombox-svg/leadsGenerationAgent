@@ -12,6 +12,7 @@ import {
   type SessionSummary,
   SessionSummarySchema,
   type WorkspaceDetail,
+  type LimitInfo,
 } from '@lga/contracts';
 import { Button } from '@lga/ui/components/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@lga/ui/components/card';
@@ -69,13 +70,8 @@ import { applyApiError, Field, SubmitButton } from '@/components/forms';
 import { ReauthDialog } from '@/components/reauth-dialog';
 import { ProfileTab } from './profile';
 import { WorkspaceSettings } from './workspace-settings';
-import {
-  ConfirmDialog,
-  ErrorPanel,
-  LimitReachedPanel,
-  PermissionPanel,
-  TableSkeleton,
-} from '@/components/states';
+import { limitOfError, LimitReachedPanel } from '@/components/limits';
+import { ConfirmDialog, ErrorPanel, PermissionPanel, TableSkeleton } from '@/components/states';
 import { api, idempotencyKey } from '@/lib/api/client';
 import { ApiError, errorMessage } from '@/lib/api/errors';
 import { formatDate, formatRelative, humanize, initials } from '@/lib/format';
@@ -118,7 +114,7 @@ function InviteDialog({
   const queryClient = useQueryClient();
   // One key per user intent (03-api §6): reused if the same submission is retried.
   const [intentKey, setIntentKey] = useState(idempotencyKey);
-  const [limit, setLimit] = useState<{ used: number; limit: number } | null>(null);
+  const [limit, setLimit] = useState<LimitInfo | null>(null);
   const form = useForm<{ email: string; roleKey: AssignableRole }>({
     resolver: zodResolver(CreateInvitationRequestSchema),
     mode: 'onBlur',
@@ -141,11 +137,8 @@ function InviteDialog({
       });
     } catch (error) {
       setIntentKey(idempotencyKey());
-      if (error instanceof ApiError && error.code === 'QUOTA_EXCEEDED') {
-        const l = error.extensions.limit as { used: number; limit: number } | undefined;
-        setLimit(l ?? { used: 0, limit: 0 });
-        return;
-      }
+      const reached = limitOfError(error);
+      if (reached) return setLimit(reached);
       applyApiError(error, form.setError, ['email', 'roleKey']);
     }
   });
@@ -159,13 +152,7 @@ function InviteDialog({
           </DialogDescription>
         </DialogHeader>
         {limit ? (
-          <LimitReachedPanel
-            label="Seat"
-            used={limit.used}
-            limit={limit.limit}
-            isOwner={membership.roleKey === 'OWNER'}
-            upgradeHref={`/${membership.workspace.slug}/billing#plans`}
-          />
+          <LimitReachedPanel limit={limit} onManagePage />
         ) : (
           <form method="post" onSubmit={submit} noValidate className="space-y-4">
             <Field label="Email" error={form.formState.errors.email?.message}>

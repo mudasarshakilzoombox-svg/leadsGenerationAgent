@@ -7,6 +7,7 @@ import {
   type BusinessProfileListItem,
   BusinessProfileListSchema,
   BusinessProfileDetailSchema,
+  type LimitInfo,
 } from '@lga/contracts';
 import { Button } from '@lga/ui/components/button';
 import { Card, CardContent } from '@lga/ui/components/card';
@@ -25,15 +26,10 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { FilterPills, Meter, PageHeader, StatusBadge } from '@/components/data';
-import {
-  ConfirmDialog,
-  EmptyState,
-  ErrorPanel,
-  LimitReachedPanel,
-  TableSkeleton,
-} from '@/components/states';
+import { limitOfError, LimitReachedPanel } from '@/components/limits';
+import { ConfirmDialog, EmptyState, ErrorPanel, TableSkeleton } from '@/components/states';
 import { api } from '@/lib/api/client';
-import { ApiError, errorMessage } from '@/lib/api/errors';
+import { errorMessage } from '@/lib/api/errors';
 import { formatRelative } from '@/lib/format';
 import { Can, useCan, useWorkspace } from '@/lib/workspace-context';
 
@@ -46,7 +42,8 @@ export function BusinessProfilesListView({ initial }: { initial: BusinessProfile
   const queryClient = useQueryClient();
   const [view, setView] = useState<View>('active');
   const [confirm, setConfirm] = useState<BusinessProfileListItem | null>(null);
-  const [limit, setLimit] = useState<{ used: number; limit: number } | null>(null);
+  /** A restore the server refused: no free slot. */
+  const [refused, setRefused] = useState<LimitInfo | null>(null);
   const [pending, setPending] = useState<string | null>(null);
   const key = ['ws', membership.workspace.id, 'business-profiles', view];
   const query = useQuery({
@@ -57,7 +54,10 @@ export function BusinessProfilesListView({ initial }: { initial: BusinessProfile
     staleTime: 10_000,
   });
   const usage = query.data?.usage ?? initial.usage;
-  const full = usage.used >= usage.limit;
+  const full: LimitInfo | null =
+    usage.limit !== null && usage.used >= usage.limit
+      ? { key: 'businessProfiles', used: usage.used, limit: usage.limit }
+      : null;
 
   const refresh = async () => {
     await queryClient.invalidateQueries({
@@ -90,9 +90,9 @@ export function BusinessProfilesListView({ initial }: { initial: BusinessProfile
         });
       else toast.success(`${item.name} restored`);
     } catch (error) {
-      if (error instanceof ApiError && error.code === 'QUOTA_EXCEEDED') {
-        setLimit((error.extensions.limit as { used: number; limit: number } | undefined) ?? usage);
-      } else toast.error(errorMessage(error));
+      const limit = limitOfError(error);
+      if (limit) setRefused(limit);
+      else toast.error(errorMessage(error));
     } finally {
       setPending(null);
     }
@@ -148,15 +148,7 @@ export function BusinessProfilesListView({ initial }: { initial: BusinessProfile
           <Meter label="Businesses on your plan" used={usage.used} limit={usage.limit} />
         </CardContent>
       </Card>
-      {full && canEdit && view === 'active' && (
-        <LimitReachedPanel
-          label="Business profile"
-          used={usage.used}
-          limit={usage.limit}
-          isOwner={membership.roleKey === 'OWNER'}
-          upgradeHref={`/${membership.workspace.slug}/billing#plans`}
-        />
-      )}
+      {full && canEdit && view === 'active' && <LimitReachedPanel limit={full} onManagePage />}
       <FilterPills<View>
         label="Show"
         options={[
@@ -279,14 +271,14 @@ export function BusinessProfilesListView({ initial }: { initial: BusinessProfile
         onConfirm={() => confirm && void act(confirm, 'archive')}
         pending={pending !== null}
       />
-      {limit && (
+      {refused && (
         <ConfirmDialog
           open
-          onOpenChange={() => setLimit(null)}
+          onOpenChange={() => setRefused(null)}
           title="No free business slot"
-          consequence={`Your plan includes ${limit.limit} businesses and all are in use. Archive another business or upgrade to restore this one.`}
+          consequence={`Your plan includes ${refused.limit} businesses and all are in use. Archive another business or upgrade to restore this one.`}
           confirmLabel="OK"
-          onConfirm={() => setLimit(null)}
+          onConfirm={() => setRefused(null)}
           destructive={false}
         />
       )}

@@ -24,7 +24,6 @@ import {
   NO_COUNTS,
   NO_PEOPLE,
 } from '../analytics/index.js';
-import { PlanLimitPolicy } from '../billing/index.js';
 import { AnalyticsCache } from './analytics-cache.js';
 import { figures, toEventCounts, toKpis, toSeries } from './figures.js';
 import { creditsByAction, sumDays } from './insights.queries.js';
@@ -53,7 +52,6 @@ export class ReportQueries {
     private readonly stats: EventStats,
     private readonly cache: AnalyticsCache,
     private readonly account: AccountQueries,
-    private readonly limits: PlanLimitPolicy,
   ) {}
 
   /** ANA-02: one campaign overall, per day, per step and per mailbox. */
@@ -255,11 +253,9 @@ export class ReportQueries {
     return this.cache.remember(access.workspaceId, 'usage', { range }, async () => {
       const w = await this.stats.window(access.workspaceId);
       const { current } = dayRanges(RANGE_DAYS[range], w.timezone, new Date());
-      const [rows, billing, mailboxes, mailboxLimit] = await Promise.all([
+      const [rows, billing] = await Promise.all([
         this.stats.credits(w, current),
         this.account.billing(access),
-        access.db.inboxConnection.count({ where: { deletedAt: null } }),
-        this.limits.limitFor(access.workspaceId, 'mailboxes'),
       ]);
       const credits = (list: typeof rows) => list.reduce((s, r) => s + r.millicredits, 0) / 1000;
       return {
@@ -278,7 +274,7 @@ export class ReportQueries {
         },
         limits: {
           emails: billing.usage.emails,
-          mailboxes: { used: mailboxes, limit: mailboxLimit },
+          mailboxes: billing.usage.mailboxes,
           seats: billing.usage.seats,
         },
       };

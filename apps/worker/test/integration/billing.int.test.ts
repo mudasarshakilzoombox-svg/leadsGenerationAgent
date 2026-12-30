@@ -13,7 +13,7 @@ import {
   type FakeStripe,
   FakeStripeDelivery,
   loadWorkerEnv,
-  PlanLimitPolicy,
+  EntitlementService,
   PrismaService,
   signStripePayload,
   syncCatalogs,
@@ -462,7 +462,7 @@ describe('billing', () => {
     let a = await owner();
     await subscribe(a, { ...starter, extraMailboxes: 2 });
     a = await again(a);
-    const base = await new PlanLimitPolicy(prisma).limitFor(a.workspaceId, 'mailboxes');
+    const base = (await mod.get(EntitlementService).fresh(a.workspaceId)).mailboxes!;
     for (let i = 0; i < base; i++) {
       await prisma.inboxConnection.create({
         data: {

@@ -15,7 +15,7 @@ import {
   type ImportFinishedEvent,
 } from '../../../platform/events/domain-events.js';
 import { createTenantClient, type TenantClient } from '../../../tenancy/tenant-client.js';
-import { PlanLimitPolicy } from '../../billing/index.js';
+import { EntitlementService } from '../../billing/index.js';
 import { normalizeDomain, SuppressionChecker } from '../../compliance/index.js';
 import {
   type CsvEncoding,
@@ -75,7 +75,7 @@ export class ImportRunner {
     private readonly prisma: PrismaService,
     @Inject(FILE_STORAGE) private readonly files: FileStorage,
     private readonly suppressions: SuppressionChecker,
-    private readonly limits: PlanLimitPolicy,
+    private readonly entitlements: EntitlementService,
     private readonly events: EventEmitter2,
     @InjectPinoLogger(ImportRunner.name) private readonly logger: PinoLogger,
   ) {}
@@ -107,8 +107,7 @@ export class ImportRunner {
       lead: row.icpId ? { icpId: row.icpId, personas, importBatchId: row.id } : null,
       fillBlanks: true,
     };
-    const limit = await this.limits.limitFor(ref.workspaceId, 'contactsStored');
-    const ctx = { db, ref, columns, mapping, target, limit, reportKey: this.reportKey(ref) };
+    const ctx = { db, ref, columns, mapping, target, reportKey: this.reportKey(ref) };
 
     let processed = row.rowsProcessed;
     let seen = 0;
@@ -269,7 +268,6 @@ export class ImportRunner {
       columns: string[];
       mapping: Record<string, string | null>;
       target: AdmissionTarget;
-      limit: number;
       reportKey: string;
     },
     start: number,
@@ -343,12 +341,13 @@ export class ImportRunner {
       return true;
     });
 
-    const used = await db.contact.count({
-      where: { workspaceId: ref.workspaceId, deletedAt: null },
-    });
     let limitHit = false;
     await db.$transaction(async (raw) => {
       const tx = raw as unknown as TenantClient;
+      // Counted under the limit's lock, so parallel imports, runs and adds never pass it together.
+      const room = await this.entitlements.room(tx, ref.workspaceId, 'contactsStored', () =>
+        tx.contact.count({ where: { deletedAt: null } }),
+      );
       const outcomes = await admitBatch(
         tx,
         target,
@@ -366,7 +365,7 @@ export class ImportRunner {
           },
           company: row.companyDomain ? { domain: row.companyDomain, name: row.companyName } : null,
         })),
-        Math.max(0, ctx.limit - used),
+        room.left,
       );
       outcomes.forEach((outcome, i) => {
         if (outcome === 'new') counts.imported++;
