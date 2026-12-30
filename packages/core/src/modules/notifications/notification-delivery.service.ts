@@ -84,20 +84,27 @@ export class NotificationDeliveryService {
             ? await this.deliverMailboxAttention(envelope.entity.id, mailboxId)
             : template === 'reply.needs_response'
               ? await this.deliverReplyNotice(envelope.entity.id, taskId)
-              : template === 'workspace.standing_changed' || template === 'admin.workspace_flagged'
-                ? await this.deliverStandingNotice(
+              : template.startsWith('billing.')
+                ? await this.deliverBillingNotice(
                     template,
                     envelope.entity.id,
                     envelope.workspaceId,
                   )
-                : template.startsWith('campaign.')
-                  ? await this.deliverCampaignNotice(
+                : template === 'workspace.standing_changed' ||
+                    template === 'admin.workspace_flagged'
+                  ? await this.deliverStandingNotice(
                       template,
                       envelope.entity.id,
-                      campaignId,
-                      leadRunId,
+                      envelope.workspaceId,
                     )
-                  : await this.deliverToUser(template, envelope.entity.id);
+                  : template.startsWith('campaign.')
+                    ? await this.deliverCampaignNotice(
+                        template,
+                        envelope.entity.id,
+                        campaignId,
+                        leadRunId,
+                      )
+                    : await this.deliverToUser(template, envelope.entity.id);
     this.logger.info(
       { template, entityType: envelope.entity.type, entityId: envelope.entity.id, outcome },
       'System email processed',
@@ -171,6 +178,10 @@ export class NotificationDeliveryService {
       case 'reply.needs_response':
       case 'reply.digest':
       case 'workspace.standing_changed':
+      case 'billing.trial_ended':
+      case 'billing.plan_ended':
+      case 'billing.payment_failed':
+      case 'billing.sending_paused':
       case 'admin.workspace_flagged':
       case 'auth.email_change_verify':
       case 'auth.email_changed':
@@ -518,6 +529,65 @@ export class NotificationDeliveryService {
       data.link = this.link(`/${workspace.slug}/campaigns`);
     }
     await this.send(template, user.email, data);
+    return 'sent';
+  }
+
+  /**
+   * Plan and payment notices to the Owner (BIL-01, BIL-05, BIL-06, ADR-0069). The state is read
+   * again at send time: a workspace that has paid meanwhile gets nothing.
+   */
+  private async deliverBillingNotice(
+    template: EmailTemplate,
+    userId: string,
+    workspaceId: string | null,
+  ): Promise<DeliveryOutcome> {
+    if (!workspaceId) return 'skipped';
+    const membership = await this.prisma.workspaceMember.findFirst({
+      where: { workspaceId, userId, roleKey: 'OWNER', user: { deletedAt: null } },
+      select: {
+        user: { select: { email: true, name: true } },
+        workspace: {
+          select: {
+            name: true,
+            slug: true,
+            status: true,
+            deletedAt: true,
+            defaultTimezone: true,
+            readOnlySince: true,
+            readOnlyReason: true,
+            subscription: { select: { gracePeriodEndsAt: true } },
+          },
+        },
+      },
+    });
+    if (!membership || membership.workspace.deletedAt) return 'skipped';
+    const { user, workspace: ws } = membership;
+    const graceEndsAt = ws.subscription?.gracePeriodEndsAt ?? null;
+    const now = new Date();
+    const still =
+      template === 'billing.trial_ended'
+        ? ws.status === 'READ_ONLY' && ws.readOnlyReason === 'TRIAL_ENDED'
+        : template === 'billing.plan_ended'
+          ? ws.status === 'READ_ONLY' && ws.readOnlyReason === 'CANCELED'
+          : ws.status === 'PAST_DUE' &&
+            graceEndsAt !== null &&
+            graceEndsAt > now === (template === 'billing.payment_failed');
+    if (!still) return 'skipped';
+    await this.send(template, user.email, {
+      name: user.name,
+      workspaceName: ws.name,
+      reminder:
+        ws.readOnlySince !== null && now.getTime() - ws.readOnlySince.getTime() > 7 * 86_400_000,
+      ...(graceEndsAt
+        ? {
+            dateText: new Intl.DateTimeFormat('en-GB', {
+              dateStyle: 'long',
+              timeZone: ws.defaultTimezone,
+            }).format(graceEndsAt),
+          }
+        : {}),
+      link: this.link(`/${ws.slug}/billing`),
+    });
     return 'sent';
   }
 

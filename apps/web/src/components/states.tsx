@@ -24,6 +24,7 @@ import {
   ShieldAlert,
   WifiOff,
 } from 'lucide-react';
+import Link from 'next/link';
 import { type ComponentProps, type ReactNode, useId, useState, useSyncExternalStore } from 'react';
 
 // ------------------------------------------------------------------ empty
@@ -132,11 +133,14 @@ export function LimitReachedPanel({
   used,
   limit,
   isOwner,
+  upgradeHref,
 }: {
   label: string;
   used: number;
   limit: number;
   isOwner: boolean;
+  /** The plans on the Billing page: `href('billing#plans')`. */
+  upgradeHref?: string;
 }) {
   return (
     <div className="flex flex-col gap-3 rounded-lg border border-warning/40 bg-warning/5 p-5">
@@ -149,7 +153,11 @@ export function LimitReachedPanel({
           ? 'Upgrade your plan or free up space to continue.'
           : 'Ask your workspace Owner to upgrade the plan.'}
       </p>
-      {isOwner && <ComingSoon phase={5} label="Upgrade plan" />}
+      {isOwner && upgradeHref && (
+        <Button asChild variant="outline" className="h-11 self-start sm:h-9">
+          <Link href={upgradeHref}>See plans</Link>
+        </Button>
+      )}
     </div>
   );
 }

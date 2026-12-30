@@ -24,6 +24,8 @@ export const MODEL_OWNERS = {
   WorkspaceMember: ['workspaces', 'notifications'],
   Invitation: ['workspaces'],
   Subscription: ['billing'],
+  BillingCheckout: ['billing'],
+  BillingArchive: ['billing'],
   Entitlement: ['billing'],
   CreditGrant: ['billing'],
   UsageLedger: ['billing'],

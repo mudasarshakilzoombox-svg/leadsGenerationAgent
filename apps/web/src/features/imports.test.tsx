@@ -307,6 +307,7 @@ describe('ImportRunView (DISC-04 AC3/AC4)', () => {
           credits: { remaining: 150, monthlyIncluded: 0 },
         },
         catalog: [],
+        packs: [],
       }),
     );
     wrap(<ImportRunView initial={batch({ status: 'COMPLETED', errorCode: 'CONTACT_LIMIT' })} />);

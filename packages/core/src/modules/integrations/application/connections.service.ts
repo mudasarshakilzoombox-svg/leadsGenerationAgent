@@ -21,6 +21,7 @@ import type { CredentialCheck } from '../infrastructure/adapter.js';
 import { ProviderError } from '../infrastructure/provider-error.js';
 import {
   isProviderAvailable,
+  type ByokProviderDefinition,
   type ProviderDefinition,
   byokProviderDefinition,
 } from '../infrastructure/provider-registry.js';
@@ -367,7 +368,7 @@ export class ConnectionsService {
     return row;
   }
 
-  private available(provider: string): ProviderDefinition {
+  private available(provider: string): ByokProviderDefinition {
     const def = byokProviderDefinition(provider);
     if (!def || !isProviderAvailable(def, this.env.INTEGRATIONS_MODE)) {
       throw new DomainError('UNPROCESSABLE', 'This provider cannot be connected yet.', {
@@ -377,7 +378,7 @@ export class ConnectionsService {
     return def;
   }
 
-  private definitionOf(provider: string): ProviderDefinition {
+  private definitionOf(provider: string): ByokProviderDefinition {
     const def = byokProviderDefinition(provider);
     // Connections for providers without an adapter (e.g. mailboxes) are not managed here.
     if (!def) throw notFound();

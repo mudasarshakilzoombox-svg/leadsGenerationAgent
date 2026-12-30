@@ -63,7 +63,7 @@ const JobEnvelope = z.object({
 | `inbox.sync` | `sync_{mailboxId}_{minuteBucket}` (as built, ADR-0063; the job also takes the Valkey lock `lock:sync:{mailboxId}`, 5 min, so two runs never read one mailbox at once) |
 | `reply.classify` | `cls_{messageId}` |
 | `webhook.process` | `wh_{webhookEventId}` |
-| `billing.period-rollover` | `rollover_{subscriptionId}_{periodStart}` |
+| `billing.*` | none: one pass over all workspaces, safe to repeat (ADR-0069) |
 
 BullMQ ignores an `add` with an existing `jobId` while the job is retained, and DB constraints catch the rest.
 
@@ -175,7 +175,7 @@ BullMQ OSS has no per-group concurrency, so fairness uses two mechanisms:
 | Orphan scheduled sends | `scheduled_send_at < now − 15 min` with no `email_messages` row and no BullMQ job | Clear `scheduled_send_at` |
 | Draft generation | Enrollments due within 24 h with no draft and no job | Enqueue `draft.generate` |
 | Credit reservations | `usage_records.status = RESERVED` older than 1 h | Release |
-| Webhooks | `webhook_events.status = RECEIVED` older than 5 min | Re-enqueue |
+| Webhooks (`webhook-events-pending`, ADR-0069) | `webhook_events` still `RECEIVED` or `FAILED` after a few minutes | Re-enqueue |
 | Inbox sync | Mailboxes `CONNECTED` with `last_synced_at` older than 15 min | Enqueue sync + raise `inbox_sync_lag` alert if repeated |
 
 **As implemented (P3.4, ADR-0060):** `email-send-stuck` (outbound `SENDING` messages untouched for 10 min, 100 per sweep; `OutboundSender.resolveStuck` with the ADR-0023 table; Microsoft and Gmail not found → `SENT` + `delivery_unconfirmed`, owner decision 2026-12-09; a failed lookup waits for the next sweep and is recorded unconfirmed after 24 h), `email-send-orphans` (`scheduled_send_at` older than 15 min with no message in flight: cleared and due now) and `campaign-email-limit-resume` (campaigns paused `EMAIL_LIMIT_REACHED` resume when the allowance has room). `draft-generation-due` writes steps 2 and later only.
@@ -235,8 +235,10 @@ BullMQ OSS has no per-group concurrency, so fairness uses two mechanisms:
 | `mailbox.health-check` | daily | The `mailbox-health-due` reconciler; login recheck plus the 7-day bounce rate (MBX-06) |
 | `ai.batch-poll`, `verify.batch-poll` | every 5 min while batches are open | `verify.batch-poll` deferred until volume needs the bulk-file API (ADR-0050) |
 | `analytics.rollup` | hourly at minute 10 (what changed) + nightly 01:00 UTC (last 3 days and the consistency check) | ADR-0068 |
-| `billing.trial-expiry`, `billing.usage-alerts` | hourly | |
-| `billing.reconcile` | nightly 05:00 UTC | Compare provider subscriptions with the DB |
+| `billing.trial-expiry` | hourly at minute 5 | Ends trials; sends read-only and payment notices that are due (ADR-0069) |
+| `billing.period-rollover` | hourly at minute 20 | Credits of the running month that are missing (yearly plans, lost webhooks); payments nobody confirmed |
+| `billing.usage-alerts` | hourly | P5.3 |
+| `billing.reconcile` | nightly 02:30 UTC | Compares every plan with Stripe and repairs it. Drift is logged as an error |
 | Retention purges | nightly 02:00 UTC | [04-database.md](04-database.md) §10 |
 | `notify.digest-dispatch` | every 15 min | Enqueues `notify.digest` for members whose local time is 07:00 to 12:00 and who had none today (`digest_sent_on`, claimed before sending). ADR-0067 §3 |
 

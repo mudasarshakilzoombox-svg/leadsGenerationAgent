@@ -55,7 +55,8 @@ describe('notification text (NOT-01)', () => {
     (type) => {
       const text = notificationText(type, refs, empty);
       expect(text.title).not.toMatch(/undefined|null/);
-      if (!type.startsWith('credits.') && type !== 'workspace.standing_changed')
+      // These have no subject: they lead to Billing or the workspace.
+      if (!/^(credits|billing)\./.test(type) && type !== 'workspace.standing_changed')
         expect(text.path).toBeNull();
     },
   );
@@ -89,6 +90,23 @@ describe('notification emails (NOT-02)', () => {
       const { email } = NOTIFICATION_CATALOG[type];
       expect(wantsEmail(type, off), type).toBe(email === 'always');
       expect(wantsEmail(type, parseNotificationPreferences(null)), type).toBe(email !== 'none');
+    }
+  });
+
+  it('billing emails say what works and what to do, and threaten no deletion (owner decision)', () => {
+    const link = 'https://app.test/acme/billing';
+    for (const type of [
+      'billing.trial_ended',
+      'billing.plan_ended',
+      'billing.payment_failed',
+      'billing.sending_paused',
+    ] as const) {
+      for (const reminder of [false, true]) {
+        const email = renderEmail(type, { name: 'Sam', workspaceName: 'Acme', link, reminder });
+        expect(email.subject, type).toBeTruthy();
+        expect(email.text, type).toContain(link);
+        expect(email.text, type).not.toMatch(/delet|remov|undefined|null/i);
+      }
     }
   });
 

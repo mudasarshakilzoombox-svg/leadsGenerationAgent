@@ -147,7 +147,8 @@ export async function releaseScheduledSends(
 }
 
 /** Why the system paused a campaign (ADR-0062); MANUAL is the user's own pause. */
-export type SystemPauseReason = 'BOUNCE_THRESHOLD' | 'WORKSPACE_SUSPENDED' | 'EMAIL_LIMIT_REACHED';
+export type SystemPauseReason =
+  'BOUNCE_THRESHOLD' | 'WORKSPACE_SUSPENDED' | 'EMAIL_LIMIT_REACHED' | 'PAST_DUE';
 
 /**
  * An automatic pause: Active → Paused with the reason. Returns false when the campaign was not

@@ -175,6 +175,7 @@ export function CreateProfileForm({
         used={limit.used}
         limit={limit.limit}
         isOwner={membership.roleKey === 'OWNER'}
+        upgradeHref={`/${membership.workspace.slug}/billing#plans`}
       />
     );
   return (
@@ -469,6 +470,7 @@ function ArchiveButton({
               used={limit.used}
               limit={limit.limit}
               isOwner={membership.roleKey === 'OWNER'}
+              upgradeHref={`/${membership.workspace.slug}/billing#plans`}
             />
           )}
         </DialogContent>

@@ -31,6 +31,7 @@
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "ai:eval": "node dist/platform/ai/eval/cli.js",
     "ai:eval:cases": "node dist/platform/ai/eval/build-website-cases.js",
+    "billing:stripe": "node --env-file-if-exists=../../.env dist/modules/billing/infrastructure/stripe-cli.js",
     "provider:check": "node dist/modules/integrations/infrastructure/provider-check.js"
   },
   "dependencies": {

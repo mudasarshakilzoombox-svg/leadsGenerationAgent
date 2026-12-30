@@ -364,6 +364,11 @@ export class CampaignSendSource implements OutboundSource {
           await this.systemPause(tx, workspaceId, plan.campaignId, 'WORKSPACE_SUSPENDED');
           return null;
         }
+        if (block.detail === 'UNPAID') {
+          await hold(now);
+          await this.systemPause(tx, workspaceId, plan.campaignId, 'PAST_DUE');
+          return null;
+        }
         await hold(later(HOLD_MS));
         return null;
       case 'KILL_SWITCH':

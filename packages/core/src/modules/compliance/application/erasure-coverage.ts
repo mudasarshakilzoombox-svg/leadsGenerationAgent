@@ -30,6 +30,9 @@ export const ERASURE_COVERAGE = {
   WorkspaceMember: 'none',
   Invitation: 'none',
   Subscription: 'none',
+  // Plans, amounts and provider ids; the payer's details stay with the payment provider.
+  BillingCheckout: 'none',
+  BillingArchive: 'none',
   Entitlement: 'none',
   CreditGrant: 'none',
   UsageLedger: 'none',

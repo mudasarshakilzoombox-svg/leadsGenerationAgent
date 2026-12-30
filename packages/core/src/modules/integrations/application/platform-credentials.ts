@@ -19,12 +19,14 @@ export function platformCredentialsFromEnv(env: {
   INTEGRATIONS_MODE: IntegrationsMode;
   VERIFIER_API_KEY?: string | undefined;
   HUNTER_API_KEY?: string | undefined;
+  STRIPE_SECRET_KEY?: string | undefined;
 }): PlatformCredentials {
   return {
     keyFor(provider) {
       if (env.INTEGRATIONS_MODE === 'fake') return FAKE_PLATFORM_KEY;
       if (provider === 'millionverifier') return env.VERIFIER_API_KEY ?? null;
       if (provider === 'hunter') return env.HUNTER_API_KEY ?? null;
+      if (provider === 'stripe') return env.STRIPE_SECRET_KEY ?? null;
       return null;
     },
   };

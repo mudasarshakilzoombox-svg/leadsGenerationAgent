@@ -276,13 +276,14 @@ All server-side fetches of user-influenced URLs (website analysis, research, lin
 
 ### 7.6 Webhooks [MVP]
 
-Verify provider signatures (Stripe `Stripe-Signature`, Cal.com and Calendly signing secrets) against the **raw** body. Enforce a timestamp tolerance of 5 minutes where provided. Deduplicate on `(provider, external_id)`. Process asynchronously. Unknown event types are stored and ignored.
+Verify provider signatures (Stripe `Stripe-Signature`, Cal.com and Calendly signing secrets) against the **raw** body. Enforce a timestamp tolerance of 5 minutes where provided. Deduplicate on `(provider, external_id)`. Process asynchronously. Unknown event types are stored and ignored. As built for Stripe (P5.2, ADR-0069): only ids are stored, invalid signatures are answered with 400 and not stored, and several signatures are accepted while a secret is rotated.
 
 ### 7.7 Billing and credits [MVP]
 
 - **No card data touches our servers.** Use hosted Checkout and the Customer Portal from Stripe (or the merchant of record), which keeps PCI scope to the lightest self-assessment level.
 - Subscription state and credit grants change **only** from verified provider webhooks or Super Admin adjustments. Never from client-supplied amounts or plan keys.
 - Credit grants are idempotent on `(source, external_ref)`, so a replayed webhook cannot double-grant.
+- As built (P5.2, ADR-0069): an event only says where to look. The state is read from Stripe, and our ids in its metadata must match our own row. The return address of a payment page proves nothing.
 - Credit reservations are made under a row lock, so concurrent jobs cannot overspend. The balance can never go negative (DB CHECK).
 - Only the Owner has `billing.manage`. Every plan change, pack purchase and adjustment is audited.
 

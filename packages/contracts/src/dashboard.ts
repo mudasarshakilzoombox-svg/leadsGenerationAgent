@@ -754,7 +754,14 @@ export const BillingSchema = z.object({
       emailsPerMonth: z.number().int().nullable(),
       monthlyCredits: z.number().int(),
       contactsStored: z.number().int(),
+      businessProfiles: z.number().int(),
+      activeCampaigns: z.number().int().nullable(),
+      /** Cents per month; null when the plan has no add-ons. */
+      addOns: z.object({ seat: z.number().int(), mailbox: z.number().int() }).nullable(),
     }),
+  ),
+  packs: z.array(
+    z.object({ key: z.string(), credits: z.number().int(), priceCents: z.number().int() }),
   ),
 });
 export type Billing = z.infer<typeof BillingSchema>;

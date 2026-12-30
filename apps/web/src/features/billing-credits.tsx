@@ -11,16 +11,17 @@ import { Button } from '@lga/ui/components/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@lga/ui/components/card';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { Coins, Loader2 } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { type Column, DataTable, Meter, StatusBadge } from '@/components/data';
-import { ComingSoon, EmptyState, ErrorPanel } from '@/components/states';
+import { useHydrated } from '@/components/forms';
+import { EmptyState, ErrorPanel } from '@/components/states';
 import { api } from '@/lib/api/client';
 import { formatDate, humanize } from '@/lib/format';
-import { PHASE } from '@/lib/navigation';
-import { useCan, useWorkspace } from '@/lib/workspace-context';
+import { useWorkspace } from '@/lib/workspace-context';
 
 /**
  * PRD BIL-03 (P2.2, ADR-0046): credits available now, credits held by running work, the grants
- * in the order they are spent, and the credit history. Buying credits arrives in Phase 5.
+ * in the order they are spent, and the credit history.
  */
 
 export const formatCredits = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 1 });
@@ -113,12 +114,14 @@ const historyColumns: Column<CreditHistoryItem>[] = [
 export function CreditsSection({
   initialBalance,
   initialHistory,
+  action,
 }: {
   initialBalance: CreditBalance;
   initialHistory: CreditHistoryPage;
+  /** Buying credits, on the Billing page. */
+  action?: ReactNode;
 }) {
   const { membership } = useWorkspace();
-  const isOwner = useCan('billing.manage');
   const balance = useCreditBalance(initialBalance);
   const history = useInfiniteQuery({
     queryKey: ['ws', membership.workspace.id, 'credits', 'history'],
@@ -134,7 +137,10 @@ export function CreditsSection({
     initialData: { pages: [initialHistory], pageParams: [null] },
     staleTime: 60_000,
   });
-  const data = balance.data ?? initialBalance;
+  // The shell's banner reads the same cache and may already hold a newer balance: the first render
+  // has to match the server's.
+  const hydrated = useHydrated();
+  const data = (hydrated ? balance.data : null) ?? initialBalance;
   const rows = history.data?.pages.flatMap((p) => p.data) ?? [];
 
   return (
@@ -164,7 +170,7 @@ export function CreditsSection({
             {data.level !== 'ok' && (
               <StatusBadge status={data.level === 'empty' ? 'OUT_OF_CREDITS' : 'LOW_CREDITS'} />
             )}
-            {isOwner && <ComingSoon phase={PHASE.billing} label="Buy credits" size="sm" />}
+            {action}
           </CardContent>
         </Card>
         <Card className="gap-4 lg:col-span-2">

@@ -41,7 +41,7 @@ export default function StatesPage() {
         <h2 className="font-medium">Errors</h2>
         <ErrorPanel requestId="0195f000-demo" />
         <PermissionPanel what="billing" />
-        <LimitReachedPanel label="Seat" used={2} limit={2} isOwner />
+        <LimitReachedPanel label="Seat" used={2} limit={2} isOwner upgradeHref="#" />
         <FormMessage tone="error">This link is invalid or has expired.</FormMessage>
       </section>
       <section className="space-y-3">

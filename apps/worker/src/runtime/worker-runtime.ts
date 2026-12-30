@@ -21,6 +21,7 @@ import {
 } from '@lga/core';
 import { type Job, UnrecoverableError, Worker } from 'bullmq';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
+import { BillingProcessor } from '../processors/billing.processor.js';
 import { AnalyticsProcessor } from '../processors/analytics.processor.js';
 import { AiSelftestProcessor } from '../processors/ai-selftest.processor.js';
 import { CampaignSchedulerProcessor } from '../processors/campaign-scheduler.processor.js';
@@ -58,6 +59,9 @@ const BASE_CONCURRENCY: Record<QueueName, number> = {
   [QUEUE_NAMES.inbox]: 4,
   // One pass at a time, one workspace after the other.
   [QUEUE_NAMES.analytics]: 1,
+  // Short and per event; the per-workspace lock keeps one workspace's events in line.
+  [QUEUE_NAMES.webhooks]: 2,
+  [QUEUE_NAMES.billing]: 1,
 };
 
 /** The scheduler tick runs every minute (06-background-jobs §2). */
@@ -70,6 +74,13 @@ const DIGEST_DISPATCH_MS = 15 * 60_000;
 const ROLLUP_PASSES = [
   { pass: 'hourly', pattern: '10 * * * *' },
   { pass: 'nightly', pattern: '0 1 * * *' },
+] as const;
+
+/** Missed runs are harmless: each pass looks for what is due (ADR-0069). */
+const BILLING_PASSES = [
+  { id: 'billing-trial-expiry', name: JOB_NAMES.billingTrialExpiry, pattern: '5 * * * *' },
+  { id: 'billing-period-rollover', name: JOB_NAMES.billingPeriodRollover, pattern: '20 * * * *' },
+  { id: 'billing-reconcile', name: JOB_NAMES.billingReconcile, pattern: '30 2 * * *' },
 ] as const;
 
 /**
@@ -101,6 +112,7 @@ export class WorkerRuntime implements OnApplicationBootstrap, OnApplicationShutd
     private readonly inbox: InboxProcessor,
     private readonly replySuggest: ReplySuggestProcessor,
     private readonly analytics: AnalyticsProcessor,
+    private readonly billing: BillingProcessor,
     @InjectPinoLogger(WorkerRuntime.name) private readonly logger: PinoLogger,
   ) {}
 
@@ -127,6 +139,8 @@ export class WorkerRuntime implements OnApplicationBootstrap, OnApplicationShutd
       this.inbox.handle(job, JobEnvelopeSchema.parse(job.data)),
     );
     this.startWorker(QUEUE_NAMES.analytics, (job) => this.analytics.handle(job));
+    this.startWorker(QUEUE_NAMES.webhooks, (job) => this.billing.handleWebhook(job));
+    this.startWorker(QUEUE_NAMES.billing, (job) => this.billing.handleUpkeep(job));
     await this.registerSchedules();
   }
 
@@ -316,6 +330,27 @@ export class WorkerRuntime implements OnApplicationBootstrap, OnApplicationShutd
             actorUserId: null,
             entity: { type: 'system', id: 'analytics-rollup' },
             args: { pass },
+          }),
+          opts: {
+            attempts: 1,
+            removeOnComplete: { count: 100 },
+            removeOnFail: { age: 7 * 86_400 },
+          },
+        },
+      );
+    }
+    // Billing clock: trials, monthly credits, comparison with the payment provider (ADR-0069).
+    for (const { id, name, pattern } of BILLING_PASSES) {
+      await this.queues.get(QUEUE_NAMES.billing).upsertJobScheduler(
+        id,
+        { pattern, tz: 'UTC' },
+        {
+          name,
+          data: createJobEnvelope({
+            workspaceId: null,
+            requestId: 'scheduler',
+            actorUserId: null,
+            entity: { type: 'system', id },
           }),
           opts: {
             attempts: 1,

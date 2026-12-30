@@ -120,7 +120,12 @@ describe('ICP Strategist worker', () => {
       expect(icp.targetSegments.length).toBeGreaterThan(0);
       expect(icp.rationale?.length ?? 0).toBeGreaterThan(80);
     }
-    const agent = await prisma.agentRun.findUniqueOrThrow({ where: { id: g.agentRunId } });
+    // The agent run is closed just after the generation: wait for it.
+    let agent = await prisma.agentRun.findUniqueOrThrow({ where: { id: g.agentRunId } });
+    for (let i = 0; i < 40 && agent.status === 'RUNNING'; i++) {
+      await sleep(250);
+      agent = await prisma.agentRun.findUniqueOrThrow({ where: { id: g.agentRunId } });
+    }
     expect(agent.status).toBe('SUCCEEDED');
     expect((agent.steps as Array<{ status: string }>).every((s) => s.status === 'SUCCEEDED')).toBe(
       true,

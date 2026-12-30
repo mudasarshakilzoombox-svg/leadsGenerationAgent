@@ -17,9 +17,9 @@ export type ByokProviderKey = z.infer<typeof ByokProviderKeySchema>;
 /**
  * Providers called with the platform's own key and paid for in credits (INTEGRATIONS.md §1,
  * ADR-0050): customers never connect these. MillionVerifier verifies emails (owner decision
- * 2026-12-04).
+ * 2026-12-04); Stripe takes our customers' payments (owner decision 2026-12-30, ADR-0069).
  */
-export const PLATFORM_PROVIDER_KEYS = ['millionverifier'] as const;
+export const PLATFORM_PROVIDER_KEYS = ['millionverifier', 'stripe'] as const;
 export type PlatformProviderKey = (typeof PLATFORM_PROVIDER_KEYS)[number];
 
 /**
@@ -37,6 +37,7 @@ export const ProviderCategorySchema = z.enum([
   'MAILBOX',
   'CALENDAR',
   'CRM',
+  'PAYMENT',
 ]);
 export type ProviderCategory = z.infer<typeof ProviderCategorySchema>;
 

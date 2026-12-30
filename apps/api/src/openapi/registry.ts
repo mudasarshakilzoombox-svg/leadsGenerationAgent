@@ -90,6 +90,14 @@ import {
   UsageSchema,
   AuthIdentitiesResponseSchema,
   BillingSchema,
+  ChangePlanSchema,
+  ChangePreviewSchema,
+  ChangeResultSchema,
+  CheckoutStateSchema,
+  HostedPageSchema,
+  PlanChoiceSchema,
+  StartCheckoutSchema,
+  SubscriptionStateSchema,
   CampaignDetailSchema,
   CampaignItemSchema,
   CampaignQuerySchema,
@@ -247,6 +255,7 @@ export type Tag =
   | 'Onboarding'
   | 'Integrations'
   | 'Credits'
+  | 'Billing'
   | 'Discovery'
   | 'Imports'
   | 'Records'
@@ -892,6 +901,82 @@ export const ROUTE_DOCS: Record<string, RouteDoc> = {
     summary: 'Credit ledger history (reservations, charges, releases), newest first',
     query: CreditHistoryQuerySchema,
     response: CreditHistoryPageSchema,
+  },
+
+  // ---- Payments (BIL-01, BIL-02, BIL-04 to BIL-06, ADR-0069)
+  'GET workspaces/:workspaceId/billing/subscription': {
+    tag: 'Billing',
+    summary: 'Plan, renewal, planned change, grace period and read-only state',
+    response: SubscriptionStateSchema,
+  },
+  'POST workspaces/:workspaceId/billing/checkout': {
+    tag: 'Billing',
+    summary: 'Start the payment of a plan or a credit pack; answers the hosted page to open',
+    body: StartCheckoutSchema,
+    response: HostedPageSchema,
+  },
+  'GET workspaces/:workspaceId/billing/checkouts/:checkoutId': {
+    tag: 'Billing',
+    summary: 'Whether a payment is confirmed (the return page polls it)',
+    response: CheckoutStateSchema,
+  },
+  'POST workspaces/:workspaceId/billing/change/preview': {
+    tag: 'Billing',
+    summary: 'Price and date of a plan change, and the limits in the way',
+    body: PlanChoiceSchema,
+    response: ChangePreviewSchema,
+  },
+  'POST workspaces/:workspaceId/billing/change': {
+    tag: 'Billing',
+    summary: 'Change plan or add-ons: upgrades now, downgrades at period end',
+    body: ChangePlanSchema,
+    response: ChangeResultSchema,
+  },
+  'DELETE workspaces/:workspaceId/billing/change': {
+    tag: 'Billing',
+    summary: 'Keep the current plan: undo a planned change or cancellation',
+    response: ChangeResultSchema,
+  },
+  'POST workspaces/:workspaceId/billing/portal': {
+    tag: 'Billing',
+    summary: 'Open the payment portal (card, invoices, cancel)',
+    response: HostedPageSchema,
+  },
+  'POST webhooks/stripe': {
+    tag: 'Billing',
+    summary: 'Stripe webhooks; the Stripe-Signature header is the credential',
+    response: z.object({ received: z.boolean() }),
+    unversioned: true,
+  },
+  'GET billing/fake/checkout/:id': {
+    tag: 'Billing',
+    summary: 'Fake payment page (fake mode only)',
+    response: 'html',
+  },
+  'GET billing/fake/checkout/:id/:act': {
+    tag: 'Billing',
+    summary: 'Fake payment step (fake mode only)',
+    response: 'redirect',
+  },
+  'GET billing/fake/portal/:id': {
+    tag: 'Billing',
+    summary: 'Fake billing portal (fake mode only)',
+    response: 'html',
+  },
+  'GET billing/fake/portal/:id/:act': {
+    tag: 'Billing',
+    summary: 'Fake billing portal step (fake mode only)',
+    response: 'redirect',
+  },
+  'GET billing/fake/invoice/:id': {
+    tag: 'Billing',
+    summary: 'Fake invoice page (fake mode only)',
+    response: 'html',
+  },
+  'GET billing/fake/invoice/:id/pay': {
+    tag: 'Billing',
+    summary: 'Fake invoice payment (fake mode only)',
+    response: 'redirect',
   },
 
   // ---- Discovery (DISC-02, DISC-03, ADR-0047)

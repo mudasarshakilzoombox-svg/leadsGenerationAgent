@@ -42,7 +42,7 @@ export const CAMPAIGN_PAUSE_REASON_LABELS: Record<CampaignPauseReason, string> =
   EMAIL_LIMIT_REACHED: 'Paused: email limit reached',
   NO_HEALTHY_MAILBOX: 'Paused: no healthy mailbox',
   WORKSPACE_SUSPENDED: 'Paused: sending suspended',
-  PAST_DUE: 'Paused: payment overdue',
+  PAST_DUE: 'Paused: plan not paid',
 };
 /** What to do about each pause (SND-07). Shown on the campaign and in the auto-pause email. */
 export const CAMPAIGN_PAUSE_REASON_TEXT: Record<CampaignPauseReason, string> = {
@@ -55,12 +55,14 @@ export const CAMPAIGN_PAUSE_REASON_TEXT: Record<CampaignPauseReason, string> = {
   NO_HEALTHY_MAILBOX: 'Reconnect or resume a sender mailbox, then resume the campaign.',
   WORKSPACE_SUSPENDED:
     'Sending is suspended for this workspace. It resumes automatically when the suspension is lifted.',
-  PAST_DUE: 'Update the payment method to continue.',
+  PAST_DUE:
+    'The workspace has no paid plan right now. Sending resumes automatically once the plan is paid.',
 };
 /** Pause reasons that end by themselves (ADR-0062); the others need a person to resume. */
 export const AUTO_RESUMING_PAUSE_REASONS = [
   'EMAIL_LIMIT_REACHED',
   'WORKSPACE_SUSPENDED',
+  'PAST_DUE',
 ] as const satisfies readonly CampaignPauseReason[];
 
 /** Most leads one stop request may name (SND-07). */

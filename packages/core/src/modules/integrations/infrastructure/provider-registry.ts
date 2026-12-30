@@ -169,12 +169,35 @@ const GOOGLE_GMAIL: ProviderDefinition = {
   realAdapter: false,
 };
 
+const STRIPE: ProviderDefinition = {
+  key: 'stripe',
+  name: 'Stripe',
+  category: 'PAYMENT',
+  description: 'Payments for our own plans and credit packs (ADR-0069).',
+  docsUrl: 'https://docs.stripe.com/api',
+  keyLabel: 'Stripe secret key',
+  credentialSource: 'platform',
+  hosts: ['api.stripe.com'],
+  baseUrl: 'https://api.stripe.com',
+  // Stripe allows 100 requests a second in live mode and 25 in a sandbox.
+  rpm: 900,
+  timeoutMs: 20_000,
+  maxAttempts: 3,
+  storeAllowed: true,
+  cacheTtlSeconds: null,
+  crossTenantShareAllowed: false,
+  // Test keys work before that; live keys are refused until the owner ran `pnpm billing:sandbox`
+  // (docs/LONG_LEAD_TASKS.md item 11).
+  realAdapter: false,
+};
+
 export const PROVIDER_DEFINITIONS: Readonly<Record<ProviderKey, ProviderDefinition>> = {
   hunter: HUNTER,
   apollo: APOLLO,
   millionverifier: MILLIONVERIFIER,
   microsoft_graph: MICROSOFT_GRAPH,
   google_gmail: GOOGLE_GMAIL,
+  stripe: STRIPE,
 };
 
 const KNOWN: readonly string[] = [
@@ -187,10 +210,17 @@ export function providerDefinition(key: string): ProviderDefinition | null {
   return KNOWN.includes(key) ? PROVIDER_DEFINITIONS[key as ProviderKey] : null;
 }
 
+/** Customers never connect a payment provider, so a stored connection has no such category. */
+export type ByokProviderDefinition = ProviderDefinition & {
+  category: Exclude<ProviderCategory, 'PAYMENT'>;
+};
+
 /** A provider the customer connects with their own key (never a platform provider). */
-export function byokProviderDefinition(key: string): ProviderDefinition | null {
+export function byokProviderDefinition(key: string): ByokProviderDefinition | null {
   const def = providerDefinition(key);
-  return def?.credentialSource === 'byok' ? def : null;
+  return def?.credentialSource === 'byok' && def.category !== 'PAYMENT'
+    ? (def as ByokProviderDefinition)
+    : null;
 }
 
 export type IntegrationsMode = 'real' | 'fake';

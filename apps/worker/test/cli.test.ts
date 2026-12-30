@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  parseBillingArgs,
   parseInboundArgs,
   parseKillSwitchArgs,
   parseReapplyArgs,
@@ -98,6 +99,22 @@ describe('admin:standing arguments (SA-02)', () => {
     expect(() =>
       parseStandingArgs(['--workspace', WS, '--standing', 'BAD', '--reason', 'x', '--actor', 'a']),
     ).toThrow(/--standing/);
+  });
+});
+
+describe('dev:billing arguments (ADR-0069)', () => {
+  const id = '0193f1c2-7a1b-7c3d-8e4f-123456789abc';
+  it('takes an action and a workspace', () => {
+    expect(parseBillingArgs(['renew', '--workspace', id])).toEqual({
+      action: 'renew',
+      workspaceId: id,
+    });
+  });
+  it('rejects an unknown action, a bad uuid and a missing workspace', () => {
+    expect(() => parseBillingArgs(['grant', '--workspace', id])).toThrow(/needs one of renew/);
+    expect(() => parseBillingArgs([])).toThrow(/needs one of renew/);
+    expect(() => parseBillingArgs(['fail', '--workspace', 'acme'])).toThrow(/uuid/);
+    expect(() => parseBillingArgs(['fail'])).toThrow(/--workspace is required/);
   });
 });
 

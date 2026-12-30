@@ -154,6 +154,7 @@ export function BusinessProfilesListView({ initial }: { initial: BusinessProfile
           used={usage.used}
           limit={usage.limit}
           isOwner={membership.roleKey === 'OWNER'}
+          upgradeHref={`/${membership.workspace.slug}/billing#plans`}
         />
       )}
       <FilterPills<View>

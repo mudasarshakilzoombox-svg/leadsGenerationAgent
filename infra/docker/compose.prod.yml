@@ -40,6 +40,10 @@ x-backend-env: &backend-env
   FILE_STORAGE_DIR: /data/files
   # Error tracking (12-observability §4). Empty = off.
   SENTRY_DSN: ${SENTRY_DSN:-}
+  # Payments (ADR-0069): all three or none. Empty = Billing says that payments are not set up.
+  STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+  STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+  STRIPE_PRICE_MAP_FILE: ${STRIPE_PRICE_MAP_FILE:-}
 
 services:
   nginx:

@@ -40,6 +40,7 @@ import {
 import type { Response } from 'express';
 import { API_PREFIX } from '../api-prefix.js';
 import {
+  AllowRestrictedWorkspace,
   CurrentAccess,
   Meta,
   RequirePermission,
@@ -113,6 +114,7 @@ export class RecordsController {
    * Owners and Admins, after a recent re-auth (403 REAUTH_REQUIRED otherwise), 10 per hour.
    */
   @Post('contacts/export')
+  @AllowRestrictedWorkspace()
   @RequirePermission('contacts.export')
   @RequireRecentAuth()
   @HttpCode(200)

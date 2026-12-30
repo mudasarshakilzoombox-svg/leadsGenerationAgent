@@ -1,7 +1,7 @@
 // The wire between an adapter and a provider (ADR-0044). Real: ProviderHttpClient (HTTPS to
 // allow-listed hosts). Fake: a FixtureTransport replaying recorded responses.
 
-export type ProviderMethod = 'GET' | 'POST';
+export type ProviderMethod = 'GET' | 'POST' | 'DELETE';
 
 export interface ProviderRequest {
   method: ProviderMethod;

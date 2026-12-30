@@ -336,13 +336,15 @@ Plans, limits and credit costs are defined in PRD §8 and mirrored in `platform/
 |------|---------------|
 | Trial | No payment provider involved. `workspaces.trial_ends_at` + a `TRIAL` credit grant of 150 credits |
 | Subscribe | Hosted Checkout (`mode=subscription`) with monthly and annual prices per plan, plus quantity-based add-ons for extra seats and mailboxes |
-| Manage | Customer Portal for payment method, invoices, cancellation and plan switch. Upgrades are prorated immediately. Downgrades take effect at period end (PRD BIL-02) |
+| Manage | Customer Portal for payment method, invoices and cancellation. Plans and add-ons change on our Billing page, because the portal cannot change a subscription with several products (ADR-0069). Upgrades are prorated immediately. Downgrades take effect at period end (PRD BIL-02) |
 | Plan credits | On `invoice.paid` for a subscription period, create a `PLAN` credit grant (`external_ref` = invoice id) expiring at period end |
 | Credit packs | Hosted Checkout (`mode=payment`) for 1k/5k/20k/100k packs. On `checkout.session.completed` (paid), create a `PACK` grant valid for 12 months (`external_ref` = session id) |
 | Failed payment | On `invoice.payment_failed`, set `PAST_DUE` with a 7-day grace period (`grace_period_ends_at`), then campaigns pause with `PAST_DUE`. Data is kept (PRD BIL-05) |
 | Cancellation | `customer.subscription.deleted` at period end → workspace `READ_ONLY` for 30 days (PRD BIL-06) |
 | Tax | Stripe Tax for VAT/GST/sales tax where registered. A merchant of record handles this automatically |
 | Overage | **None in MVP.** Limits stop usage and prompt an upgrade or pack purchase. No surprise bills |
+
+**As built (P5.2, ADR-0069):** the `stripe` platform provider (HTTP API, pinned version, no SDK), prices from `pnpm billing:prices`, a file-backed fake with its own payment pages, `dev:billing` in the worker CLI, and `pnpm billing:sandbox`. Live keys are refused until that run passes ([OPS_SETUP.md](OPS_SETUP.md) step 11).
 
 All webhooks are signature-verified and idempotent (SECURITY.md §7.6–7.7). If Stripe is not available in the company's country, the same flows map onto Paddle or Lemon Squeezy (checkout, subscriptions, one-time products, webhooks) behind the `PaymentProvider` port.
 
