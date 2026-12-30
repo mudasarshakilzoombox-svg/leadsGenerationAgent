@@ -1,8 +1,9 @@
 import { Injectable } from '@nestjs/common';
+import { PrismaService } from '../../../database/prisma.service.js';
 import type { Prisma } from '../../../generated/prisma/client.js';
 import type { TenantTx } from '../../../tenancy/tenant-client.js';
 import { AuditService, type RequestMeta } from '../../audit/index.js';
-import { NotificationDispatcher } from '../../notifications/index.js';
+import { Notifier } from '../../notifications/index.js';
 import { mailboxStatusAfter, type MailboxEvent, type MailboxTransition } from '../domain/index.js';
 import { parseHealth, stateOf, type StoredHealth } from './mailbox-mapper.js';
 
@@ -33,7 +34,8 @@ export interface AppliedTransition {
 export class MailboxStatusWriter {
   constructor(
     private readonly audit: AuditService,
-    private readonly dispatcher: NotificationDispatcher,
+    private readonly prisma: PrismaService,
+    private readonly notifier: Notifier,
   ) {}
 
   async apply(
@@ -88,19 +90,24 @@ export class MailboxStatusWriter {
     return { transition, health, notify };
   }
 
-  /** Emails `mailbox.attention` (ids only). Call after commit. */
+  /** Tells the users to notify (`mailbox.attention`, ids only). Call after commit. */
   async notify(
     workspaceId: string,
     mailboxId: string,
     userIds: string[],
     requestId?: string,
   ): Promise<void> {
-    for (const userId of userIds) {
-      await this.dispatcher.email(
-        'mailbox.attention',
-        { type: 'user', id: userId },
-        { workspaceId, mailboxId, requestId: requestId ?? 'system', actorUserId: null },
-      );
-    }
+    if (userIds.length === 0) return;
+    const mailbox = await this.prisma.inboxConnection.findFirst({
+      where: { id: mailboxId, workspaceId },
+      select: { statusReason: true },
+    });
+    await this.notifier.notify({
+      workspaceId,
+      type: 'mailbox.attention',
+      userIds,
+      refs: { mailboxId, ...(mailbox?.statusReason ? { code: mailbox.statusReason } : {}) },
+      requestId,
+    });
   }
 }

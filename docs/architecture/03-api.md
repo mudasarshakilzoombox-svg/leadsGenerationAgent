@@ -101,6 +101,7 @@
 | `POST …/campaigns/:id/launch`, `…/submit-for-approval`, `POST …/campaign-approvals/:id/approve` | External effects |
 | `POST …/drafts/:id/regenerate`, `POST …/conversations/:id/suggestion` (P4.2, ADR-0066) | Spends credits |
 | `POST …/conversations/:id/replies` (P4.2, ADR-0066; the key is also kept on `conversation_replies`) | Sends an email |
+| `POST …/meetings` (P4.3, ADR-0067) | Stops sequences and counts in reports |
 | `POST …/billing/checkout` | Payment session |
 | `POST …/members/invitations` | Sends an email |
 

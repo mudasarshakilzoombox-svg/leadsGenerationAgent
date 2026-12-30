@@ -18,6 +18,7 @@ import { useQuery } from '@tanstack/react-query';
 import {
   AlarmClock,
   ArrowLeft,
+  CalendarDays,
   Check,
   ChevronDown,
   ImageIcon,
@@ -35,6 +36,12 @@ import { CardSkeleton, ErrorPanel } from '@/components/states';
 import { api } from '@/lib/api/client';
 import { formatDateTime } from '@/lib/format';
 import { useCan, useWorkspace } from '@/lib/workspace-context';
+import {
+  LogMeetingButton,
+  MeetingActions,
+  meetingWhen,
+  useMeetingForm,
+} from '../meetings/meeting-dialog';
 import { NeedsReviewBadge, ReplyCard, ReplyCategoryBadge } from '../reply-card';
 import { Composer, failureText, PendingReplies, reuseText } from './composer';
 import { inboxShortcut, snoozeOptions, useConversationChange } from './conversation-state';
@@ -241,18 +248,28 @@ function Thread({
               })
             }
           />
+          {data.contact && (
+            <LogMeetingButton
+              target={{ conversationId: data.id }}
+              size="sm"
+              variant="outline"
+              className="min-h-11 sm:min-h-8"
+            />
+          )}
           {!data.isUnread && (
             <Button
               size="sm"
               variant="ghost"
+              title="Mark unread"
               className="min-h-11 sm:min-h-8"
               onClick={() => mutate({ shown: { isUnread: true }, body: { isUnread: true } })}
             >
-              <MailOpen aria-hidden /> Mark unread
+              <MailOpen aria-hidden /> <span className="sm:sr-only">Mark unread</span>
             </Button>
           )}
         </div>
       )}
+      {data.contact && <PlannedMeetings conversationId={data.id} />}
       <details className="border-b px-3 py-2 text-sm xl:hidden">
         <summary className="flex min-h-11 cursor-pointer items-center sm:min-h-8">
           Contact and campaign
@@ -297,6 +314,24 @@ function Thread({
       </div>
       <Composer key={reused} data={data} boxRef={box} />
     </>
+  );
+}
+
+/** Meetings with this person that are still ahead (MTG-02). */
+function PlannedMeetings({ conversationId }: { conversationId: string }) {
+  const canManage = useCan('meetings.manage');
+  const { data } = useMeetingForm(canManage ? { conversationId } : null);
+  if (!data || data.meetings.length === 0) return null;
+  return (
+    <ul aria-label="Planned meetings" className="border-b bg-brand-soft/50 px-3 py-1">
+      {data.meetings.map((m) => (
+        <li key={m.id} className="flex flex-wrap items-center gap-x-3 text-sm">
+          <CalendarDays className="size-4 shrink-0 text-brand" aria-hidden />
+          <span className="min-w-0 flex-1 py-1.5">Meeting on {meetingWhen(m)}</span>
+          <MeetingActions meeting={m} />
+        </li>
+      ))}
+    </ul>
   );
 }
 

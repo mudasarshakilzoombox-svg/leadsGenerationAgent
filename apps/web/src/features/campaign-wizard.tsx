@@ -1819,6 +1819,7 @@ const MERGE_FIELD_LABELS: Record<MergeField, string> = {
   title: "the lead's job title",
   industry: "the company's industry",
   senderName: "the sender's name",
+  bookingLink: "the campaign's booking link, else the sender's own, else the workspace's",
 };
 
 /** Merge-field help for L0 templates (APR-02 AC1). */

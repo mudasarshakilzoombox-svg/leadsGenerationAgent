@@ -605,10 +605,11 @@ Acceptance criteria (AC) are written to be testable. "User" means any role allow
 
 **MTG-01 Booking link** (MVP)
 - AC1: Owners, Admins and each user can set a booking link (Cal.com, Calendly or any URL). It is used in suggested replies and the `{{booking_link}}` variable.
-- As built (P4.2, ADR-0066): the workspace link and a personal link (used first) in suggested replies. The `{{booking_link}}` variable comes later.
+- As built (P4.2, ADR-0066): the workspace link and a personal link (used first) in suggested replies. Since P4.3 (ADR-0067) templates have the variable, spelled `{{bookingLink}}` like the other fields: the campaign's link, else the sender's personal link, else the workspace link. AI-written campaign emails use only the campaign's own link.
 
 **MTG-02 Log meeting manually** (MVP)
 - AC1: From a thread or lead, the user can record a meeting (date, time, timezone, notes). The lead becomes "Meeting booked" and its sequence stops.
+- As built (P4.3, ADR-0067, owner decision 2026-12-29): a meeting stops every live sequence of the person, not only the chosen lead's. It can be changed or canceled; canceling gives the lead its earlier stage back but never restarts a sequence. No invitation is sent.
 
 **MTG-03 Booking webhooks** (V1)
 - AC1: When a prospect books via a connected Cal.com or Calendly account, a meeting is created automatically, matched to the lead by email, and the sequence stops. Reschedules and cancellations update the meeting.
@@ -704,10 +705,12 @@ Acceptance criteria (AC) are written to be testable. "User" means any role allow
 
 **NOT-01 In-app notifications** (MVP)
 - AC1: A bell icon with unread count shows: new positive replies, launch requests and decisions, campaign auto-pauses, mailbox disconnects, credit warnings, trial and billing alerts, completed long jobs (analysis, discovery, import).
+- As built (P4.3, ADR-0067): everything except trial and billing alerts, which have no source before Phase 5. Rows keep ids only and are deleted after 90 days.
 
 **NOT-02 Email notifications** (MVP)
 - AC1: Users receive emails for critical events (mailbox disconnected, campaign auto-paused, launch request, payment failed). A daily digest of replies needing attention is optional and on by default.
 - AC2: Users can turn off non-critical notification emails per type.
+- As built (P4.3, ADR-0067, owner decisions 2026-12-29): the digest goes out at 07:00 in the person's time zone with names and categories, never reply text. The instant reply email and the digest are both on by default. Critical emails (launch requests, paused campaigns, mailbox problems, sending standing) cannot be turned off.
 
 ### 6.18 Platform Super Admin (`SA`)
 

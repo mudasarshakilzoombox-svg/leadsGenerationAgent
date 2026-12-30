@@ -317,7 +317,7 @@ Columns `id`, `workspace_id`, `created_at` and `updated_at` are implied on every
 | `status_before_deletion` | `workspace_status` NULL | Status at the deletion request. Restore puts it back (ADR-0038) |
 | `deleted_at` | timestamptz | |
 
-**`memberships`**: `user_id` FK, `role` enum(`OWNER`,`ADMIN`,`MEMBER`), `notification_preferences jsonb` (per-type email opt-outs, daily digest on/off). UQ(`workspace_id`,`user_id`). **Partial UQ(`workspace_id`) WHERE `role = 'OWNER'`** guarantees exactly one Owner (ownership transfer swaps roles in one transaction).
+**`memberships`**: `user_id` FK, `role` enum(`OWNER`,`ADMIN`,`MEMBER`), `notification_preferences jsonb` (per-type email opt-outs, daily digest on/off). UQ(`workspace_id`,`user_id`). **Partial UQ(`workspace_id`) WHERE `role = 'OWNER'`** guarantees exactly one Owner (ownership transfer swaps roles in one transaction). Since P4.3 (ADR-0067): `digest_sent_on date`, the local day of the last daily digest.
 
 **`invitations`**: `email_normalized`, `role` enum(`ADMIN`,`MEMBER`) (Owner is never invited, only transferred), `token_hash` UQ, `invited_by_user_id`, `expires_at` (7 days), `accepted_at`, `revoked_at`. Pending invitations count toward the plan's seat limit.
 
@@ -586,6 +586,8 @@ Since P4.2 (ADR-0066, owner `inbox`):
 
 **`meetings`**: `contact_id` FK, `lead_id`, `campaign_id`, `thread_id` NULL, `status` enum(`PROPOSED`,`BOOKED`,`RESCHEDULED`,`CANCELED`,`COMPLETED`,`NO_SHOW`), `source` enum(`BOOKING_LINK`,`CALENDAR_INVITE`,`MANUAL`), `provider` enum(`CAL_COM`,`CALENDLY`,`GOOGLE`,`MICROSOFT`,`MANUAL`), `external_event_id`, `starts_at`, `ends_at`, `timezone`, `meeting_url`, `host_user_id`, `notes`. UQ(`workspace_id`,`provider`,`external_event_id`).
 
+Since P4.3 (ADR-0067, owner `meetings`): `conversation_id` (instead of `thread_id`), `created_by_user_id`, `canceled_at`, `previous_lead_stage` (given back by a cancel) and `row_version` (If-Match).
+
 ### 5.7 Compliance
 
 **`suppressions`**: `email_hash bytea` NULL, `email_normalized` NULL (set to NULL on erasure, hash kept), `domain` NULL, `reason` enum(`UNSUBSCRIBED`,`HARD_BOUNCE`,`COMPLAINT`,`MANUAL`,`ERASURE_REQUEST`,`OBJECTION`,`EXISTING_CUSTOMER`,`COMPETITOR`), `source_type`, `source_id`, `created_by_user_id`. Partial UQ(`workspace_id`,`email_hash`) WHERE `email_hash IS NOT NULL`, partial UQ(`workspace_id`,`domain`) WHERE `domain IS NOT NULL`. Checked at import, enrollment and send.
@@ -640,7 +642,7 @@ Since P4.2 (ADR-0066, owner `inbox`):
 
 **`file_objects`**: `kind` enum(`IMPORT_CSV`,`EXPORT_CSV`,`DSAR_EXPORT`,`ERROR_REPORT`), `storage_key`, `content_type`, `size_bytes`, `sha256`, `created_by_user_id`, `expires_at`.
 
-**`notifications`**: `user_id` FK, `type`, `title`, `body`, `link`, `read_at`.
+**`notifications`** (owner `notifications`, as built in P4.3, ADR-0067): `user_id` FK (CASCADE), `type` (text, from `NOTIFICATION_CATALOG`), `refs jsonb` (ids and codes only), `dedupe_key`, `read_at`, `email_requested_at` (an email is pending). UQ(`workspace_id`,`user_id`,`dedupe_key`); IDX(`workspace_id`,`user_id`,`created_at` DESC); partial IDX `notifications_unread_idx` and `notifications_email_pending_idx`. No title, body or link: the text is built when read, so no personal data is kept. No foreign key to the subject. **Deleted after 90 days** (`notifications-purge`).
 
 **`ai_runs`** (implemented 2026-11-27, ADR-0037: `workspace_id` NULL for platform self-tests, scope `tenant-optional`; `agent_run_id` without FK until `agent_runs` exists; request payload stored as block structure, sizes and hashes only): `agent_run_id` NULL, `task_key`, `prompt_version`, `provider`, `model`, `status` enum(`SUCCESS`,`BATCHED`,`INVALID_OUTPUT`,`CHECK_BLOCKED`,`MODEL_REFUSED`,`PROVIDER_ERROR`,`TIMEOUT`,`BUDGET_BLOCKED`), `check_results jsonb` (`[{id, outcome, detail}]` for AIC-* checks, [architecture/15](architecture/15-ai-security-controls.md)), `injection_suspected bool`, `attempt`, `input_tokens`, `cached_input_tokens`, `output_tokens`, `cost_micros bigint`, `latency_ms`, `batch_id` NULL, `entity_type`, `entity_id`, `request_payload jsonb` (redacted, **purged after 30 days**), `response_payload jsonb` (purged after 30 days), `error_code`. IDX(`workspace_id`,`created_at`), IDX(`task_key`,`created_at`).
 

@@ -14,7 +14,7 @@ import {
   WorkspaceAccessService,
 } from '../../../tenancy/workspace-access.service.js';
 import { AuditService, type RequestMeta } from '../../audit/index.js';
-import { NotificationDispatcher } from '../../notifications/index.js';
+import { Notifier } from '../../notifications/index.js';
 import { discoveryRunReadiness } from '../../prospecting/index.js';
 import { preparingDone, refillTapped } from '../domain/index.js';
 import { LeadRunJobs } from '../infrastructure/lead-run-jobs.js';
@@ -84,7 +84,7 @@ export class LeadRunAdvancer {
     private readonly enrollments: EnrollmentsService,
     private readonly drafts: DraftGenerationService,
     private readonly jobs: LeadRunJobs,
-    private readonly notifications: NotificationDispatcher,
+    private readonly notifier: Notifier,
     private readonly audit: AuditService,
     private readonly stopper: LeadRefillStopper,
     @InjectPinoLogger(LeadRunAdvancer.name) private readonly logger: PinoLogger,
@@ -388,7 +388,7 @@ export class LeadRunAdvancer {
   /** The run's user, and for a refill also the workspace Owner. */
   private async notify(
     run: Pick<RunRow, 'workspaceId' | 'campaignId' | 'id' | 'kind' | 'actorUserId'>,
-    template: 'campaign.lead_run_done' | 'campaign.lead_run_failed',
+    type: 'campaign.lead_run_done' | 'campaign.lead_run_failed',
     requestId: string,
   ): Promise<void> {
     const to = new Set([run.actorUserId]);
@@ -399,12 +399,13 @@ export class LeadRunAdvancer {
       });
       if (owner) to.add(owner.userId);
     }
-    for (const id of to) {
-      await this.notifications.email(
-        template,
-        { type: 'user', id },
-        { workspaceId: run.workspaceId, requestId, campaignId: run.campaignId, leadRunId: run.id },
-      );
-    }
+    await this.notifier.notify({
+      workspaceId: run.workspaceId,
+      type,
+      userIds: to,
+      refs: { campaignId: run.campaignId, leadRunId: run.id },
+      occurrence: run.id,
+      requestId,
+    });
   }
 }

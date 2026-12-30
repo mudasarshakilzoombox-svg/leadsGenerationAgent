@@ -86,6 +86,7 @@ import { api } from '@/lib/api/client';
 import { errorMessage } from '@/lib/api/errors';
 import { formatDate, formatDateTime, formatRelative, humanize } from '@/lib/format';
 import { DiscoveryRunsSection, RunDiscoveryLink } from './discovery';
+import { LogMeetingButton } from './meetings/meeting-dialog';
 import { EnrollButton } from './add-to-campaign';
 import { ImportCsvLink, ImportsSection } from './imports';
 import { CountryPolicyBadge, SuppressedBadge } from './compliance';
@@ -1226,6 +1227,9 @@ export function ContactDetailView({ contact }: { contact: ContactDetail }) {
               excluded={excluded}
               onEdit={() => setEditing(true)}
             />
+            {!contact.deletedAt && (
+              <LogMeetingButton target={{ contactId: contact.id }} variant="outline" />
+            )}
             <EnrollButton source={{ kind: 'contacts', contactIds: [contact.id] }} what={name} />
           </>
         }

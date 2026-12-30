@@ -275,7 +275,7 @@ export class DraftsService {
     });
     const issues = lintDraft(
       { subject, body: text.text },
-      lintContextFor(ctx.vars, { factIds: aliases }, text.htmlRemoved),
+      lintContextFor(ctx.lintVars, { factIds: aliases }, text.htmlRemoved),
     );
     const blocking = hasBlocking(issues);
     if (body.approve) {

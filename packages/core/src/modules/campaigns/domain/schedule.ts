@@ -1,70 +1,12 @@
 import { DEFAULT_SEND_WINDOW, SendWindowSchema, type SendWindow } from '@lga/contracts';
+import { type ZonedParts, zonedParts, zonedToUtc } from '@lga/shared';
+
+export { type ZonedParts, zonedParts, zonedToUtc };
 
 /**
- * Schedule helpers for CAM-06 (ADR-0057), pure. Time zones use the platform's IANA database
- * through `Intl`, so there is no dependency. Business days are Monday to Friday in the given time
- * zone (no holidays).
+ * Schedule helpers for CAM-06 (ADR-0057), pure. Business days are Monday to Friday in the given
+ * time zone (no holidays).
  */
-export type ZonedParts = {
-  year: number;
-  month: number;
-  day: number;
-  hour: number;
-  minute: number;
-  /** ISO weekday: 1 = Monday … 7 = Sunday. */
-  weekday: number;
-};
-
-const WEEKDAYS: Record<string, number> = { Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6, Sun: 7 };
-const formatters = new Map<string, Intl.DateTimeFormat>();
-
-function formatter(timeZone: string): Intl.DateTimeFormat {
-  let f = formatters.get(timeZone);
-  if (!f) {
-    f = new Intl.DateTimeFormat('en-US', {
-      timeZone,
-      hourCycle: 'h23',
-      year: 'numeric',
-      month: 'numeric',
-      day: 'numeric',
-      hour: 'numeric',
-      minute: 'numeric',
-      weekday: 'short',
-    });
-    formatters.set(timeZone, f);
-  }
-  return f;
-}
-
-/** Wall-clock parts of an instant in a time zone. */
-export function zonedParts(date: Date, timeZone: string): ZonedParts {
-  const parts: Record<string, string> = {};
-  for (const p of formatter(timeZone).formatToParts(date)) parts[p.type] = p.value;
-  return {
-    year: Number(parts.year),
-    month: Number(parts.month),
-    day: Number(parts.day),
-    hour: Number(parts.hour),
-    minute: Number(parts.minute),
-    weekday: WEEKDAYS[parts.weekday ?? ''] ?? 1,
-  };
-}
-
-/** The instant at a wall-clock time in a time zone (two passes settle DST offsets). */
-export function zonedToUtc(
-  local: Pick<ZonedParts, 'year' | 'month' | 'day' | 'hour' | 'minute'>,
-  timeZone: string,
-): Date {
-  const target = Date.UTC(local.year, local.month - 1, local.day, local.hour, local.minute);
-  let guess = target;
-  for (let i = 0; i < 2; i++) {
-    const p = zonedParts(new Date(guess), timeZone);
-    const seen = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute);
-    guess += target - seen;
-  }
-  return new Date(guess);
-}
-
 function shiftDate(p: ZonedParts, days: number): ZonedParts {
   const d = new Date(Date.UTC(p.year, p.month - 1, p.day + days));
   const weekday = d.getUTCDay() === 0 ? 7 : d.getUTCDay();

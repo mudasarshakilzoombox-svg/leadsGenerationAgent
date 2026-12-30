@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { PrismaService } from '../../../database/prisma.service.js';
 import type { Prisma } from '../../../generated/prisma/client.js';
@@ -10,6 +11,10 @@ import {
   groundingReport,
   type WebsiteExtractVars,
 } from '../../../platform/ai/prompts/website-extract/v1.js';
+import {
+  ANALYSIS_FINISHED,
+  type AnalysisFinishedEvent,
+} from '../../../platform/events/domain-events.js';
 import { createTenantClient } from '../../../tenancy/tenant-client.js';
 import { CreditsService } from '../../billing/index.js';
 import {
@@ -86,6 +91,7 @@ export class AnalysisRunner {
     private readonly credits: CreditsService,
     private readonly jobs: AnalysisJobs,
     @Inject(PAGE_FETCHER) private readonly fetcher: PageFetcher,
+    private readonly events: EventEmitter2,
     @InjectPinoLogger(AnalysisRunner.name) private readonly logger: PinoLogger,
   ) {}
 
@@ -329,7 +335,16 @@ export class AnalysisRunner {
       },
       'Website analysis completed',
     );
+    this.finished(ref, 'COMPLETED');
     return 'completed';
+  }
+
+  private finished(ref: AnalysisJobRef, status: AnalysisFinishedEvent['status']): void {
+    this.events.emit(ANALYSIS_FINISHED, {
+      workspaceId: ref.workspaceId,
+      analysisId: ref.analysisId,
+      status,
+    } satisfies AnalysisFinishedEvent);
   }
 
   /** Mark the analysis FAILED with a stable code; give the credits back. Idempotent. */
@@ -373,6 +388,7 @@ export class AnalysisRunner {
       { workspaceId: ref.workspaceId, analysisId: ref.analysisId, errorCode: code },
       'Website analysis failed',
     );
+    this.finished(ref, 'FAILED');
   }
 
   private async previousIfUnchanged(

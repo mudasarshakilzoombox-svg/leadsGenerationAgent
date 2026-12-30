@@ -17,7 +17,7 @@ import type {
   SendBlock,
 } from '../../email-engine/index.js';
 import { effectiveDailyLimit, parseRampUp } from '../../mailboxes/index.js';
-import { NotificationDispatcher } from '../../notifications/index.js';
+import { Notifier } from '../../notifications/index.js';
 import { VerificationService } from '../../verification/index.js';
 import {
   addDays,
@@ -69,7 +69,7 @@ export class CampaignSendSource implements OutboundSource {
     private readonly prisma: PrismaService,
     private readonly verification: VerificationService,
     private readonly audit: AuditService,
-    private readonly notifications: NotificationDispatcher,
+    private readonly notifier: Notifier,
     @InjectPinoLogger(CampaignSendSource.name) private readonly logger: PinoLogger,
   ) {}
 
@@ -625,13 +625,12 @@ export class CampaignSendSource implements OutboundSource {
       });
       const userIds = new Set(members.map((m) => m.userId));
       if (campaign?.createdByUserId) userIds.add(campaign.createdByUserId);
-      for (const id of userIds) {
-        await this.notifications.email(
-          'campaign.auto_paused',
-          { type: 'user', id },
-          { workspaceId, campaignId, actorUserId: null },
-        );
-      }
+      await this.notifier.notify({
+        workspaceId,
+        type: 'campaign.auto_paused',
+        userIds,
+        refs: { campaignId, code: 'BOUNCE_THRESHOLD' },
+      });
     };
   }
 

@@ -381,6 +381,63 @@ describe('Copywriter drafts worker', () => {
     );
   });
 
+  it("{{bookingLink}} is the campaign link, else the sender's own, else the workspace's (MTG-01)", async () => {
+    const body = 'Hi {{firstName|there}},\n\nPick a time: {{bookingLink}}\n\n{{senderName}}';
+    await prisma.campaignStep.update({
+      where: { id: stepIds[0]! },
+      data: { subjectTemplate: 'Support at {{companyName}}', bodyTemplate: body },
+    });
+    const before = await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId } });
+    const workspace = await prisma.workspace.findUniqueOrThrow({ where: { id: workspaceId } });
+    await prisma.campaign.update({
+      where: { id: campaignId },
+      data: { autonomyLevel: 'L0', bookingUrl: null },
+    });
+    await prisma.inboxConnection.update({
+      where: { id: mailboxId },
+      data: { ownerUserId: ownerId },
+    });
+    let n = 0;
+    const draft = async () => {
+      const r = await recipient(`book${++n}`);
+      const d = await pendingDraft(r.id, 'TEMPLATE', 0);
+      const outcome = await runner.run(ref(d.id));
+      const row = await prisma.messageDraft.findUniqueOrThrow({ where: { id: d.id } });
+      return [outcome, /time: (\S+)/.exec(row.bodyText)?.[1]];
+    };
+    const setOwn = (bookingUrl: string | null) =>
+      prisma.workspaceMember.updateMany({
+        where: { workspaceId, userId: ownerId },
+        data: { bookingUrl },
+      });
+    // No link anywhere: the tag stays and blocks approval.
+    expect(await draft()).toEqual(['blocked', '{{bookingLink}}']);
+    await prisma.workspace.update({
+      where: { id: workspaceId },
+      data: {
+        settings: { ...(workspace.settings as object), bookingUrl: 'https://team.example/book' },
+      },
+    });
+    expect(await draft()).toEqual(['stored', 'https://team.example/book']);
+    await setOwn('https://cal.example/sam');
+    expect(await draft()).toEqual(['stored', 'https://cal.example/sam']);
+    await prisma.campaign.update({
+      where: { id: campaignId },
+      data: { bookingUrl: 'https://demo.example/spring' },
+    });
+    expect(await draft()).toEqual(['stored', 'https://demo.example/spring']);
+
+    await setOwn(null);
+    await prisma.campaign.update({
+      where: { id: campaignId },
+      data: { autonomyLevel: before.autonomyLevel, bookingUrl: before.bookingUrl },
+    });
+    await prisma.workspace.update({
+      where: { id: workspaceId },
+      data: { settings: workspace.settings as object },
+    });
+  });
+
   it('re-drives stuck drafts and gives up after two hours (draft-generation-stuck)', async () => {
     const r = await recipient('stuck');
     const fresh = await pendingDraft(r.id, 'AI', 1);

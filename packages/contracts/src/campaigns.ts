@@ -108,6 +108,8 @@ export const MERGE_FIELDS = [
   'title',
   'industry',
   'senderName',
+  /** Campaign link, else the sender's personal link, else the workspace's (MTG-01, ADR-0067). */
+  'bookingLink',
 ] as const;
 export type MergeField = (typeof MERGE_FIELDS)[number];
 export const MAX_MAILBOX_WEIGHT = 10;

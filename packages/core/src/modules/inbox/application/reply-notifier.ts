@@ -1,10 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../../database/prisma.service.js';
-import { jobId } from '../../../queue/jobs.js';
-import { NotificationDispatcher } from '../../notifications/index.js';
+import { Notifier } from '../../notifications/index.js';
 
 /**
- * "New reply to answer" emails (INB-03, owner decision 2026-12-29, ADR-0065): one per conversation,
+ * "New reply to answer" notices (INB-03, owner decision 2026-12-29, ADR-0065): one per conversation,
  * to the mailbox owner, else the workspace Owner. The request is a marker on the task, so an email
  * lost between the commit and the queue is sent by the `reply-task-notify` reconciler.
  */
@@ -12,10 +11,10 @@ import { NotificationDispatcher } from '../../notifications/index.js';
 export class ReplyNotifier {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly notifications: NotificationDispatcher,
+    private readonly notifier: Notifier,
   ) {}
 
-  /** Sends the pending emails of one conversation, or of every workspace (reconciler). */
+  /** Sends the pending notices of one conversation, or of every workspace (reconciler). */
   async flush(
     scope: { workspaceId: string; conversationId: string } | { requestedBefore: Date },
     limit = 100,
@@ -41,13 +40,15 @@ export class ReplyNotifier {
           ? await this.recipient(task.workspaceId, task.conversation.inboxConnection.ownerUserId)
           : null;
       if (userId) {
-        // The job id drops a second enqueue after a crash before the update below.
-        const queued = await this.notifications.email(
-          'reply.needs_response',
-          { type: 'user', id: userId },
-          { workspaceId: task.workspaceId, taskId: task.id, jobId: jobId('reply-task', task.id) },
-        );
-        if (!queued) continue;
+        // The occurrence drops a second notice after a crash before the update below.
+        const stored = await this.notifier.notify({
+          workspaceId: task.workspaceId,
+          type: 'reply.needs_response',
+          userIds: [userId],
+          refs: { taskId: task.id },
+          occurrence: task.id,
+        });
+        if (!stored) continue;
         sent++;
       }
       await this.prisma.task.updateMany({

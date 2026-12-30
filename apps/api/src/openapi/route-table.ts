@@ -21,6 +21,8 @@ import { IdempotencyInterceptor } from '../common/idempotency.interceptor.js';
 import { BusinessProfilesController } from '../business-profiles/business-profiles.controller.js';
 import { DashboardController } from '../dashboard/dashboard.controller.js';
 import { InboxController } from '../inbox/inbox.controller.js';
+import { MeetingsController } from '../meetings/meetings.controller.js';
+import { NotificationsController } from '../notifications/notifications.controller.js';
 import { IcpsController } from '../icps/icps.controller.js';
 import { CreditsController } from '../billing/credits.controller.js';
 import { DiscoveryController } from '../discovery/discovery.controller.js';
@@ -59,6 +61,8 @@ import {
 /** Every controller registered by the API. A new controller must be added here. */
 export const CONTROLLERS: Type[] = [
   InboxController,
+  MeetingsController,
+  NotificationsController,
   AuthController,
   OAuthController,
   ProfileController,

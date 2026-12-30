@@ -5,7 +5,7 @@
 //   capture mailer, so tests follow the actual links and tokens.
 import { randomBytes, randomInt } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
-import { CURRENT_TERMS_VERSION, JobEnvelopeSchema, QUEUE_NAMES } from '@lga/contracts';
+import { CURRENT_TERMS_VERSION, JOB_NAMES, JobEnvelopeSchema, QUEUE_NAMES } from '@lga/contracts';
 import {
   type ApiEnv,
   CaptureSystemMailer,
@@ -133,7 +133,10 @@ export class Harness {
   async drainNotifications(): Promise<number> {
     const queue = this.app.get(QueueRegistry).get(QUEUE_NAMES.notifications);
     const delivery = this.app.get(NotificationDeliveryService);
-    const jobs = await queue.getJobs(['waiting', 'delayed', 'prioritized', 'wait']);
+    // The digest dispatcher's schedule lives on the same queue: only emails are delivered here.
+    const jobs = (await queue.getJobs(['waiting', 'delayed', 'prioritized', 'wait'])).filter(
+      (job) => job.name === JOB_NAMES.notifyEmail,
+    );
     for (const job of jobs.sort((a, b) => a.timestamp - b.timestamp)) {
       await delivery.deliver(JobEnvelopeSchema.parse(job.data));
       await job.remove();

@@ -68,6 +68,7 @@ import { hardNavigate } from '@/lib/navigate';
 import { rememberProject } from '@/lib/project-cookie';
 import { useUnreadReplies } from '@/lib/use-unread';
 import { useCan, useWorkspace } from '@/lib/workspace-context';
+import { NotificationBell } from '@/features/notifications/bell';
 import { CreditsBanner } from './credits-banner';
 import { PendingDeletionBanner } from './pending-deletion-banner';
 import { SendingStandingBanner } from './sending-standing-banner';
@@ -480,6 +481,13 @@ function Sidebar() {
             <PanelLeftOpen aria-hidden />
           </Button>
         )}
+        <NotificationBell
+          className={cn(
+            'h-9 w-full text-sidebar-foreground',
+            !rail && 'lg:justify-start lg:px-2.5',
+          )}
+          labelClassName={cn('sr-only', !rail && 'lg:not-sr-only')}
+        />
         <AccountMenu compact={rail} />
       </div>
     </aside>
@@ -607,6 +615,7 @@ function TopBar() {
         <ProjectSwitcher />
       </div>
       <span className="sr-only">{current.label}</span>
+      <NotificationBell className="size-11 shrink-0" />
       <MobileAccount />
     </header>
   );

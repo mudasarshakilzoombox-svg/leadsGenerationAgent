@@ -78,6 +78,7 @@ export const MODEL_SCOPES = {
   ReplySuggestion: 'tenant',
   CalendarConnection: 'tenant',
   Meeting: 'tenant',
+  Notification: 'tenant',
   WebhookEvent: 'system',
   AuditLog: 'tenant-optional',
   KillSwitch: 'tenant-optional',

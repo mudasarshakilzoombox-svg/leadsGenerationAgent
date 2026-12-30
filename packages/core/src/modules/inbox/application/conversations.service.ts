@@ -126,6 +126,28 @@ export class ConversationsService implements MemberRemovalHook {
     });
   }
 
+  /** The reply led to a meeting (MTG-02): nobody has to answer it any more. */
+  async answered(
+    tx: TenantTx,
+    s: { workspaceId: string; conversationId: string; actorUserId: string; at: Date },
+  ): Promise<void> {
+    await this.lock(tx, s.workspaceId, s.conversationId);
+    await tx.task.updateMany({
+      where: {
+        workspaceId: s.workspaceId,
+        conversationId: s.conversationId,
+        status: 'OPEN',
+        type: 'RESPOND_TO_REPLY',
+      },
+      data: {
+        status: 'DONE',
+        completedAt: s.at,
+        completedByUserId: s.actorUserId,
+        notifyRequestedAt: null,
+      },
+    });
+  }
+
   /** WS-04: a removed member keeps no conversations and no open tasks. */
   async memberRemoved(
     tx: TenantTx,

@@ -7,20 +7,15 @@ import {
   type CampaignItem,
   CampaignItemSchema,
   type LaunchCheck,
-  type MeetingItem,
-  MeetingItemSchema,
 } from '@lga/contracts';
 import { Button } from '@lga/ui/components/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@lga/ui/components/card';
 
-import { Tabs, TabsList, TabsTrigger } from '@lga/ui/components/misc';
-
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarDays, ExternalLink, Plus, Send } from 'lucide-react';
+import { Plus, Send } from 'lucide-react';
 import Link from 'next/link';
 
 import { useEffect, useState } from 'react';
-import { z } from 'zod';
 import {
   type Column,
   DataTable,
@@ -31,10 +26,9 @@ import {
   SearchInput,
   StatusBadge,
 } from '@/components/data';
-import { ComingSoon, EmptyState, ErrorPanel, PhaseNote, TableSkeleton } from '@/components/states';
+import { EmptyState, ErrorPanel, TableSkeleton } from '@/components/states';
 import { api } from '@/lib/api/client';
 import { formatDate, formatDateTime, formatPercent, humanize } from '@/lib/format';
-import { PHASE } from '@/lib/navigation';
 import { useWorkspaceList } from '@/lib/use-list';
 import { useCan, useWorkspace } from '@/lib/workspace-context';
 import { CampaignLeads, PausedBanner, PauseResumeAction, pauseReason } from './campaign-controls';
@@ -469,98 +463,5 @@ function UpcomingSends({ campaign }: { campaign: CampaignDetail }) {
         )}
       </CardContent>
     </Card>
-  );
-}
-
-// ------------------------------------------------------------------ meetings
-
-export function MeetingsView({ upcoming }: { upcoming: MeetingItem[] }) {
-  const { base, membership, href } = useWorkspace();
-  const [when, setWhen] = useState<'upcoming' | 'past'>('upcoming');
-  const past = useQuery({
-    queryKey: ['ws', membership.workspace.id, 'meetings', 'past'],
-    queryFn: () =>
-      api(`${base}/meetings?when=past`, z.object({ data: z.array(MeetingItemSchema) })),
-    enabled: when === 'past',
-  });
-  const rows = when === 'upcoming' ? upcoming : (past.data?.data ?? []);
-  return (
-    <div className="space-y-6">
-      <PageHeader
-        title="Meetings"
-        description="Meetings booked from your campaigns and inbox."
-        actions={
-          <ComingSoon
-            phase={PHASE.meetings}
-            label="Connect calendar"
-            icon={CalendarDays}
-            reason="Google, Microsoft, Cal.com or Calendly."
-          />
-        }
-      />
-      <Tabs value={when} onValueChange={(v) => setWhen(v as 'upcoming' | 'past')}>
-        <TabsList>
-          <TabsTrigger value="upcoming">Upcoming</TabsTrigger>
-          <TabsTrigger value="past">Past</TabsTrigger>
-        </TabsList>
-      </Tabs>
-      {when === 'past' && past.isPending ? (
-        <TableSkeleton rows={4} />
-      ) : when === 'past' && past.isError ? (
-        <ErrorPanel onRetry={() => void past.refetch()} />
-      ) : rows.length === 0 ? (
-        <EmptyState
-          icon={CalendarDays}
-          title={when === 'upcoming' ? 'No upcoming meetings' : 'No past meetings'}
-          description="Meetings booked through your booking link or calendar invites appear here."
-        />
-      ) : (
-        <ul className="grid-cols-1 grid gap-3 md:grid-cols-2">
-          {rows.map((m) => (
-            <li key={m.id} className="flex gap-4 rounded-lg border bg-card p-4">
-              <div className="flex w-14 shrink-0 flex-col items-center justify-center rounded-md bg-brand-soft py-2 text-brand">
-                <span className="text-xs font-medium uppercase">
-                  {formatDate(m.startsAt, { month: 'short' })}
-                </span>
-                <span className="text-xl font-semibold">
-                  {formatDate(m.startsAt, { day: 'numeric' })}
-                </span>
-              </div>
-              <div className="min-w-0 flex-1 space-y-1">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="truncate font-medium">{m.contact?.fullName ?? 'Meeting'}</p>
-                  <StatusBadge status={m.status} />
-                </div>
-                <p className="text-sm text-muted-foreground">
-                  {formatDate(m.startsAt, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}{' '}
-                  · {humanize(m.provider)}
-                </p>
-                {m.campaign && (
-                  <Link
-                    href={href(`campaigns/${m.campaign.id}`)}
-                    className="inline-flex min-h-11 max-w-full items-center truncate text-xs text-muted-foreground hover:underline sm:min-h-0"
-                  >
-                    From {m.campaign.name}
-                  </Link>
-                )}
-                {m.meetingUrl && (
-                  <a
-                    href={m.meetingUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-brand hover:underline sm:min-h-0"
-                  >
-                    Join meeting <ExternalLink className="size-3.5" aria-hidden />
-                  </a>
-                )}
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-      <PhaseNote phase={PHASE.meetings}>
-        Calendar sync and automatic outcome tracking arrive with the meetings module.
-      </PhaseNote>
-    </div>
   );
 }

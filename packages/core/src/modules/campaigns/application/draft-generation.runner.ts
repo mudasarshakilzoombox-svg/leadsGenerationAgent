@@ -24,7 +24,7 @@ import {
   SuppressionChecker,
   workspaceCountryPolicy,
 } from '../../compliance/index.js';
-import { NotificationDispatcher } from '../../notifications/index.js';
+import { Notifier } from '../../notifications/index.js';
 import { isLiveEnrollment, renderTemplate } from '../domain/index.js';
 import type { DraftJobRef } from '../infrastructure/draft-jobs.js';
 import { type DraftContext, loadDraftContext } from './draft-context.js';
@@ -69,7 +69,7 @@ export class DraftGenerationRunner {
     private readonly pipeline: AiActionPipeline,
     private readonly credits: CreditsService,
     private readonly suppression: SuppressionChecker,
-    private readonly notifications: NotificationDispatcher,
+    private readonly notifier: Notifier,
     @InjectPinoLogger(DraftGenerationRunner.name) private readonly logger: PinoLogger,
   ) {}
 
@@ -245,7 +245,7 @@ export class DraftGenerationRunner {
     const body = renderTemplate(ctx.step.bodyTemplate, ctx.mergeValues).trim();
     const issues: LintIssue[] = lintDraft(
       { subject, body },
-      lintContextFor(ctx.vars, { factIds: [] }),
+      lintContextFor(ctx.lintVars, { factIds: [] }),
     );
     const blocking = hasBlocking(issues);
     const stored = await this.finish(db, workspaceId, draftId, {
@@ -329,11 +329,13 @@ export class DraftGenerationRunner {
       select: { userId: true },
     });
     if (owner) {
-      await this.notifications.email(
-        'campaign.drafts_out_of_credits',
-        { type: 'user', id: owner.userId },
-        { workspaceId, requestId: ref.requestId, campaignId },
-      );
+      await this.notifier.notify({
+        workspaceId,
+        type: 'campaign.drafts_out_of_credits',
+        userIds: [owner.userId],
+        refs: { campaignId },
+        requestId: ref.requestId,
+      });
     }
   }
 }

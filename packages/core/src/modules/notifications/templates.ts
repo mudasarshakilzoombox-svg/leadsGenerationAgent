@@ -23,6 +23,9 @@ export interface TemplateData {
   /** `campaign.lead_run_*`: Quick start or refill, and what the run did (ADR-0064). */
   refill?: boolean;
   summaryLines?: string[];
+  /** `reply.digest`: how many replies are open, and the first of them (ADR-0067). */
+  count?: number;
+  items?: Array<{ label: string; link: string }>;
 }
 
 export interface RenderedEmail {
@@ -46,6 +49,10 @@ export function escapeHtml(value: string): string {
 interface Content {
   subject: string;
   paragraphs: string[];
+  /** A linked list between the paragraphs and the button. */
+  items?: Array<{ label: string; link: string }>;
+  /** Paragraphs after the list. */
+  after?: string[];
   action?: { label: string; link: string };
   footer?: string;
 }
@@ -248,6 +255,20 @@ function content(template: EmailTemplate, d: TemplateData): Content {
         ],
         action: { label: 'Open the reply', link: d.link! },
       };
+    case 'reply.digest': {
+      const n = d.count ?? 0;
+      return {
+        subject: `${n} ${n === 1 ? 'reply needs' : 'replies need'} your attention`,
+        paragraphs: [
+          hello,
+          `${n === 1 ? 'This reply is' : 'These replies are'} waiting in ${d.workspaceName ?? 'your workspace'}:`,
+        ],
+        items: d.items ?? [],
+        after: d.summaryLines ?? [],
+        action: { label: 'Open the inbox', link: d.link! },
+        footer: 'You get this once a day. You can turn it off in your profile.',
+      };
+    }
     case 'workspace.standing_changed':
       return {
         subject: `Sending standing for ${d.workspaceName ?? 'your workspace'}: ${d.statusLabel ?? ''}`,
@@ -289,6 +310,8 @@ export function renderEmail(template: EmailTemplate, data: TemplateData): Render
   const c = content(template, data);
   const text = [
     ...c.paragraphs,
+    ...(c.items?.length ? [c.items.map((i) => `- ${i.label}\n  ${i.link}`).join('\n')] : []),
+    ...(c.after ?? []),
     ...(c.action ? [`${c.action.label}: ${c.action.link}`] : []),
     ...(c.footer ? [c.footer] : []),
     `- ${APP_NAME}`,
@@ -296,6 +319,14 @@ export function renderEmail(template: EmailTemplate, data: TemplateData): Render
   const html = [
     '<!doctype html><html><body style="font-family:system-ui,sans-serif;line-height:1.5;color:#171717">',
     ...c.paragraphs.map((p) => `<p>${escapeHtml(p)}</p>`),
+    ...(c.items?.length
+      ? [
+          `<ul>${c.items
+            .map((i) => `<li><a href="${escapeHtml(i.link)}">${escapeHtml(i.label)}</a></li>`)
+            .join('')}</ul>`,
+        ]
+      : []),
+    ...(c.after ?? []).map((p) => `<p>${escapeHtml(p)}</p>`),
     ...(c.action
       ? [
           `<p><a href="${escapeHtml(c.action.link)}" style="display:inline-block;padding:10px 16px;background:#171717;color:#fff;border-radius:6px;text-decoration:none">${escapeHtml(c.action.label)}</a></p>`,

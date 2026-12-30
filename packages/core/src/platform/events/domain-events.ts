@@ -14,6 +14,15 @@ export interface BusinessProfileConfirmedEvent {
   requestId: string;
 }
 
+/** A website analysis finished (COMPLETED or FAILED; BIZ-01). Notifications: NOT-01. */
+export const ANALYSIS_FINISHED = 'website_analysis.finished';
+
+export interface AnalysisFinishedEvent {
+  workspaceId: string;
+  analysisId: string;
+  status: 'COMPLETED' | 'FAILED';
+}
+
 /** A discovery run finished (COMPLETED, FAILED or CANCELED; DISC-03). Notifications: NOT-01. */
 export const DISCOVERY_FINISHED = 'discovery_run.finished';
 

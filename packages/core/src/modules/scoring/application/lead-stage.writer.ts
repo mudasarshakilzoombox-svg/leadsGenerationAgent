@@ -1,5 +1,6 @@
 import type { LEAD_STAGES } from '@lga/contracts';
 import { Injectable } from '@nestjs/common';
+import { DomainError } from '../../../errors/domain-error.js';
 import type { TenantTx } from '../../../tenancy/tenant-client.js';
 
 type Stage = (typeof LEAD_STAGES)[number];
@@ -7,16 +8,14 @@ type Stage = (typeof LEAD_STAGES)[number];
 /** Stages a reply never changes: later in the funnel, or set by a person. */
 const SETTLED: ReadonlySet<Stage> = new Set(['MEETING_BOOKED', 'WON', 'LOST', 'DISQUALIFIED']);
 
-export interface StageChange {
+export type StageChange = {
   workspaceId: string;
   /** Null when our own rules made the change. */
   actorUserId: string | null;
-  /** The reply behind it. */
-  messageId: string;
-}
+} & ({ /** The reply behind it. */ messageId: string } | { meetingId: string });
 
 /**
- * Lead stage changes caused by replies (INB-03, ADR-0065), inside the caller's transaction, each
+ * Lead stage changes caused by replies (INB-03, ADR-0065) and meetings (MTG-02, ADR-0067), inside the caller's transaction, each
  * with a STAGE_CHANGED activity holding the stage before.
  */
 @Injectable()
@@ -37,7 +36,29 @@ export class LeadStageWriter {
     return moved;
   }
 
-  /** Puts leads back, only where the stage is still the one the reply set. */
+  /**
+   * A person logged a meeting: the lead moves from any stage but Won, also from Lost. Returns the
+   * stage before, or null when it did not move.
+   */
+  async book(tx: TenantTx, leadId: string, change: StageChange): Promise<Stage | null> {
+    const [lead] = await this.lock(tx, change.workspaceId, [leadId]);
+    if (!lead || lead.stage === 'MEETING_BOOKED' || lead.stage === 'WON') return null;
+    if (lead.stage === 'DISQUALIFIED') {
+      const message = 'This lead is disqualified. Requalify it first, or choose no lead.';
+      throw new DomainError('UNPROCESSABLE', message, {
+        errors: [{ pointer: '/leadId', code: 'disqualified', message }],
+      });
+    }
+    await this.write(tx, lead.id, lead.stage, 'MEETING_BOOKED', change);
+    return lead.stage;
+  }
+
+  /** Locks a lead until the transaction ends. */
+  async hold(tx: TenantTx, workspaceId: string, leadId: string): Promise<void> {
+    await this.lock(tx, workspaceId, [leadId]);
+  }
+
+  /** Puts leads back, only where the stage is still the one the change set. */
   async restore(
     tx: TenantTx,
     leads: readonly { id: string; from: Stage }[],
@@ -78,7 +99,11 @@ export class LeadStageWriter {
         type: 'STAGE_CHANGED',
         actorType: c.actorUserId ? 'USER' : 'SYSTEM',
         actorUserId: c.actorUserId,
-        metadata: { from, to, messageId: c.messageId },
+        metadata: {
+          from,
+          to,
+          ...('meetingId' in c ? { meetingId: c.meetingId } : { messageId: c.messageId }),
+        },
       },
     });
   }
