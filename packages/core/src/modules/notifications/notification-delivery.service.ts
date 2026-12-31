@@ -74,9 +74,8 @@ export class NotificationDeliveryService {
   }
 
   async deliver(envelope: JobEnvelope): Promise<DeliveryOutcome> {
-    const { template, mailboxId, campaignId, leadRunId, taskId } = NotifyEmailArgsSchema.parse(
-      envelope.args,
-    );
+    const { template, mailboxId, campaignId, leadRunId, taskId, supportSessionId } =
+      NotifyEmailArgsSchema.parse(envelope.args);
     const outcome =
       envelope.entity.type === 'invitation'
         ? await this.deliverInvitation(template, envelope.entity.id)
@@ -86,29 +85,35 @@ export class NotificationDeliveryService {
             ? await this.deliverMailboxAttention(envelope.entity.id, mailboxId)
             : template === 'reply.needs_response'
               ? await this.deliverReplyNotice(envelope.entity.id, taskId)
-              : template.startsWith('usage.') || template === 'credits.low'
-                ? await this.deliverUsageNotice(template, envelope.entity.id, envelope.workspaceId)
-                : template.startsWith('billing.')
-                  ? await this.deliverBillingNotice(
+              : template === 'support.access_started'
+                ? await this.deliverSupportNotice(envelope.entity.id, supportSessionId)
+                : template.startsWith('usage.') || template === 'credits.low'
+                  ? await this.deliverUsageNotice(
                       template,
                       envelope.entity.id,
                       envelope.workspaceId,
                     )
-                  : template === 'workspace.standing_changed' ||
-                      template === 'admin.workspace_flagged'
-                    ? await this.deliverStandingNotice(
+                  : template.startsWith('billing.')
+                    ? await this.deliverBillingNotice(
                         template,
                         envelope.entity.id,
                         envelope.workspaceId,
                       )
-                    : template.startsWith('campaign.')
-                      ? await this.deliverCampaignNotice(
+                    : template === 'workspace.standing_changed' ||
+                        template === 'admin.workspace_flagged'
+                      ? await this.deliverStandingNotice(
                           template,
                           envelope.entity.id,
-                          campaignId,
-                          leadRunId,
+                          envelope.workspaceId,
                         )
-                      : await this.deliverToUser(template, envelope.entity.id);
+                      : template.startsWith('campaign.')
+                        ? await this.deliverCampaignNotice(
+                            template,
+                            envelope.entity.id,
+                            campaignId,
+                            leadRunId,
+                          )
+                        : await this.deliverToUser(template, envelope.entity.id);
     this.logger.info(
       { template, entityType: envelope.entity.type, entityId: envelope.entity.id, outcome },
       'System email processed',
@@ -168,6 +173,9 @@ export class NotificationDeliveryService {
       case 'auth.password_changed':
       case 'auth.new_device':
       case 'auth.account_locked':
+      case 'auth.mfa_enabled':
+      case 'auth.mfa_reset':
+      case 'auth.mfa_recovery_used':
         data.link = this.link('/forgot-password');
         break;
       case 'workspace.invitation':
@@ -350,6 +358,35 @@ export class NotificationDeliveryService {
       workspaceName: task.workspace.name,
       ...(category ? { statusLabel: REPLY_CATEGORY_LABELS[category] } : {}),
       link: this.link(`/${task.workspace.slug}/inbox?c=${task.conversationId}`),
+    });
+    return 'sent';
+  }
+
+  /** Support opened the workspace (SA-05, ADR-0071). Names the reason, never the staff member. */
+  private async deliverSupportNotice(
+    userId: string,
+    supportSessionId: string | undefined,
+  ): Promise<DeliveryOutcome> {
+    if (!supportSessionId) return 'skipped';
+    const support = await this.prisma.supportSession.findUnique({
+      where: { id: supportSessionId },
+      select: {
+        reason: true,
+        workspaceId: true,
+        workspace: { select: { name: true, slug: true, deletedAt: true } },
+      },
+    });
+    if (!support || support.workspace.deletedAt) return 'skipped';
+    const member = await this.prisma.workspaceMember.findFirst({
+      where: { workspaceId: support.workspaceId, userId, user: { deletedAt: null } },
+      select: { user: { select: { email: true, name: true } } },
+    });
+    if (!member) return 'skipped';
+    await this.send('support.access_started', member.user.email, {
+      name: member.user.name,
+      workspaceName: support.workspace.name,
+      reasonText: support.reason,
+      link: this.link(`/${support.workspace.slug}/settings/audit-log`),
     });
     return 'sent';
   }

@@ -92,7 +92,8 @@ async function submitPatch<T extends FieldValues>(
 export function WorkspaceSettings({ initial }: { initial: WorkspaceDetail }) {
   const [detail, setDetail] = useState(initial);
   const [stale, setStale] = useState(false);
-  const canEdit = detail.permissions.includes('workspace.settings');
+  // From the page, not the saved copy: Support's write mode changes them while it is open.
+  const canEdit = initial.permissions.includes('workspace.settings');
   const restricted = detail.status === 'PENDING_DELETION' || detail.status === 'READ_ONLY';
   const editable = canEdit && !restricted && !stale;
 

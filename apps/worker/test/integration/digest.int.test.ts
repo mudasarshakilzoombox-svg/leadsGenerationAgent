@@ -124,6 +124,13 @@ async function openReply(over: {
   });
   return conversation.id;
 }
+/** Waits for this many emails of a template, so that none arrives during the next test. */
+const delivered = async (email: string, template: string, count: number) => {
+  const mails = () => capture.to(email).filter((m) => m.template === template);
+  for (let i = 0; i < 150 && mails().length < count; i++) await sleep(100);
+  expect(mails()).toHaveLength(count);
+  return mails();
+};
 const digests = (email: string) => capture.to(email).filter((m) => m.template === 'reply.digest');
 
 beforeAll(async () => {
@@ -394,15 +401,13 @@ describe('notices from the worker (NOT-01 AC1)', () => {
       await send(8);
       await run();
       expect(await rows('usage.emails_low')).toHaveLength(2);
+      await delivered(users.owner.email, 'usage.emails_low', 2);
     });
 
     it('sends the email with numbers and a link, unless the Owner turned it off', async () => {
       await send(8);
       await run();
-      await sleep(1500);
-      const [email] = capture
-        .to(users.owner.email)
-        .filter((m) => m.template === 'usage.emails_low');
+      const [email] = await delivered(users.owner.email, 'usage.emails_low', 1);
       expect(email?.text).toContain('8 of 10 emails sent.');
       expect(email?.text).toContain(`/digest-${tag}/billing`);
 
@@ -432,9 +437,7 @@ describe('notices from the worker (NOT-01 AC1)', () => {
       expect(await rows('usage.emails_reached')).toHaveLength(1);
       expect(await rows('usage.emails_low')).toHaveLength(0);
       await sleep(1500);
-      expect(
-        capture.to(users.owner.email).filter((m) => m.template === 'usage.emails_reached'),
-      ).toHaveLength(1);
+      await delivered(users.owner.email, 'usage.emails_reached', 1);
       // A released send brings it back under the limit: still no 80% notice.
       await prisma.usageLedger.updateMany({ where: { workspaceId: ws }, data: { quantity: 9n } });
       await run();

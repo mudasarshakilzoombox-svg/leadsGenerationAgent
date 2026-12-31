@@ -46,16 +46,17 @@ export class WorkspaceStandingWriter {
         where: { id: change.workspaceId },
         data: { sendingStanding: change.standing, standingReason: change.reason },
       });
-      await this.audit.record(
+      await this.audit.recordPlatform(
         {
           action: 'workspace.standing_changed',
-          workspaceId: change.workspaceId,
-          actorType: change.actorUserId ? 'USER' : 'SYSTEM',
           actorUserId: change.actorUserId,
           targetType: 'workspace',
           targetId: change.workspaceId,
           metadata: { from: previous, to: change.standing },
+          reason: change.reason,
+          reasonForCustomer: true,
         },
+        change.workspaceId,
         meta,
         tx,
       );

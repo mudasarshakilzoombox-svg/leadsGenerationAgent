@@ -247,6 +247,7 @@ export class EventStats {
              sum(quantity)::float8 AS millicredits
       FROM usage_ledger
       WHERE workspace_id = ${w.workspaceId}::uuid AND metric = 'CREDITS' AND status = 'SETTLED'
+        AND action IS DISTINCT FROM 'ADJUSTMENT_REMOVED'
         AND created_at >= ${dayStart(range.from, tz)}
         AND created_at < ${dayStart(addCalendarDays(range.to, 1), tz)}
       GROUP BY 1, 2`;

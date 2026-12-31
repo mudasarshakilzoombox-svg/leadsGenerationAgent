@@ -57,6 +57,7 @@ import type { Response } from 'express';
 import type { z } from 'zod';
 import { API_PREFIX } from '../api-prefix.js';
 import {
+  SupportWritable,
   CurrentAccess,
   Meta,
   RequirePermission,
@@ -162,6 +163,7 @@ export class CampaignsController {
 
   /** CAM-01 AC2 autosave, CAM-06 schedule, CAM-07 senders (If-Match). */
   @Patch(':campaignId')
+  @SupportWritable()
   @RequirePermission('campaigns.edit')
   async update(
     @Param('campaignId', UuidParamPipe) campaignId: string,
@@ -193,6 +195,7 @@ export class CampaignsController {
 
   /** CAM-03: the whole sequence, in order (If-Match on the campaign). */
   @Put(':campaignId/steps')
+  @SupportWritable()
   @RequirePermission('campaigns.edit')
   async replaceSteps(
     @Param('campaignId', UuidParamPipe) campaignId: string,

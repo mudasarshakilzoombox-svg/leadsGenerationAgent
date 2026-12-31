@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import {
+  type AuditAction,
   PhysicalAddressSchema,
   type RoleKeyValue,
   type UpdateWorkspaceRequest,
@@ -40,7 +41,12 @@ export const workspaceDetailSelect = {
 type DetailRow = Prisma.WorkspaceGetPayload<{ select: typeof workspaceDetailSelect }>;
 
 /** The workspace as its members see it, with effective permissions for `roleKey`. */
-export function toWorkspaceDetail(row: DetailRow, roleKey: string): WorkspaceDetail {
+export function toWorkspaceDetail(
+  row: DetailRow,
+  roleKey: string,
+  /** Support has its own list instead of a role's (ADR-0071). */
+  permissions?: ReadonlySet<string>,
+): WorkspaceDetail {
   const settings = parseWorkspaceSettings(row.settings);
   const address = PhysicalAddressSchema.safeParse(row.physicalAddress);
   return {
@@ -58,7 +64,7 @@ export function toWorkspaceDetail(row: DetailRow, roleKey: string): WorkspaceDet
     deletionRequestedAt: row.deletionRequestedAt?.toISOString() ?? null,
     purgeAfter: row.purgeAfter?.toISOString() ?? null,
     roleKey: roleKey as RoleKeyValue,
-    permissions: [...resolvePermissions(roleKey, settings)].sort(),
+    permissions: [...(permissions ?? resolvePermissions(roleKey, settings))].sort(),
   };
 }
 
@@ -72,6 +78,7 @@ export const COMPLIANCE_SETTINGS_SECTIONS = [
   'countryPolicyOverrides',
   'complianceAttestations',
 ] as const;
+const SUPPORT_LOCKED_SETTINGS = new Set(['launchRequiresApproval', 'autoVerify', 'autoResearch']);
 export type ComplianceSettingsSection = (typeof COMPLIANCE_SETTINGS_SECTIONS)[number];
 
 @Injectable()
@@ -86,7 +93,7 @@ export class WorkspaceSettingsService {
       where: { id: access.workspaceId },
       select: workspaceDetailSelect,
     });
-    return toWorkspaceDetail(row, access.roleKey);
+    return toWorkspaceDetail(row, access.roleKey, access.support ? access.permissions : undefined);
   }
 
   /** The parsed settings as stored now (after a write in this request). */
@@ -107,6 +114,12 @@ export class WorkspaceSettingsService {
     const changed = Object.keys(input).filter(
       (k) => input[k as keyof UpdateWorkspaceRequest] !== undefined,
     );
+    // Who may launch, and what spends credits by itself, stay the customer's decision (ADR-0071).
+    if (access.support && changed.some((k) => SUPPORT_LOCKED_SETTINGS.has(k)))
+      throw new DomainError(
+        'PERMISSION_DENIED',
+        'Support cannot change launch approval, automatic verification or automatic research.',
+      );
     return this.prisma.$transaction(async (tx) => {
       const current = await tx.workspace.findUnique({
         where: { id: access.workspaceId },
@@ -173,7 +186,11 @@ export class WorkspaceSettingsService {
         where: { id: access.workspaceId },
         select: workspaceDetailSelect,
       });
-      return toWorkspaceDetail(row, access.roleKey);
+      return toWorkspaceDetail(
+        row,
+        access.roleKey,
+        access.support ? access.permissions : undefined,
+      );
     });
   }
 
@@ -190,7 +207,7 @@ export class WorkspaceSettingsService {
       section: ComplianceSettingsSection;
       key: string;
       value: Prisma.InputJsonObject | null;
-      audit: { action: string; metadata: Record<string, string | number | boolean> };
+      audit: { action: AuditAction; metadata: Record<string, string | number | boolean> };
     },
     meta: RequestMeta,
   ): Promise<boolean> {

@@ -1,6 +1,6 @@
 import { Readable } from 'node:stream';
 import { Injectable } from '@nestjs/common';
-import { EXPORT_LIMIT_PER_HOUR } from '@lga/contracts';
+import { type AuditAction, EXPORT_LIMIT_PER_HOUR } from '@lga/contracts';
 import { RateLimiter } from '../../../platform/rate-limit/rate-limiter.js';
 import type { WorkspaceAccess } from '../../../tenancy/workspace-access.service.js';
 import { AuditService, type RequestMeta } from '../../audit/index.js';
@@ -17,7 +17,7 @@ export interface CsvFile {
 export interface CsvExportSpec {
   /** Plural noun, also the file and limit name: `contacts`, `leads`, `campaign-results`. */
   kind: string;
-  audit: { action: string; targetType: string; metadata?: Record<string, string | number> };
+  audit: { action: AuditAction; targetType: string; metadata?: Record<string, string | number> };
   /** Rows that will be written, for the audit entry and the message in the app. */
   count: () => Promise<number>;
   columns: readonly string[];

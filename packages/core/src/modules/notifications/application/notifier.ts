@@ -117,6 +117,7 @@ export class Notifier {
         leadRunId: refs.leadRunId,
         mailboxId: refs.mailboxId,
         taskId: refs.taskId,
+        supportSessionId: refs.supportSessionId,
         jobId: jobId('ntf', row.id),
       },
     );

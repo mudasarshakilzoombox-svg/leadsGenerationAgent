@@ -50,7 +50,7 @@ interface RequestContext {
   userId?: string; sessionId?: string; platformRole?: 'NONE' | 'SUPER_ADMIN';
   workspaceId?: string; role?: 'OWNER' | 'ADMIN' | 'MEMBER';
   permissions?: ReadonlySet<Permission>;
-  impersonation?: { adminUserId: string; expiresAt: Date; readOnly: true };
+  support?: { id: string; workspaceId: string; expiresAt: string; writeUntil: string | null }; // ADR-0071
   system?: { reason: SystemContextReason };   // only via withSystemContext()
 }
 ```

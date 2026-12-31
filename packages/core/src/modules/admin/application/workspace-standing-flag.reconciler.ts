@@ -90,7 +90,7 @@ export class WorkspaceStandingFlagReconciler implements Reconciler {
         where: {
           workspaceId: r.workspace_id,
           action: 'workspace.standing_changed',
-          actorType: 'USER',
+          actorType: { in: ['USER', 'SUPPORT'] },
           createdAt: { gte: new Date(now.getTime() - MANUAL_GRACE_MS) },
         },
         select: { id: true },

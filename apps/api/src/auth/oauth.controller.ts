@@ -37,7 +37,7 @@ import {
 import type { CookieOptions, Response } from 'express';
 import type { z } from 'zod';
 import { readCookie, readSessionToken, setSessionCookie } from './cookies.js';
-import { type AuthedRequest, Meta, Public } from './request-context.js';
+import { type AuthedRequest, Meta, NotInSupport, Public } from './request-context.js';
 import { toUserSummary } from './auth.controller.js';
 
 /** OIDC state + PKCE verifier (signed, 10 min). Lax so the provider's top-level redirect sends it. */
@@ -81,6 +81,7 @@ export class OAuthController {
   }
 
   @Public()
+  @NotInSupport()
   @Get('oauth/:provider/start')
   async start(
     @Param('provider', new ProviderPipe()) provider: OAuthProvider,

@@ -73,6 +73,7 @@ import { CreditsBanner } from './credits-banner';
 import { PlanBanner, trialDaysLeft } from './plan-banner';
 import { PendingDeletionBanner } from './pending-deletion-banner';
 import { SendingStandingBanner } from './sending-standing-banner';
+import { SupportBar } from './support-bar';
 
 export { LogoMark };
 
@@ -378,7 +379,7 @@ function LaunchRequestsCount() {
 }
 
 function Sidebar() {
-  const { membership } = useWorkspace();
+  const { membership, support } = useWorkspace();
   const unreadReplies = useUnreadReplies();
   const [collapsed, setCollapsed] = useCollapsed();
   const rail = collapsed;
@@ -489,13 +490,16 @@ function Sidebar() {
             <PanelLeftOpen aria-hidden />
           </Button>
         )}
-        <NotificationBell
-          className={cn(
-            'h-9 w-full text-sidebar-foreground',
-            !rail && 'lg:justify-start lg:px-2.5',
-          )}
-          labelClassName={cn('sr-only', !rail && 'lg:not-sr-only')}
-        />
+        {/* The bell is personal: in support view it would be the admin's own. */}
+        {!support && (
+          <NotificationBell
+            className={cn(
+              'h-9 w-full text-sidebar-foreground',
+              !rail && 'lg:justify-start lg:px-2.5',
+            )}
+            labelClassName={cn('sr-only', !rail && 'lg:not-sr-only')}
+          />
+        )}
         <AccountMenu compact={rail} />
       </div>
     </aside>
@@ -516,7 +520,7 @@ async function signOut(clear: () => void) {
 }
 
 export function AccountMenu({ compact = false }: { compact?: boolean }) {
-  const { user, href, membership, memberships } = useWorkspace();
+  const { user, href, membership, memberships, support } = useWorkspace();
   const { theme, setTheme } = useTheme();
   const queryClient = useQueryClient();
   return (
@@ -565,11 +569,13 @@ export function AccountMenu({ compact = false }: { compact?: boolean }) {
             </Link>
           </DropdownMenuItem>
         ))}
-        <DropdownMenuItem asChild>
-          <Link href="/workspaces?create=1">
-            <Plus aria-hidden /> Create workspace
-          </Link>
-        </DropdownMenuItem>
+        {!support && (
+          <DropdownMenuItem asChild>
+            <Link href="/workspaces?create=1">
+              <Plus aria-hidden /> Create workspace
+            </Link>
+          </DropdownMenuItem>
+        )}
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild>
           <Link href={href('settings')}>
@@ -617,13 +623,20 @@ function useCurrentItem(): NavItem {
 
 function TopBar() {
   const current = useCurrentItem();
+  const { support } = useWorkspace();
   return (
-    <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b bg-background/85 px-4 backdrop-blur supports-[backdrop-filter]:bg-background/70 sm:hidden">
+    <header
+      className={cn(
+        'top-0 z-30 flex h-14 items-center gap-3 border-b bg-background/85 px-4 backdrop-blur supports-[backdrop-filter]:bg-background/70 sm:hidden',
+        // The support bar sticks to the top instead.
+        !support && 'sticky',
+      )}
+    >
       <div className="min-w-0 flex-1">
         <ProjectSwitcher />
       </div>
       <span className="sr-only">{current.label}</span>
-      <NotificationBell className="size-11 shrink-0" />
+      {!support && <NotificationBell className="size-11 shrink-0" />}
       <MobileAccount />
     </header>
   );
@@ -728,10 +741,12 @@ function BottomNav() {
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
+  const { support, membership } = useWorkspace();
   return (
     <div className="flex min-h-dvh">
       <Sidebar />
       <div className="flex min-w-0 flex-1 flex-col">
+        {support && <SupportBar support={support} workspaceName={membership.workspace.name} />}
         <OfflineBanner />
         <PendingDeletionBanner />
         <PlanBanner />

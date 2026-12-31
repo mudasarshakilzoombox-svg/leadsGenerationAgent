@@ -3,18 +3,23 @@
 import 'reflect-metadata';
 import { RequestMethod, type Type } from '@nestjs/common';
 import { AdminController } from '../admin/admin.controller.js';
+import { MfaController } from '../admin/mfa.controller.js';
+import { AuditController } from '../audit/audit.controller.js';
 import { PlatformAdminGuard } from '../admin/platform-admin.guard.js';
 import { UnsubscribeController } from '../unsubscribe/unsubscribe.controller.js';
 import { AuthController } from '../auth/auth.controller.js';
 import { OAuthController } from '../auth/oauth.controller.js';
 import { ProfileController } from '../auth/profile.controller.js';
 import {
+  ADMIN_WITHOUT_MFA,
   ALLOW_RESTRICTED_WORKSPACE,
   IS_PUBLIC,
   REQUIRE_RECENT_AUTH,
   REQUIRE_VERIFIED_EMAIL,
   REQUIRED_PERMISSIONS,
   SELF_SERVICE,
+  SUPPORT_ALLOWED,
+  SUPPORT_WRITABLE,
 } from '../auth/request-context.js';
 import { TenantGuard } from '../auth/tenant.guard.js';
 import { IdempotencyInterceptor } from '../common/idempotency.interceptor.js';
@@ -104,6 +109,8 @@ export const CONTROLLERS: Type[] = [
   SystemController,
   UnsubscribeController,
   AdminController,
+  MfaController,
+  AuditController,
 ];
 
 export interface ApiRoute {
@@ -116,7 +123,7 @@ export interface ApiRoute {
   status: number;
   isPublic: boolean;
   tenantGuarded: boolean;
-  /** Behind PlatformAdminGuard (Super Admin routes, ADR-0062). */
+  /** Behind PlatformAdminGuard (Super Admin console, ADR-0071). */
   platformAdmin: boolean;
   permissions: string[];
   selfService: boolean;
@@ -125,6 +132,12 @@ export interface ApiRoute {
   verifiedEmail: boolean;
   idempotent: boolean;
   allowRestricted: boolean;
+  /** Support may use it in write mode (ADR-0071). */
+  supportWritable: boolean;
+  /** Works during support access although it is not a read (signing out). */
+  supportAllowed: boolean;
+  /** A console route that leads to the two-step check. */
+  withoutMfa: boolean;
 }
 
 function meta<T>(key: string, target: object): T | undefined {
@@ -173,6 +186,9 @@ export function apiRoutes(): ApiRoute[] {
           ),
           idempotent: interceptors.includes(IdempotencyInterceptor),
           allowRestricted: Boolean(meta(ALLOW_RESTRICTED_WORKSPACE, handler)),
+          supportWritable: Boolean(meta(SUPPORT_WRITABLE, handler)),
+          supportAllowed: Boolean(meta(SUPPORT_ALLOWED, handler)),
+          withoutMfa: Boolean(meta(ADMIN_WITHOUT_MFA, handler)),
         };
       });
   });

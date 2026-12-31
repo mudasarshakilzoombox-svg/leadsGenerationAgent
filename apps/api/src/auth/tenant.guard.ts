@@ -33,7 +33,17 @@ export class TenantGuard implements CanActivate {
     if (typeof workspaceId !== 'string')
       throw new Error('TenantGuard used on a route without :workspaceId');
 
-    const access = await this.access.forUser(req.auth.userId, workspaceId);
+    // Support sees its one workspace; any other is a 404, like for every outsider (ADR-0071).
+    if (req.support && req.support.workspaceId !== workspaceId)
+      throw new DomainError('NOT_FOUND', 'Workspace not found.');
+    const access = req.support
+      ? await this.access.forSupport({
+          adminUserId: req.auth.userId,
+          workspaceId,
+          sessionId: req.support.id,
+          write: req.support.writeUntil !== null,
+        })
+      : await this.access.forUser(req.auth.userId, workspaceId);
     const allowRestricted = this.reflector.getAllAndOverride<boolean>(ALLOW_RESTRICTED_WORKSPACE, [
       context.getHandler(),
       context.getClass(),

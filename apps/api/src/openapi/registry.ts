@@ -237,6 +237,29 @@ import {
   ReplaceSequenceRequestSchema,
   UpdateCampaignRequestSchema,
 } from '@lga/contracts';
+import {
+  ActiveSupportSchema,
+  AdjustCreditsRequestSchema,
+  AdjustCreditsResultSchema,
+  AdminWorkspaceDetailSchema,
+  AdminWorkspacePageSchema,
+  AdminWorkspaceQuerySchema,
+  AuditLogPageSchema,
+  AuditLogQuerySchema,
+  MfaCodeRequestSchema,
+  MfaSetupSchema,
+  MfaStatusSchema,
+  PlatformAuditPageSchema,
+  PlatformAuditQuerySchema,
+  ReasonRequestSchema,
+  RecoveryCodesSchema,
+  SetCustomLimitRequestSchema,
+  StartSupportRequestSchema,
+  SupportSessionPageSchema,
+  SupportSessionQuerySchema,
+  SupportWriteRequestSchema,
+  SystemHealthSchema,
+} from '@lga/contracts';
 import { z } from 'zod';
 
 export type Tag =
@@ -1695,7 +1718,107 @@ export const ROUTE_DOCS: Record<string, RouteDoc> = {
     unversioned: true,
   },
 
-  // ---- Super Admin (SA-02, SA-03; ADR-0062): denied in staging and production until MFA
+  'GET workspaces/:workspaceId/audit-log': {
+    tag: 'Workspaces',
+    summary: 'Who did what in the workspace, newest first (Owner, Admin and Support)',
+    query: AuditLogQuerySchema,
+    response: AuditLogPageSchema,
+  },
+
+  // ---- Super Admin console (SA-01 to SA-06, ADR-0071): role, allowed address, two-step check
+  'GET admin/mfa': {
+    tag: 'Admin',
+    summary: 'Two-step sign-in: set up or not, and until when this sign-in counts',
+    response: MfaStatusSchema,
+  },
+  'POST admin/mfa/setup': {
+    tag: 'Admin',
+    summary: 'Start setting up an authenticator app; the secret is returned once',
+    response: MfaSetupSchema,
+  },
+  'POST admin/mfa/confirm': {
+    tag: 'Admin',
+    summary: 'Finish the setup with the first code; returns the recovery codes once',
+    body: MfaCodeRequestSchema,
+    response: RecoveryCodesSchema,
+  },
+  'POST admin/mfa/verify': {
+    tag: 'Admin',
+    summary: 'Pass the two-step check for 12 hours (app or recovery code); replaces the session',
+    body: MfaCodeRequestSchema,
+    response: MfaStatusSchema,
+  },
+  'POST admin/mfa/recovery-codes': {
+    tag: 'Admin',
+    summary: 'New recovery codes; the old ones stop working',
+    response: RecoveryCodesSchema,
+  },
+  'GET admin/workspaces': {
+    tag: 'Admin',
+    summary: 'Every workspace with its plan, standing and numbers of the last 7 days',
+    query: AdminWorkspaceQuerySchema,
+    response: AdminWorkspacePageSchema,
+  },
+  'GET admin/workspaces/:targetWorkspaceId': {
+    tag: 'Admin',
+    summary: 'One workspace with its limits, credits and kill switches',
+    response: AdminWorkspaceDetailSchema,
+  },
+  'POST admin/workspaces/:targetWorkspaceId/credits': {
+    tag: 'Admin',
+    summary: 'Add or remove credits by hand; the customer sees it with the reason; audited',
+    body: AdjustCreditsRequestSchema,
+    response: AdjustCreditsResultSchema,
+  },
+  'PUT admin/workspaces/:targetWorkspaceId/limits/:key': {
+    tag: 'Admin',
+    summary: 'Set a custom limit in place of the plan; audited',
+    body: SetCustomLimitRequestSchema,
+    response: AdminWorkspaceDetailSchema,
+  },
+  'POST admin/workspaces/:targetWorkspaceId/limits/:key/end': {
+    tag: 'Admin',
+    summary: 'End a custom limit; audited',
+    body: ReasonRequestSchema,
+    response: AdminWorkspaceDetailSchema,
+  },
+  'GET admin/impersonations': {
+    tag: 'Admin',
+    summary: 'Support sessions, newest first',
+    query: SupportSessionQuerySchema,
+    response: SupportSessionPageSchema,
+  },
+  'POST admin/impersonations': {
+    tag: 'Admin',
+    summary: 'Open one workspace read-only for 30 minutes; the Owner is told; audited',
+    body: StartSupportRequestSchema,
+    response: z.object({ support: ActiveSupportSchema, workspaceSlug: z.string() }),
+  },
+  'POST admin/impersonations/current/write': {
+    tag: 'Admin',
+    summary: 'Allow safe fixes for 10 minutes after typing the workspace name; audited',
+    body: SupportWriteRequestSchema,
+    response: z.object({ support: ActiveSupportSchema }),
+  },
+  'DELETE admin/impersonations/current': {
+    tag: 'Admin',
+    summary: 'Leave the support session of this browser; audited',
+  },
+  'DELETE admin/impersonations/:supportSessionId': {
+    tag: 'Admin',
+    summary: 'End any support session; audited',
+  },
+  'GET admin/system-health': {
+    tag: 'Admin',
+    summary: 'Database, Valkey, worker, queues, provider errors, AI spend and webhooks',
+    response: SystemHealthSchema,
+  },
+  'GET admin/audit-log': {
+    tag: 'Admin',
+    summary: 'What Super Admins did, newest first',
+    query: PlatformAuditQuerySchema,
+    response: PlatformAuditPageSchema,
+  },
   'GET admin/kill-switches': {
     tag: 'Admin',
     summary: 'Active kill switches (all with includeCleared=true)',

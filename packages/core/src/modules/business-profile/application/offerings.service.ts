@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import {
+  type AuditAction,
   type CreateOfferingRequest,
   CreateOfferingRequestSchema,
   MAX_ACTIVE_OFFERINGS,
@@ -187,7 +188,7 @@ export class OfferingsService {
   private record(
     tx: Tx,
     access: WorkspaceAccess,
-    action: string,
+    action: AuditAction,
     targetId: string,
     profileId: string,
     meta: RequestMeta,

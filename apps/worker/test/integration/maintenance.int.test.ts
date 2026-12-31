@@ -109,6 +109,7 @@ describe('maintenance queue against real infrastructure', () => {
       'email-send-orphans',
       'campaign-auto-pause-resume',
       'workspace-standing-flag',
+      'support-sessions-expired',
       'inbox-sync-lag',
       'reply-classification-missing',
       'reply-task-notify',

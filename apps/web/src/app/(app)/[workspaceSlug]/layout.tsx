@@ -22,6 +22,7 @@ export default async function WorkspaceLayout({
       projects={projects}
       project={project}
       unreadReplies={unreadReplies}
+      support={session.support}
     >
       <AppShell>{children}</AppShell>
     </WorkspaceProvider>

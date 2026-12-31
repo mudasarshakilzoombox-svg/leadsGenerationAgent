@@ -8,6 +8,7 @@ export const PROBLEM_TITLES: Readonly<Record<ErrorCode, string>> = {
   UNAUTHENTICATED: 'Authentication required',
   EMAIL_NOT_VERIFIED: 'Email not verified',
   REAUTH_REQUIRED: 'Re-authentication required',
+  MFA_REQUIRED: 'Two-step sign-in required',
   PERMISSION_DENIED: 'Permission denied',
   ORIGIN_REJECTED: 'Request origin rejected',
   WORKSPACE_RESTRICTED: 'Workspace restricted',

@@ -53,6 +53,7 @@ import {
 import type { Response } from 'express';
 import { API_PREFIX } from '../api-prefix.js';
 import {
+  SupportWritable,
   AllowRestrictedWorkspace,
   CurrentAccess,
   CurrentSession,
@@ -112,6 +113,7 @@ export class WorkspacesController {
   }
 
   @Patch(':workspaceId')
+  @SupportWritable()
   @UseGuards(TenantGuard)
   @RequirePermission('workspace.settings')
   async update(

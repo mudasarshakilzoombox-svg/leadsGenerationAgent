@@ -21,6 +21,7 @@ export interface NotificationFacts {
   profiles: Map<string, { name: string }>;
   discoveryRuns: Map<string, { status: string; found: number }>;
   imports: Map<string, { status: string; imported: number; updated: number }>;
+  supportSessions: Map<string, { reason: string }>;
 }
 
 export interface NotificationText {
@@ -173,6 +174,16 @@ export function notificationText(
                 : 'Sending works normally.',
         path: 'campaigns',
       };
+    case 'support.access_started': {
+      const session = refs.supportSessionId
+        ? f.supportSessions.get(refs.supportSessionId)
+        : undefined;
+      return {
+        title: 'Support opened your workspace',
+        body: session ? `Reason: ${session.reason}` : null,
+        path: 'settings/audit-log',
+      };
+    }
     case 'billing.trial_ended':
       return {
         title: 'Your trial has ended',

@@ -1,6 +1,7 @@
 // EntitlementService against real PostgreSQL and Valkey (P5.3, PRD §8.3, ADR-0070): plan, add-ons
 // and custom limits; one below, at and above every counted limit; the last slot taken once by
 // parallel writers; and a cache that never decides.
+import { AuditService } from '../../src/modules/audit/audit.service.js';
 import { randomUUID } from 'node:crypto';
 import { Redis } from 'ioredis';
 import type { PinoLogger } from 'nestjs-pino';
@@ -32,7 +33,13 @@ beforeAll(() => {
   const url = process.env.VALKEY_URL;
   if (!url) throw new Error('VALKEY_URL is required for integration tests');
   redis = new Redis(url);
-  service = new EntitlementService(asPrismaService(prisma), redis, env, logger);
+  service = new EntitlementService(
+    asPrismaService(prisma),
+    redis,
+    env,
+    logger,
+    new AuditService(asPrismaService(prisma)),
+  );
 });
 
 beforeEach(async () => {
@@ -175,7 +182,13 @@ describe('cache', () => {
       set: () => Promise.reject(new Error('down')),
       del: () => Promise.reject(new Error('down')),
     } as unknown as Redis;
-    const offline = new EntitlementService(asPrismaService(prisma), down, env, logger);
+    const offline = new EntitlementService(
+      asPrismaService(prisma),
+      down,
+      env,
+      logger,
+      new AuditService(asPrismaService(prisma)),
+    );
     expect((await offline.get(W.workspaceId)).seats).toBe(PLANS.starter.limits.seats);
     await expect(offline.invalidate(W.workspaceId)).resolves.toBeUndefined();
   });

@@ -52,12 +52,15 @@ services:
     cap_add: [NET_BIND_SERVICE, CHOWN, SETUID, SETGID]
     environment:
       NGINX_ENTRYPOINT_QUIET_LOGS: '1'
+      # Who may open the admin console; the API reads the same setting. Empty = nobody.
+      ADMIN_IP_ALLOWLIST: ${ADMIN_IP_ALLOWLIST:-}
     ports:
       - '${HTTP_PORT:-8080}:80'
     volumes:
       - ../nginx/nginx.conf:/etc/nginx/nginx.conf:ro
       - ../nginx/http-common.conf:/etc/nginx/lga/http-common.conf:ro
       - ../nginx/app-locations.conf:/etc/nginx/lga/app-locations.conf:ro
+      - ../nginx/30-admin-allowlist.sh:/docker-entrypoint.d/30-admin-allowlist.sh:ro
       - ../nginx/site.http.conf:/etc/nginx/site/site.conf:ro
     tmpfs: [/tmp, /var/cache/nginx, /var/run]
     depends_on:
@@ -114,6 +117,7 @@ services:
       TRUST_PROXY: loopback, linklocal, uniquelocal
       SESSION_PEPPER: ${SESSION_PEPPER:?set SESSION_PEPPER in .env (pnpm run setup --update)}
       TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
+      ADMIN_IP_ALLOWLIST: ${ADMIN_IP_ALLOWLIST:-}
       NODE_OPTIONS: --max-old-space-size=512
     tmpfs: [/tmp]
     volumes: [files:/data/files]

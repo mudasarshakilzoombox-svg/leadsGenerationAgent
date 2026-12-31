@@ -1,6 +1,7 @@
 import { isIP } from 'node:net';
 import { envBoolean, envPort, parseEnv } from '@lga/shared';
 import { z } from 'zod';
+import { parseIpRange } from '../security/ip-allowlist.js';
 import { parseActiveKeyring } from '../security/keyring.js';
 
 export const APP_ENVS = ['local', 'test', 'staging', 'production'] as const;
@@ -232,8 +233,8 @@ export const apiEnvSchema = z
     GOOGLE_OAUTH_CLIENT_ID: z.string().min(1).optional(),
     GOOGLE_OAUTH_CLIENT_SECRET: z.string().min(1).optional(),
     /**
-     * Client IPs allowed to open /admin/queues (Bull Board), comma-separated (08-authentication
-     * §10). Empty means nobody: the dashboard is denied by default.
+     * Client IPs or ranges (`203.0.113.7, 198.51.100.0/24, 2001:db8::/48`) allowed to use the admin
+     * console and Bull Board, comma-separated (08-authentication §10). Empty means nobody.
      */
     ADMIN_IP_ALLOWLIST: z
       .string()
@@ -244,7 +245,10 @@ export const apiEnvSchema = z
           .split(',')
           .map((ip) => ip.trim())
           .filter(Boolean),
-      ),
+      )
+      .refine((list) => list.every((entry) => parseIpRange(entry) !== null), {
+        message: 'must be IP addresses or CIDR ranges, comma-separated',
+      }),
   })
   .superRefine((env, ctx) => {
     refineServerEnv(env, ctx);

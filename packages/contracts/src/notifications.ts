@@ -58,6 +58,11 @@ export const NOTIFICATION_CATALOG = {
     label: 'Sending standing',
     description: 'The sending standing of the workspace changed.',
   },
+  'support.access_started': {
+    email: 'always',
+    label: 'Support access',
+    description: 'Our support team opened your workspace.',
+  },
   'billing.trial_ended': {
     email: 'always',
     label: 'Trial ended',
@@ -168,6 +173,7 @@ export const NotificationRefsSchema = z.object({
   businessProfileId: z.uuid().optional(),
   discoveryRunId: z.uuid().optional(),
   importBatchId: z.uuid().optional(),
+  supportSessionId: z.uuid().optional(),
   /** The reason, status or standing at that moment. */
   code: z
     .string()

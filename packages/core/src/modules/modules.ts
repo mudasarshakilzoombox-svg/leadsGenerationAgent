@@ -14,9 +14,11 @@ import { SafeFetch } from '../security/safe-fetch.js';
 import { UnsubscribeTokens } from '../security/signed-token.js';
 import { AccountQueries } from './account/account.queries.js';
 import { PlanUsageCounter } from './account/plan-usage.js';
+import { AuditQueries } from './audit/audit.queries.js';
 import { AuditService } from './audit/audit.service.js';
 import { AuthService } from './identity/application/auth.service.js';
 import { SessionService } from './identity/application/session.service.js';
+import { MfaService } from './identity/application/mfa.service.js';
 import {
   BREACHED_PASSWORD_CHECKER,
   FakeBreachedPasswordChecker,
@@ -168,7 +170,15 @@ import {
   ReplyTaskNotifyReconciler,
 } from './inbox/index.js';
 import { LeadStageWriter } from './scoring/application/lead-stage.writer.js';
-import { KillSwitchAdmin, StandingAdmin, WorkspaceStandingFlagReconciler } from './admin/index.js';
+import {
+  KillSwitchAdmin,
+  StandingAdmin,
+  SupportAccess,
+  SupportSessionsExpiredReconciler,
+  SystemHealthService,
+  WorkspaceDirectory,
+  WorkspaceStandingFlagReconciler,
+} from './admin/index.js';
 import {
   EmailSendStuckReconciler,
   MimeBuilder,
@@ -377,6 +387,7 @@ export class IdentityModule {
     const providers = [
       PasswordHasher,
       SessionService,
+      MfaService,
       AuthService,
       WorkspaceService,
       WorkspaceSettingsService,
@@ -386,6 +397,10 @@ export class IdentityModule {
       SeatPolicy,
       // Read models for the dashboard (ADR-0035).
       AnalyticsCache,
+      // Super Admin console and the customer's audit page, API side (SA-01 to SA-06, CMP-06).
+      AuditQueries,
+      WorkspaceDirectory,
+      SystemHealthService,
       InsightsQueries,
       ReportQueries,
       ReportExports,
@@ -497,7 +512,13 @@ export class IdentityModule {
 @Module({})
 export class AdminModule {
   static forRoot(): DynamicModule {
-    const providers = [WorkspaceStandingWriter, CampaignSuspension, StandingAdmin, KillSwitchAdmin];
+    const providers = [
+      WorkspaceStandingWriter,
+      CampaignSuspension,
+      StandingAdmin,
+      KillSwitchAdmin,
+      SupportAccess,
+    ];
     return { module: AdminModule, global: true, providers, exports: providers };
   }
 }
@@ -548,6 +569,7 @@ export class MaintenanceModule {
       CampaignAutoPauseResumeReconciler,
       // Account standing auto-flag (SA-02, ADR-0062).
       WorkspaceStandingFlagReconciler,
+      SupportSessionsExpiredReconciler,
       // Inbox sync (SND-04, ADR-0063).
       InboxSyncLagReconciler,
       // Reply classification (INB-02, INB-03, ADR-0065).

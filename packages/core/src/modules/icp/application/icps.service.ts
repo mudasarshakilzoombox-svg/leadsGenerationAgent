@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { IcpDetail, Persona, UpdateIcpRequest } from '@lga/contracts';
+import type { AuditAction, IcpDetail, Persona, UpdateIcpRequest } from '@lga/contracts';
 import { DomainError } from '../../../errors/domain-error.js';
 import { Prisma } from '../../../generated/prisma/client.js';
 import { staleVersion } from '../../../platform/http/etag.js';
@@ -262,7 +262,7 @@ export class IcpsService {
   private record(
     tx: Tx,
     access: WorkspaceAccess,
-    action: string,
+    action: AuditAction,
     icpId: string,
     meta: RequestMeta,
     metadata: Record<string, string | number | null>,

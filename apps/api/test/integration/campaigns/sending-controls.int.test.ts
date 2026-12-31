@@ -442,13 +442,7 @@ describe('Super Admin routes (SA-02, SA-03)', () => {
   let superAdmin: TestUser;
 
   beforeAll(async () => {
-    superAdmin = await h.verifiedUser('ctl-super');
-    await h.prisma.user.update({
-      where: { id: superAdmin.id },
-      data: { platformRole: 'SUPER_ADMIN' },
-    });
-    await h.flushSessionCache();
-    Object.assign(superAdmin.client, { ip: ADMIN_IP });
+    superAdmin = await h.superAdmin('ctl-super', ADMIN_IP);
   });
 
   it('are hidden from everyone else (404)', async () => {

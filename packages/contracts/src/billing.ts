@@ -42,6 +42,8 @@ export const CreditHistoryItemSchema = z.object({
   credits: z.number().nonnegative(),
   status: z.enum(['RESERVED', 'SETTLED', 'RELEASED']),
   releaseReason: z.string().nullable(),
+  /** Why Support added (`ADJUSTMENT_ADDED`) or removed (`ADJUSTMENT_REMOVED`) credits. */
+  note: z.string().nullable(),
   reference: z.object({ type: z.string(), id: z.string() }).nullable(),
   createdAt: z.iso.datetime(),
 });

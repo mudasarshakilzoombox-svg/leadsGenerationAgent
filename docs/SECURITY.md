@@ -147,7 +147,8 @@ See [DATABASE_DESIGN.md §7](DATABASE_DESIGN.md). Mandatory controls:
 - `SUPER_ADMIN` is a separate platform role, granted only via CLI/DB by an operator. MFA is required, and `/admin` routes are IP-allowlisted at nginx.
 - **Impersonation** is read-only by default, time-boxed (30 min), requires a stated reason, is visible to the customer in their audit log, and write actions need an explicit second confirmation.
 - Bull Board and other operational UIs are available only behind super-admin auth and the IP allowlist.
-  - *As implemented (P0.4, ADR-0038):* a placeholder guard (`apps/api/src/admin/bull-board.ts`) allows `SUPER_ADMIN` from an IP in `ADMIN_IP_ALLOWLIST` only. It always denies in staging and production until MFA (P6.1), and answers 404 to everyone else. State-changing requests must be same-origin.
+  - State-changing requests to Bull Board must be same-origin (ADR-0038).
+- **As built (P6.1, ADR-0071):** one rule (`platformAdminDecision`) for the console API, Bull Board and support access: role, then address, then a two-step check from the last 12 hours. The wrong role or address gets a 404. nginx applies the same `ADMIN_IP_ALLOWLIST` before the API does, and an empty list means nobody. In support view every write is refused unless its route is marked and write mode is on; exports and data requests stay closed; viewing marks nothing as read and spends nothing. The customer sees each visit with its reason in their audit log, and the Owner is notified.
 
 ---
 

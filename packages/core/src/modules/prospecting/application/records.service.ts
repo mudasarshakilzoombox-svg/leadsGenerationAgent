@@ -254,6 +254,12 @@ export class RecordsService {
     const data: Prisma.ContactUpdateManyMutationInput = { ...changes };
     const fields: Record<string, string | null> = { ...changes };
     if (changes.email !== undefined) {
+      // A new address would be verified by itself, which costs a credit (ADR-0071).
+      if (access.support && access.settings.autoVerify)
+        throw new DomainError(
+          'PERMISSION_DENIED',
+          'Support cannot change an email address while automatic verification is on: it would use a credit.',
+        );
       const email = changes.email;
       if (email) {
         this.assertBusinessEmail(email);
@@ -317,6 +323,8 @@ export class RecordsService {
 
   /** After commit: lead scores read contact and company fields (ADR-0052). */
   private inputsChanged(access: WorkspaceAccess): void {
+    // A better score can start homepage research, which costs credits: never from Support.
+    if (access.support && access.settings.autoResearch) return;
     const event: LeadInputsChangedEvent = {
       workspaceId: access.workspaceId,
       actorUserId: access.userId,

@@ -1,37 +1,20 @@
 // Bull Board queue dashboard (06-background-jobs §12, ADR-0038) at /admin/queues.
-// Placeholder platform-admin guard until P6.1: Super Admin + IP allowlist, and production-like
-// environments always deny until MFA exists (08-authentication §10). Everything else gets a plain
-// 404 so the dashboard's existence is not revealed.
+// Behind the same rule as the console (ADR-0071): Super Admin, allowed address and a two-step check
+// from the last 12 hours, in every environment. Everyone else gets a plain 404, so the dashboard's
+// existence is not revealed.
 import { createBullBoard } from '@bull-board/api';
 import { BullMQAdapter } from '@bull-board/api/bullMQAdapter';
 import { ExpressAdapter } from '@bull-board/express';
 import { QUEUE_NAMES } from '@lga/contracts';
-import { type ApiEnv, type ActiveSession, QueueRegistry, SessionService } from '@lga/core';
+import { type ApiEnv, QueueRegistry, SessionService } from '@lga/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { NextFunction, Request, Response, Router } from 'express';
 import { readSessionToken } from '../auth/cookies.js';
+import { isPlatformAdmin } from './platform-admin.js';
 
 export const BULL_BOARD_PATH = '/admin/queues';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
-
-/** `::ffff:127.0.0.1` and `127.0.0.1` are the same client. */
-export function normalizeIp(ip: string | undefined): string {
-  if (!ip) return '';
-  return ip.startsWith('::ffff:') ? ip.slice(7) : ip;
-}
-
-export function isPlatformAdmin(
-  session: Pick<ActiveSession, 'user'> | null,
-  clientIp: string | undefined,
-  env: Pick<ApiEnv, 'APP_ENV' | 'ADMIN_IP_ALLOWLIST'>,
-): boolean {
-  // MFA (required for platform admins) is not built yet: deny where it would be enforced.
-  if (env.APP_ENV === 'production' || env.APP_ENV === 'staging') return false;
-  if (!session || session.user.platformRole !== 'SUPER_ADMIN') return false;
-  const ip = normalizeIp(clientIp);
-  return ip !== '' && env.ADMIN_IP_ALLOWLIST.map(normalizeIp).includes(ip);
-}
 
 export function mountBullBoard(app: NestExpressApplication, env: ApiEnv): void {
   const sessions = app.get(SessionService);

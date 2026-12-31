@@ -432,6 +432,12 @@ enum LeadActivityType {
   @@map("lead_activity_type")
 }
 
+enum MfaFactorType {
+  TOTP
+
+  @@map("mfa_factor_type")
+}
+
 enum ActorType {
   USER
   SYSTEM
@@ -903,6 +909,8 @@ model User {
   hostedMeetings        Meeting[]
   notifications         Notification[]
   auditLogs             AuditLog[]
+  mfaFactors            MfaFactor[]
+  supportSessions       SupportSession[]
 
   @@unique([emailNormalized], map: "users_email_normalized_active_key", where: raw("deleted_at IS NULL"))
   @@map("users")
@@ -951,6 +959,31 @@ model Session {
   @@index([userId])
   @@index([absoluteExpiresAt])
   @@map("sessions")
+}
+
+/// Two-step sign-in of Super Admins (SECURITY.md §3.1, ADR-0071). At most one confirmed and one
+/// pending factor per user (partial uniques).
+model MfaFactor {
+  id                  String        @id @default(uuid(7)) @db.Uuid
+  userId              String        @map("user_id") @db.Uuid
+  type                MfaFactorType @default(TOTP)
+  /// FieldCrypto, AAD = no workspace + id + "secret_encrypted".
+  secretEncrypted     Bytes         @map("secret_encrypted")
+  keyVersion          Int           @map("key_version")
+  /// argon2id hashes of the unused recovery codes.
+  recoveryCodesHashed Json          @default("[]") @map("recovery_codes_hashed")
+  /// The last accepted 30-second step: a code works once.
+  lastUsedStep        BigInt?       @map("last_used_step")
+  confirmedAt         DateTime?     @map("confirmed_at") @db.Timestamptz(3)
+  lastUsedAt          DateTime?     @map("last_used_at") @db.Timestamptz(3)
+  createdAt           DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, type], map: "mfa_factors_confirmed_key", where: raw("confirmed_at IS NOT NULL"))
+  @@unique([userId, type], map: "mfa_factors_pending_key", where: raw("confirmed_at IS NULL"))
+  @@map("mfa_factors")
 }
 
 model VerificationToken {
@@ -1113,6 +1146,7 @@ model Workspace {
   suppressions         Suppression[]
   dsarRequests         DsarRequest[]
   killSwitches         KillSwitch[]
+  supportSessions      SupportSession[]
   unsubscribes         Unsubscribe[]
   replyClassifications ReplyClassification[]
   tasks                Task[]
@@ -1347,6 +1381,8 @@ model UsageLedger {
   shortfallMillicredits BigInt      @default(0) @map("shortfall_millicredits")
   /// Why a reservation was released (e.g. FAILED, RECONCILER_TIMEOUT). Ids and codes only.
   releaseReason         String?     @map("release_reason")
+  /// Why Support removed credits (action ADJUSTMENT_REMOVED). The customer reads it.
+  note                  String?
   unitCostMicros        BigInt?     @map("unit_cost_micros")
   /// Billing period, YYYY-MM.
   period                String      @db.Char(7)
@@ -3213,6 +3249,35 @@ model AuditLog {
 /// the record of who acted, and switches outlive the users who set them.
 /// Partial unique index kill_switches_active_key (one active switch per scope + workspace +
 /// target) is hand-written SQL in 20261214100000_compliance_sending.
+/// A Super Admin's time-boxed view of one workspace (PRD SA-05, ADR-0071). Running while
+/// ended_at IS NULL and expires_at is ahead; one running session per Super Admin (partial unique).
+model SupportSession {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  workspaceId    String    @map("workspace_id") @db.Uuid
+  adminUserId    String    @map("admin_user_id") @db.Uuid
+  /// The sign-in it belongs to: signing out ends it.
+  adminSessionId String    @map("admin_session_id") @db.Uuid
+  /// SHA-256(token || pepper). The raw token only ever lives in the cookie.
+  tokenHash      Bytes     @unique @map("token_hash")
+  /// Shown to the customer.
+  reason         String
+  startedAt      DateTime  @default(now()) @map("started_at") @db.Timestamptz(3)
+  expiresAt      DateTime  @map("expires_at") @db.Timestamptz(3)
+  /// Write mode (10 minutes, confirmed separately).
+  writeUntil     DateTime? @map("write_until") @db.Timestamptz(3)
+  endedAt        DateTime? @map("ended_at") @db.Timestamptz(3)
+  /// ENDED, EXPIRED, REPLACED or SIGNED_OUT.
+  endReason      String?   @map("end_reason")
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  admin     User      @relation(fields: [adminUserId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, id])
+  @@unique([adminUserId], map: "support_sessions_running_key", where: raw("ended_at IS NULL"))
+  @@index([workspaceId, startedAt(sort: Desc)])
+  @@map("support_sessions")
+}
+
 model KillSwitch {
   id              String          @id @default(uuid(7)) @db.Uuid
   scope           KillSwitchScope

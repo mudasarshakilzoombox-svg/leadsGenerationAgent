@@ -21,6 +21,7 @@ export const MODEL_SCOPES = {
   User: 'global',
   AuthIdentity: 'global',
   Session: 'global',
+  MfaFactor: 'global',
   VerificationToken: 'global',
   PasswordReset: 'global',
   Plan: 'catalog',
@@ -88,6 +89,7 @@ export const MODEL_SCOPES = {
   BillingArchive: 'system',
   AuditLog: 'tenant-optional',
   KillSwitch: 'tenant-optional',
+  SupportSession: 'tenant',
   BackgroundJob: 'tenant-optional',
 } as const satisfies Record<Prisma.ModelName, ModelScope>;
 

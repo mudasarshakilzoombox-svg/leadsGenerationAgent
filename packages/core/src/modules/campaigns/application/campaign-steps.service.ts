@@ -7,6 +7,7 @@ import type { WorkspaceAccess } from '../../../tenancy/workspace-access.service.
 import { AuditService, type RequestMeta } from '../../audit/index.js';
 import {
   assertEditable,
+  assertSupportDraft,
   guardedUpdate,
   loadCampaign,
   returnToDraftOnConfigChange,
@@ -65,6 +66,7 @@ export class CampaignStepsService {
   ): Promise<void> {
     const workspaceId = access.workspaceId;
     const head = await loadCampaign(access.db, workspaceId, campaignId);
+    assertSupportDraft(access, head.status);
     if (head.rowVersion !== expectedVersion) throw staleVersion();
     assertEditable(head, 'config');
 

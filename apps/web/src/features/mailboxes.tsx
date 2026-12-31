@@ -401,7 +401,11 @@ function MailboxRow({
             {details.join(' · ')}
           </p>
           {m.syncErrorCode && (
-            <p role="status" className="mt-1 text-xs break-words text-warning-text">
+            <p
+              role="status"
+              className="mt-1 text-xs break-words text-warning-text"
+              suppressHydrationWarning
+            >
               Inbox sync failed: {syncErrorText(m.syncErrorCode)} We retry automatically
               {m.lastSyncedAt ? `; last synced ${formatRelative(m.lastSyncedAt)}` : ''}.
             </p>

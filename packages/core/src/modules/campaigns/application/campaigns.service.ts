@@ -14,6 +14,7 @@ import { AuditService, type RequestMeta } from '../../audit/index.js';
 import { campaignTransition, DEFAULT_SEQUENCE } from '../domain/index.js';
 import {
   assertEditable,
+  assertSupportDraft,
   guardedUpdate,
   loadCampaign,
   returnToDraftOnConfigChange,
@@ -118,6 +119,7 @@ export class CampaignsService {
   ): Promise<void> {
     const workspaceId = access.workspaceId;
     const head = await loadCampaign(access.db, workspaceId, campaignId);
+    assertSupportDraft(access, head.status);
     if (head.rowVersion !== expectedVersion) throw staleVersion();
     const current = await access.db.campaign.findFirstOrThrow({
       where: { id: campaignId, workspaceId },

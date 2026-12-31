@@ -40,6 +40,7 @@ import {
 import type { Response } from 'express';
 import { API_PREFIX } from '../api-prefix.js';
 import {
+  SupportWritable,
   AllowRestrictedWorkspace,
   CurrentAccess,
   Meta,
@@ -82,6 +83,7 @@ export class RecordsController {
 
   /** DISC-06 AC1: edit fields (If-Match). Changes are audited by field name. */
   @Patch('contacts/:contactId')
+  @SupportWritable()
   @RequirePermission('contacts.edit')
   async updateContact(
     @Param('contactId', UuidParamPipe) contactId: string,
@@ -150,6 +152,7 @@ export class RecordsController {
   }
 
   @Patch('companies/:companyId')
+  @SupportWritable()
   @RequirePermission('contacts.edit')
   async updateCompany(
     @Param('companyId', UuidParamPipe) companyId: string,

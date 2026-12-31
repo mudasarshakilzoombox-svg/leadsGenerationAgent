@@ -149,7 +149,7 @@ export class SubscriptionSync {
       for (const event of decision.events) {
         await this.audit.record(
           {
-            action: `billing.${event.toLowerCase()}`,
+            action: `billing.${event.toLowerCase() as Lowercase<typeof event>}`,
             workspaceId,
             targetType: 'workspace',
             targetId: workspaceId,

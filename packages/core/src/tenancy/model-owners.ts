@@ -15,6 +15,7 @@ export const MODEL_OWNERS = {
   User: ['identity'],
   AuthIdentity: ['identity'],
   Session: ['identity'],
+  MfaFactor: ['identity'],
   VerificationToken: ['identity'],
   PasswordReset: ['identity'],
   Plan: ['catalog'],
@@ -83,5 +84,6 @@ export const MODEL_OWNERS = {
   WebhookEvent: ['integrations'],
   AuditLog: ['audit'],
   KillSwitch: ['admin'],
+  SupportSession: ['admin'],
   BackgroundJob: ['jobs'],
 } as const satisfies Record<Prisma.ModelName, readonly string[]>;

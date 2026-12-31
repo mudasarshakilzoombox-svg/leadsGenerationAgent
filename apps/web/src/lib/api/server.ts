@@ -26,6 +26,11 @@ export async function serverApi<S extends z.ZodType>(
     headers: {
       accept: 'application/json',
       cookie: incoming.get('cookie') ?? '',
+      // The visitor's address as nginx saw it: the API trusts it from the private network only,
+      // and Super Admin and support access depend on it (ADR-0071).
+      ...(incoming.get('x-forwarded-for')
+        ? { 'x-forwarded-for': incoming.get('x-forwarded-for')! }
+        : {}),
       'x-request-id': incoming.get('x-request-id') ?? crypto.randomUUID(),
       'x-requested-with': 'lga-web',
       'user-agent': incoming.get('user-agent') ?? 'lga-web',

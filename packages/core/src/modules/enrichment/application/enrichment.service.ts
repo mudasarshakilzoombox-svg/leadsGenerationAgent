@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import {
+  type AuditAction,
   type CompanyFacts,
   type CreateFactRequest,
   type EnrichmentRequestResult,
@@ -305,7 +306,7 @@ export class EnrichmentService {
 
   private async requested(
     access: WorkspaceAccess,
-    action: string,
+    action: AuditAction,
     targetType: string,
     ids: string[],
     meta: RequestMeta,

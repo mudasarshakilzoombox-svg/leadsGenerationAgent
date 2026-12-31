@@ -23,16 +23,24 @@ import {
   type RequestMeta,
   SessionService,
   type SessionUser,
+  SupportAccess,
+  WorkspaceAccessService,
   WorkspaceService,
   ZodValidationPipe,
 } from '@lga/core';
 import type { Response } from 'express';
-import { clearSessionCookie, readSessionToken, setSessionCookie } from './cookies.js';
+import {
+  clearSupportCookie,
+  clearSessionCookie,
+  readSessionToken,
+  setSessionCookie,
+} from './cookies.js';
 import {
   type AuthedRequest,
   CurrentSession,
   Meta,
   Public,
+  SupportAllowed,
   UuidParamPipe,
 } from './request-context.js';
 
@@ -61,6 +69,8 @@ export class AuthController {
     private readonly auth: AuthService,
     private readonly sessions: SessionService,
     private readonly workspaces: WorkspaceService,
+    private readonly support: SupportAccess,
+    private readonly access: WorkspaceAccessService,
   ) {}
 
   @Public()
@@ -113,14 +123,17 @@ export class AuthController {
   }
 
   @Post('logout')
+  @SupportAllowed()
   @HttpCode(204)
   async logout(
     @CurrentSession() session: ActiveSession,
     @Meta() meta: RequestMeta,
     @Res({ passthrough: true }) res: Response,
   ): Promise<void> {
+    await this.support.endForSignIn(session.id, meta);
     await this.auth.logout(session, meta);
     clearSessionCookie(res);
+    clearSupportCookie(res);
   }
 
   @Public()
@@ -158,7 +171,23 @@ export class AuthController {
   }
 
   @Get('me')
-  async me(@CurrentSession() session: ActiveSession): Promise<MeResponse> {
+  async me(
+    @CurrentSession() session: ActiveSession,
+    @Req() req: AuthedRequest,
+  ): Promise<MeResponse> {
+    if (req.support) {
+      const access = await this.access.forSupport({
+        adminUserId: session.userId,
+        workspaceId: req.support.workspaceId,
+        sessionId: req.support.id,
+        write: req.support.writeUntil !== null,
+      });
+      return {
+        user: toUserSummary(session.user),
+        memberships: [await this.workspaces.supportMembership(access)],
+        support: req.support,
+      };
+    }
     return {
       user: toUserSummary(session.user),
       memberships: await this.workspaces.membershipsFor(session.userId),
