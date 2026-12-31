@@ -46,6 +46,7 @@ import {
 import type { Response } from 'express';
 import { API_PREFIX } from '../api-prefix.js';
 import {
+  SupportWritable,
   CurrentAccess,
   Meta,
   RequirePermission,
@@ -111,6 +112,7 @@ export class BusinessProfilesController {
 
   /** BIZ-04: add an offering (it belongs to the user, never overwritten by re-analysis). */
   @Post('business-profiles/:profileId/offerings')
+  @SupportWritable()
   @RequirePermission('business.edit')
   async createOffering(
     @Param('profileId', UuidParamPipe) profileId: string,
@@ -123,6 +125,7 @@ export class BusinessProfilesController {
 
   /** BIZ-04: edit, archive or restore an offering. */
   @Patch('business-profiles/:profileId/offerings/:offeringId')
+  @SupportWritable()
   @RequirePermission('business.edit')
   async updateOffering(
     @Param('profileId', UuidParamPipe) profileId: string,
@@ -136,6 +139,7 @@ export class BusinessProfilesController {
 
   /** BIZ-04: the full order of the active offerings. */
   @Put('business-profiles/:profileId/offerings/order')
+  @SupportWritable()
   @RequirePermission('business.edit')
   async reorderOfferings(
     @Param('profileId', UuidParamPipe) profileId: string,
@@ -181,6 +185,7 @@ export class BusinessProfilesController {
 
   /** BIZ-03 AC2: review edits. Every changed field is marked "edited" and survives re-analysis. */
   @Patch('business-profiles/:profileId')
+  @SupportWritable()
   @RequirePermission('business.edit')
   async update(
     @Param('profileId', UuidParamPipe) profileId: string,

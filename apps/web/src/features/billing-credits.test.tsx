@@ -67,6 +67,7 @@ const entry = (i: number, over: Partial<CreditHistoryPage['data'][number]> = {})
   credits: 20,
   status: 'SETTLED' as const,
   releaseReason: null,
+  note: null,
   reference: null,
   createdAt: '2026-12-02T10:00:00.000Z',
   ...over,
@@ -139,6 +140,25 @@ describe('CreditsSection', () => {
     const url = String(fetchMock.mock.calls.at(-1)![0]);
     expect(url).toContain('/workspaces/w1/billing/credits/history?limit=25&cursor=c1');
     expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
+  });
+
+  it('says when Support changed the credits, and why', () => {
+    wrap(
+      <CreditsSection
+        initialBalance={balance()}
+        initialHistory={{
+          data: [
+            entry(1, { action: 'ADJUSTMENT_ADDED', credits: 500, note: 'Sorry for the outage' }),
+            entry(2, { action: 'ADJUSTMENT_REMOVED', credits: 40, note: 'Added twice' }),
+          ],
+          nextCursor: null,
+        }}
+      />,
+    );
+    expect(screen.getAllByText('Added by Support').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Sorry for the outage').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('+500').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('−40').length).toBeGreaterThan(0);
   });
 
   it('shows the empty state before any credit is used', () => {

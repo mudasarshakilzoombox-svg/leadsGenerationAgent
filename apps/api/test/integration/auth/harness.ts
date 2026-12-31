@@ -22,7 +22,7 @@ import {
 import type { Response } from 'supertest';
 import { expect } from 'vitest';
 import { API_PREFIX } from '../../../src/configure-app.js';
-import { SESSION_COOKIE } from '../../../src/auth/cookies.js';
+import { SESSION_COOKIE, SUPPORT_COOKIE } from '../../../src/auth/cookies.js';
 import { createTestApp, httpClient } from '../../test-app.js';
 
 export const CHROME_UA =
@@ -33,6 +33,8 @@ type Method = 'get' | 'post' | 'patch' | 'put' | 'delete';
 
 export class Client {
   cookie: string | undefined;
+  /** Set while this client looks into a workspace as Support (ADR-0071). */
+  supportCookie: string | undefined;
   readonly ip = `198.18.${randomInt(0, 255)}.${randomInt(1, 254)}`;
   userAgent = CHROME_UA;
 
@@ -50,7 +52,11 @@ export class Client {
       .set('X-Requested-With', 'lga-web')
       .set('X-Forwarded-For', this.ip)
       .set('User-Agent', this.userAgent);
-    if (this.cookie) req = req.set('Cookie', `${SESSION_COOKIE}=${this.cookie}`);
+    const jar = [
+      ...(this.cookie ? [`${SESSION_COOKIE}=${this.cookie}`] : []),
+      ...(this.supportCookie ? [`${SUPPORT_COOKIE}=${this.supportCookie}`] : []),
+    ];
+    if (jar.length) req = req.set('Cookie', jar.join('; '));
     for (const [name, value] of Object.entries(headers)) req = req.set(name, value);
     const res = body === undefined ? await req : await req.send(body as object);
     this.captureCookie(res);
@@ -61,9 +67,12 @@ export class Client {
     const raw = res.headers['set-cookie'] as unknown;
     const cookies = Array.isArray(raw) ? (raw as string[]) : typeof raw === 'string' ? [raw] : [];
     for (const header of cookies) {
-      if (!header.startsWith(`${SESSION_COOKIE}=`)) continue;
-      const value = header.slice(SESSION_COOKIE.length + 1).split(';')[0]!;
-      this.cookie = value && !/Expires=Thu, 01 Jan 1970/i.test(header) ? value : undefined;
+      const [name] = header.split('=', 1) as [string];
+      if (name !== SESSION_COOKIE && name !== SUPPORT_COOKIE) continue;
+      const raw = header.slice(name.length + 1).split(';')[0]!;
+      const value = raw && !/Expires=Thu, 01 Jan 1970/i.test(header) ? raw : undefined;
+      if (name === SESSION_COOKIE) this.cookie = value;
+      else this.supportCookie = value;
     }
   }
 
@@ -204,6 +213,27 @@ export class Harness {
     expect(res.status).toBe(200);
     expect(client.cookie).toBeDefined();
     return { client, id: (res.body as { user: { id: string } }).user.id, email, password };
+  }
+
+  /** A Super Admin on `ip` whose two-step check just passed (the check itself is tested apart). */
+  async superAdmin(label: string, ip: string): Promise<TestUser> {
+    const user = await this.verifiedUser(label);
+    await this.prisma.user.update({
+      where: { id: user.id },
+      data: { platformRole: 'SUPER_ADMIN' },
+    });
+    await this.passMfa(user);
+    Object.assign(user.client, { ip });
+    return user;
+  }
+
+  /** Sets when the two-step check of a user's sign-ins passed. */
+  async passMfa(user: TestUser, at: Date | null = new Date()): Promise<void> {
+    await this.prisma.session.updateMany({
+      where: { userId: user.id },
+      data: { mfaVerifiedAt: at, reauthenticatedAt: new Date() },
+    });
+    await this.flushSessionCache();
   }
 
   async createWorkspace(owner: Client, name = 'Test Workspace'): Promise<string> {

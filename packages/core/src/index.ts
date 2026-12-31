@@ -8,6 +8,7 @@ export * from './errors/problem-details.filter.js';
 export * from './validation/zod-validation.pipe.js';
 export * from './security/origin-check.middleware.js';
 export * from './security/address-policy.js';
+export * from './security/ip-allowlist.js';
 export * from './security/safe-fetch.js';
 export * from './security/keyring.js';
 export * from './security/field-crypto.js';

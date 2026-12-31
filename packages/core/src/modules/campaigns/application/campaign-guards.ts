@@ -2,6 +2,7 @@ import { AUTO_RESUMING_PAUSE_REASONS, type CampaignStatus } from '@lga/contracts
 import { DomainError } from '../../../errors/domain-error.js';
 import { staleVersion } from '../../../platform/http/etag.js';
 import type { TenantClient } from '../../../tenancy/tenant-client.js';
+import type { WorkspaceAccess } from '../../../tenancy/workspace-access.service.js';
 import type { RequestMeta } from '../../audit/index.js';
 import { AuditService } from '../../audit/index.js';
 import {
@@ -239,4 +240,10 @@ export async function endEnrollments(
     data: { status: 'SUPERSEDED', rowVersion: { increment: 1 } },
   });
   return changed;
+}
+
+/** Support may correct a campaign only while it is a draft (ADR-0071). */
+export function assertSupportDraft(access: WorkspaceAccess, status: string): void {
+  if (access.support && status !== 'DRAFT')
+    throw new DomainError('PERMISSION_DENIED', 'Support can only edit draft campaigns.');
 }

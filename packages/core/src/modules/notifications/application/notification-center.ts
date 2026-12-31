@@ -134,66 +134,81 @@ export class NotificationCenter {
     const has = (key: keyof NotificationRefs) => rows.some((r) => r.refs[key]);
     const byId = <T extends { id: string }, V>(list: T[], value: (row: T) => V) =>
       new Map(list.map((row) => [row.id, value(row)]));
-    const [campaigns, approvals, leadRuns, mailboxes, tasks, profiles, discoveryRuns, imports] =
-      await Promise.all([
-        has('campaignId')
-          ? db.campaign.findMany({
-              where: { ...where('campaignId'), deletedAt: null },
-              select: { id: true, name: true },
-            })
-          : [],
-        has('approvalId')
-          ? db.campaignApproval.findMany({
-              where: where('approvalId'),
-              select: { id: true, status: true, requestedByUserId: true, decidedByUserId: true },
-            })
-          : [],
-        has('leadRunId')
-          ? db.campaignLeadRun.findMany({
-              where: where('leadRunId'),
-              select: { id: true, kind: true, enrolled: true, draftsQueued: true },
-            })
-          : [],
-        has('mailboxId')
-          ? db.inboxConnection.findMany({
-              where: { ...where('mailboxId'), deletedAt: null },
-              select: { id: true, emailAddress: true },
-            })
-          : [],
-        has('taskId')
-          ? db.task.findMany({
-              where: where('taskId'),
-              select: {
-                id: true,
-                conversationId: true,
-                conversation: { select: { contact: { select: { fullName: true } } } },
-                message: {
-                  select: {
-                    classification: { select: { category: true, overriddenCategory: true } },
-                  },
+    const [
+      campaigns,
+      approvals,
+      leadRuns,
+      mailboxes,
+      tasks,
+      profiles,
+      discoveryRuns,
+      imports,
+      supportSessions,
+    ] = await Promise.all([
+      has('campaignId')
+        ? db.campaign.findMany({
+            where: { ...where('campaignId'), deletedAt: null },
+            select: { id: true, name: true },
+          })
+        : [],
+      has('approvalId')
+        ? db.campaignApproval.findMany({
+            where: where('approvalId'),
+            select: { id: true, status: true, requestedByUserId: true, decidedByUserId: true },
+          })
+        : [],
+      has('leadRunId')
+        ? db.campaignLeadRun.findMany({
+            where: where('leadRunId'),
+            select: { id: true, kind: true, enrolled: true, draftsQueued: true },
+          })
+        : [],
+      has('mailboxId')
+        ? db.inboxConnection.findMany({
+            where: { ...where('mailboxId'), deletedAt: null },
+            select: { id: true, emailAddress: true },
+          })
+        : [],
+      has('taskId')
+        ? db.task.findMany({
+            where: where('taskId'),
+            select: {
+              id: true,
+              conversationId: true,
+              conversation: { select: { contact: { select: { fullName: true } } } },
+              message: {
+                select: {
+                  classification: { select: { category: true, overriddenCategory: true } },
                 },
               },
-            })
-          : [],
-        has('businessProfileId')
-          ? db.businessProfile.findMany({
-              where: { ...where('businessProfileId'), deletedAt: null },
-              select: { id: true, name: true },
-            })
-          : [],
-        has('discoveryRunId')
-          ? db.discoveryRun.findMany({
-              where: where('discoveryRunId'),
-              select: { id: true, status: true, resultsNew: true },
-            })
-          : [],
-        has('importBatchId')
-          ? db.importBatch.findMany({
-              where: where('importBatchId'),
-              select: { id: true, status: true, rowsImported: true, rowsUpdated: true },
-            })
-          : [],
-      ]);
+            },
+          })
+        : [],
+      has('businessProfileId')
+        ? db.businessProfile.findMany({
+            where: { ...where('businessProfileId'), deletedAt: null },
+            select: { id: true, name: true },
+          })
+        : [],
+      has('discoveryRunId')
+        ? db.discoveryRun.findMany({
+            where: where('discoveryRunId'),
+            select: { id: true, status: true, resultsNew: true },
+          })
+        : [],
+      has('importBatchId')
+        ? db.importBatch.findMany({
+            where: where('importBatchId'),
+            select: { id: true, status: true, rowsImported: true, rowsUpdated: true },
+          })
+        : [],
+      has('supportSessionId')
+        ? db.supportSession.findMany({
+            where: where('supportSessionId'),
+            select: { id: true, reason: true },
+          })
+        : [],
+    ]);
     const people = [
       ...new Set(approvals.flatMap((a) => [a.requestedByUserId, a.decidedByUserId])),
     ].filter((id): id is string => !!id);
@@ -228,6 +243,7 @@ export class NotificationCenter {
         imported: b.rowsImported,
         updated: b.rowsUpdated,
       })),
+      supportSessions: byId(supportSessions, (s) => ({ reason: s.reason })),
     };
   }
 }

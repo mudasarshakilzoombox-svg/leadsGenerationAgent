@@ -18,6 +18,7 @@ const empty: NotificationFacts = {
   profiles: new Map(),
   discoveryRuns: new Map(),
   imports: new Map(),
+  supportSessions: new Map(),
 };
 const facts: NotificationFacts = {
   campaigns: new Map([['c', { name: 'Spring' }]]),
@@ -30,6 +31,7 @@ const facts: NotificationFacts = {
   profiles: new Map([['p', { name: 'Acme' }]]),
   discoveryRuns: new Map([['d', { status: 'COMPLETED', found: 12 }]]),
   imports: new Map([['i', { status: 'COMPLETED', imported: 3, updated: 2 }]]),
+  supportSessions: new Map([['s', { reason: 'You asked us to check your ICP.' }]]),
 };
 const refs: NotificationRefs = {
   campaignId: 'c',
@@ -40,6 +42,7 @@ const refs: NotificationRefs = {
   businessProfileId: 'p',
   discoveryRunId: 'd',
   importBatchId: 'i',
+  supportSessionId: 's',
 };
 
 describe('notification text (NOT-01)', () => {
@@ -56,7 +59,11 @@ describe('notification text (NOT-01)', () => {
       const text = notificationText(type, refs, empty);
       expect(text.title).not.toMatch(/undefined|null/);
       // These have no subject: they lead to Billing or the workspace.
-      if (!/^(credits|billing|usage)\./.test(type) && type !== 'workspace.standing_changed')
+      if (
+        !/^(credits|billing|usage)\./.test(type) &&
+        type !== 'workspace.standing_changed' &&
+        type !== 'support.access_started'
+      )
         expect(text.path).toBeNull();
     },
   );

@@ -1,7 +1,7 @@
 # Kill switches, account standing and the one-click unsubscribe check
 
-Super Admin controls from ADR-0062 (P3.5). Until Super Admin MFA (P6.1), they are set over SSH with
-the worker CLI. The HTTP routes under `/api/v1/admin` are refused in staging and production.
+Super Admin controls from ADR-0062 (P3.5). Use the console (`/admin`, ADR-0071) for them. The commands
+below do the same over SSH when the console cannot be reached.
 Every change needs a reason and writes an `audit_logs` row under the Super Admin named in `--actor`.
 
 Run the commands on the server from `/opt/lga`:

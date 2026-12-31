@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import type { AuditAction } from '@lga/contracts';
 import { PrismaService } from '../../database/prisma.service.js';
 import type { ActorType, Prisma } from '../../generated/prisma/client.js';
 
@@ -7,16 +8,19 @@ export interface RequestMeta {
   ip?: string | undefined;
   userAgent?: string | undefined;
   requestId?: string | undefined;
+  /** Set while a Super Admin works inside a customer's workspace (SA-05, ADR-0071). */
+  supportSessionId?: string | undefined;
 }
 
 export interface AuditEntry {
-  action: string;
+  /** Listed with its sentence in `AUDIT_ACTIONS` (@lga/contracts). */
+  action: AuditAction;
   workspaceId?: string | null;
   actorType?: ActorType;
   actorUserId?: string | null;
   targetType?: string;
   targetId?: string;
-  /** Ids and enum values only: never emails, names, tokens or message content. */
+  /** Ids, counts and enum values only: never emails, names, tokens or message content. */
   metadata?: Record<string, string | number | boolean | null>;
 }
 
@@ -41,16 +45,61 @@ export class AuditService {
     await client.auditLog.create({
       data: {
         workspaceId: entry.workspaceId ?? null,
-        actorType: entry.actorType ?? (entry.actorUserId ? 'USER' : 'SYSTEM'),
+        actorType: meta.supportSessionId
+          ? 'SUPPORT'
+          : (entry.actorType ?? (entry.actorUserId ? 'USER' : 'SYSTEM')),
         actorUserId: entry.actorUserId ?? null,
         action: entry.action,
         targetType: entry.targetType ?? null,
         targetId: entry.targetId ?? null,
-        metadata: entry.metadata ?? {},
+        metadata: {
+          ...entry.metadata,
+          ...(meta.supportSessionId ? { supportSessionId: meta.supportSessionId } : {}),
+        },
         ip: meta.ip ?? null,
         userAgent: meta.userAgent?.slice(0, 512) ?? null,
         requestId: meta.requestId ?? null,
       },
     });
+  }
+
+  /**
+   * What a Super Admin did to a workspace: once in the platform log (it outlives the workspace)
+   * and once in the workspace's own log, where it shows as Support (SA-05, CMP-06, ADR-0071).
+   */
+  async recordPlatform(
+    entry: Omit<AuditEntry, 'workspaceId' | 'actorType'> & {
+      /** What the Super Admin wrote. It always goes into the platform log. */
+      reason?: string;
+      /** True when the form says that the customer reads the reason. */
+      reasonForCustomer?: boolean;
+    },
+    workspaceId: string | null,
+    meta: RequestMeta = {},
+    client: AuditClient = this.prisma,
+  ): Promise<void> {
+    const { reason, reasonForCustomer, ...rest } = entry;
+    const why: Record<string, string> = reason ? { reason } : {};
+    const { supportSessionId: _, ...own } = meta;
+    await this.record(
+      {
+        ...rest,
+        metadata: { ...rest.metadata, ...why, ...(workspaceId ? { workspaceId } : {}) },
+      },
+      own,
+      client,
+    );
+    if (workspaceId)
+      await this.record(
+        {
+          ...rest,
+          workspaceId,
+          actorType: rest.actorUserId ? 'SUPPORT' : 'SYSTEM',
+          metadata: { ...rest.metadata, ...(reasonForCustomer ? why : {}) },
+        },
+        // The staff member's address and browser stay in the platform log.
+        { requestId: own.requestId },
+        client,
+      );
   }
 }

@@ -137,6 +137,9 @@ export const EMAIL_TEMPLATES = [
   'auth.password_changed',
   'auth.new_device',
   'auth.account_locked',
+  'auth.mfa_enabled',
+  'auth.mfa_reset',
+  'auth.mfa_recovery_used',
   'workspace.invitation',
   // Sent for `verification_token` entities: the worker mints the token and sends to `new_email`.
   'auth.email_change_verify',
@@ -162,6 +165,8 @@ export const EMAIL_TEMPLATES = [
   'reply.digest',
   // Sent to a `user` (the Owner); the job envelope carries the workspace (SA-02, ADR-0062).
   'workspace.standing_changed',
+  // Sent to a `user` (the Owner) with `args.supportSessionId` (SA-05, ADR-0071).
+  'support.access_started',
   // Sent to a `user` (the Owner); the job envelope carries the workspace (BIL-05, ADR-0069).
   'billing.trial_ended',
   'billing.plan_ended',
@@ -189,4 +194,6 @@ export const NotifyEmailArgsSchema = z.strictObject({
   leadRunId: z.uuid().optional(),
   /** `reply.needs_response` only: the inbox task the email is about. */
   taskId: z.uuid().optional(),
+  /** `support.access_started` only: the support session the email is about. */
+  supportSessionId: z.uuid().optional(),
 });

@@ -707,6 +707,7 @@ Acceptance criteria (AC) are written to be testable. "User" means any role allow
 
 **CMP-06 Audit log** (MVP)
 - AC1: Owners and Admins can view and filter the audit log (who, what, when) for security and data actions: logins, role changes, integrations, launches, approvals, exports, suppressions, data requests, impersonation.
+- As built (P6.1, ADR-0071): Settings → Audit log, in plain sentences, filtered by topic, person and date. Support is shown as "Support" with the reason it gave.
 
 ### 6.17 Notifications (`NOT`)
 
@@ -727,17 +728,19 @@ Acceptance criteria (AC) are written to be testable. "User" means any role allow
 **SA-02 Account standing and suspension** (MVP)
 - AC1: Can set a workspace's standing (Good, Warning, Restricted, Suspended) with a reason. Suspended workspaces cannot send or spend credits, and the Owner is notified.
 - AC2: Workspaces exceeding abuse thresholds (for example >5% bounces or >1% unsubscribes over 7 days) are auto-flagged for review.
-- Note (owner decisions 2026-12-11, ADR-0062): Restricted means no launch or resume and half the daily limit per mailbox. The auto-flag needs at least 50 sends in 7 days and sets Warning. Until Super Admin MFA (P6.1), standing is set with the worker CLI.
+- Note (owner decisions 2026-12-11, ADR-0062): Restricted means no launch or resume and half the daily limit per mailbox. The auto-flag needs at least 50 sends in 7 days and sets Warning. Standing is set in the console (P6.1) or with the worker CLI.
 
 **SA-03 Kill switches** (MVP)
 - AC1: Can instantly pause all sending platform-wide, for one workspace, or for one mailbox. Can disable AI generation or a specific provider integration. Every use is audited.
-- Note (owner decision 2026-12-11, ADR-0062): set with the worker CLI over SSH until Super Admin MFA (P6.1); see `infra/runbooks/kill-switches.md`.
+- Note (owner decision 2026-12-11, ADR-0062): set in the console (P6.1) or with the worker CLI over SSH; see `infra/runbooks/kill-switches.md`.
 
 **SA-04 Credit adjustments and plan overrides** (MVP)
 - AC1: Can grant or deduct credits and set custom limits with a reason (audited). Visible to the workspace Owner in usage history.
+- As built (P6.1, ADR-0071): added credits expire after 12 months unless another date is set; a removal never touches credits held by work in progress. Limits show in the workspace's audit log.
 
 **SA-05 Support impersonation** (MVP)
 - AC1: Read-only by default, limited to 30 minutes, requires a reason, and is logged in both the platform log and the workspace's audit log.
+- As built (P6.1, ADR-0071, owner decisions 2026-12-31): shows what a Read-only member sees plus Billing and the audit log; exports and data requests stay closed. Write mode (10 minutes, after typing the workspace name) allows fixes to settings, businesses, ICPs, contacts and draft campaigns only. The Owner is told in the app and by email, with the reason.
 
 **SA-06 System health** (MVP)
 - AC1: Shows queue backlogs, failed jobs, provider error rates and AI spend today (also accessible via the queue dashboard).

@@ -5,6 +5,8 @@ import { notFound } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { AdminNav } from '@/components/shell/admin-nav';
 import { LogoMark } from '@/components/shell/logo';
+import { SupportBar } from '@/components/shell/support-bar';
+import { AdminGate } from '@/features/admin/gate';
 import { homePath, requireSession } from '@/lib/auth/session';
 
 export const metadata: Metadata = {
@@ -18,6 +20,7 @@ export const metadata: Metadata = {
 export default async function AdminLayout({ children }: { children: ReactNode }) {
   const session = await requireSession();
   if (!session.user.isPlatformAdmin) notFound();
+  const inside = session.memberships[0]?.workspace;
   return (
     <>
       {/* Desktop only (PRD §10.2). */}
@@ -50,9 +53,14 @@ export default async function AdminLayout({ children }: { children: ReactNode })
             </Link>
           </div>
         </aside>
-        <main id="main" className="mx-auto w-full max-w-[1200px] flex-1 px-8 py-8">
-          {children}
-        </main>
+        <div className="flex min-w-0 flex-1 flex-col">
+          {session.support && inside && (
+            <SupportBar support={session.support} workspaceName={inside.name} />
+          )}
+          <main id="main" className="mx-auto w-full max-w-[1400px] flex-1 px-8 py-8">
+            <AdminGate hasPassword={session.user.hasPassword}>{children}</AdminGate>
+          </main>
+        </div>
       </div>
     </>
   );

@@ -1,5 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AdminController } from '../admin/admin.controller.js';
+import { MfaController } from '../admin/mfa.controller.js';
+import { AuditController } from '../audit/audit.controller.js';
 import { PlatformAdminGuard } from '../admin/platform-admin.guard.js';
 import { UnsubscribeController } from '../unsubscribe/unsubscribe.controller.js';
 import { APP_GUARD } from '@nestjs/core';
@@ -91,6 +93,8 @@ import {
     SendingDomainsController,
     UnsubscribeController,
     AdminController,
+    MfaController,
+    AuditController,
   ],
   providers: [TenantGuard, PlatformAdminGuard, { provide: APP_GUARD, useClass: SessionGuard }],
 })

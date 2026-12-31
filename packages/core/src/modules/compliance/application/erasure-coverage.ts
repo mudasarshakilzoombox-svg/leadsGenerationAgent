@@ -22,6 +22,7 @@ export const ERASURE_COVERAGE = {
   User: 'none',
   AuthIdentity: 'none',
   Session: 'none',
+  MfaFactor: 'none',
   VerificationToken: 'none',
   PasswordReset: 'none',
   Plan: 'none',
@@ -106,5 +107,6 @@ export const ERASURE_COVERAGE = {
   AuditLog: 'none',
   // Platform controls: ids, scope and a Super Admin's reason; no personal data.
   KillSwitch: 'none',
+  SupportSession: 'none',
   BackgroundJob: 'none',
 } as const satisfies Record<Prisma.ModelName, ErasureTreatment>;

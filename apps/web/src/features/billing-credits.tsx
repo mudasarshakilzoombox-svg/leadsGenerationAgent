@@ -52,6 +52,8 @@ const ACTION_LABEL: Record<string, string> = {
   DISCOVERY_CONTACT: 'Lead found by discovery',
   EMAIL_FINDER: 'Email found',
   COMPANY_ENRICHMENT: 'Company details filled',
+  ADJUSTMENT_ADDED: 'Added by Support',
+  ADJUSTMENT_REMOVED: 'Removed by Support',
 };
 
 export const creditActionLabel = (action: string): string =>
@@ -78,7 +80,16 @@ const historyColumns: Column<CreditHistoryItem>[] = [
   {
     key: 'action',
     header: 'Action',
-    cell: (row) => (row.action ? creditActionLabel(row.action) : 'Credits'),
+    cell: (row) => (
+      <>
+        {row.action ? creditActionLabel(row.action) : 'Credits'}
+        {row.note && (
+          <span className="block font-normal whitespace-normal text-muted-foreground">
+            {row.note}
+          </span>
+        )}
+      </>
+    ),
     mobile: 'title',
   },
   {
@@ -87,7 +98,9 @@ const historyColumns: Column<CreditHistoryItem>[] = [
     align: 'right',
     cell: (row) => (
       <span className="tabular">
-        {row.status === 'RELEASED' ? '0' : `−${formatCredits(row.credits)}`}
+        {row.status === 'RELEASED'
+          ? '0'
+          : `${row.action === 'ADJUSTMENT_ADDED' ? '+' : '−'}${formatCredits(row.credits)}`}
       </span>
     ),
     mobile: 'meta',
@@ -97,7 +110,7 @@ const historyColumns: Column<CreditHistoryItem>[] = [
     header: 'Status',
     cell: (row) => (
       <span title={row.releaseReason ? RELEASE_LABEL[row.releaseReason] : undefined}>
-        {STATUS_LABEL[row.status]}
+        {row.action?.startsWith('ADJUSTMENT_') ? 'Done' : STATUS_LABEL[row.status]}
       </span>
     ),
     mobile: 'subtitle',

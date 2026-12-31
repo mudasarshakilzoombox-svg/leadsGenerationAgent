@@ -192,3 +192,36 @@ Do the sandbox part first, on your own computer. Nothing here costs money until 
 **Running it:** refunds are made in the Stripe dashboard; a pack refunded in full loses its remaining
 credits by itself. These log lines need a person: `billing.duplicate_subscription` (refund the second
 payment), `billing.payment_disputed`, `billing.mismatch` and `billing.drift_repaired`.
+
+## 12. The Super Admin console (ADR-0071)
+
+`https://app.<product-domain>/admin` shows every workspace, credits and limits, standing, kill switches,
+support access, system health and the platform log. It opens only for a Super Admin, from an allowed
+internet address, with a code from an authenticator app.
+
+1. **Allow your address.** Look up your public IP address and add it to `production.env`. Separate
+   several with commas. If your address changes often, use your provider's range:
+   ```
+   ADMIN_IP_ALLOWLIST=203.0.113.7,198.51.100.0/24
+   ```
+   Deploy again, or run `docker compose ... up -d api nginx` with the files and env file that
+   `deploy.sh` uses. An empty value means nobody.
+2. **Make your account Super Admin.** Sign up in the app first, then run this on the server:
+   ```bash
+   docker compose -p lga exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
+   UPDATE users SET platform_role = 'SUPER_ADMIN' WHERE email = 'you@example.com';
+   SQL
+   ```
+   Sign out and in again.
+3. **Set up two-step sign-in.** Open `/admin`, confirm your password, scan the code with your app and
+   save the 10 recovery codes in a password manager. If you sign in with Google or Microsoft, start
+   within a few minutes of signing in.
+4. **Check it from another address**, for example your phone without Wi-Fi: `/admin` must say "not
+   found".
+
+**If something is lost**
+- Phone lost: enter a recovery code instead of the six digits.
+- Phone and codes lost: `docker compose -p lga run --rm worker node dist/cli.js admin:mfa-reset --user
+  you@example.com`. It signs you out everywhere; then repeat step 3.
+- Address changed: change `ADMIN_IP_ALLOWLIST` over SSH. The commands in
+  `infra/runbooks/kill-switches.md` work without the console.

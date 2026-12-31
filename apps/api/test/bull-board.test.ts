@@ -1,32 +1,40 @@
+// The one rule for the console and Bull Board (ADR-0071): role × address × age of the two-step check.
 import { describe, expect, it } from 'vitest';
-import { isPlatformAdmin, normalizeIp } from '../src/admin/bull-board.js';
+import { platformAdminDecision } from '@lga/core';
 
-const admin = { user: { platformRole: 'SUPER_ADMIN' as const } };
-const user = { user: { platformRole: 'NONE' as const } };
-const env = (APP_ENV: 'local' | 'test' | 'staging' | 'production', list = ['127.0.0.1']) => ({
-  APP_ENV,
-  ADMIN_IP_ALLOWLIST: list,
+const now = new Date('2027-01-04T12:00:00Z');
+const minutesAgo = (m: number) => new Date(now.getTime() - m * 60_000);
+const session = (platformRole: 'NONE' | 'SUPER_ADMIN', mfaVerifiedAt: Date | null) => ({
+  user: { platformRole },
+  mfaVerifiedAt,
 });
+const LIST = ['127.0.0.1', '203.0.113.0/24', '2001:db8::/32'];
+const decide = (
+  s: Parameters<typeof platformAdminDecision>[0],
+  ip: string | undefined,
+  list = LIST,
+) => platformAdminDecision(s, ip, list, now);
 
-describe('Bull Board placeholder guard (ADR-0038)', () => {
-  it('needs a Super Admin on an allowlisted IP', () => {
-    expect(isPlatformAdmin(admin as never, '127.0.0.1', env('local'))).toBe(true);
-    expect(isPlatformAdmin(admin as never, '::ffff:127.0.0.1', env('local'))).toBe(true);
-    expect(isPlatformAdmin(user as never, '127.0.0.1', env('local'))).toBe(false);
-    expect(isPlatformAdmin(null, '127.0.0.1', env('local'))).toBe(false);
-    expect(isPlatformAdmin(admin as never, '10.0.0.1', env('local'))).toBe(false);
-    expect(isPlatformAdmin(admin as never, undefined, env('local'))).toBe(false);
+describe('platform admin rule', () => {
+  it.each([
+    ['none', null, 'MFA_REQUIRED'],
+    ['11 h 59 min', minutesAgo(719), 'ALLOWED'],
+    ['12 h 1 min', minutesAgo(721), 'MFA_REQUIRED'],
+  ] as const)('a Super Admin on an allowed address, check: %s', (_l, at, expected) => {
+    for (const ip of ['127.0.0.1', '::ffff:127.0.0.1', '203.0.113.200', '2001:db8::7'])
+      expect(decide(session('SUPER_ADMIN', at), ip)).toBe(expected);
   });
 
-  it('denies by default: empty allowlist, and always in staging or production until MFA exists', () => {
-    expect(isPlatformAdmin(admin as never, '127.0.0.1', env('local', []))).toBe(false);
-    expect(isPlatformAdmin(admin as never, '127.0.0.1', env('staging'))).toBe(false);
-    expect(isPlatformAdmin(admin as never, '127.0.0.1', env('production'))).toBe(false);
+  it('denies everyone else before it says anything about a code', () => {
+    const fresh = minutesAgo(1);
+    expect(decide(session('NONE', fresh), '127.0.0.1')).toBe('DENIED');
+    expect(decide(null, '127.0.0.1')).toBe('DENIED');
+    expect(decide(session('SUPER_ADMIN', fresh), '198.51.100.9')).toBe('DENIED');
+    expect(decide(session('SUPER_ADMIN', fresh), undefined)).toBe('DENIED');
+    expect(decide(session('SUPER_ADMIN', null), '198.51.100.9')).toBe('DENIED');
   });
 
-  it('normalises IPv4-mapped IPv6 addresses', () => {
-    expect(normalizeIp('::ffff:10.1.2.3')).toBe('10.1.2.3');
-    expect(normalizeIp('::1')).toBe('::1');
-    expect(normalizeIp(undefined)).toBe('');
+  it('an empty allowlist allows nobody', () => {
+    expect(decide(session('SUPER_ADMIN', minutesAgo(1)), '127.0.0.1', [])).toBe('DENIED');
   });
 });

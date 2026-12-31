@@ -17,6 +17,8 @@ export interface WorkspaceAccess {
   settings: WorkspaceSettings;
   permissions: ReadonlySet<WorkspacePermission>;
   can(permission: WorkspacePermission): boolean;
+  /** Set when Support looks at the workspace, not a member (SA-05, ADR-0071). */
+  support?: { sessionId: string };
   /** Prisma client confined to this workspace. */
   db: TenantClient;
 }
@@ -75,7 +77,56 @@ export class WorkspaceAccessService {
       db: createTenantClient(this.prisma, workspaceId),
     };
   }
+
+  /**
+   * Access for a running support session (SA-05, ADR-0071). The caller has checked the session, the
+   * role, the two-step check and the IP address. No membership exists, so seats and member lists do
+   * not change; `membershipId` holds the support session.
+   */
+  async forSupport(input: {
+    adminUserId: string;
+    workspaceId: string;
+    sessionId: string;
+    write: boolean;
+  }): Promise<WorkspaceAccess> {
+    const row = await this.prisma.workspace.findFirst({
+      where: { id: input.workspaceId, deletedAt: null, status: { not: 'CLOSED' } },
+      select: { id: true, name: true, status: true, planKey: true, settings: true },
+    });
+    if (!row) throw workspaceNotFound();
+    const { settings, ...workspace } = row;
+    const permissions = new Set([
+      ...SUPPORT_VIEW_PERMISSIONS,
+      ...(input.write ? SUPPORT_WRITE_PERMISSIONS : []),
+    ]);
+    return {
+      workspaceId: input.workspaceId,
+      userId: input.adminUserId,
+      membershipId: input.sessionId,
+      roleKey: 'READ_ONLY',
+      workspace,
+      settings: parseWorkspaceSettings(settings),
+      permissions,
+      can: (permission) => permissions.has(permission),
+      db: createTenantClient(this.prisma, input.workspaceId),
+      support: { sessionId: input.sessionId },
+    };
+  }
 }
+
+/** What Support sees: a Read-only member's view plus the audit log. No exports, no data requests. */
+export const SUPPORT_VIEW_PERMISSIONS: readonly WorkspacePermission[] = [
+  'analytics.view',
+  'audit.view',
+];
+/** Added in write mode, and only on routes marked `@SupportWritable()`. */
+export const SUPPORT_WRITE_PERMISSIONS: readonly WorkspacePermission[] = [
+  'workspace.settings',
+  'business.edit',
+  'icp.edit',
+  'contacts.edit',
+  'campaigns.edit',
+];
 
 function workspaceNotFound(): DomainError {
   return new DomainError('NOT_FOUND', 'Workspace not found.');

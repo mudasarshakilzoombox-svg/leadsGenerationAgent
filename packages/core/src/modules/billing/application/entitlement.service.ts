@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { CUSTOM_LIMIT_KEYS, type CustomLimit, type CustomLimitKey } from '@lga/contracts';
 import type { Redis } from 'ioredis';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { APP_CONFIG } from '../../../config/config.module.js';
@@ -7,6 +8,7 @@ import { PrismaService } from '../../../database/prisma.service.js';
 import { DomainError } from '../../../errors/domain-error.js';
 import { valkeyKey } from '../../../queue/jobs.js';
 import { REDIS } from '../../../redis/redis.module.js';
+import { AuditService, type RequestMeta } from '../../audit/index.js';
 import type { TenantTx } from '../../../tenancy/tenant-client.js';
 import {
   type CountedLimit,
@@ -90,6 +92,7 @@ export class EntitlementService {
     @Inject(REDIS) private readonly redis: Redis,
     @Inject(APP_CONFIG) private readonly env: BaseServerEnv,
     @InjectPinoLogger(EntitlementService.name) private readonly logger: PinoLogger,
+    private readonly audit: AuditService,
   ) {}
 
   /** For screens and warnings: up to 5 minutes old. Without Valkey it reads the database. */
@@ -120,6 +123,108 @@ export class EntitlementService {
   /** The limits as the database has them now. */
   async fresh(workspaceId: string, db: Reader = this.prisma): Promise<Entitlements> {
     return effectiveLimits(await readFacts(db, workspaceId), new Date());
+  }
+
+  /** Custom limits that count now or later (an ended one is deleted, an expired one stays listed). */
+  async customLimits(workspaceId: string): Promise<CustomLimit[]> {
+    const rows = await this.prisma.entitlement.findMany({
+      where: { workspaceId, source: 'OVERRIDE', key: { in: [...CUSTOM_LIMIT_KEYS] } },
+      orderBy: { key: 'asc' },
+      select: { key: true, value: true, reason: true, expiresAt: true, updatedAt: true },
+    });
+    return rows.map((r) => ({
+      key: r.key as CustomLimitKey,
+      value: r.value === null ? null : Number(r.value),
+      reason: r.reason,
+      expiresAt: r.expiresAt?.toISOString() ?? null,
+      setAt: r.updatedAt.toISOString(),
+    }));
+  }
+
+  /**
+   * Sets a custom limit that replaces plan and add-ons for one key (SA-04, ADR-0071). A lower one
+   * deletes nothing: only new things are refused.
+   */
+  async setCustomLimit(
+    input: {
+      workspaceId: string;
+      key: CustomLimitKey;
+      /** null = unlimited. */
+      value: number | null;
+      reason: string;
+      expiresAt: Date | null;
+      actorUserId: string;
+    },
+    meta: RequestMeta,
+  ): Promise<void> {
+    const { workspaceId, key } = input;
+    const data = {
+      value: input.value === null ? null : BigInt(input.value),
+      reason: input.reason,
+      expiresAt: input.expiresAt,
+      grantedByUserId: input.actorUserId,
+    };
+    await this.prisma.$transaction(async (tx) => {
+      const ws = await tx.workspace.findFirst({
+        where: { id: workspaceId, deletedAt: null, status: { not: 'CLOSED' } },
+        select: { id: true },
+      });
+      if (!ws) throw new DomainError('NOT_FOUND', 'Workspace not found.');
+      const row = await tx.entitlement.upsert({
+        where: { workspaceId_key_source: { workspaceId, key, source: 'OVERRIDE' } },
+        create: { workspaceId, key, source: 'OVERRIDE', ...data },
+        update: data,
+        select: { id: true },
+      });
+      await this.audit.recordPlatform(
+        {
+          action: 'entitlement.override_granted',
+          actorUserId: input.actorUserId,
+          targetType: 'entitlement',
+          targetId: row.id,
+          metadata: {
+            key,
+            value: input.value,
+            expiresAt: input.expiresAt?.toISOString() ?? null,
+          },
+          reason: input.reason,
+          reasonForCustomer: true,
+        },
+        workspaceId,
+        meta,
+        tx,
+      );
+    });
+    await this.invalidate(workspaceId);
+  }
+
+  /** Back to what the plan and its add-ons give. */
+  async clearCustomLimit(
+    input: { workspaceId: string; key: CustomLimitKey; reason: string; actorUserId: string },
+    meta: RequestMeta,
+  ): Promise<void> {
+    const { workspaceId, key } = input;
+    await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.entitlement.deleteMany({
+        where: { workspaceId, key, source: 'OVERRIDE' },
+      });
+      if (count === 0) throw new DomainError('NOT_FOUND', 'This limit is not customised.');
+      await this.audit.recordPlatform(
+        {
+          action: 'entitlement.override_ended',
+          actorUserId: input.actorUserId,
+          targetType: 'workspace',
+          targetId: workspaceId,
+          metadata: { key },
+          reason: input.reason,
+          reasonForCustomer: true,
+        },
+        workspaceId,
+        meta,
+        tx,
+      );
+    });
+    await this.invalidate(workspaceId);
   }
 
   /** Call after a commit that changed the plan, its add-ons or a custom limit. */

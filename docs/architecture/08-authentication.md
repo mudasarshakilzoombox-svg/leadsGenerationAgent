@@ -9,7 +9,7 @@
 > - The progressive delay is `429` + `Retry-After`.
 > - SMTP is used for system mail.
 >
-> OAuth (§4.3), email change (§4.5) and MFA (§9) are not built yet.
+> OAuth (§4.3) and email change (§4.5) were added in P0.4. Two-step sign-in for Super Admins (§9) and support access (§10) were added in P6.1 ([ADR-0071](adr/ADR-0071-super-admin-console.md)).
 
 ## 1. Identity model
 
@@ -142,10 +142,14 @@ email change, password change, workspace deletion, ownership transfer, contacts 
 - V1: TOTP enrollment (QR + verify), 10 recovery codes, workspace setting "require 2FA for Owners and Admins", and an MFA challenge at login when enrolled. Sessions record `mfa_verified_at`.
 - Later: passkeys (WebAuthn) as an MFA factor and passwordless option.
 
+> **As built (P6.1, ADR-0071):** for Super Admins only. `/admin` asks for setup (QR code or typed key, one code to confirm, 10 recovery codes shown once), then for a code every 12 hours. A correct code replaces the session token and counts as the recent confirmation of §7. A code works once, five wrong ones lock the check for 15 minutes, and `admin:mfa-reset` in the worker CLI removes a lost factor and signs the person out everywhere.
+
 ## 10. Platform admin and impersonation
 
 - `PlatformAdminGuard`: `users.platform_role = SUPER_ADMIN` + `mfa_verified_at` on the session within 12 h + client IP in `ADMIN_IP_ALLOWLIST` (also enforced by nginx for `/admin`).
 - Impersonation: `POST /api/v1/admin/impersonations {workspaceId, reason}` creates a **separate session** flagged `impersonation = {adminUserId, workspaceId, expiresAt: +30 min, readOnly: true}`. `PermissionGuard` allows only `*.read`/`analytics.view` permissions under impersonation. Any write returns 403 unless a second, explicitly confirmed "write mode" is granted (logged, 10 min). Start and end are audited in the platform log **and** the workspace audit log (visible to the Owner).
+
+> **As built (P6.1, ADR-0071, owner decisions 2026-12-31):** support access is a row in `support_sessions` with its own `__Host-lga_support` cookie; the `sessions.impersonation_*` columns stay unused. The global `SessionGuard` refuses every write unless the route is marked `@SupportWritable()` and write mode is on (the workspace name is typed, 10 minutes). `@NotInSupport()` closes GETs with effects. The support view has Read-only permissions plus `audit.view`, which leaves out exports and data requests. The Owner is told in the app and by email, without the staff member's name.
 
 ## 11. Account enumeration defenses
 

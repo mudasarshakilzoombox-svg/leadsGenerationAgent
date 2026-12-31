@@ -15,6 +15,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import type { BaseServerEnv } from '../../src/config/env.js';
 import { uuidv7 } from '../../src/database/uuidv7.js';
 import type { PrismaClient } from '../../src/generated/prisma/client.js';
+import { AuditService } from '../../src/modules/audit/audit.service.js';
 import { EntitlementService } from '../../src/modules/billing/index.js';
 import { SuppressionChecker, suppressionEmailHash } from '../../src/modules/compliance/index.js';
 import {
@@ -133,7 +134,7 @@ beforeEach(async () => {
     service,
     files,
     new SuppressionChecker(service, env),
-    new EntitlementService(service, {} as Redis, env, logger),
+    new EntitlementService(service, {} as Redis, env, logger, new AuditService(service)),
     new EventEmitter2(),
     logger,
   );
@@ -389,7 +390,13 @@ describe('ImportRunner', () => {
     const rows = Array.from({ length: 600 }, (_, i) => `a${i}@race.io,A${i},Q,,,,`);
     const { id } = await queuedImport(HEADER + rows.join('\r\n') + '\r\n');
     const service = asPrismaService(prisma);
-    const entitlements = new EntitlementService(service, {} as Redis, env, logger);
+    const entitlements = new EntitlementService(
+      service,
+      {} as Redis,
+      env,
+      logger,
+      new AuditService(service),
+    );
     let added = 0;
     const others = async () => {
       for (let i = 0; i < 40; i++) {

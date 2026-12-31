@@ -221,6 +221,7 @@ BullMQ OSS has no per-group concurrency, so fairness uses two mechanisms:
   - `mailbox-token-refresh-due`: enqueues `mailbox.token-refresh` for active MAILBOX connections whose `token_expires_at` is within 15 min (job id `mbx-token` + mailbox id + expiry + hour, IDs only). The job refreshes under `lock:mbx-token:<connectionId>` with an optimistic write guarded on the old expiry; `invalid_grant` marks the connection `EXPIRED` and the mailbox `DISCONNECTED`, a transient error retries and is caught by the next sweep (ADR-0054 §8).
   - `sending-domain-dns-due`: enqueues `domain.dns-check` for domains with an active mailbox not checked for 24 h.
   - `mailbox-throttle-resume`: resumes `THROTTLED` pauses whose `health.pausedUntil` has passed.
+  - `support-sessions-expired` (P6.1, ADR-0071): ends support access whose time is up and records it in both audit logs
   - `notification-email-pending` (P4.3, ADR-0067): queues notification emails whose job was lost. `notifications-purge`: deletes notifications after 90 days. (`credit-notices` became `billing.usage-alerts` in P5.3, ADR-0070.)
 
 ## 10. Repeatable schedules
@@ -251,7 +252,7 @@ Metrics per queue: depth by state, wait time (enqueue → start), processing dur
 ## 12. Operations
 
 - **Bull Board** at `/admin/queues` (Super Admin + IP allowlist): inspect, retry and remove jobs. Retrying from Bull Board is safe because processors are idempotent.
-  - *As implemented (P0.4, ADR-0038):* the API mounts it behind a placeholder guard: `SUPER_ADMIN` plus a client IP in `ADMIN_IP_ALLOWLIST` (empty means nobody). It always denies in staging and production until MFA exists (P6.1), and returns 404 otherwise. nginx still returns 404 for the path.
+  - *As implemented (ADR-0038, ADR-0071):* the API mounts it behind the rule of the Super Admin console: role, an address in `ADMIN_IP_ALLOWLIST` (empty means nobody) and a two-step check from the last 12 hours. Anyone else gets a 404. nginx applies the allowlist too.
 - **Admin replay:** "Re-run failed items for entity X" in the Super Admin console enqueues fresh jobs with the same deterministic IDs.
 - **Pause switches:** `queue.pause()` exposed via kill switches (pausing `email-send` globally is the "stop all sending" switch, ADR-0013).
 

@@ -3,6 +3,7 @@ import type { Redis } from 'ioredis';
 import { APP_CONFIG } from '../../../config/config.module.js';
 import type { ApiEnv } from '../../../config/env.js';
 import { PrismaService } from '../../../database/prisma.service.js';
+import { DomainError } from '../../../errors/domain-error.js';
 import { valkeyKey } from '../../../queue/jobs.js';
 import { REDIS } from '../../../redis/redis.module.js';
 import type { RequestMeta } from '../../audit/index.js';
@@ -30,6 +31,8 @@ export interface ActiveSession {
   idleExpiresAt: Date;
   absoluteExpiresAt: Date;
   reauthenticatedAt: Date | null;
+  /** Super Admins only: when the two-step check passed (ADR-0071). */
+  mfaVerifiedAt: Date | null;
   user: SessionUser;
 }
 
@@ -52,6 +55,7 @@ const DATE_FIELDS = [
   'idleExpiresAt',
   'absoluteExpiresAt',
   'reauthenticatedAt',
+  'mfaVerifiedAt',
 ] as const;
 
 /**
@@ -99,6 +103,48 @@ export class SessionService {
       },
       include: { user: { select: userSelect } },
     });
+    return { token, session: toActive(row) };
+  }
+
+  /**
+   * A new token for the same sign-in after the two-step check (session rotation, SECURITY.md
+   * §3.1). It keeps the end date of the old one, which stops working at once.
+   */
+  async rotateAfterMfa(
+    current: ActiveSession,
+    meta: RequestMeta,
+  ): Promise<{ token: string; session: ActiveSession }> {
+    const token = generateToken();
+    const now = new Date();
+    const old = await this.prisma.session.findFirst({
+      where: { id: current.id, userId: current.userId, revokedAt: null },
+      select: { tokenHash: true, absoluteExpiresAt: true },
+    });
+    if (!old) throw new DomainError('UNAUTHENTICATED', 'Sign in to continue.');
+    const [, row] = await this.prisma.$transaction([
+      this.prisma.session.update({ where: { id: current.id }, data: { revokedAt: now } }),
+      this.prisma.session.create({
+        data: {
+          userId: current.userId,
+          tokenHash: this.hash(token),
+          ip: meta.ip ?? null,
+          userAgent: meta.userAgent?.slice(0, 512) ?? null,
+          createdAt: now,
+          lastSeenAt: now,
+          reauthenticatedAt: now,
+          mfaVerifiedAt: now,
+          idleExpiresAt: new Date(
+            Math.min(
+              now.getTime() + SESSION_TTL.idleSeconds * 1000,
+              old.absoluteExpiresAt.getTime(),
+            ),
+          ),
+          absoluteExpiresAt: old.absoluteExpiresAt,
+        },
+        include: { user: { select: userSelect } },
+      }),
+    ]);
+    await this.redis.del(this.cacheKey(old.tokenHash));
     return { token, session: toActive(row) };
   }
 
@@ -237,6 +283,7 @@ type SessionRow = {
   idleExpiresAt: Date;
   absoluteExpiresAt: Date;
   reauthenticatedAt: Date | null;
+  mfaVerifiedAt: Date | null;
   user: Omit<SessionUser, 'hasPassword'> & { deletedAt: Date | null; passwordHash: string | null };
 };
 
@@ -251,6 +298,7 @@ function toActive(row: SessionRow): ActiveSession {
     idleExpiresAt: row.idleExpiresAt,
     absoluteExpiresAt: row.absoluteExpiresAt,
     reauthenticatedAt: row.reauthenticatedAt,
+    mfaVerifiedAt: row.mfaVerifiedAt,
     user,
   };
 }

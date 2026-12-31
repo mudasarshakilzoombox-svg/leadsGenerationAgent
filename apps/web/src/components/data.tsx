@@ -406,6 +406,11 @@ const STATUS_TONE: Record<string, 'success' | 'warning' | 'muted' | 'danger' | '
   MEETING_REQUEST: 'success',
   QUESTION: 'brand',
   REFERRAL: 'brand',
+  // Sending standing (SA-02).
+  GOOD: 'success',
+  WARNING: 'warning',
+  RESTRICTED: 'danger',
+  SUSPENDED: 'danger',
   UNSUBSCRIBE: 'warning',
 };
 

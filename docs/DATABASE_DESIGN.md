@@ -296,7 +296,9 @@ Columns `id`, `workspace_id`, `created_at` and `updated_at` are implied on every
 
 **`user_tokens`**: `user_id` FK, `type` enum(`EMAIL_VERIFY`,`PASSWORD_RESET`,`EMAIL_CHANGE`), `token_hash` UQ, `expires_at`, `used_at`. Single use with short TTL (30 min for reset, 24 h for verify).
 
-**`mfa_factors`**: `user_id` FK, `type` enum(`TOTP`), `secret_encrypted bytea`, `key_version`, `recovery_codes_hashed jsonb`, `confirmed_at`, `last_used_at`.
+**`mfa_factors`**: `user_id` FK, `type` enum(`TOTP`), `secret_encrypted bytea`, `key_version`, `recovery_codes_hashed jsonb`, `last_used_step`, `confirmed_at`, `last_used_at`. Hand-written partial unique indexes: one confirmed and one pending factor per user and type (migration `20270102100000_super_admin`, ADR-0071).
+
+**`support_sessions`** (owner `admin`, ADR-0071): `workspace_id` and `admin_user_id` FK (cascade), `admin_session_id` (the sign-in behind it), `token_hash` UQ, `reason`, `started_at`, `expires_at`, `write_until` NULL, `ended_at` NULL, `end_reason` NULL. Partial unique `support_sessions_running_key (admin_user_id) WHERE ended_at IS NULL`. The `sessions.impersonation_*` columns are not used. `usage_ledger.note` holds the reason of a credit removal by Support.
 
 **`workspaces`** (the tenant root, so it has no `workspace_id` column)
 

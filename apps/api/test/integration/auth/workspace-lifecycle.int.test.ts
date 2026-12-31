@@ -294,7 +294,7 @@ describe('Bull Board (/admin/queues, 06-background-jobs §12)', () => {
     admin = await hb.verifiedUser('platform-admin');
     normal = await hb.verifiedUser('not-admin');
     await hb.prisma.user.update({ where: { id: admin.id }, data: { platformRole: 'SUPER_ADMIN' } });
-    await hb.flushSessionCache();
+    await hb.passMfa(admin);
   });
   afterAll(async () => hb?.close());
 
@@ -314,6 +314,19 @@ describe('Bull Board (/admin/queues, 06-background-jobs §12)', () => {
       expect(res.status).toBe(404);
       expect(res.text).toBe('Not Found');
     }
+  });
+
+  it('is a 404 without a two-step check from the last 12 hours (ADR-0071)', async () => {
+    const hours = (h: number) => new Date(Date.now() - h * 3_600_000);
+    for (const [at, status] of [
+      [null, 404],
+      [hours(12.02), 404],
+      [hours(11.98), 200],
+    ] as const) {
+      await hb.passMfa(admin, at);
+      expect((await open(admin, ALLOWED_IP)).status, String(at)).toBe(status);
+    }
+    await hb.passMfa(admin);
   });
 
   it('serves the dashboard and its queue API to an allowlisted Super Admin', async () => {

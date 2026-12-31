@@ -3,10 +3,12 @@ import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { PrismaService } from '../../../database/prisma.service.js';
 import { DomainError } from '../../../errors/domain-error.js';
 import type { Prisma } from '../../../generated/prisma/client.js';
+import { CREDIT_PACK_VALIDITY_MONTHS } from '@lga/contracts';
 import { CREDIT_COSTS_MILLI, type CreditAction, PLANS } from '../../../platform/billing/plans.js';
 import { createTenantClient } from '../../../tenancy/tenant-client.js';
-import { AuditService } from '../../audit/index.js';
+import { AuditService, type RequestMeta } from '../../audit/index.js';
 import {
+  addMonths,
   allocate,
   type CreditLevel,
   creditLevel,
@@ -79,6 +81,8 @@ export interface CreditHistoryEntry {
   millicredits: bigint;
   status: 'RESERVED' | 'SETTLED' | 'RELEASED';
   releaseReason: string | null;
+  /** Why Support added or removed credits. */
+  note: string | null;
   referenceType: string | null;
   referenceId: string | null;
   createdAt: Date;
@@ -325,6 +329,148 @@ export class CreditsService {
     );
   }
 
+  /**
+   * Adds or removes credits by hand (SA-04, ADR-0071), under the workspace's ledger lock. The same
+   * key never applies twice. A removal takes from what is free only: never below zero, never what
+   * work in progress has reserved. The customer sees both, with the reason, in the credit history.
+   */
+  async adjust(
+    input: {
+      workspaceId: string;
+      /** Whole credits: positive adds, negative removes. */
+      credits: number;
+      reason: string;
+      /** Added credits only; 12 months when left out. */
+      expiresAt?: Date | undefined;
+      idempotencyKey: string;
+      actorUserId: string;
+    },
+    meta: RequestMeta,
+  ): Promise<{ applied: boolean }> {
+    const { workspaceId, credits, reason, actorUserId } = input;
+    if (!Number.isInteger(credits) || credits === 0) throw new Error('Adjust by whole credits');
+    const amount = BigInt(Math.abs(credits)) * 1_000n;
+    const key = `adjust_${workspaceId}_${input.idempotencyKey}`;
+    const now = new Date();
+    // The base client with the workspace in every query: the platform log row has no workspace.
+    const applied = await this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`credits:${workspaceId}`}, 0))`;
+      const ws = await tx.workspace.findFirst({
+        where: { id: workspaceId, deletedAt: null, status: { not: 'CLOSED' } },
+        select: { id: true },
+      });
+      if (!ws) throw new DomainError('NOT_FOUND', 'Workspace not found.');
+      const [grant, removal] = [
+        await tx.creditGrant.findFirst({
+          where: { workspaceId, source: 'ADJUSTMENT', externalRef: key },
+          select: { grantedMillicredits: true },
+        }),
+        await tx.usageLedger.findFirst({
+          where: { workspaceId, idempotencyKey: key },
+          select: { quantity: true },
+        }),
+      ];
+      if (grant || removal) {
+        const before = grant ? grant.grantedMillicredits : -(removal?.quantity ?? 0n);
+        if (before !== (credits > 0 ? amount : -amount))
+          throw new DomainError('CONFLICT', 'This request was already used for another change.');
+        return false;
+      }
+      let targetId: string;
+      if (credits > 0) {
+        const row = await tx.creditGrant.create({
+          data: {
+            workspaceId,
+            source: 'ADJUSTMENT',
+            grantedMillicredits: amount,
+            remainingMillicredits: amount,
+            periodStart: now,
+            expiresAt: input.expiresAt ?? addMonths(now, CREDIT_PACK_VALIDITY_MONTHS),
+            externalRef: key,
+            grantedByUserId: actorUserId,
+            reason,
+          },
+          select: { id: true },
+        });
+        targetId = row.id;
+      } else {
+        const grants = await tx.creditGrant.findMany({
+          where: { workspaceId, expiresAt: { gt: now }, remainingMillicredits: { gt: 0n } },
+          select: {
+            id: true,
+            source: true,
+            remainingMillicredits: true,
+            expiresAt: true,
+            createdAt: true,
+          },
+        });
+        const held = await tx.usageLedger.aggregate({
+          where: { workspaceId, metric: 'CREDITS', status: 'RESERVED' },
+          _sum: { quantity: true },
+        });
+        const free =
+          grants.reduce((n, g) => n + g.remainingMillicredits, 0n) - (held._sum.quantity ?? 0n);
+        if (free < amount)
+          throw new DomainError(
+            'VALIDATION_FAILED',
+            `At most ${toCredits(free > 0n ? free : 0n).toLocaleString('en-US')} credits can be removed.`,
+            {
+              errors: [
+                {
+                  pointer: '/credits',
+                  code: 'credits_not_available',
+                  message: `At most ${toCredits(free > 0n ? free : 0n).toLocaleString('en-US')} credits can be removed.`,
+                },
+              ],
+            },
+          );
+        const { debits } = allocate(grants, amount, now);
+        for (const debit of debits) {
+          await tx.creditGrant.updateMany({
+            where: { id: debit.grantId, workspaceId },
+            data: { remainingMillicredits: { decrement: debit.millicredits } },
+          });
+        }
+        const row = await tx.usageLedger.create({
+          data: {
+            workspaceId,
+            metric: 'CREDITS',
+            action: 'ADJUSTMENT_REMOVED',
+            quantity: amount,
+            status: 'SETTLED',
+            period: period(now),
+            actorUserId,
+            idempotencyKey: key,
+            note: reason,
+            grantDebits: debits.map((d) => ({
+              grantId: d.grantId,
+              millicredits: d.millicredits.toString(),
+            })),
+          },
+          select: { id: true },
+        });
+        targetId = row.id;
+      }
+      await this.audit.recordPlatform(
+        {
+          action: 'credits.adjusted',
+          actorUserId,
+          targetType: credits > 0 ? 'credit_grant' : 'usage_ledger',
+          targetId,
+          metadata: { credits },
+          reason,
+          reasonForCustomer: true,
+        },
+        workspaceId,
+        meta,
+        tx,
+      );
+      return true;
+    }, LEDGER_TX_OPTIONS);
+    if (applied) this.logger.info({ workspaceId, credits, actorUserId }, 'credits.adjusted');
+    return { applied };
+  }
+
   /** Balance for the UI and read models. Spend decisions use the locked path in `reserve`. */
   async balance(workspaceId: string, now: Date = new Date()): Promise<CreditBalance> {
     const db = createTenantClient(this.prisma, workspaceId);
@@ -376,22 +522,45 @@ export class CreditsService {
         releaseReason: true,
         referenceType: true,
         referenceId: true,
+        note: true,
         createdAt: true,
       },
     });
-    const entries = rows.slice(0, page.limit).map((r) => ({
+    // Credits that Support added are grants, not usage; the ids of both are time-ordered.
+    const added = await db.creditGrant.findMany({
+      where: { source: 'ADJUSTMENT', ...(page.cursor ? { id: { lt: page.cursor } } : {}) },
+      orderBy: { id: 'desc' },
+      take: page.limit + 1,
+      select: { id: true, grantedMillicredits: true, reason: true, createdAt: true },
+    });
+    const all = [
+      ...rows,
+      ...added.map((g) => ({
+        id: g.id,
+        action: 'ADJUSTMENT_ADDED',
+        quantity: g.grantedMillicredits,
+        status: 'SETTLED' as const,
+        releaseReason: null,
+        referenceType: null,
+        referenceId: null,
+        note: g.reason,
+        createdAt: g.createdAt,
+      })),
+    ].sort((a, b) => (a.id < b.id ? 1 : -1));
+    const entries = all.slice(0, page.limit).map((r) => ({
       id: r.id,
       action: r.action,
       millicredits: r.quantity,
       status: r.status,
       releaseReason: r.releaseReason,
+      note: r.note,
       referenceType: r.referenceType,
       referenceId: r.referenceId,
       createdAt: r.createdAt,
     }));
     return {
       entries,
-      nextCursor: rows.length > page.limit ? (entries.at(-1)?.id ?? null) : null,
+      nextCursor: all.length > page.limit ? (entries.at(-1)?.id ?? null) : null,
     };
   }
 

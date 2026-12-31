@@ -52,9 +52,11 @@ import {
   Laptop,
   Loader2,
   LogOut,
+  type LucideIcon,
   Mail,
   MoreHorizontal,
   RefreshCw,
+  ScrollText,
   ShieldCheck,
   Trash2,
   UserPlus,
@@ -569,23 +571,33 @@ function describeAgent(ua: string | null): string {
 
 // ------------------------------------------------------------------ compliance link
 
-/** CMP-01/02: the suppression list and country policy live on their own page (ADR-0051). */
-function ComplianceCard() {
+/** Compliance (CMP-01/02, ADR-0051) and the audit log (CMP-06, ADR-0071) have their own pages. */
+function PageCard({
+  icon: Icon,
+  title,
+  description,
+  path,
+  action,
+}: {
+  icon: LucideIcon;
+  title: string;
+  description: string;
+  path: string;
+  action: string;
+}) {
   const { href } = useWorkspace();
   return (
     <Card className="mb-6">
       <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-start gap-3">
-          <ShieldCheck className="mt-0.5 size-5 text-brand" aria-hidden />
+          <Icon className="mt-0.5 size-5 shrink-0 text-brand" aria-hidden />
           <div className="space-y-1">
-            <CardTitle className="text-base">Compliance</CardTitle>
-            <CardDescription>
-              Suppression list, and the countries your outreach is allowed to reach.
-            </CardDescription>
+            <CardTitle className="text-base">{title}</CardTitle>
+            <CardDescription>{description}</CardDescription>
           </div>
         </div>
         <Button asChild variant="outline" className="min-h-11 sm:min-h-9">
-          <Link href={href('settings/compliance')}>Open compliance</Link>
+          <Link href={href(path)}>{action}</Link>
         </Button>
       </CardHeader>
     </Card>
@@ -600,7 +612,10 @@ type Tab = (typeof TABS)[number];
 export function SettingsView({ workspace }: { workspace: WorkspaceDetail }) {
   const pathname = usePathname();
   const search = useSearchParams();
-  const tab = (TABS as readonly string[]).includes(search.get('tab') ?? '')
+  // Sessions and profile are personal: in support view they would be the admin's own.
+  const personal = !useWorkspace().support;
+  const tabs = personal ? TABS : TABS.slice(0, 2);
+  const tab = (tabs as readonly string[]).includes(search.get('tab') ?? '')
     ? (search.get('tab') as Tab)
     : 'workspace';
   return (
@@ -613,12 +628,31 @@ export function SettingsView({ workspace }: { workspace: WorkspaceDetail }) {
         <TabsList>
           <TabsTrigger value="workspace">Workspace</TabsTrigger>
           <TabsTrigger value="team">Team</TabsTrigger>
-          <TabsTrigger value="sessions">Sessions</TabsTrigger>
-          <TabsTrigger value="profile">Profile</TabsTrigger>
+          {personal && (
+            <>
+              <TabsTrigger value="sessions">Sessions</TabsTrigger>
+              <TabsTrigger value="profile">Profile</TabsTrigger>
+            </>
+          )}
         </TabsList>
         <TabsContent value="workspace">
           <Can permission="compliance.manage">
-            <ComplianceCard />
+            <PageCard
+              icon={ShieldCheck}
+              title="Compliance"
+              description="Suppression list, and the countries your outreach is allowed to reach."
+              path="settings/compliance"
+              action="Open compliance"
+            />
+          </Can>
+          <Can permission="audit.view">
+            <PageCard
+              icon={ScrollText}
+              title="Audit log"
+              description="Who changed what in this workspace, and when our support looked in."
+              path="settings/audit-log"
+              action="Open audit log"
+            />
           </Can>
           <WorkspaceSettings initial={workspace} />
         </TabsContent>

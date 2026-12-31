@@ -3,22 +3,19 @@
 import { cn } from '@lga/ui/lib/utils';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ADMIN_OVERVIEW, ADMIN_SECTIONS } from '@/features/admin';
+import { ADMIN_SECTIONS } from '@/features/admin/sections';
 
 export function AdminNav() {
   const pathname = usePathname();
-  const items = [
-    { ...ADMIN_OVERVIEW, href: '/admin' },
-    ...ADMIN_SECTIONS.map((s) => ({ ...s, href: `/admin/${s.slug}` })),
-  ];
   return (
     <nav aria-label="Platform admin" className="flex-1 space-y-0.5 px-3 py-3">
-      {items.map((item) => {
-        const active = pathname === item.href;
+      {ADMIN_SECTIONS.map((item) => {
+        const href = `/admin/${item.slug}`;
+        const active = pathname === href || pathname.startsWith(`${href}/`);
         return (
           <Link
-            key={item.href}
-            href={item.href}
+            key={item.slug}
+            href={href}
             aria-current={active ? 'page' : undefined}
             className={cn(
               'flex h-9 items-center gap-3 rounded-md px-2 text-sm transition-colors',

@@ -1,6 +1,7 @@
 // Route-table security check (threat model TM-01): every route is either explicitly @Public() or
 // session-guarded (global default), every /workspaces/:workspaceId route runs TenantGuard, and
 // every mutating tenant route declares @RequirePermission() or @SelfService().
+import { SUPPORT_VIEW_PERMISSIONS, SUPPORT_WRITE_PERMISSIONS } from '@lga/core';
 import { describe, expect, it } from 'vitest';
 import { apiRoutes } from '../src/openapi/route-table.js';
 
@@ -77,19 +78,91 @@ describe('route security table', () => {
   });
 });
 
-describe('admin routes (SA-02, SA-03)', () => {
+describe('admin routes (SA-01 to SA-06, ADR-0071)', () => {
   const admin = apiRoutes().filter((r) => r.path.startsWith('admin/'));
 
-  it('exist and are never public', () => {
-    expect(admin.map((r) => r.key).sort()).toEqual(
-      [
-        'DELETE admin/kill-switches/:killSwitchId',
-        'GET admin/kill-switches',
-        'PATCH admin/workspaces/:targetWorkspaceId/standing',
-        'POST admin/kill-switches',
-      ].sort(),
+  it('all sit behind the console rule and are never public', () => {
+    expect(admin.length).toBeGreaterThan(15);
+    expect(admin.filter((r) => r.isPublic || !r.platformAdmin).map((r) => r.key)).toEqual([]);
+    // And nothing else claims to.
+    expect(apiRoutes().filter((r) => r.platformAdmin && !r.path.startsWith('admin/'))).toEqual([]);
+  });
+
+  it('only the way to the two-step check works without it', () => {
+    expect(
+      admin
+        .filter((r) => r.withoutMfa)
+        .map((r) => r.key)
+        .sort(),
+    ).toEqual([
+      'GET admin/mfa',
+      'POST admin/mfa/confirm',
+      'POST admin/mfa/setup',
+      'POST admin/mfa/verify',
+    ]);
+  });
+
+  it('every change needs a recent confirmation, except these', () => {
+    expect(
+      admin
+        .filter((r) => r.method !== 'GET' && !r.recentAuthSeconds)
+        .map((r) => r.key)
+        .sort(),
+    ).toEqual([
+      // Ending access is always safe.
+      'DELETE admin/impersonations/:supportSessionId',
+      'DELETE admin/impersonations/current',
+      // Confirmed by typing the workspace name.
+      'POST admin/impersonations/current/write',
+      // This is the confirmation.
+      'POST admin/mfa/verify',
+    ]);
+  });
+});
+
+describe('support access (SA-05, ADR-0071)', () => {
+  const all = apiRoutes();
+
+  it('can change exactly these, and only in write mode', () => {
+    // A new route is refused until someone decides otherwise here. Never add sending, launching,
+    // approving, credits, money, exports, keys, mailboxes, members, compliance or bulk changes.
+    expect(
+      all
+        .filter((r) => r.supportWritable)
+        .map((r) => r.key)
+        .sort(),
+    ).toEqual([
+      'PATCH workspaces/:workspaceId',
+      'PATCH workspaces/:workspaceId/business-profiles/:profileId',
+      'PATCH workspaces/:workspaceId/business-profiles/:profileId/offerings/:offeringId',
+      'PATCH workspaces/:workspaceId/campaigns/:campaignId',
+      'PATCH workspaces/:workspaceId/companies/:companyId',
+      'PATCH workspaces/:workspaceId/contacts/:contactId',
+      'PATCH workspaces/:workspaceId/icps/:icpId',
+      'POST workspaces/:workspaceId/business-profiles/:profileId/offerings',
+      'PUT workspaces/:workspaceId/business-profiles/:profileId/offerings/order',
+      'PUT workspaces/:workspaceId/campaigns/:campaignId/steps',
+    ]);
+    expect(all.filter((r) => r.supportAllowed).map((r) => r.key)).toEqual(['POST auth/logout']);
+  });
+
+  it('opens no protected read except the audit log and analytics', () => {
+    const view = new Set<string>(SUPPORT_VIEW_PERMISSIONS);
+    const reads = all.filter((r) => r.method === 'GET' && r.permissions.length > 0);
+    const open = reads.filter((r) => r.permissions.every((p) => view.has(p)));
+    expect(open.map((r) => r.key).filter((k) => !k.includes('/analytics'))).toEqual([
+      'GET workspaces/:workspaceId/audit-log',
+    ]);
+  });
+
+  it('never opens an export or a data request, also in write mode', () => {
+    const closed = all.filter((r) =>
+      r.permissions.some((p) => p === 'contacts.export' || p === 'compliance.manage'),
     );
-    expect(admin.every((r) => !r.isPublic && r.platformAdmin)).toBe(true);
-    expect(admin.filter((r) => r.method !== 'GET').every((r) => r.recentAuthSeconds)).toBe(true);
+    expect(closed.length).toBeGreaterThan(4);
+    expect(closed.filter((r) => r.supportWritable || r.supportAllowed)).toEqual([]);
+    const granted = new Set<string>([...SUPPORT_VIEW_PERMISSIONS, ...SUPPORT_WRITE_PERMISSIONS]);
+    expect(granted.has('contacts.export')).toBe(false);
+    expect(granted.has('compliance.manage')).toBe(false);
   });
 });

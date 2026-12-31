@@ -50,6 +50,7 @@ export class CreditQueries {
         credits: toCredits(e.millicredits),
         status: e.status,
         releaseReason: e.releaseReason,
+        note: e.note,
         reference:
           e.referenceType && e.referenceId ? { type: e.referenceType, id: e.referenceId } : null,
         createdAt: e.createdAt.toISOString(),

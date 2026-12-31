@@ -1,6 +1,6 @@
 'use client';
 
-import type { MembershipSummary, Project, UserSummary } from '@lga/contracts';
+import type { ActiveSupport, MembershipSummary, Project, UserSummary } from '@lga/contracts';
 import { createContext, type ReactNode, use } from 'react';
 
 interface WorkspaceContextValue {
@@ -12,6 +12,8 @@ interface WorkspaceContextValue {
   project: Project | null;
   /** Unread inbox threads (workspace-wide), for the sidebar badge. */
   unreadReplies: number;
+  /** Set while a Super Admin looks into this workspace (SA-05). */
+  support?: ActiveSupport | null | undefined;
   /** API base for this workspace: `/workspaces/<id>`. */
   base: string;
   /** Link base: `/<slug>`. */
@@ -27,6 +29,7 @@ export function WorkspaceProvider({
   projects,
   project,
   unreadReplies,
+  support,
   children,
 }: Omit<WorkspaceContextValue, 'base' | 'href'> & { children: ReactNode }) {
   const slug = membership.workspace.slug;
@@ -37,6 +40,7 @@ export function WorkspaceProvider({
     projects,
     project,
     unreadReplies,
+    support,
     base: `/workspaces/${membership.workspace.id}`,
     href: (path = '') => (path ? `/${slug}/${path.replace(/^\//, '')}` : `/${slug}`),
   };

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
+  type AuditAction,
   DEFAULT_SCORING_WEIGHTS,
   type DisqualifyLeadRequest,
   type IcpScoring,
@@ -340,7 +341,7 @@ export class LeadScoringService {
   private async record(
     tx: TenantClient,
     access: WorkspaceAccess,
-    action: string,
+    action: AuditAction,
     lead: LeadRef,
     meta: RequestMeta,
     metadata: Record<string, string>,

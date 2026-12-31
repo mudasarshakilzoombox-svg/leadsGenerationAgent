@@ -8,7 +8,11 @@
 //
 //   admin:kill-switch set|clear|list ...   and   admin:standing ...
 //     Super Admin kill switches and account standing (SA-02, SA-03; ADR-0062,
-//     infra/runbooks/kill-switches.md). The HTTP admin routes are denied in production until MFA.
+//     infra/runbooks/kill-switches.md). The admin console does the same in the browser.
+//
+//   admin:mfa-reset --user <email>
+//     Lost phone and recovery codes (ADR-0071): removes the authenticator app of a Super Admin and
+//     signs them out everywhere. They set up a new one at the next sign-in. They are emailed.
 //
 //   dev:inbound --message <outbound message uuid> --kind <kind>
 //     Fake mode only: delivers a reply, out-of-office, auto-reply, DSN or mailto unsubscribe to
@@ -45,6 +49,9 @@ import {
   IntegrationsModule,
   KillSwitchAdmin,
   loadWorkerEnv,
+  MfaService,
+  PasswordHasher,
+  SessionService,
   LoggingModule,
   PlatformServicesModule,
   PrismaService,
@@ -77,6 +84,10 @@ Commands:
 
   admin:standing --workspace <uuid> --standing <${SENDING_STANDINGS.join('|')}> --reason <text> --actor <email>
       Changes the sending standing; SUSPENDED pauses active campaigns. The Owner is emailed.
+
+  admin:mfa-reset --user <email>
+      Removes the authenticator app and recovery codes of a Super Admin and signs them out
+      everywhere. Check who is asking first: afterwards the password alone allows a new setup.
 
   --actor is the email of a Super Admin user; the change is audited under that user.
 
@@ -113,7 +124,7 @@ export class CliModule {
         AdminModule.forRoot(),
         BillingModule.forRoot(),
       ],
-      providers: [FakeInboundInjector],
+      providers: [FakeInboundInjector, MfaService, SessionService, PasswordHasher],
     };
   }
 }
@@ -293,6 +304,7 @@ type Parsed =
   | { command: 'compliance:reapply-erasures'; args: ReapplyArgs }
   | { command: 'admin:kill-switch'; args: KillSwitchCommand }
   | { command: 'admin:standing'; args: StandingCommand }
+  | { command: 'admin:mfa-reset'; args: { user: string } }
   | { command: 'dev:inbound'; args: InboundCommand }
   | { command: 'dev:billing'; args: ReturnType<typeof parseBillingArgs> };
 
@@ -304,6 +316,8 @@ function parse(command: string | undefined, rest: readonly string[]): Parsed | n
       return { command, args: parseKillSwitchArgs(rest) };
     case 'admin:standing':
       return { command, args: parseStandingArgs(rest) };
+    case 'admin:mfa-reset':
+      return { command, args: { user: required(parseOptions(rest, ['--user']), '--user') } };
     case 'dev:inbound':
       return { command, args: parseInboundArgs(rest) };
     case 'dev:billing':
@@ -314,7 +328,7 @@ function parse(command: string | undefined, rest: readonly string[]): Parsed | n
 }
 
 /** The Super Admin named by --actor; the CLI refuses anyone else. */
-async function superAdmin(prisma: PrismaService, email: string): Promise<string> {
+async function superAdmin(prisma: PrismaService, email: string, flag = '--actor'): Promise<string> {
   const user = await prisma.user.findFirst({
     where: {
       emailNormalized: email.trim().toLowerCase(),
@@ -323,7 +337,7 @@ async function superAdmin(prisma: PrismaService, email: string): Promise<string>
     },
     select: { id: true },
   });
-  if (!user) throw new Error('--actor must be the email of a Super Admin user');
+  if (!user) throw new Error(`${flag} must be the email of a Super Admin user`);
   return user.id;
 }
 
@@ -382,6 +396,9 @@ async function main(argv: readonly string[]): Promise<number> {
       report = injected;
     } else if (parsed.command === 'dev:billing') {
       report = await app.get(FakeStripeDelivery).act(parsed.args.workspaceId, parsed.args.action);
+    } else if (parsed.command === 'admin:mfa-reset') {
+      const userId = await superAdmin(app.get(PrismaService), parsed.args.user, '--user');
+      report = await app.get(MfaService).reset(userId, meta);
     } else {
       const a = parsed.args;
       const actor = await superAdmin(app.get(PrismaService), a.actor);

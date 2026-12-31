@@ -1,4 +1,4 @@
-import type { EmailTemplate } from '@lga/contracts';
+import { type EmailTemplate, SUPPORT_RULES } from '@lga/contracts';
 import { APP_NAME } from '@lga/shared';
 
 export interface TemplateData {
@@ -120,6 +120,36 @@ function content(template: EmailTemplate, d: TemplateData): Content {
           hello,
           'There were many failed sign-in attempts on your account, so sign-in is paused for one hour.',
           'Resetting your password unlocks the account right away.',
+        ],
+        action: { label: 'Reset password', link: d.link! },
+      };
+    case 'auth.mfa_enabled':
+      return {
+        subject: `Two-step sign-in is on for your ${APP_NAME} account`,
+        paragraphs: [
+          hello,
+          'An authenticator app was just set up for your Super Admin account. The admin console now asks for its codes.',
+          'If you did not do this, reset your password immediately.',
+        ],
+        action: { label: 'Reset password', link: d.link! },
+      };
+    case 'auth.mfa_reset':
+      return {
+        subject: `Two-step sign-in was reset for your ${APP_NAME} account`,
+        paragraphs: [
+          hello,
+          'The authenticator app and recovery codes of your Super Admin account were removed on the server, and every device was signed out.',
+          'Set up an authenticator app again the next time you open the admin console. If you did not expect this, reset your password immediately.',
+        ],
+        action: { label: 'Reset password', link: d.link! },
+      };
+    case 'auth.mfa_recovery_used':
+      return {
+        subject: `A recovery code was used on your ${APP_NAME} account`,
+        paragraphs: [
+          hello,
+          'The admin console was just opened with one of your recovery codes instead of the authenticator app. That code no longer works.',
+          'If this was not you, reset your password immediately.',
         ],
         action: { label: 'Reset password', link: d.link! },
       };
@@ -288,6 +318,19 @@ function content(template: EmailTemplate, d: TemplateData): Content {
         action: { label: 'Open campaigns', link: d.link! },
         footer: 'Questions about this change? Reply to this email.',
       };
+    case 'support.access_started':
+      return {
+        subject: `Support opened ${d.workspaceName ?? 'your workspace'}`,
+        paragraphs: [
+          hello,
+          `Our support team opened ${d.workspaceName ?? 'your workspace'} to help you. Access ends by itself after ${SUPPORT_RULES.sessionMinutes} minutes.`,
+          ...(d.reasonText ? [`Reason: ${d.reasonText}`] : []),
+          'Support can look at your workspace and correct settings or records. It can never send emails, use credits, export data or change members and mailboxes.',
+          'Everything Support changes is listed in your audit log.',
+        ],
+        action: { label: 'Open the audit log', link: d.link! },
+        footer: 'Did you not expect this? Reply to this email.',
+      };
     case 'billing.trial_ended':
       return {
         subject: d.reminder
@@ -379,7 +422,7 @@ function content(template: EmailTemplate, d: TemplateData): Content {
           hello,
           `The workspace ${d.workspaceName ?? ''} was flagged automatically and its standing is now ${d.statusLabel ?? 'Warning'}.`,
           ...(d.reasonText ? [`Reason: ${d.reasonText}`] : []),
-          'Review it and change the standing with the admin:standing command if needed.',
+          'Review it on the Standing page of the admin console.',
         ],
       };
     case 'workspace.invitation':

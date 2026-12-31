@@ -132,9 +132,21 @@ export const MembershipSummarySchema = z.object({
 });
 export type MembershipSummary = z.infer<typeof MembershipSummarySchema>;
 
+/** The support session of this browser (SA-05, ADR-0071). */
+export const ActiveSupportSchema = z.object({
+  id: z.uuid(),
+  workspaceId: z.uuid(),
+  expiresAt: z.iso.datetime(),
+  /** Set while changes are allowed. */
+  writeUntil: z.iso.datetime().nullable(),
+});
+export type ActiveSupport = z.infer<typeof ActiveSupportSchema>;
+
 export const MeResponseSchema = z.object({
   user: UserSummarySchema,
+  /** During a support session: only that workspace, with what Support may do there. */
   memberships: z.array(MembershipSummarySchema),
+  support: ActiveSupportSchema.nullable().optional(),
 });
 export type MeResponse = z.infer<typeof MeResponseSchema>;
 

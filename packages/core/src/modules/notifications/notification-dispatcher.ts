@@ -22,6 +22,8 @@ export interface NotifyContext {
   leadRunId?: string | undefined;
   /** `reply.needs_response`: the inbox task the email is about (ADR-0065). */
   taskId?: string | undefined;
+  /** `support.access_started`: the support session the email is about (ADR-0071). */
+  supportSessionId?: string | undefined;
   /** A deterministic job id: a second enqueue of the same email is dropped. */
   jobId?: string | undefined;
 }
@@ -54,6 +56,7 @@ export class NotificationDispatcher {
         ...(ctx.campaignId ? { campaignId: ctx.campaignId } : {}),
         ...(ctx.leadRunId ? { leadRunId: ctx.leadRunId } : {}),
         ...(ctx.taskId ? { taskId: ctx.taskId } : {}),
+        ...(ctx.supportSessionId ? { supportSessionId: ctx.supportSessionId } : {}),
       },
     });
     try {

@@ -35,6 +35,7 @@ import {
 import type { Response } from 'express';
 import { API_PREFIX } from '../api-prefix.js';
 import {
+  SupportWritable,
   CurrentAccess,
   Meta,
   RequirePermission,
@@ -107,6 +108,7 @@ export class IcpsController {
 
   /** ICP-02/03: a DRAFT is edited in place; an ACTIVE version gets a new DRAFT version. */
   @Patch('icps/:icpId')
+  @SupportWritable()
   @RequirePermission('icp.edit')
   async update(
     @Param('icpId', UuidParamPipe) icpId: string,

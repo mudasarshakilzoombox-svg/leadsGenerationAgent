@@ -25,6 +25,7 @@ services:
       - ../nginx/nginx.conf:/etc/nginx/nginx.conf:ro
       - ../nginx/http-common.conf:/etc/nginx/lga/http-common.conf:ro
       - ../nginx/app-locations.conf:/etc/nginx/lga/app-locations.conf:ro
+      - ../nginx/30-admin-allowlist.sh:/docker-entrypoint.d/30-admin-allowlist.sh:ro
       - ../nginx/templates:/etc/nginx/templates:ro
       - letsencrypt:/etc/letsencrypt:ro
       - acme-webroot:/var/www/certbot:ro

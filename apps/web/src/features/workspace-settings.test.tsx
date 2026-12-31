@@ -5,7 +5,7 @@ import type { MembershipSummary, WorkspaceDetail } from '@lga/contracts';
 import { TooltipProvider } from '@lga/ui/components/misc';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Full settings forms render slowly under jsdom.
@@ -174,6 +174,27 @@ describe('WorkspaceSettings (WS-06)', () => {
     expect(screen.getByText(/Only Owners and Admins can change workspace settings/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Save/ })).toBeNull();
     expect(screen.queryByText('Danger zone')).toBeNull();
+  });
+
+  it('opens for changes when the page is refreshed with more rights (Support write mode)', () => {
+    function Page() {
+      const [write, setWrite] = useState(false);
+      return (
+        <>
+          <button onClick={() => setWrite(true)}>refresh</button>
+          <WorkspaceSettings
+            initial={detail({
+              roleKey: 'READ_ONLY',
+              permissions: write ? ['analytics.view', 'workspace.settings'] : ['analytics.view'],
+            })}
+          />
+        </>
+      );
+    }
+    withWorkspace(<Page />);
+    expect(screen.queryByRole('button', { name: 'Save company' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'refresh' }));
+    expect(screen.getByRole('button', { name: 'Save company' })).toBeTruthy();
   });
 
   it('shows the saved values in read-only mode too', () => {

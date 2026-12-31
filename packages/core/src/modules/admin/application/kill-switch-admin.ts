@@ -47,7 +47,7 @@ function toRow(r: Prisma.KillSwitchGetPayload<{ select: typeof select }>): KillS
 
 /**
  * Write side of the Super Admin kill switches (PRD SA-03, ADR-0062). Used by the worker CLI on
- * the server and by the admin API (denied in staging and production until MFA, like Bull Board).
+ * the server and by the admin API.
  * Every change is audited with its reason; setting a switch that is already on returns it.
  * Senders read fresh at the claim, so a sending switch holds the very next send.
  */
@@ -105,15 +105,16 @@ export class KillSwitchAdmin {
           data: { scope: input.scope, workspaceId, target, reason, setByUserId: actorUserId },
           select,
         });
-        await this.audit.record(
+        await this.audit.recordPlatform(
           {
             action: 'killswitch.set',
-            workspaceId,
             actorUserId,
             targetType: 'kill_switch',
             targetId: created.id,
             metadata: { scope: input.scope, target },
+            reason,
           },
+          workspaceId,
           meta,
           tx,
         );
@@ -142,15 +143,15 @@ export class KillSwitchAdmin {
         data: { clearedAt: new Date(), clearedByUserId: actorUserId },
         select,
       });
-      await this.audit.record(
+      await this.audit.recordPlatform(
         {
           action: 'killswitch.cleared',
-          workspaceId: current.workspaceId,
           actorUserId,
           targetType: 'kill_switch',
           targetId: id,
           metadata: { scope: current.scope, target: current.target },
         },
+        current.workspaceId,
         meta,
         tx,
       );
