@@ -8,7 +8,7 @@ import type {
   MembershipSummary,
   SubscriptionState,
 } from '@lga/contracts';
-import { TooltipProvider } from '@lga/ui/components/misc';
+import { TooltipProvider } from '@lga/ui/components/tooltip';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';

@@ -74,7 +74,7 @@ export function OAuthButtons({
             <a
               key={provider}
               href={`/api/v1/auth/oauth/${provider}/start?${qs.toString()}`}
-              className="flex h-11 items-center justify-center gap-2.5 rounded-md border bg-background px-4 text-sm font-medium shadow-xs transition-colors hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none"
+              className="flex h-11 items-center justify-center gap-2.5 rounded-md border bg-background px-4 text-sm font-medium shadow-xs transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
             >
               <ProviderLogo provider={provider} />
               Continue with {PROVIDER_LABEL[provider]}
@@ -136,7 +136,7 @@ export function LinkAccount({ provider, sent }: { provider: OAuthProvider; sent:
     return (
       <div className="space-y-4">
         <FormMessage tone="error">{failed}</FormMessage>
-        <Link href="/login" className="text-sm font-medium hover:underline">
+        <Link href="/login" className="tap inline-block text-sm font-medium hover:underline">
           Back to sign in
         </Link>
       </div>
@@ -195,7 +195,7 @@ export function LinkAccount({ provider, sent }: { provider: OAuthProvider; sent:
       <p className="text-center text-sm">
         <Link
           href="/forgot-password"
-          className="text-muted-foreground hover:text-foreground hover:underline"
+          className="tap inline-block text-muted-foreground hover:text-foreground hover:underline"
         >
           Forgot password?
         </Link>
@@ -272,7 +272,7 @@ export function EmailChangeResult({
   return kind === 'confirm' ? (
     <div className="space-y-4">
       <Done>Your email address is updated. Use it the next time you sign in.</Done>
-      <Link href="/app" className="text-sm font-medium hover:underline">
+      <Link href="/app" className="tap inline-block text-sm font-medium hover:underline">
         Continue
       </Link>
     </div>
@@ -298,7 +298,7 @@ function FailedWithLink({ message }: { message: string }) {
   return (
     <div className="space-y-4">
       <FormMessage tone="error">{message}</FormMessage>
-      <Link href="/login" className="text-sm font-medium hover:underline">
+      <Link href="/login" className="tap inline-block text-sm font-medium hover:underline">
         Back to sign in
       </Link>
     </div>

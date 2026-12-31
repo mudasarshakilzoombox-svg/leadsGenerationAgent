@@ -55,7 +55,7 @@ export function PricingPlans() {
             <label
               key={value}
               className={cn(
-                'relative z-10 flex h-11 min-w-32 cursor-pointer items-center justify-center rounded-full px-5 text-sm font-medium transition-colors has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-ring/50 sm:h-10',
+                'relative z-10 flex h-11 min-w-32 cursor-pointer items-center justify-center rounded-full px-5 text-sm font-medium transition-colors has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-ring sm:h-10',
                 billing === value
                   ? 'text-foreground'
                   : 'text-muted-foreground hover:text-foreground',
@@ -79,7 +79,7 @@ export function PricingPlans() {
         </p>
       </fieldset>
 
-      <ul className="mt-12 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+      <ul className="mt-12 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
         {PLAN_KEYS.filter((key) => PLANS[key].isPublic).map((key) => {
           const plan: PlanDefinition = PLANS[key];
           const price = monthlyPrice(key, billing);

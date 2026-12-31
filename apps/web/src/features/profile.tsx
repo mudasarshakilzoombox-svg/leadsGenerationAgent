@@ -1,5 +1,6 @@
 'use client';
 
+import { useLocalDates } from '@/components/local-time';
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
   AcceptedResponseSchema,
@@ -15,19 +16,13 @@ import {
 import { Button } from '@lga/ui/components/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@lga/ui/components/card';
 import { Input } from '@lga/ui/components/input';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@lga/ui/components/select';
+import { NativeSelect } from '@lga/ui/components/native-select';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { KeyRound, Mail, ShieldCheck } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
-import { Controller, useForm } from 'react-hook-form';
+import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 import { z } from 'zod';
 import { ProviderLogo } from '@/components/auth/oauth';
@@ -37,7 +32,7 @@ import { ReauthDialog } from '@/components/reauth-dialog';
 import { ConfirmDialog, ErrorPanel } from '@/components/states';
 import { api } from '@/lib/api/client';
 import { ApiError } from '@/lib/api/errors';
-import { formatDate } from '@/lib/format';
+
 import { timeZones } from '@/lib/timezones';
 import { useWorkspace } from '@/lib/workspace-context';
 import { PersonalBookingLinkCard } from './booking-link';
@@ -91,28 +86,14 @@ function DetailsCard() {
           </Field>
           <Field label="Time zone" error={form.formState.errors.timezone?.message}>
             {(p) => (
-              <Controller
-                control={form.control}
-                name="timezone"
-                render={({ field }) => (
-                  <Select value={field.value || undefined} onValueChange={field.onChange}>
-                    <SelectTrigger
-                      id={p.id}
-                      aria-invalid={p['aria-invalid']}
-                      aria-describedby={p['aria-describedby']}
-                    >
-                      <SelectValue placeholder="Use the workspace time zone" />
-                    </SelectTrigger>
-                    <SelectContent className="max-h-72">
-                      {zones.map((zone) => (
-                        <SelectItem key={zone} value={zone}>
-                          {zone.replaceAll('_', ' ')}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-              />
+              <NativeSelect {...p} {...form.register('timezone')}>
+                <option value="">Use the workspace time zone</option>
+                {zones.map((zone) => (
+                  <option key={zone} value={zone}>
+                    {zone.replaceAll('_', ' ')}
+                  </option>
+                ))}
+              </NativeSelect>
             )}
           </Field>
           <div className="sm:col-span-2">
@@ -285,6 +266,7 @@ function EmailCard() {
 // ------------------------------------------------------------------ connected sign-in methods
 
 function MethodsCard() {
+  const { localDate } = useLocalDates();
   const { user } = useWorkspace();
   const pathname = usePathname();
   const queryClient = useQueryClient();
@@ -356,7 +338,7 @@ function MethodsCard() {
                       <span className="block text-sm font-medium">{PROVIDER_LABEL[provider]}</span>
                       <span className="block truncate text-xs text-muted-foreground">
                         {identity
-                          ? `Connected ${formatDate(identity.createdAt)}${identity.email ? ` · ${identity.email}` : ''}`
+                          ? `Connected ${localDate(identity.createdAt)}${identity.email ? ` · ${identity.email}` : ''}`
                           : 'Not connected'}
                       </span>
                     </span>

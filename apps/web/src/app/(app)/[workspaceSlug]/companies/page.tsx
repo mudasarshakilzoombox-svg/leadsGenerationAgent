@@ -1,6 +1,6 @@
 import { CompanyItemSchema, Page } from '@lga/contracts';
 import type { Metadata } from 'next';
-import { CompaniesView } from '@/features/records';
+import { CompaniesView } from '@/features/records/companies';
 import { serverApi, wsPath } from '@/lib/api/server';
 import { loadWorkspace } from '@/lib/auth/session';
 

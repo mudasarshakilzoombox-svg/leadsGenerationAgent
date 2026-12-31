@@ -87,6 +87,7 @@ services:
       APP_ENV: ${APP_ENV:-local}
       RELEASE: ${RELEASE:-dev}
       SENTRY_DSN: ${SENTRY_DSN_WEB:-${SENTRY_DSN:-}}
+      SUPPORT_EMAIL: ${SUPPORT_EMAIL:-}
       NODE_OPTIONS: --max-old-space-size=512
     tmpfs:
       - /tmp

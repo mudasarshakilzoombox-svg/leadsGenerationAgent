@@ -3,8 +3,9 @@
 // One-time celebration cards (PRD §9 "Success: milestone", 01-frontend §159, ADR-0043). The
 // server decides which milestones are pending for this member; the card marks itself seen as
 // soon as it appears, so it shows once and a reload does not bring it back.
-import type { Milestone, MilestoneKey } from '@lga/contracts';
+import { type Milestone, type MilestoneKey, OnboardingStateSchema } from '@lga/contracts';
 import { Button } from '@lga/ui/components/button';
+import { useQuery } from '@tanstack/react-query';
 import { ArrowRight, PartyPopper, X } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
@@ -19,6 +20,16 @@ const COPY: Record<
     title: 'Your first ICP is live',
     text: 'The agent now knows who you sell to. Next, find the companies and people that match it.',
     next: { label: 'Find leads', href: 'find-leads' },
+  },
+  FIRST_CAMPAIGN_LAUNCHED: {
+    title: 'Your first campaign is launched',
+    text: 'Approved emails go out in the send window. Replies appear in the inbox within 5 minutes.',
+    next: { label: 'See campaigns', href: 'campaigns' },
+  },
+  FIRST_MEETING_BOOKED: {
+    title: 'Your first meeting is booked',
+    text: 'A lead said yes to talking. Every email sequence to this person has stopped.',
+    next: { label: 'See meetings', href: 'meetings' },
   },
 };
 
@@ -67,6 +78,17 @@ export function MilestoneCard({ milestone }: { milestone: Milestone }) {
       </Button>
     </section>
   );
+}
+
+/** One milestone right where it was reached, if this member has not seen it yet. */
+export function PendingMilestone({ milestone }: { milestone: MilestoneKey }) {
+  const { base, membership } = useWorkspace();
+  const { data } = useQuery({
+    queryKey: ['ws', membership.workspace.id, 'milestones', milestone],
+    queryFn: () => api(`${base}/onboarding`, OnboardingStateSchema),
+    staleTime: Infinity,
+  });
+  return <Milestones items={(data?.milestones ?? []).filter((m) => m.key === milestone)} />;
 }
 
 /** Every pending milestone, newest first. */

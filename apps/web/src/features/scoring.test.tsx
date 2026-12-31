@@ -3,20 +3,17 @@
 // disqualify, roles), the score cell, the ICP weights editor and the rescore progress card, and
 // bulk "Add to list" from Find Leads.
 import type { IcpScoring, LeadItem, LeadScoreCard, MembershipSummary } from '@lga/contracts';
-import { TooltipProvider } from '@lga/ui/components/misc';
+import { TooltipProvider } from '@lga/ui/components/tooltip';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { type ReactNode, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WorkspaceProvider } from '@/lib/workspace-context';
-import { FindLeadsView } from './records';
-import {
-  IcpScoringCard,
-  LeadScoreCell,
-  LeadScoresCard,
-  ScoringWeightsField,
-  weightsError,
-} from './scoring';
+import { FindLeadsView } from './records/find-leads';
+import { IcpScoringCard } from './icp-scoring-card';
+import { ScoringWeightsField, weightsError } from './scoring';
+import { LeadScoreCell } from './lead-score';
+import { LeadScoresCard } from './lead-scores-card';
 
 vi.setConfig({ testTimeout: 30_000 });
 vi.mock('next/navigation', () => ({

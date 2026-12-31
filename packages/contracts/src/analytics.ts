@@ -1,14 +1,14 @@
 // Reports and exports (PRD ANA-02, ANA-03, ANA-04, ANA-08; ADR-0068).
 import { z } from 'zod';
+import { CAMPAIGN_STATUSES } from './paging.js';
 import {
-  CAMPAIGN_STATUSES,
   CampaignFiguresSchema,
   KpiSchema,
   ReportRangeSchema,
   SeriesPointSchema,
 } from './dashboard.js';
-import { UsageMeterSchema } from './billing.js';
-import { INBOX_STATUSES, MAILBOX_STATUS_REASONS } from './mailboxes.js';
+import { UsageMeterSchema } from './plan-usage.js';
+import { INBOX_STATUSES, MAILBOX_STATUS_REASONS } from './mailbox-view.js';
 import { RangeKeySchema } from './metrics.js';
 
 const id = z.uuid();

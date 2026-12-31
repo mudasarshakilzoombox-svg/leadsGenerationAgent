@@ -1,13 +1,14 @@
 import { APP_NAME } from '@lga/shared';
 import Link from 'next/link';
 import { LogoMark } from '@/components/shell/logo';
-import { SITE_CONTACT, SITE_FOOTER } from './site-config';
+import { serverEnv } from '@/env';
+import { SITE_FOOTER } from './site-config';
 
 /** Dark column footer shared by every public page. */
 export function SiteFooter() {
   return (
     <footer className="dark border-t bg-background text-foreground">
-      <div className="mx-auto grid max-w-7xl gap-12 px-5 py-16 sm:px-8 lg:grid-cols-[1.4fr_repeat(3,1fr)]">
+      <div className="mx-auto grid grid-cols-1 max-w-7xl gap-12 px-5 py-16 sm:px-8 lg:grid-cols-[1.4fr_repeat(3,1fr)]">
         <div className="max-w-xs space-y-4">
           <Link href="/" className="flex min-h-11 items-center gap-2.5 font-semibold">
             <LogoMark />
@@ -17,12 +18,14 @@ export function SiteFooter() {
             Prospecting and outreach for B2B teams, sent from your own mailboxes after you approve
             each email.
           </p>
-          <a
-            href={`mailto:${SITE_CONTACT.general}`}
-            className="inline-flex min-h-11 items-center text-sm text-foreground underline-offset-4 hover:underline"
-          >
-            {SITE_CONTACT.general}
-          </a>
+          {serverEnv.SUPPORT_EMAIL && (
+            <a
+              href={`mailto:${serverEnv.SUPPORT_EMAIL}`}
+              className="inline-flex min-h-11 items-center text-sm text-foreground underline-offset-4 hover:underline"
+            >
+              {serverEnv.SUPPORT_EMAIL}
+            </a>
+          )}
         </div>
         {SITE_FOOTER.map((column) => (
           <div key={column.title}>
@@ -32,7 +35,7 @@ export function SiteFooter() {
                 <li key={link.href}>
                   <Link
                     href={link.href}
-                    className="inline-flex min-h-11 items-center text-sm text-muted-foreground transition-colors hover:text-foreground sm:min-h-9"
+                    className="inline-flex min-h-11 min-w-11 items-center text-sm text-muted-foreground transition-colors hover:text-foreground sm:min-h-9"
                   >
                     {link.label}
                   </Link>

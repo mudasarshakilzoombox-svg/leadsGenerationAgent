@@ -3,7 +3,7 @@ import { APP_NAME } from '@lga/shared';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { LegalPage } from '@/components/site/legal-page';
-import { SITE_CONTACT } from '@/components/site/site-config';
+import { ContactLink } from '@/components/site/contact-link';
 
 export const metadata: Metadata = {
   title: 'Privacy',
@@ -21,7 +21,7 @@ export default function PrivacyPage() {
         <>
           This is a plain-language summary of how the service handles data today. The full Privacy
           Policy and a Data Processing Agreement will be published before paid plans open.
-          Questions: <a href={`mailto:${SITE_CONTACT.privacy}`}>{SITE_CONTACT.privacy}</a>.
+          Questions: <ContactLink />.
         </>
       }
       sections={[
@@ -145,9 +145,8 @@ export default function PrivacyPage() {
                 If you received an email sent with our software, you can ask the sender for access
                 to your data, to erase it or to stop processing it. Workspaces handle these requests
                 within 30 days. An erased address is kept only as a one-way hash, so it is never
-                contacted again. You can also write to{' '}
-                <a href={`mailto:${SITE_CONTACT.privacy}`}>{SITE_CONTACT.privacy}</a> and we will
-                pass the request to the right workspace.
+                contacted again. You can also write to <ContactLink /> and we will pass the request
+                to the right workspace.
               </p>
             </>
           ),
@@ -179,8 +178,7 @@ export default function PrivacyPage() {
           title: 'Contact',
           body: (
             <p>
-              Privacy questions and requests:{' '}
-              <a href={`mailto:${SITE_CONTACT.privacy}`}>{SITE_CONTACT.privacy}</a>.
+              Privacy questions and requests: <ContactLink />.
             </p>
           ),
         },

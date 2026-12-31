@@ -39,7 +39,7 @@ export default async function WorkspacesPage({
                     href={`/${m.workspace.slug}`}
                     className="flex min-h-16 items-center gap-3 px-4 py-3 hover:bg-muted/50"
                   >
-                    <span className="flex size-9 items-center justify-center rounded-md bg-brand-soft text-sm font-semibold text-brand">
+                    <span className="flex size-9 items-center justify-center rounded-md bg-brand-soft text-sm font-semibold text-brand-text">
                       {initials(m.workspace.name)}
                     </span>
                     <span className="min-w-0 flex-1">

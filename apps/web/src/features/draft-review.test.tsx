@@ -3,7 +3,7 @@
 // drafts with blocking issues, lint excerpts highlighted, approve with If-Match, Members only in
 // their own campaigns.
 import type { CampaignSetup, DraftDetail, DraftListItem, MembershipSummary } from '@lga/contracts';
-import { TooltipProvider } from '@lga/ui/components/misc';
+import { TooltipProvider } from '@lga/ui/components/tooltip';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { isValidElement, type ReactNode } from 'react';

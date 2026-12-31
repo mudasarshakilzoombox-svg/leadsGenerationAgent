@@ -54,8 +54,8 @@ export function JobProgress({
                 <span
                   className={cn(
                     'mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full',
-                    state === 'done' && 'bg-success/15 text-success',
-                    state === 'current' && 'text-brand',
+                    state === 'done' && 'bg-success/15 text-success-text',
+                    state === 'current' && 'text-brand-text',
                     state === 'pending' && 'text-muted-foreground',
                   )}
                   aria-hidden
@@ -85,8 +85,9 @@ export function JobProgress({
             );
           })}
         </ol>
+        {/* Each new step once. Counts change with every poll and would talk without a pause. */}
         <p className="sr-only" aria-live="polite" aria-atomic="true">
-          {current ? `${current.label}${current.detail ? `, ${current.detail}` : ''}` : 'Done'}
+          {current ? current.label : 'Done'}
         </p>
         <p className="text-xs text-muted-foreground">
           You can leave this page. The work keeps running and this view picks up where it is.

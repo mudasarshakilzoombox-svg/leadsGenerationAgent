@@ -1,6 +1,6 @@
 import { DiscoveryRunPageSchema, ImportPageSchema, LeadItemSchema, Page } from '@lga/contracts';
 import type { Metadata } from 'next';
-import { FindLeadsView } from '@/features/records';
+import { FindLeadsView } from '@/features/records/find-leads';
 import { serverApi, wsPath } from '@/lib/api/server';
 import { loadWorkspace } from '@/lib/auth/session';
 

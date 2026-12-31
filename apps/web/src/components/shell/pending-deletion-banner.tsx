@@ -1,5 +1,6 @@
 'use client';
 
+import { useLocalDates } from '@/components/local-time';
 import { WorkspaceDetailSchema } from '@lga/contracts';
 import { Button } from '@lga/ui/components/button';
 import { useMutation } from '@tanstack/react-query';
@@ -8,7 +9,7 @@ import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { applyApiError } from '@/components/forms';
 import { api } from '@/lib/api/client';
-import { formatDate } from '@/lib/format';
+
 import { useWorkspace } from '@/lib/workspace-context';
 
 /**
@@ -16,6 +17,7 @@ import { useWorkspace } from '@/lib/workspace-context';
  * restore it. Writes are blocked by the API meanwhile (WORKSPACE_RESTRICTED).
  */
 export function PendingDeletionBanner() {
+  const { localDate } = useLocalDates();
   const { membership } = useWorkspace();
   const router = useRouter();
   const restore = useMutation({
@@ -32,7 +34,7 @@ export function PendingDeletionBanner() {
 
   if (membership.workspace.status !== 'PENDING_DELETION') return null;
   const isOwner = membership.permissions.includes('workspace.delete');
-  const when = formatDate(membership.workspace.purgeAfter ?? null);
+  const when = localDate(membership.workspace.purgeAfter ?? null);
   return (
     <div
       role="status"

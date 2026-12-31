@@ -1,5 +1,6 @@
 'use client';
 
+import { LocalTime } from '@/components/local-time';
 import {
   type Deliverability,
   INBOX_STATUS_LABELS,
@@ -19,9 +20,10 @@ import { ShieldCheck } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { TrendChart } from '@/components/charts/charts';
-import { type Column, DataTable, StatusBadge } from '@/components/data';
+import { type Column, DataTable } from '@/components/data-table';
+import { StatusBadge } from '@/components/data';
 import { EmptyState } from '@/components/states';
-import { formatCount, formatDateTime, formatPercent } from '@/lib/format';
+import { formatCount, formatPercent } from '@/lib/format';
 import { useWorkspace } from '@/lib/workspace-context';
 import { AnalyticsHeader } from './shared';
 
@@ -219,7 +221,7 @@ export function DeliverabilityView({ data }: { data: Deliverability }) {
                       <span className="font-medium break-all">{p.emailAddress}</span>
                       <StatusBadge status={p.status} label={INBOX_STATUS_LABELS[p.status]} />
                       <span className="text-muted-foreground">
-                        {formatDateTime(p.at)}
+                        <LocalTime iso={p.at} time />
                         {p.automatic ? ' · automatic' : ''}
                       </span>
                     </div>

@@ -38,7 +38,11 @@ export function KpiTile({ kpi }: { kpi: Kpi }) {
       <p
         className={cn(
           'flex items-center gap-1 text-xs',
-          good === null ? 'text-muted-foreground' : good ? 'text-success' : 'text-destructive',
+          good === null
+            ? 'text-muted-foreground'
+            : good
+              ? 'text-success-text'
+              : 'text-destructive-text',
         )}
       >
         <Icon className="size-3.5" aria-hidden />

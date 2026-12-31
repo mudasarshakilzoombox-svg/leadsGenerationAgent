@@ -1,4 +1,4 @@
-import type { DnsRecordKind } from './mailboxes.js';
+import type { DnsRecordKind } from './mailbox-dns.js';
 
 // Copy-paste fix instructions for sending-domain records, per DNS host (PRD MBX-04 AC1, 07 §9).
 // Pure data plus one builder, shared by the API (stored with the check) and the web UI.

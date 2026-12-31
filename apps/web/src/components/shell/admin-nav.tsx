@@ -24,7 +24,7 @@ export function AdminNav() {
                 : 'text-sidebar-foreground hover:bg-sidebar-accent/70',
             )}
           >
-            <item.icon className={cn('size-[18px]', active && 'text-brand')} aria-hidden />
+            <item.icon className={cn('size-[18px]', active && 'text-brand-text')} aria-hidden />
             {item.label}
           </Link>
         );

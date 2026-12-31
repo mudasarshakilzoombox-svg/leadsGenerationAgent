@@ -7,7 +7,7 @@ import type {
   MembershipSummary,
   ReplyClassificationView,
 } from '@lga/contracts';
-import { TooltipProvider } from '@lga/ui/components/misc';
+import { TooltipProvider } from '@lga/ui/components/tooltip';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

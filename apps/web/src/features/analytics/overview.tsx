@@ -4,7 +4,8 @@ import { ANALYTICS_CAMPAIGN_LIMIT, type Analytics, MAILBOX_BOUNCE_PAUSE } from '
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@lga/ui/components/card';
 import { BarChart3 } from 'lucide-react';
 import { BarBreakdown, KpiTile, TrendChart } from '@/components/charts/charts';
-import { DataTable, StatusBadge } from '@/components/data';
+import { DataTable } from '@/components/data-table';
+import { StatusBadge } from '@/components/data';
 import { EmptyState } from '@/components/states';
 import { formatPercent, humanize } from '@/lib/format';
 import { useWorkspace } from '@/lib/workspace-context';

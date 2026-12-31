@@ -1,7 +1,7 @@
 import { z } from 'zod';
-import { TimezoneSchema } from './auth.js';
-import { MeetingItemSchema } from './dashboard.js';
-import { BookingUrlSchema } from './workspaces.js';
+import { TimezoneSchema } from './timezone.js';
+import { MeetingItemSchema } from './meeting-item.js';
+import { BookingUrlSchema } from './booking-url.js';
 
 // Meetings logged by hand (PRD MTG-02, ADR-0067).
 

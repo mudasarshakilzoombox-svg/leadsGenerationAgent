@@ -28,8 +28,8 @@ export function SiteButton({
 
 export function siteButtonClass(variant: Variant = 'solid', size: Size = 'md') {
   return cn(
-    'group/btn inline-flex shrink-0 items-center justify-center gap-2 rounded-full font-medium whitespace-nowrap transition-[transform,background-color,box-shadow,color] duration-200 select-none hover:-translate-y-px active:translate-y-0 active:scale-[0.98] focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none',
-    size === 'md' ? 'h-11 px-5 text-sm lg:h-10' : 'h-12 px-6 text-[15px]',
+    'group/btn inline-flex shrink-0 items-center justify-center gap-2 rounded-full font-medium whitespace-nowrap transition-[transform,background-color,box-shadow,color] duration-200 select-none hover:-translate-y-px active:translate-y-0 active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+    size === 'md' ? 'h-11 px-5 text-sm lg:h-10' : 'h-12 px-6 text-[0.9375rem]',
     variant === 'solid' &&
       'bg-foreground text-background shadow-sm hover:shadow-md hover:shadow-foreground/10',
     variant === 'brand' &&

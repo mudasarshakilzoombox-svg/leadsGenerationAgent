@@ -10,9 +10,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@lga/ui/components/dialog';
-import { Input } from '@lga/ui/components/input';
-import { Label } from '@lga/ui/components/label';
-import { Skeleton, Tooltip, TooltipContent, TooltipTrigger } from '@lga/ui/components/misc';
+import { Skeleton } from '@lga/ui/components/misc';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@lga/ui/components/tooltip';
 import { cn } from '@lga/ui/lib/utils';
 import {
   AlertTriangle,
@@ -23,7 +22,9 @@ import {
   ShieldAlert,
   WifiOff,
 } from 'lucide-react';
-import { type ComponentProps, type ReactNode, useId, useState, useSyncExternalStore } from 'react';
+import { type ComponentProps, type ReactNode, useState, useSyncExternalStore } from 'react';
+import { useSupportEmail } from '@/lib/support';
+import { WorkspaceAdmins } from './workspace-admins';
 
 // ------------------------------------------------------------------ empty
 
@@ -70,17 +71,21 @@ export function EmptyState({
 
 export function ErrorPanel({
   title = 'This section could not be loaded',
-  message = 'Check your connection and try again. If it keeps happening, contact support.',
-  requestId,
+  message,
+  error,
+  requestId = (error as { requestId?: string } | null | undefined)?.requestId,
   onRetry,
   className,
 }: {
   title?: string;
   message?: string;
+  /** What failed: gives the reference for support and tells our fault from a lost connection. */
+  error?: unknown;
   requestId?: string | undefined;
   onRetry?: () => void;
   className?: string;
 }) {
+  const support = useSupportEmail();
   return (
     <div
       role="alert"
@@ -94,7 +99,12 @@ export function ErrorPanel({
         <AlertTriangle className="size-4" aria-hidden />
         {title}
       </div>
-      <p className="text-sm text-muted-foreground">{message}</p>
+      <p className="text-sm text-muted-foreground">
+        {message ??
+          (requestId
+            ? 'Something went wrong on our side. Try again.'
+            : 'Check your connection and try again.')}
+      </p>
       {requestId && (
         <p className="font-mono text-xs text-muted-foreground">Reference: {requestId}</p>
       )}
@@ -104,9 +114,15 @@ export function ErrorPanel({
             Try again
           </Button>
         )}
-        <Button size="sm" variant="ghost" asChild>
-          <a href="mailto:support@lga.example">Contact support</a>
-        </Button>
+        {support && (
+          <Button size="sm" variant="ghost" asChild>
+            <a
+              href={`mailto:${support}?subject=${encodeURIComponent(requestId ? `Help with error ${requestId}` : 'Help')}`}
+            >
+              Contact support
+            </a>
+          </Button>
+        )}
       </div>
     </div>
   );
@@ -122,6 +138,7 @@ export function PermissionPanel({ what = 'this' }: { what?: string }) {
       <p className="text-sm text-muted-foreground">
         Ask an Owner or Admin of this workspace to change your role.
       </p>
+      <WorkspaceAdmins />
     </div>
   );
 }
@@ -314,11 +331,35 @@ export function OfflineBanner() {
   return (
     <div
       role="status"
+      id={OFFLINE_REASON_ID}
       className="flex items-center justify-center gap-2 bg-warning/15 px-4 py-2 text-sm"
     >
       <WifiOff className="size-4" aria-hidden />
-      You&apos;re offline. Changes will be retried when you reconnect.
+      You&apos;re offline. Changes will be retried when you reconnect. Sending, approving and
+      launching wait until then.
     </div>
+  );
+}
+
+const OFFLINE_REASON_ID = 'offline-reason';
+
+/**
+ * A button that sends, approves or launches. Offline it stays visible and focusable but does
+ * nothing (PRD §9.1): such an action must not leave later on its own when the connection returns.
+ */
+export function OnlineButton({ className, ...props }: ComponentProps<typeof Button>) {
+  const online = useOnline();
+  if (online) return <Button className={className} {...props} />;
+  return (
+    <Button
+      {...props}
+      type="button"
+      aria-disabled="true"
+      aria-describedby={OFFLINE_REASON_ID}
+      title="You're offline"
+      onClick={(e) => e.preventDefault()}
+      className={cn('cursor-not-allowed opacity-60', className)}
+    />
   );
 }
 
@@ -334,6 +375,7 @@ export function ConfirmDialog({
   onConfirm,
   pending,
   destructive = true,
+  needsOnline = false,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -343,8 +385,11 @@ export function ConfirmDialog({
   onConfirm: () => void;
   pending?: boolean;
   destructive?: boolean;
+  /** The action sends, approves or launches: not possible offline. */
+  needsOnline?: boolean;
 }) {
   const [cancelRef, setCancelRef] = useState<HTMLButtonElement | null>(null);
+  const Confirm = needsOnline ? OnlineButton : Button;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
@@ -361,103 +406,15 @@ export function ConfirmDialog({
           <Button ref={setCancelRef} variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button
+          <Confirm
             variant={destructive ? 'destructive' : 'default'}
             onClick={onConfirm}
             disabled={pending}
           >
             {pending && <Loader2 className="animate-spin" aria-hidden />}
             {confirmLabel}
-          </Button>
+          </Confirm>
         </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-/**
- * Typed confirmation for irreversible actions (PRD §9.1, e.g. delete workspace): the confirm
- * button stays disabled until `confirmText` is typed exactly. Default focus is Cancel.
- */
-export function TypedConfirmDialog({
-  open,
-  onOpenChange,
-  title,
-  consequence,
-  confirmText,
-  confirmLabel,
-  onConfirm,
-  pending,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  title: string;
-  consequence: ReactNode;
-  confirmText: string;
-  confirmLabel: string;
-  onConfirm: (typed: string) => void;
-  pending?: boolean;
-}) {
-  const [cancelRef, setCancelRef] = useState<HTMLButtonElement | null>(null);
-  const [typed, setTyped] = useState('');
-  const id = useId();
-  const matches = typed.trim() === confirmText.trim();
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (!next) setTyped('');
-        onOpenChange(next);
-      }}
-    >
-      <DialogContent
-        onOpenAutoFocus={(e) => {
-          e.preventDefault();
-          cancelRef?.focus();
-        }}
-      >
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription asChild>
-            <div className="space-y-2">{consequence}</div>
-          </DialogDescription>
-        </DialogHeader>
-        <form
-          method="post"
-          noValidate
-          className="space-y-4"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (matches && !pending) onConfirm(typed);
-          }}
-        >
-          <div className="space-y-2">
-            <Label htmlFor={id}>
-              Type <span className="font-semibold">{confirmText}</span> to confirm
-            </Label>
-            <Input
-              id={id}
-              value={typed}
-              autoComplete="off"
-              spellCheck={false}
-              onChange={(e) => setTyped(e.target.value)}
-            />
-          </div>
-          <DialogFooter>
-            <Button
-              ref={setCancelRef}
-              type="button"
-              variant="outline"
-              onClick={() => onOpenChange(false)}
-            >
-              Cancel
-            </Button>
-            <Button type="submit" variant="destructive" disabled={!matches || pending}>
-              {pending && <Loader2 className="animate-spin" aria-hidden />}
-              {confirmLabel}
-            </Button>
-          </DialogFooter>
-        </form>
       </DialogContent>
     </Dialog>
   );

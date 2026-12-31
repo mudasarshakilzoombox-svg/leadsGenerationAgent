@@ -40,6 +40,8 @@
   --color-destructive: var(--destructive);
   --color-border: var(--border);
   --color-input: var(--input);
+  /* The outline of inputs, selects and checkboxes: 3:1 against the page (WCAG 1.4.11). */
+  --color-control: var(--control);
   --color-ring: var(--ring);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
@@ -85,6 +87,7 @@
   --destructive-text: oklch(0.5 0.2 27);
   --border: oklch(0.92 0.004 286.3);
   --input: oklch(0.92 0.004 286.3);
+  --control: oklch(0.62 0.012 286);
   --ring: oklch(0.6 0.13 163.2);
   --sidebar: oklch(0.985 0.001 286);
   --sidebar-foreground: oklch(0.37 0.013 285.8);
@@ -124,6 +127,7 @@
   --destructive-text: oklch(0.8 0.15 22);
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
+  --control: oklch(0.54 0.012 286);
   --ring: oklch(0.72 0.14 163);
   --sidebar: oklch(0.17 0.005 285.9);
   --sidebar-foreground: oklch(0.82 0.01 286);
@@ -136,12 +140,27 @@
   --chart-5: oklch(0.7 0.02 286);
 }
 
+/* Small controls that keep their size but take a 44 × 44 px tap (PRD §10.3, WCAG 2.5.8). */
+@utility tap {
+  position: relative;
+  &::after {
+    content: '';
+    position: absolute;
+    inset: min(0px, calc((100% - 2.75rem) / 2));
+  }
+}
+
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border outline-ring;
   }
   html {
     color-scheme: light;
+    /* A focused field stops above the tab bar and a sticky save bar (WCAG 2.4.11). */
+    scroll-padding-bottom: 12rem;
+    @variant sm {
+      scroll-padding-bottom: 6rem;
+    }
   }
   html.dark {
     color-scheme: dark;
@@ -159,6 +178,9 @@
     *::before,
     *::after {
       animation-duration: 0.01ms !important;
+      animation-delay: 0s !important;
+      animation-iteration-count: 1 !important;
+      scroll-behavior: auto !important;
       transition-duration: 0.01ms !important;
     }
   }

@@ -20,7 +20,13 @@ export class ApiError extends Error {
     const parsed = ProblemDetailsSchema.safeParse(body);
     const retryHeader = Number(res.headers.get('retry-after'));
     if (!parsed.success) {
-      return new ApiError(res.status, undefined, `Request failed (${res.status}). Try again.`);
+      return new ApiError(
+        res.status,
+        undefined,
+        `Request failed (${res.status}). Try again.`,
+        [],
+        res.headers.get('x-request-id') ?? undefined,
+      );
     }
     const p = parsed.data;
     return new ApiError(

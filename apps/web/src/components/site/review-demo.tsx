@@ -153,7 +153,7 @@ export function ReviewDemo() {
           <button
             type="button"
             onClick={restart}
-            className="inline-flex h-11 items-center gap-2 rounded-full border px-5 text-sm font-medium transition-colors hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+            className="inline-flex h-11 items-center gap-2 rounded-full border px-5 text-sm font-medium transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
           >
             <RotateCcw className="size-4" aria-hidden /> Run the queue again
           </button>
@@ -202,7 +202,7 @@ export function ReviewDemo() {
               ))}
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="rounded-lg bg-muted/60 p-3">
                 <p className="text-xs font-medium text-muted-foreground">Fact used</p>
                 <p className="mt-1 text-xs">{draft.fact.text}</p>
@@ -273,14 +273,14 @@ function DemoButton({
       onClick={onClick}
       aria-keyshortcuts={shortcut}
       className={cn(
-        'inline-flex h-11 items-center gap-1.5 rounded-full px-4 text-sm font-medium transition-[transform,background-color] duration-200 hover:-translate-y-px active:scale-[0.97] focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none sm:h-10',
+        'inline-flex h-11 items-center gap-1.5 rounded-full px-4 text-sm font-medium transition-[transform,background-color] duration-200 hover:-translate-y-px active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:h-10',
         variant === 'brand'
           ? 'ml-auto bg-brand text-zinc-950 hover:bg-brand/90'
           : 'border hover:bg-accent',
       )}
     >
       {children}
-      <kbd className="ml-1 rounded border border-current/25 px-1 font-mono text-[10px] opacity-70">
+      <kbd className="ml-1 rounded border border-current/25 px-1 font-mono text-[0.625rem] opacity-70">
         {shortcut}
       </kbd>
     </button>

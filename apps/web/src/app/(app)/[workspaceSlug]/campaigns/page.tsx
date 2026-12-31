@@ -1,6 +1,6 @@
 import { CampaignItemSchema, Page } from '@lga/contracts';
 import type { Metadata } from 'next';
-import { CampaignsView } from '@/features/outreach';
+import { CampaignsView } from '@/features/campaigns-list';
 import { serverApi, wsPath } from '@/lib/api/server';
 import { loadWorkspace } from '@/lib/auth/session';
 import { loadProjects } from '@/lib/projects';

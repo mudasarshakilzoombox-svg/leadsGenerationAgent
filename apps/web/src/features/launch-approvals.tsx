@@ -3,6 +3,7 @@
 // Launch requests (PRD APR-04, ADR-0017, ADR-0058): Owners and Admins approve or reject a
 // Member's launch. Approve re-checks the campaign; a changed campaign is refused as stale.
 // Everyone can see the requests; only `campaigns.approve_launch` can decide.
+import { LocalTime, useLocalDates } from '@/components/local-time';
 import {
   type ApprovalItem,
   ApprovalItemSchema,
@@ -27,15 +28,22 @@ import { Check, Loader2, ShieldCheck, X } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { FilterPills, LoadMore, PageHeader, StatusBadge } from '@/components/data';
+import { FilterPills, PageHeader, StatusBadge } from '@/components/data';
+import { LoadMore } from '@/components/data-table';
 import { Field } from '@/components/forms';
-import { CardSkeleton, ConfirmDialog, EmptyState, ErrorPanel } from '@/components/states';
+import {
+  CardSkeleton,
+  ConfirmDialog,
+  EmptyState,
+  ErrorPanel,
+  OnlineButton,
+} from '@/components/states';
 import { api, idempotencyKey } from '@/lib/api/client';
 import { ApiError, errorMessage } from '@/lib/api/errors';
 import { formatDateTime } from '@/lib/format';
 import { useWorkspaceList } from '@/lib/use-list';
 import { useCan, useWorkspace } from '@/lib/workspace-context';
-import { LaunchChecklist } from './campaign-launch';
+import { LaunchChecklist } from './launch-checklist';
 
 const FILTERS: { value: ApprovalStatus; label: string }[] = [
   { value: 'PENDING', label: 'Waiting' },
@@ -72,7 +80,7 @@ export function LaunchApprovalsView() {
           <CardSkeleton />
         </div>
       ) : list.isError ? (
-        <ErrorPanel onRetry={() => void list.refetch()} />
+        <ErrorPanel error={list.error} onRetry={() => void list.refetch()} />
       ) : list.rows.length === 0 ? (
         <EmptyState
           icon={ShieldCheck}
@@ -102,6 +110,7 @@ export function LaunchApprovalsView() {
 }
 
 function ApprovalCard({ approval: a, canDecide }: { approval: ApprovalItem; canDecide: boolean }) {
+  const { localDateTime } = useLocalDates();
   const { base, href, membership, user } = useWorkspace();
   const qc = useQueryClient();
   const [approving, setApproving] = useState(false);
@@ -152,16 +161,17 @@ function ApprovalCard({ approval: a, canDecide }: { approval: ApprovalItem; canD
           <p className="text-sm text-muted-foreground">
             {a.campaign.businessProfileName} · {plural(a.campaign.enrolled, 'lead')} ·{' '}
             {plural(a.campaign.steps, 'step')} · {plural(a.campaign.senders, 'sender')}
-            {a.campaign.startAt ? ` · starts ${formatDateTime(a.campaign.startAt)}` : ''}
+            {a.campaign.startAt ? ` · starts ${localDateTime(a.campaign.startAt)}` : ''}
           </p>
         </div>
         <StatusBadge status={a.status} label={FILTERS.find((f) => f.value === a.status)?.label} />
       </CardHeader>
       <CardContent className="space-y-3">
         <p className="text-sm">
-          Requested by {a.requestedBy?.name ?? 'a former member'} on {formatDateTime(a.createdAt)}
+          Requested by {a.requestedBy?.name ?? 'a former member'} on{' '}
+          <LocalTime iso={a.createdAt} time />
           {a.decidedAt &&
-            ` · ${a.status === 'CANCELED' ? 'canceled' : `decided by ${a.decidedBy?.name ?? 'a former member'}`} on ${formatDateTime(a.decidedAt)}`}
+            ` · ${a.status === 'CANCELED' ? 'canceled' : `decided by ${a.decidedBy?.name ?? 'a former member'}`} on ${localDateTime(a.decidedAt)}`}
         </p>
         {a.comment && (
           <blockquote className="border-l-2 pl-3 text-sm break-words whitespace-pre-wrap text-muted-foreground">
@@ -172,7 +182,7 @@ function ApprovalCard({ approval: a, canDecide }: { approval: ApprovalItem; canD
           <div className="space-y-2">
             <Button
               variant="link"
-              className="h-auto min-h-11 px-0 text-left whitespace-normal sm:min-h-0"
+              className="h-auto min-h-11 px-0 text-left whitespace-normal sm:min-h-6"
               aria-expanded={showChecks}
               onClick={() => setShowChecks((v) => !v)}
             >
@@ -197,7 +207,7 @@ function ApprovalCard({ approval: a, canDecide }: { approval: ApprovalItem; canD
                 >
                   <X aria-hidden /> Reject
                 </Button>
-                <Button
+                <OnlineButton
                   className="h-11 sm:h-9"
                   onClick={() => setApproving(true)}
                   disabled={approve.isPending}
@@ -208,7 +218,7 @@ function ApprovalCard({ approval: a, canDecide }: { approval: ApprovalItem; canD
                     <Check aria-hidden />
                   )}
                   Approve and launch
-                </Button>
+                </OnlineButton>
               </>
             )}
           </div>
@@ -221,6 +231,7 @@ function ApprovalCard({ approval: a, canDecide }: { approval: ApprovalItem; canD
         consequence={`The launch checks run again, then the campaign ${a.campaign.startAt ? `starts ${formatDateTime(a.campaign.startAt)} (or now, if that has passed)` : 'goes live'} and its approved emails go out in the send window. ${a.requestedBy?.name ?? 'The requester'} is emailed.`}
         confirmLabel="Approve and launch"
         destructive={false}
+        needsOnline
         pending={approve.isPending}
         onConfirm={() => approve.mutate()}
       />

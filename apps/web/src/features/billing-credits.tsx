@@ -1,30 +1,26 @@
 'use client';
 
+import { LocalTime } from '@/components/local-time';
 import {
   type CreditBalance,
-  CreditBalanceSchema,
   type CreditHistoryItem,
   type CreditHistoryPage,
   CreditHistoryPageSchema,
 } from '@lga/contracts';
 import { Button } from '@lga/ui/components/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@lga/ui/components/card';
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery } from '@tanstack/react-query';
 import { Coins, Loader2 } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { type Column, DataTable, Meter, StatusBadge } from '@/components/data';
+import { type Column, DataTable } from '@/components/data-table';
+import { Meter, StatusBadge } from '@/components/data';
 import { useHydrated } from '@/components/forms';
 import { EmptyState, ErrorPanel } from '@/components/states';
 import { api } from '@/lib/api/client';
-import { formatDate, humanize } from '@/lib/format';
+
 import { useWorkspace } from '@/lib/workspace-context';
-
-/**
- * PRD BIL-03 (P2.2, ADR-0046): credits available now, credits held by running work, the grants
- * in the order they are spent, and the credit history.
- */
-
-export const formatCredits = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 1 });
+import { creditActionLabel } from './credit-labels';
+import { formatCredits, useCreditBalance } from './credit-balance';
 
 const SOURCE_LABEL: Record<CreditBalance['grants'][number]['source'], string> = {
   TRIAL: 'Trial credits',
@@ -40,41 +36,11 @@ const RELEASE_LABEL: Record<string, string> = {
   RECONCILER_TIMEOUT: 'Not charged: timed out',
 };
 
-/** Product names for the credit actions (PRD §8.4); unknown keys fall back to humanize. */
-const ACTION_LABEL: Record<string, string> = {
-  VERIFICATION: 'Email verification',
-  AI_DRAFT: 'AI draft',
-  AI_REPLY: 'AI suggested reply',
-  RESEARCH: 'Research',
-  WEBSITE_ANALYSIS: 'Website analysis',
-  ICP_GENERATION: 'ICP generation',
-  SCORE_ADJUST: 'Score adjustment',
-  DISCOVERY_CONTACT: 'Lead found by discovery',
-  EMAIL_FINDER: 'Email found',
-  COMPANY_ENRICHMENT: 'Company details filled',
-  ADJUSTMENT_ADDED: 'Added by Support',
-  ADJUSTMENT_REMOVED: 'Removed by Support',
-};
-
-export const creditActionLabel = (action: string): string =>
-  ACTION_LABEL[action] ?? humanize(action);
-
 const STATUS_LABEL: Record<CreditHistoryItem['status'], string> = {
   RESERVED: 'Held',
   SETTLED: 'Charged',
   RELEASED: 'Not charged',
 };
-
-export function useCreditBalance(initialData?: CreditBalance) {
-  const { membership } = useWorkspace();
-  return useQuery({
-    queryKey: ['ws', membership.workspace.id, 'credits'],
-    queryFn: () =>
-      api(`/workspaces/${membership.workspace.id}/billing/credits`, CreditBalanceSchema),
-    ...(initialData ? { initialData } : {}),
-    staleTime: 60_000,
-  });
-}
 
 const historyColumns: Column<CreditHistoryItem>[] = [
   {
@@ -119,7 +85,7 @@ const historyColumns: Column<CreditHistoryItem>[] = [
     key: 'date',
     header: 'Date',
     priority: 2,
-    cell: (row) => formatDate(row.createdAt),
+    cell: (row) => <LocalTime iso={row.createdAt} />,
     mobile: 'meta',
   },
 ];
@@ -206,7 +172,7 @@ export function CreditsSection({
                     <span className="font-medium">{SOURCE_LABEL[g.source]}</span>
                     <span className="tabular text-muted-foreground">
                       {formatCredits(g.remaining)} of {formatCredits(g.granted)} left · expires{' '}
-                      {formatDate(g.expiresAt)}
+                      <LocalTime iso={g.expiresAt} />
                     </span>
                   </li>
                 ))}
@@ -219,6 +185,7 @@ export function CreditsSection({
       {history.isError && rows.length === 0 ? (
         <ErrorPanel
           title="Credit history could not be loaded"
+          error={history.error}
           onRetry={() => void history.refetch()}
         />
       ) : rows.length === 0 ? (
@@ -251,7 +218,7 @@ export function CreditsSection({
         />
       )}
       {history.isError && rows.length > 0 && (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="text-sm text-destructive-text">
           More history could not be loaded. Try again.
         </p>
       )}

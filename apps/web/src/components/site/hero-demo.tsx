@@ -146,7 +146,7 @@ export function HeroDemo() {
             <span className="text-foreground">UK operations leaders</span>
           </p>
           <span
-            className="ml-auto hidden items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] text-muted-foreground sm:inline-flex"
+            className="ml-auto hidden items-center gap-1.5 rounded-full border px-2 py-0.5 text-[0.6875rem] text-muted-foreground sm:inline-flex"
             aria-hidden
           >
             <span className={cn('size-1.5 rounded-full bg-brand', playing && 'animate-pulse')} />
@@ -158,7 +158,7 @@ export function HeroDemo() {
               onClick={() => setPaused((p) => !p)}
               aria-pressed={paused}
               aria-label={paused ? 'Play the demo' : 'Pause the demo'}
-              className="-mr-2 inline-flex size-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none sm:size-8"
+              className="-mr-2 inline-flex size-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:size-8"
             >
               {paused ? (
                 <Play className="size-3.5" aria-hidden />
@@ -185,7 +185,7 @@ export function HeroDemo() {
             ))}
           </div>
 
-          <div className="grid min-w-0 flex-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
+          <div className="grid grid-cols-1 min-w-0 flex-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
             {/* Lead list */}
             <div className="min-w-0 border-b lg:border-r lg:border-b-0">
               <div className="grid grid-cols-3 border-b text-left sm:grid-cols-4">
@@ -209,7 +209,7 @@ export function HeroDemo() {
                     key={label}
                     className={cn('px-4 py-3', i === 3 && 'hidden sm:block', i > 0 && 'border-l')}
                   >
-                    <p className="text-[11px] text-muted-foreground">{label}</p>
+                    <p className="text-[0.6875rem] text-muted-foreground">{label}</p>
                     <p className="tabular mt-0.5 text-sm font-semibold">{value}</p>
                   </div>
                 ))}
@@ -232,21 +232,21 @@ export function HeroDemo() {
                           isActive ? 'opacity-100' : 'opacity-0',
                         )}
                       />
-                      <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-accent text-[11px] font-semibold">
+                      <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-accent text-[0.6875rem] font-semibold">
                         {l.name
                           .split(' ')
                           .map((p) => p[0])
                           .join('')}
                       </span>
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-[13px] font-medium">{l.name}</p>
-                        <p className="truncate text-[11px] text-muted-foreground">
+                        <p className="truncate text-[0.8125rem] font-medium">{l.name}</p>
+                        <p className="truncate text-[0.6875rem] text-muted-foreground">
                           {l.title} · {l.company}
                         </p>
                       </div>
                       <span
                         className={cn(
-                          'hidden shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium sm:inline-flex',
+                          'hidden shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[0.625rem] font-medium sm:inline-flex',
                           l.email === 'VALID'
                             ? 'bg-success/15 text-success-text'
                             : 'bg-warning/15 text-warning-text',
@@ -255,7 +255,7 @@ export function HeroDemo() {
                         <BadgeCheck className="size-3" />
                         {l.email === 'VALID' ? 'Valid' : 'Catch-all'}
                       </span>
-                      <span className="tabular hidden w-11 shrink-0 text-right text-[11px] text-muted-foreground xl:block">
+                      <span className="tabular hidden w-11 shrink-0 text-right text-[0.6875rem] text-muted-foreground xl:block">
                         <span className="font-semibold text-foreground">{l.tier}</span> {l.score}
                       </span>
                       <StatusPill status={status} time={l.time} />
@@ -268,15 +268,15 @@ export function HeroDemo() {
             {/* Draft panel */}
             <div className="min-w-0 p-4 sm:p-5">
               <div className="flex items-center justify-between gap-2">
-                <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+                <p className="text-[0.6875rem] font-medium tracking-wide text-muted-foreground uppercase">
                   Step 1 · New thread
                 </p>
-                <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+                <span className="inline-flex items-center gap-1 text-[0.6875rem] text-muted-foreground">
                   <Sparkles className="size-3 text-brand" /> AI draft
                 </span>
               </div>
               <div key={lead} className="mt-3 space-y-3">
-                <div className="space-y-1 text-[12px]">
+                <div className="space-y-1 text-[0.75rem]">
                   <p className="truncate text-muted-foreground">
                     To{' '}
                     <span className="text-foreground">
@@ -316,7 +316,7 @@ export function HeroDemo() {
                 </div>
                 <div
                   className={cn(
-                    'flex items-center gap-2 rounded-md border border-dashed px-2.5 py-1.5 text-[11px] text-muted-foreground transition-opacity duration-500',
+                    'flex items-center gap-2 rounded-md border border-dashed px-2.5 py-1.5 text-[0.6875rem] text-muted-foreground transition-opacity duration-500',
                     phase >= 1 || allDone ? 'opacity-100' : 'opacity-40',
                   )}
                 >
@@ -327,7 +327,7 @@ export function HeroDemo() {
                 <div className="flex items-center gap-2 pt-1">
                   <span
                     className={cn(
-                      'inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-[12px] font-medium transition-colors duration-300',
+                      'inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-[0.75rem] font-medium transition-colors duration-300',
                       phase >= 2 || allDone
                         ? 'bg-brand text-zinc-950'
                         : 'bg-foreground text-background',
@@ -336,18 +336,20 @@ export function HeroDemo() {
                   >
                     <Check className="size-3.5" />
                     {phase >= 2 || allDone ? 'Approved' : 'Approve'}
-                    <kbd className="ml-1 rounded border border-current/30 px-1 font-mono text-[10px] opacity-70">
+                    <kbd className="ml-1 rounded border border-current/30 px-1 font-mono text-[0.625rem] opacity-70">
                       A
                     </kbd>
                   </span>
-                  <span className="inline-flex h-8 items-center rounded-md border px-3 text-[12px]">
+                  <span className="inline-flex h-8 items-center rounded-md border px-3 text-[0.75rem]">
                     Edit
                   </span>
-                  <span className="ml-auto text-[11px] text-muted-foreground">Lint passed</span>
+                  <span className="ml-auto text-[0.6875rem] text-muted-foreground">
+                    Lint passed
+                  </span>
                 </div>
                 <div
                   className={cn(
-                    'flex items-center gap-2 rounded-lg bg-brand/10 px-3 py-2 text-[12px] transition-all duration-500',
+                    'flex items-center gap-2 rounded-lg bg-brand/10 px-3 py-2 text-[0.75rem] transition-all duration-500',
                     phase === 3 || allDone
                       ? 'translate-y-0 opacity-100'
                       : 'translate-y-1 opacity-0',

@@ -43,7 +43,7 @@ export function Field({
         </p>
       )}
       {error && (
-        <p id={errorId} className="text-sm text-destructive">
+        <p id={errorId} className="text-sm text-destructive-text">
           {error}
         </p>
       )}
@@ -117,7 +117,7 @@ export function FormMessage({
       className={cn(
         'rounded-md border px-3 py-2 text-sm',
         tone === 'success' && 'border-success/30 bg-success/10 text-foreground',
-        tone === 'error' && 'border-destructive/30 bg-destructive/5 text-destructive',
+        tone === 'error' && 'border-destructive/30 bg-destructive/5 text-destructive-text',
         tone === 'info' && 'bg-muted/50 text-muted-foreground',
       )}
     >

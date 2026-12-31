@@ -9,7 +9,7 @@ import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { z } from 'zod';
 import { useHydrated } from '@/components/forms';
-import { TypedConfirmDialog } from '@/components/states';
+import { TypedConfirmDialog } from '@/components/typed-confirm-dialog';
 import { api } from '@/lib/api/client';
 import { errorMessage } from '@/lib/api/errors';
 import { hardNavigate } from '@/lib/navigate';

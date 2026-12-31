@@ -3,7 +3,7 @@ import { APP_NAME } from '@lga/shared';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { LegalPage } from '@/components/site/legal-page';
-import { SITE_CONTACT } from '@/components/site/site-config';
+import { ContactLink } from '@/components/site/contact-link';
 
 export const metadata: Metadata = {
   title: 'Terms of Service',
@@ -21,7 +21,7 @@ export default function TermsPage() {
         <>
           This is a plain-language summary of terms version {CURRENT_TERMS_VERSION}, the version you
           accept at sign-up. The full legal text will replace it before paid plans open. Questions:{' '}
-          <a href={`mailto:${SITE_CONTACT.general}`}>{SITE_CONTACT.general}</a>.
+          <ContactLink />.
         </>
       }
       sections={[

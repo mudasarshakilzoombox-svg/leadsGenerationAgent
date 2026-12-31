@@ -1,16 +1,26 @@
 // @vitest-environment jsdom
-import { TooltipProvider } from '@lga/ui/components/misc';
+import { TooltipProvider } from '@lga/ui/components/tooltip';
 import type { MembershipSummary, UserSummary } from '@lga/contracts';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { Inbox } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { UseFormSetError } from 'react-hook-form';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/lib/api/errors';
+import { SupportProvider } from '@/lib/support';
 import { Can, WorkspaceProvider } from '@/lib/workspace-context';
-import { type Column, DataTable, StatusBadge } from './data';
+import { type Column, DataTable } from './data-table';
+import { StatusBadge } from './data';
 import { applyApiError } from './forms';
-import { ComingSoon, EmptyState, ErrorPanel } from './states';
+import {
+  ComingSoon,
+  ConfirmDialog,
+  EmptyState,
+  ErrorPanel,
+  OnlineButton,
+  PermissionPanel,
+} from './states';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 const toastError = vi.fn();
@@ -54,6 +64,57 @@ describe('state components', () => {
     expect(screen.getByRole('alert').textContent).toContain('Reference: req-42');
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(retry).toHaveBeenCalledOnce();
+  });
+
+  it('ErrorPanel offers support only when an address is set', () => {
+    wrap(<ErrorPanel />);
+    expect(screen.queryByRole('link', { name: 'Contact support' })).toBeNull();
+    cleanup();
+    wrap(
+      <SupportProvider email="help@site.example">
+        <ErrorPanel requestId="req-42" />
+      </SupportProvider>,
+    );
+    expect(screen.getByRole('link', { name: 'Contact support' }).getAttribute('href')).toBe(
+      'mailto:help@site.example?subject=Help%20with%20error%20req-42',
+    );
+  });
+
+  it('offline, sending and approving do nothing and say why (PRD §9.1)', () => {
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    const act = vi.fn();
+    const submit = vi.fn((e: Event) => e.preventDefault());
+    wrap(
+      <form onSubmit={submit as never}>
+        <OnlineButton type="submit" onClick={act}>
+          Send reply
+        </OnlineButton>
+        <ConfirmDialog
+          open
+          onOpenChange={vi.fn()}
+          title="Launch?"
+          consequence="Emails go out."
+          confirmLabel="Launch"
+          needsOnline
+          onConfirm={act}
+        />
+      </form>,
+    );
+    for (const name of ['Send reply', 'Launch']) {
+      const button = screen.getByRole('button', { name, hidden: true });
+      expect(button.getAttribute('aria-disabled')).toBe('true');
+      expect(button.getAttribute('title')).toBe("You're offline");
+      fireEvent.click(button);
+    }
+    expect(act).not.toHaveBeenCalled();
+    expect(submit).not.toHaveBeenCalled();
+
+    online.mockReturnValue(true);
+    act.mockClear();
+    fireEvent(window, new Event('online'));
+    fireEvent.click(screen.getByRole('button', { name: 'Launch' }));
+    expect(act).toHaveBeenCalledOnce();
+    online.mockRestore();
   });
 });
 
@@ -126,6 +187,48 @@ describe('permissions', () => {
     expect(screen.queryByRole('button', { name: 'Invite' })).toBeNull();
     expect(screen.getByText('no access')).toBeTruthy();
     expect(screen.getByText('charts')).toBeTruthy();
+  });
+
+  it('PermissionPanel names the Owner and Admins, and nobody else (PRD §9.1)', async () => {
+    const member = (n: number, roleKey: string, name: string | null) => ({
+      id: `00000000-0000-7000-8000-00000000000${n}`,
+      userId: `00000000-0000-7000-8000-0000000001${n}0`,
+      name,
+      email: `${roleKey.toLowerCase()}@w.test`,
+      roleKey,
+      joinedAt: '2026-01-01T00:00:00.000Z',
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        Response.json({
+          data: [
+            member(1, 'OWNER', 'Olivia'),
+            member(2, 'ADMIN', null),
+            member(3, 'MEMBER', 'Mia'),
+          ],
+        }),
+      ),
+    );
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <WorkspaceProvider
+          user={user}
+          membership={membership([])}
+          memberships={[]}
+          projects={[]}
+          project={null}
+          unreadReplies={0}
+        >
+          <PermissionPanel what="Billing" />
+        </WorkspaceProvider>
+      </QueryClientProvider>,
+    );
+    const list = await screen.findByRole('list', { name: 'Owners and Admins' });
+    expect(list.textContent).toContain('Olivia (Owner)');
+    expect(list.textContent).toContain('admin@w.test (Admin)');
+    expect(list.textContent).not.toContain('Mia');
+    vi.unstubAllGlobals();
   });
 });
 

@@ -162,9 +162,12 @@ sequenceDiagram
 | `Skeleton*` | `TableSkeleton rows=8`, `CardSkeleton`, `KpiSkeleton` | Page loading (shown within 100 ms) |
 | `JobProgress` | `steps[], currentStep, counts, status` | Website analysis, discovery, import, draft generation |
 | `ErrorPanel` | `title, message, requestId, onRetry` | Page and widget failures (widget-isolated via error boundaries) |
-| `PermissionPanel` | `admins[]` | 403 |
+| `PermissionPanel` | — | 403. Names the Owner and Admins when the viewer may see members (P6.2) |
+| `OnlineButton` | `Button` props | Send, approve and launch: closed while offline, with the reason (P6.2) |
+| `lazyDialog` | `() => import(…)` | A dialog whose code loads when it is first opened (P6.2) |
+| `LocalTime` | `iso, time?` | Dates in the reader's time zone without a mismatch with the server's text (P6.2) |
 | `LimitReachedPanel` | `limitKey, used, limit, isOwner` | Plan and credit limits |
-| `Milestone` | `kind` | First ICP, first launch, first meeting (shown once, tracked server-side). As implemented (P1.4, ADR-0043): `MilestoneCard`/`Milestones` in `components/milestone.tsx`; the card POSTs `milestones/:key/seen` when shown |
+| `Milestone` | `kind` | First ICP, first launch, first meeting (shown once, tracked server-side). As implemented (P1.4, ADR-0043): `MilestoneCard`/`Milestones` in `components/milestone.tsx`; the card POSTs `milestones/:key/seen` when shown. All three kinds since P6.2 (ADR-0072) |
 | `ConfirmDialog` | `consequence, typedConfirmation?` | Destructive actions. Default focus on Cancel |
 
 A Storybook-free approach saves setup time: each component has a `*.test.tsx` rendering every state, and a `/dev/states` page (development builds only) shows all states for visual review.
@@ -212,17 +215,18 @@ Other headers (HSTS, nosniff, Referrer-Policy, Permissions-Policy) are set by ng
 
 | Metric | Budget |
 |--------|--------|
-| Initial JS per route (gzip) | ≤ 200 KB (charts and editors lazy-loaded via `next/dynamic`) |
+| Initial JS per route (gzip) | ≤ 260 KB public and sign-in pages, ≤ 300 KB app pages (owner decision 2026-12-31, ADR-0072; the framework alone is 161 KB). Charts and dialogs load on demand |
 | LCP (mid-range mobile, 4G) dashboard and inbox | < 2.5 s |
 | INP | < 200 ms |
 | Web server memory | ≤ 512 MB heap (`--max-old-space-size=512`) |
 
-Checked in CI with `@next/bundle-analyzer` size thresholds and a Lighthouse CI run against the staging stack.
+The JavaScript budget is checked in CI by `infra/scripts/bundle-budget.mjs` after the build. LCP and INP are measured with Playwright on a slowed-down Chromium; the numbers are in `docs/reviews/UX-PASS.md`, and staging is the real check.
 
 ## 13. Testing
 
 - **Unit/component:** Vitest + Testing Library, rendering every state per component.
 - **Accessibility:** `@axe-core/playwright` on each main page, failing on serious or critical issues.
 - **E2E:** Playwright journeys J1/J2 (PRD §5) on `Desktop Chrome` and `Pixel 7` / `iPhone 14` viewports, against the API with fake providers.
-- *As implemented (P0.5, ADR-0039):* `apps/web/e2e/` with `apps/web/playwright.config.ts`. A setup project signs the seeded Owner in once (the API limits sign-ins to 10 per minute per IP). The auth, dashboard and a11y specs run on `desktop-chrome`, `pixel-7` and `iphone-14`; all three use Chromium, and iPhone 14 is a viewport and touch emulation. Every test fails on console errors (unless it lists an expected one) and on horizontal overflow. axe uses WCAG 2.1 A/AA tags. Status-badge text uses the `--*-text` tokens for AA contrast.
+- *As implemented (P0.5, ADR-0039):* `apps/web/e2e/` with `apps/web/playwright.config.ts`. A setup project signs the seeded Owner in once (the API limits sign-ins to 10 per minute per IP). The auth, dashboard and a11y specs run on `desktop-chrome`, `pixel-7` and `iphone-14`; all three use Chromium, and iPhone 14 is a viewport and touch emulation. Every test fails on console errors (unless it lists an expected one) and on horizontal overflow. axe uses WCAG 2.2 A/AA tags since P6.2. Status-badge text uses the `--*-text` tokens for AA contrast.
+- *Every screen (P6.2, ADR-0072):* `e2e/screens.ts` lists every page; the `ux` project checks each at 360, 768 and 1280 px in both themes (axe, sideways scrolling, touch targets, 200% text, console errors) and `keyboard.spec.ts` plays the main journeys without a mouse. A new page must be added to the list, or `src/screens.test.ts` fails.
 - **Visual sanity:** screenshots of `/dev/states` at 360, 768 and 1280 px, attached to the PR (no paid visual-diff service).

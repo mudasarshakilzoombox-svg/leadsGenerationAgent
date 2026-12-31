@@ -2,13 +2,14 @@
 // PRD DISC-04 (P2.4, ADR-0048): upload → mapping (auto-detected, preview) → lawful basis and
 // source (required) → start; progress, summary, error report link, limit panel; no access.
 import type { IcpOverview, ImportBatch, MembershipSummary } from '@lga/contracts';
-import { TooltipProvider } from '@lga/ui/components/misc';
+import { TooltipProvider } from '@lga/ui/components/tooltip';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WorkspaceProvider } from '@/lib/workspace-context';
-import { ImportRunView, ImportView, importPoll, mappingReady } from './imports';
+import { ImportRunView, ImportView, mappingReady } from './imports';
+import { importPoll } from './import-list';
 
 vi.setConfig({ testTimeout: 30_000 });
 const push = vi.fn();

@@ -3,7 +3,7 @@
 // what was edited, and is hidden without the permission. NOT-01, NOT-02: the bell and the settings.
 import type { MeetingForm, MeetingItem, MembershipSummary, NotificationItem } from '@lga/contracts';
 import { parseNotificationPreferences } from '@lga/contracts';
-import { TooltipProvider } from '@lga/ui/components/misc';
+import { TooltipProvider } from '@lga/ui/components/tooltip';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
@@ -12,7 +12,7 @@ import { WorkspaceProvider } from '@/lib/workspace-context';
 import { inboxShortcut } from '../inbox/conversation-state';
 import { NotificationBell } from '../notifications/bell';
 import { NotificationPreferencesCard } from '../notifications/preferences';
-import { LogMeetingButton } from './meeting-dialog';
+import { LogMeetingButton } from './meeting-actions';
 import { MeetingsView } from './meetings-view';
 
 vi.setConfig({ testTimeout: 30_000 });

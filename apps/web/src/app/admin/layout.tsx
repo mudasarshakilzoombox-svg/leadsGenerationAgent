@@ -8,6 +8,7 @@ import { LogoMark } from '@/components/shell/logo';
 import { SupportBar } from '@/components/shell/support-bar';
 import { AdminGate } from '@/features/admin/gate';
 import { homePath, requireSession } from '@/lib/auth/session';
+import { AppProviders } from '@/lib/providers';
 
 export const metadata: Metadata = {
   title: { default: 'Platform admin', template: '%s · Platform admin' },
@@ -22,7 +23,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
   if (!session.user.isPlatformAdmin) notFound();
   const inside = session.memberships[0]?.workspace;
   return (
-    <>
+    <AppProviders>
       {/* Desktop only (PRD §10.2). */}
       <div className="flex min-h-dvh flex-col items-center justify-center gap-3 px-6 text-center lg:hidden">
         <Monitor className="size-8 text-muted-foreground" aria-hidden />
@@ -62,6 +63,6 @@ export default async function AdminLayout({ children }: { children: ReactNode })
           </main>
         </div>
       </div>
-    </>
+    </AppProviders>
   );
 }

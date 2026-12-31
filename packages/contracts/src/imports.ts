@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { LawfulBasisSchema } from './lawful-basis.js';
 
 /**
  * CSV import (PRD DISC-04, ADR-0030, ADR-0048): upload → map columns (auto-detected) → preview
@@ -16,10 +17,6 @@ export const IMPORT_MAX_COLUMNS = 200;
 export const IMPORT_MAX_FIELD_CHARS = 10_000;
 export const IMPORT_MAX_ROW_BYTES = 1024 * 1024;
 export const IMPORT_PREVIEW_ROWS = 20;
-
-export const LAWFUL_BASES = ['LEGITIMATE_INTEREST', 'CONSENT', 'CUSTOMER_PROVIDED'] as const;
-export const LawfulBasisSchema = z.enum(LAWFUL_BASES);
-export type LawfulBasis = z.infer<typeof LawfulBasisSchema>;
 
 /** Where a CSV column goes (our vocabulary). */
 export const IMPORT_FIELDS = [

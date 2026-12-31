@@ -197,6 +197,47 @@ describe('milestones (shown once)', () => {
     expect((await state(late)).milestones).toEqual([]);
   });
 
+  it('celebrates the first launch and the first meeting (PRD §9.2), the first ones only', async () => {
+    const icp = await h.prisma.icp.findFirstOrThrow({ where: { workspaceId, status: 'ACTIVE' } });
+    const launch = (name: string, launchedAt: Date | null) =>
+      h.prisma.campaign.create({
+        data: {
+          workspaceId,
+          businessProfileId: icp.businessProfileId,
+          icpId: icp.id,
+          name,
+          launchedAt,
+        },
+      });
+    const keys = async (user: TestUser) =>
+      (await state(user)).milestones.map((m: { key: string }) => m.key);
+    await launch('Still a draft', null);
+    expect(await keys(admin)).toEqual(['FIRST_ICP_ACTIVATED']);
+
+    // Two launches at the same moment are one milestone.
+    const at = new Date();
+    await Promise.all([launch('One', at), launch('Two', at)]);
+    const meeting = { workspaceId, source: 'MANUAL' as const, startsAt: at, endsAt: at };
+    await h.prisma.meeting.createMany({ data: [meeting, meeting] });
+    expect(await keys(admin)).toEqual([
+      'FIRST_ICP_ACTIVATED',
+      'FIRST_CAMPAIGN_LAUNCHED',
+      'FIRST_MEETING_BOOKED',
+    ]);
+
+    // Seen once, and never again for a later campaign.
+    for (const key of ['FIRST_CAMPAIGN_LAUNCHED', 'FIRST_MEETING_BOOKED'])
+      expect((await admin.client.post(ws(`/milestones/${key}/seen`))).status).toBe(204);
+    await launch('Three', new Date());
+    expect(await keys(admin)).toEqual(['FIRST_ICP_ACTIVATED']);
+    // The other workspace has none of them, and cannot mark ours.
+    const theirs = await outsider.client.get(`/workspaces/${outsiderWorkspaceId}/onboarding`);
+    expect(theirs.body.milestones).toEqual([]);
+    expect((await outsider.client.post(ws('/milestones/FIRST_MEETING_BOOKED/seen'))).status).toBe(
+      404,
+    );
+  });
+
   it('rejects unknown milestones', async () => {
     expect((await owner.client.post(ws('/milestones/FIRST_MILLION/seen'))).status).toBe(400);
   });

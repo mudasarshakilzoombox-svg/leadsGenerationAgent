@@ -8,9 +8,10 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { type ReactNode, useEffect } from 'react';
 import { ErrorPanel } from '@/components/states';
-import { formatCredits } from '@/features/billing-credits';
+import { formatCredits } from '@/features/credit-balance';
 import { api } from '@/lib/api/client';
 import { humanize } from '@/lib/format';
+import { useSupportEmail } from '@/lib/support';
 import { useWorkspace } from '@/lib/workspace-context';
 import { billingError } from './shared';
 
@@ -24,6 +25,7 @@ export function CheckoutReturn({ initial }: { initial: CheckoutState }) {
   const { base, href, membership } = useWorkspace();
   const router = useRouter();
   const client = useQueryClient();
+  const support = useSupportEmail();
   const checkout = useQuery({
     queryKey: ['ws', membership.workspace.id, 'checkout', initial.id],
     queryFn: () => api(`${base}/billing/checkouts/${initial.id}`, CheckoutStateSchema),
@@ -83,7 +85,15 @@ export function CheckoutReturn({ initial }: { initial: CheckoutState }) {
         action={back('Back to billing')}
       >
         Your plan and credits did not change. You can start again from the Billing page. If you were
-        charged anyway, contact support and we refund it.
+        charged anyway,{' '}
+        {support ? (
+          <a href={`mailto:${support}`} className="font-medium text-foreground underline">
+            contact support
+          </a>
+        ) : (
+          'contact support'
+        )}{' '}
+        and we refund it.
       </Result>
     );
   }

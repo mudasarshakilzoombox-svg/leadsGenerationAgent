@@ -1,9 +1,11 @@
 // Records management (PRD DISC-05, DISC-06, CMP-03, ADR-0049): manual add and edit, bulk actions,
 // lead lists and the contacts export. Reads (lists, details) are in dashboard.ts.
 import { z } from 'zod';
-import { ContactListQuerySchema } from './dashboard.js';
-import { LawfulBasisSchema } from './imports.js';
-import { CountryCodeSchema, EmployeeRangeSchema, IndustrySchema } from './taxonomy.js';
+import { ContactListQuerySchema } from './records-view.js';
+import { BULK_ACTIONS } from './bulk-result.js';
+import { LawfulBasisSchema } from './lawful-basis.js';
+import { CountryCodeSchema } from './country-codes.js';
+import { EmployeeRangeSchema, IndustrySchema } from './taxonomy.js';
 
 const id = z.uuid();
 
@@ -110,9 +112,6 @@ export const BULK_MAX_IDS = 500;
 /** Deleted records can be restored for 30 days, then they are purged (owner decision 2026-12-03). */
 export const RECORD_RESTORE_DAYS = 30;
 
-export const BULK_ACTIONS = ['exclude', 'include', 'delete', 'restore'] as const;
-export type BulkAction = (typeof BULK_ACTIONS)[number];
-
 export const BulkRequestSchema = z.strictObject({
   action: z.enum(BULK_ACTIONS),
   ids: z
@@ -124,31 +123,6 @@ export const BulkRequestSchema = z.strictObject({
   reason: optionalText(200),
 });
 export type BulkRequest = z.infer<typeof BulkRequestSchema>;
-
-export const BULK_SKIP_REASONS = {
-  NOT_FOUND: 'Not found',
-  ALREADY: 'Already in that state',
-  EMAIL_TAKEN: 'Another contact now has this email',
-  DOMAIN_TAKEN: 'Another company now has this domain',
-  RESTORE_EXPIRED: 'Deleted more than 30 days ago',
-  SUPPRESSED: 'On the suppression list',
-  CONTACT_LIMIT: 'Over the contact limit of your plan',
-} as const;
-export type BulkSkipReason = keyof typeof BULK_SKIP_REASONS;
-
-export const BulkResultSchema = z.object({
-  action: z.enum(BULK_ACTIONS),
-  updated: z.number().int(),
-  skipped: z.array(
-    z.object({
-      id,
-      reason: z.enum(Object.keys(BULK_SKIP_REASONS) as [BulkSkipReason, ...BulkSkipReason[]]),
-    }),
-  ),
-  /** Contacts of restored companies that stay deleted because the plan's contact limit is reached. */
-  contactsNotRestored: z.number().int(),
-});
-export type BulkResult = z.infer<typeof BulkResultSchema>;
 
 // ------------------------------------------------------------------ lead lists
 

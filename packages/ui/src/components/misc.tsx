@@ -1,91 +1,13 @@
 'use client';
 
-// Small shadcn/ui primitives: tabs, tooltip, avatar, separator, progress, skeleton, table.
+// Small shadcn/ui primitives: avatar, separator, progress, skeleton, table.
 import {
   Avatar as AvatarPrimitive,
   Progress as ProgressPrimitive,
   Separator as SeparatorPrimitive,
-  Tabs as TabsPrimitive,
-  Tooltip as TooltipPrimitive,
 } from 'radix-ui';
 import type * as React from 'react';
 import { cn } from '../lib/utils';
-
-// ---------------------------------------------------------------- tabs
-
-const Tabs = ({ className, ...props }: React.ComponentProps<typeof TabsPrimitive.Root>) => (
-  <TabsPrimitive.Root
-    data-slot="tabs"
-    className={cn('flex flex-col gap-4', className)}
-    {...props}
-  />
-);
-const TabsList = ({ className, ...props }: React.ComponentProps<typeof TabsPrimitive.List>) => (
-  <TabsPrimitive.List
-    data-slot="tabs-list"
-    className={cn(
-      'inline-flex h-11 w-fit max-w-full items-center gap-1 overflow-x-auto rounded-lg bg-muted p-1 text-muted-foreground sm:h-9',
-      className,
-    )}
-    {...props}
-  />
-);
-const TabsTrigger = ({
-  className,
-  ...props
-}: React.ComponentProps<typeof TabsPrimitive.Trigger>) => (
-  <TabsPrimitive.Trigger
-    data-slot="tabs-trigger"
-    className={cn(
-      'inline-flex h-full items-center justify-center gap-1.5 rounded-md px-3 text-sm font-medium whitespace-nowrap transition-colors hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm',
-      className,
-    )}
-    {...props}
-  />
-);
-const TabsContent = ({
-  className,
-  ...props
-}: React.ComponentProps<typeof TabsPrimitive.Content>) => (
-  <TabsPrimitive.Content
-    data-slot="tabs-content"
-    className={cn('outline-none', className)}
-    {...props}
-  />
-);
-
-// ---------------------------------------------------------------- tooltip
-
-const TooltipProvider = ({
-  delayDuration = 150,
-  ...props
-}: React.ComponentProps<typeof TooltipPrimitive.Provider>) => (
-  <TooltipPrimitive.Provider delayDuration={delayDuration} {...props} />
-);
-const Tooltip = (props: React.ComponentProps<typeof TooltipPrimitive.Root>) => (
-  <TooltipPrimitive.Root {...props} />
-);
-const TooltipTrigger = (props: React.ComponentProps<typeof TooltipPrimitive.Trigger>) => (
-  <TooltipPrimitive.Trigger {...props} />
-);
-function TooltipContent({
-  className,
-  sideOffset = 6,
-  ...props
-}: React.ComponentProps<typeof TooltipPrimitive.Content>) {
-  return (
-    <TooltipPrimitive.Portal>
-      <TooltipPrimitive.Content
-        sideOffset={sideOffset}
-        className={cn(
-          'z-50 max-w-xs rounded-md bg-foreground px-3 py-1.5 text-xs text-balance text-background shadow-md data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=delayed-open]:animate-in data-[state=delayed-open]:fade-in-0',
-          className,
-        )}
-        {...props}
-      />
-    </TooltipPrimitive.Portal>
-  );
-}
 
 // ---------------------------------------------------------------- avatar, separator, progress, skeleton
 
@@ -155,8 +77,24 @@ const Skeleton = ({ className, ...props }: React.ComponentProps<'div'>) => (
 
 // ---------------------------------------------------------------- table
 
-const Table = ({ className, ...props }: React.ComponentProps<'table'>) => (
-  <div data-slot="table-container" className="relative w-full overflow-x-auto">
+const Table = ({
+  className,
+  containerClassName,
+  scrollLabel,
+  ...props
+}: React.ComponentProps<'table'> & {
+  containerClassName?: string;
+  /** For a table without links or buttons: names its scroll area and lets the keyboard scroll it. */
+  scrollLabel?: string;
+}) => (
+  <div
+    data-slot="table-container"
+    className={cn(
+      'relative w-full overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
+      containerClassName,
+    )}
+    {...(scrollLabel && { role: 'region', 'aria-label': scrollLabel, tabIndex: 0 })}
+  >
     <table
       data-slot="table"
       className={cn('w-full caption-bottom text-sm', className)}
@@ -214,12 +152,4 @@ export {
   TableHead,
   TableHeader,
   TableRow,
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
 };

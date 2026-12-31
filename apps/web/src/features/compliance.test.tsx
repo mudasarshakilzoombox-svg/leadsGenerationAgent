@@ -8,7 +8,7 @@ import {
   type MembershipSummary,
   type SuppressionItem,
 } from '@lga/contracts';
-import { TooltipProvider } from '@lga/ui/components/misc';
+import { TooltipProvider } from '@lga/ui/components/tooltip';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
@@ -103,7 +103,8 @@ describe('Suppression list (CMP-01)', () => {
   it('shows the permission state to roles without compliance.manage, with no request', () => {
     wrap(<ComplianceView />, ['contacts.edit']);
     expect(screen.getByText(/have access to compliance settings/)).toBeTruthy();
-    expect(fetchMock).not.toHaveBeenCalled();
+    // Only who can help is asked for (the panel names the admins).
+    expect(fetchMock.mock.calls.filter(([url]) => !String(url).endsWith('/members'))).toEqual([]);
   });
 
   it('shows the empty state with add and upload actions', async () => {

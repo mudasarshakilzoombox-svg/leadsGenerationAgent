@@ -2,7 +2,7 @@
 // Settings → Workspace (PRD WS-06, WS-07): editable cards with If-Match, conflict prompt,
 // permission-limited view, typed delete confirmation and the pending-deletion banner.
 import type { MembershipSummary, WorkspaceDetail } from '@lga/contracts';
-import { TooltipProvider } from '@lga/ui/components/misc';
+import { TooltipProvider } from '@lga/ui/components/tooltip';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { type ReactNode, useState } from 'react';
@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // Full settings forms render slowly under jsdom.
 vi.setConfig({ testTimeout: 30_000 });
 import { PendingDeletionBanner } from '@/components/shell/pending-deletion-banner';
-import { TypedConfirmDialog } from '@/components/states';
+import { TypedConfirmDialog } from '@/components/typed-confirm-dialog';
 import { WorkspaceProvider } from '@/lib/workspace-context';
 import { WorkspaceSettings } from './workspace-settings';
 
@@ -217,7 +217,7 @@ describe('WorkspaceSettings (WS-06)', () => {
 });
 
 describe('TypedConfirmDialog (PRD §9.1)', () => {
-  it('focuses Cancel and enables the action only for the exact name', () => {
+  it('focuses Cancel and enables the action only for the exact name', async () => {
     const onConfirm = vi.fn();
     render(
       <TypedConfirmDialog
@@ -230,7 +230,8 @@ describe('TypedConfirmDialog (PRD §9.1)', () => {
         onConfirm={onConfirm}
       />,
     );
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }));
+    const cancel = await screen.findByRole('button', { name: 'Cancel' });
+    await waitFor(() => expect(document.activeElement).toBe(cancel));
     const action = screen.getByRole('button', { name: 'Delete workspace' });
     expect(action.hasAttribute('disabled')).toBe(true);
     const input = screen.getByLabelText(/to confirm/);

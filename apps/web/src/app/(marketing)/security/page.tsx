@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import type { Metadata } from 'next';
 import { PageHero } from '@/components/site/page-hero';
-import { SITE_CONTACT } from '@/components/site/site-config';
+import { serverEnv } from '@/env';
 
 export const metadata: Metadata = {
   title: 'Security',
@@ -76,7 +76,7 @@ export default function SecurityPage() {
         text="Your team trusts us with mailbox access and prospect data. These are the safeguards built into the product."
       />
       <section className="mx-auto max-w-7xl px-5 pb-20 sm:px-8">
-        <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {ITEMS.map(({ icon: Icon, title, text }) => (
             <li
               key={title}
@@ -96,16 +96,18 @@ export default function SecurityPage() {
           <div>
             <h2 className="text-2xl font-semibold tracking-tight">Report a vulnerability</h2>
             <p className="mt-2 max-w-2xl text-muted-foreground">
-              Found a security issue? Email us privately with the steps to reproduce it. Please do
+              Found a security issue? Tell us privately, with the steps to reproduce it. Please do
               not access other people&apos;s data or disrupt the service while testing.
             </p>
           </div>
-          <a
-            href={`mailto:${SITE_CONTACT.security}`}
-            className="inline-flex h-12 shrink-0 items-center justify-center rounded-full bg-foreground px-6 text-[15px] font-medium text-background transition-transform hover:-translate-y-px focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
-          >
-            {SITE_CONTACT.security}
-          </a>
+          {serverEnv.SUPPORT_EMAIL && (
+            <a
+              href={`mailto:${serverEnv.SUPPORT_EMAIL}?subject=Security`}
+              className="inline-flex h-12 shrink-0 items-center justify-center rounded-full bg-foreground px-6 text-[0.9375rem] font-medium text-background transition-transform hover:-translate-y-px focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            >
+              {serverEnv.SUPPORT_EMAIL}
+            </a>
+          )}
         </div>
       </section>
     </>

@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import { LEAD_STAGES } from './taxonomy.js';
-import { BookingUrlSchema } from './workspaces.js';
 
 // Reply classification and its automatic actions (PRD INB-02, INB-03, ADR-0065).
 
@@ -205,9 +204,6 @@ export type UpdateConversationRequest = z.infer<typeof UpdateConversationRequest
 export const AssignConversationRequestSchema = z.strictObject({ userId: id.nullable() });
 export type AssignConversationRequest = z.infer<typeof AssignConversationRequestSchema>;
 
-export const UnreadCountSchema = z.object({ unread: z.number().int() });
-export type UnreadCount = z.infer<typeof UnreadCountSchema>;
-
 export const SUGGESTION_FAILURE_CODES = [
   'NO_CREDITS',
   'AI_UNAVAILABLE',
@@ -245,12 +241,3 @@ export const RequestSuggestionSchema = z
     path: ['instruction'],
   });
 export type RequestSuggestion = z.infer<typeof RequestSuggestionSchema>;
-
-/** PRD MTG-01: a member's own link wins over the workspace's. */
-export const BookingLinksSchema = z.object({
-  personal: z.string().nullable(),
-  workspace: z.string().nullable(),
-});
-export type BookingLinks = z.infer<typeof BookingLinksSchema>;
-export const SetBookingLinkRequestSchema = z.strictObject({ url: BookingUrlSchema.nullable() });
-export type SetBookingLinkRequest = z.infer<typeof SetBookingLinkRequestSchema>;

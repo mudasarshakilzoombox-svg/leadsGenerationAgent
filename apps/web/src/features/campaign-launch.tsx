@@ -3,14 +3,12 @@
 // Launch preparation (PRD CAM-04, APR-03, APR-04; ADR-0017, ADR-0058): draft generation with a
 // cost confirmation and progress, the launch checklist with fix links, and Launch or Submit for
 // approval by permission. Used by the wizard's Review step.
+import { LocalTime, useLocalDates } from '@/components/local-time';
 import {
   type CampaignSetup,
   type DraftSummary,
-  DraftSummarySchema,
   GenerateDraftsResultSchema,
-  LAUNCH_CHECK_LABELS,
   type LaunchCheck,
-  LaunchCheckSchema,
   type LaunchChecks,
   LaunchChecksSchema,
   LaunchResultSchema,
@@ -20,11 +18,9 @@ import { Progress } from '@lga/ui/components/misc';
 import { cn } from '@lga/ui/lib/utils';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  AlertTriangle,
   CheckCircle2,
   CircleAlert,
   Clock,
-  CreditCard,
   Loader2,
   MessageSquareWarning,
   RefreshCw,
@@ -35,13 +31,19 @@ import {
 import Link from 'next/link';
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { z } from 'zod';
-import { LimitReachedPanel } from '@/components/limits';
-import { ConfirmDialog, ErrorPanel } from '@/components/states';
+import { PendingMilestone } from '@/components/milestone';
+import { ConfirmDialog, ErrorPanel, OnlineButton } from '@/components/states';
 import { api, idempotencyKey } from '@/lib/api/client';
 import { ApiError, errorMessage } from '@/lib/api/errors';
 import { formatDateTime } from '@/lib/format';
 import { useCan, useWorkspace } from '@/lib/workspace-context';
+import { WizardFix, failedChecks, LaunchChecklist } from './launch-checklist';
+import {
+  useDraftSummary,
+  launchChecksKey,
+  draftSummaryKey,
+  OutOfCreditsBanner,
+} from './campaign-drafts';
 
 /** What the launch panel needs from the wizard's autosave. */
 export interface LaunchHost {
@@ -52,53 +54,12 @@ export interface LaunchHost {
   markStale: () => void;
 }
 
-type WizardFix = 'leads' | 'senders' | 'sequence';
-
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const credits = (n: number) => `${n % 1 === 0 ? n : n.toFixed(1)} credit${n === 1 ? '' : 's'}`;
 
-export const draftSummaryKey = (campaignId: string) => ['campaign-drafts', campaignId, 'summary'];
-export const launchChecksKey = (campaignId: string) => ['campaign-launch-checks', campaignId];
-
-/** The draft summary, polled while drafts are being written. */
-export function useDraftSummary(campaignId: string) {
-  const { base } = useWorkspace();
-  return useQuery({
-    queryKey: draftSummaryKey(campaignId),
-    queryFn: () => api(`${base}/campaigns/${campaignId}/drafts/summary`, DraftSummarySchema),
-    refetchInterval: (q) => ((q.state.data?.byStatus.PENDING_GENERATION ?? 0) > 0 ? 3000 : false),
-  });
-}
-
-/** Fix target → a route, or a wizard step when the panel sits inside the wizard (APR-03 AC2). */
-function useFixTarget(campaignId: string, onSelect?: (step: WizardFix) => void) {
-  const { href } = useWorkspace();
-  return (fix: LaunchCheck['fix']): { href?: string; step?: WizardFix } | null => {
-    switch (fix) {
-      case 'workspace-settings':
-        return { href: href('settings') };
-      case 'billing':
-        return { href: href('billing') };
-      case 'channels':
-        return { href: href('integrations') };
-      case 'campaigns':
-        return { href: href('campaigns') };
-      case 'campaign-review':
-        return { href: href(`campaigns/${campaignId}/review`) };
-      case 'campaign-leads':
-      case 'campaign-senders':
-      case 'campaign-sequence': {
-        const step = fix.slice('campaign-'.length) as WizardFix;
-        return onSelect ? { step } : { href: href(`campaigns/${campaignId}/edit?step=${step}`) };
-      }
-      default:
-        return null;
-    }
-  };
-}
-
 /** The approval request banner: pending, or the rejection comment on a Draft (APR-04 AC3). */
 export function ApprovalBanner({ setup }: { setup: CampaignSetup }) {
+  const { localDateTime } = useLocalDates();
   const a = setup.approval;
   if (setup.status === 'PENDING_APPROVAL' && a?.status === 'PENDING') {
     return (
@@ -111,7 +72,7 @@ export function ApprovalBanner({ setup }: { setup: CampaignSetup }) {
           <p className="font-medium">Waiting for approval</p>
           <p className="text-muted-foreground">
             {a.requestedBy?.name ? `${a.requestedBy.name} asked` : 'Approval was requested'} on{' '}
-            {formatDateTime(a.createdAt)}. An Owner or Admin approves or rejects the launch.
+            <LocalTime iso={a.createdAt} time />. An Owner or Admin approves or rejects the launch.
             Changing leads, senders or the sequence cancels the request.
           </p>
         </div>
@@ -128,7 +89,7 @@ export function ApprovalBanner({ setup }: { setup: CampaignSetup }) {
         <div className="min-w-0 space-y-1">
           <p className="font-medium">
             Launch rejected{a.decidedBy?.name ? ` by ${a.decidedBy.name}` : ''}
-            {a.decidedAt ? ` on ${formatDateTime(a.decidedAt)}` : ''}
+            {a.decidedAt ? ` on ${localDateTime(a.decidedAt)}` : ''}
           </p>
           {a.comment && (
             <blockquote className="border-l-2 pl-3 break-words whitespace-pre-wrap text-muted-foreground">
@@ -141,28 +102,6 @@ export function ApprovalBanner({ setup }: { setup: CampaignSetup }) {
     );
   }
   return null;
-}
-
-/** "Paused: out of credits" (CAM-04 AC4): drafting resumes by itself once credits are back. */
-export function OutOfCreditsBanner({ since }: { since: string }) {
-  const { href } = useWorkspace();
-  return (
-    <div
-      role="alert"
-      className="flex flex-col gap-3 rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm sm:flex-row sm:items-center sm:justify-between"
-    >
-      <p className="flex items-start gap-2">
-        <CreditCard className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
-        <span>
-          <span className="font-medium">Paused: out of credits.</span> Drafting stopped on{' '}
-          {formatDateTime(since)}. It resumes by itself when credits are available.
-        </span>
-      </p>
-      <Button asChild className="h-11 shrink-0 sm:h-9">
-        <Link href={href('billing')}>Buy credits</Link>
-      </Button>
-    </div>
-  );
 }
 
 /** Drafts: counts, Generate drafts with its cost, progress and the review link (CAM-04). */
@@ -273,7 +212,10 @@ export function DraftsPanel({
         </p>
       )}
       {generating && (
-        <div className="space-y-1" role="status" aria-live="polite">
+        <div className="space-y-1">
+          <p className="sr-only" role="status">
+            Writing drafts
+          </p>
           <Progress
             value={Math.round((step1Written / Math.max(1, step1Written + step1Pending)) * 100)}
             aria-label="Writing drafts"
@@ -306,83 +248,6 @@ export function DraftsPanel({
   );
 }
 
-/** The launch checklist (APR-03 AC1/AC2): every check with its status and a fix link. */
-export function LaunchChecklist({
-  checks,
-  campaignId,
-  onSelect,
-}: {
-  checks: LaunchCheck[];
-  campaignId: string;
-  onSelect?: (step: WizardFix) => void;
-}) {
-  const target = useFixTarget(campaignId, onSelect);
-  return (
-    <ul className="divide-y rounded-lg border" aria-label="Launch checks">
-      {checks.map((c) => {
-        const fix = c.status === 'PASS' ? null : target(c.fix);
-        const Icon =
-          c.status === 'PASS' ? CheckCircle2 : c.status === 'WARN' ? AlertTriangle : CircleAlert;
-        return (
-          <li key={c.id} className="space-y-3 p-3">
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex min-w-0 items-start gap-2">
-                <Icon
-                  className={cn(
-                    'mt-0.5 size-4 shrink-0',
-                    c.status === 'PASS' && 'text-success',
-                    c.status === 'WARN' && 'text-warning',
-                    c.status === 'FAIL' && 'text-destructive',
-                  )}
-                  aria-hidden
-                />
-                <div className="min-w-0">
-                  <p className="text-sm font-medium">
-                    {LAUNCH_CHECK_LABELS[c.id]}
-                    <span className="sr-only">
-                      :{' '}
-                      {c.status === 'PASS' ? 'passed' : c.status === 'WARN' ? 'warning' : 'failed'}
-                    </span>
-                  </p>
-                  {c.detail && !c.limit && (
-                    <p className="text-sm break-words text-muted-foreground">{c.detail}</p>
-                  )}
-                </div>
-              </div>
-              {fix &&
-                !c.limit &&
-                (fix.step ? (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="h-11 shrink-0 sm:h-8"
-                    onClick={() => onSelect?.(fix.step!)}
-                  >
-                    Fix
-                  </Button>
-                ) : (
-                  <Button asChild variant="outline" size="sm" className="h-11 shrink-0 sm:h-8">
-                    <Link href={fix.href!}>Fix</Link>
-                  </Button>
-                ))}
-            </div>
-            {c.limit && <LimitReachedPanel limit={c.limit} />}
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
-
-const ChecksErrorSchema = z.object({ checks: z.array(LaunchCheckSchema) });
-
-/** The checks a 422 LAUNCH_CHECKS_FAILED carried, if any. */
-export function failedChecks(error: unknown): LaunchCheck[] | null {
-  if (!(error instanceof ApiError)) return null;
-  const parsed = ChecksErrorSchema.safeParse(error.extensions);
-  return parsed.success ? parsed.data.checks : null;
-}
-
 /**
  * The Review step's launch section: approval banner, out-of-credits banner, drafts, checklist,
  * and Launch (Owner/Admin, or a Member when approval is off) or Submit for approval (APR-04).
@@ -394,12 +259,14 @@ export function LaunchPanel({
   host: LaunchHost;
   onSelect?: (step: WizardFix) => void;
 }) {
+  const { localDateTime } = useLocalDates();
   const { base, href } = useWorkspace();
   const qc = useQueryClient();
   const { setup } = host;
   const canLaunch = useCan('campaigns.launch');
   const canSubmit = useCan('campaigns.submit_for_approval');
   const [confirming, setConfirming] = useState(false);
+  const [launched, setLaunched] = useState(false);
   const [refused, setRefused] = useState<LaunchCheck[] | null>(null);
   const summary = useDraftSummary(setup.id);
   const isDraft = setup.status === 'DRAFT';
@@ -442,6 +309,7 @@ export function LaunchPanel({
             : 'Sent for approval.',
         );
       } else {
+        setLaunched(true);
         toast.success(
           r.campaign.status === 'SCHEDULED'
             ? `Campaign scheduled for ${formatDateTime(r.campaign.startAt)}.`
@@ -469,12 +337,13 @@ export function LaunchPanel({
       <h3 id="launch-heading" className="sr-only">
         Launch
       </h3>
+      {launched && <PendingMilestone milestone="FIRST_CAMPAIGN_LAUNCHED" />}
       <ApprovalBanner setup={setup} />
       {setup.generationPaused && <OutOfCreditsBanner since={setup.generationPaused.since} />}
       {summary.isPending ? (
         <div className="h-20 animate-pulse rounded-lg bg-muted" aria-label="Loading drafts" />
       ) : summary.isError ? (
-        <ErrorPanel onRetry={() => void summary.refetch()} />
+        <ErrorPanel error={summary.error} onRetry={() => void summary.refetch()} />
       ) : (
         <DraftsPanel setup={setup} summary={summary.data} onGenerated={refresh} />
       )}
@@ -501,7 +370,7 @@ export function LaunchPanel({
               <Loader2 className="size-4 animate-spin" aria-hidden /> Running launch checks…
             </p>
           ) : checks.isError && !refused ? (
-            <ErrorPanel onRetry={() => void checks.refetch()} />
+            <ErrorPanel error={checks.error} onRetry={() => void checks.refetch()} />
           ) : shown ? (
             <LaunchChecklist checks={shown.checks} campaignId={setup.id} onSelect={onSelect} />
           ) : null}
@@ -511,8 +380,8 @@ export function LaunchPanel({
         <p className="flex items-center gap-2 text-sm">
           <Rocket className="size-4 text-success" aria-hidden />
           {setup.status === 'SCHEDULED'
-            ? `Scheduled to start ${formatDateTime(setup.startAt)}.`
-            : `Launched ${formatDateTime(setup.launchedAt)}.`}{' '}
+            ? `Scheduled to start ${localDateTime(setup.startAt)}.`
+            : `Launched ${localDateTime(setup.launchedAt)}.`}{' '}
           <Link href={href(`campaigns/${setup.id}`)} className="underline underline-offset-4">
             View campaign
           </Link>
@@ -520,7 +389,7 @@ export function LaunchPanel({
       )}
       {isDraft && mode && (
         <div className="flex flex-col items-stretch gap-2 sm:items-end">
-          <Button
+          <OnlineButton
             className="h-11 sm:h-9"
             disabled={!ready || act.isPending}
             onClick={() => setConfirming(true)}
@@ -533,7 +402,7 @@ export function LaunchPanel({
               <Send aria-hidden />
             )}
             {mode === 'launch' ? 'Launch' : 'Submit for approval'}
-          </Button>
+          </OnlineButton>
           {!ready && shown && (
             <p className="text-xs text-muted-foreground sm:text-right">
               Fix the failed checks to {mode === 'launch' ? 'launch' : 'submit'}.
@@ -552,6 +421,7 @@ export function LaunchPanel({
         }
         confirmLabel={mode === 'launch' ? 'Launch' : 'Submit'}
         destructive={false}
+        needsOnline
         pending={act.isPending}
         onConfirm={() => act.mutate()}
       />

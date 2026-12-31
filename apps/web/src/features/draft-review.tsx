@@ -4,6 +4,10 @@
 // filters next to the open draft. Lint issues are inline (blocking ones highlighted), the facts
 // the draft used are listed with their sources. Keyboard: A approve, E edit, R regenerate,
 // J/K next/previous, Esc closes the editor. Below `lg` it becomes one card at a time.
+import { useLocalDates } from '@/components/local-time';
+import { StepLoading } from '@/components/lazy-dialog';
+import dynamic from 'next/dynamic';
+import { lazyDialog } from '@/components/lazy-dialog';
 import {
   type CampaignSetup,
   DRAFT_FAILURE_LABELS,
@@ -15,26 +19,13 @@ import {
   type DraftStatus,
   ApprovePassingResultSchema,
   BulkApproveResultSchema,
-  EditDraftRequestSchema,
   type LintIssue,
   MAX_BULK_APPROVE,
-  MAX_DRAFT_BODY,
-  MAX_DRAFT_SUBJECT,
-  MAX_REGENERATE_INSTRUCTION,
   STEP_INTENT_LABELS,
   type StepIntent,
 } from '@lga/contracts';
 import { Button } from '@lga/ui/components/button';
 import { Checkbox } from '@lga/ui/components/checkbox';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@lga/ui/components/dialog';
-import { Input, Textarea } from '@lga/ui/components/input';
 import {
   Select,
   SelectContent,
@@ -59,20 +50,22 @@ import {
   UserX,
 } from 'lucide-react';
 import Link from 'next/link';
-import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { FilterPills, LoadMore, PageHeader, ScoreBadge, StatusBadge } from '@/components/data';
-import { Field, FormMessage } from '@/components/forms';
+import { FilterPills, PageHeader, ScoreBadge, StatusBadge } from '@/components/data';
+import { LoadMore } from '@/components/data-table';
+import { FormMessage } from '@/components/forms';
 import {
   ConfirmDialog,
   EmptyState,
   ErrorPanel,
+  OnlineButton,
   PermissionPanel,
   TableSkeleton,
 } from '@/components/states';
-import { api, idempotencyKey } from '@/lib/api/client';
+import { api } from '@/lib/api/client';
 import { ApiError, errorMessage } from '@/lib/api/errors';
-import { formatDateTime } from '@/lib/format';
+
 import { useWorkspaceList } from '@/lib/use-list';
 import { useCan, useWorkspace } from '@/lib/workspace-context';
 import {
@@ -80,7 +73,15 @@ import {
   launchChecksKey,
   OutOfCreditsBanner,
   useDraftSummary,
-} from './campaign-launch';
+} from './campaign-drafts';
+import { Kbd } from './kbd';
+
+const DraftEditor = dynamic(() => import('./draft-editor').then((m) => m.DraftEditor), {
+  loading: StepLoading,
+});
+const RegenerateDialog = lazyDialog(() =>
+  import('./draft-regenerate').then((m) => m.RegenerateDialog),
+);
 
 const STATUS_FILTERS: { value: DraftStatus; label: string }[] = [
   { value: 'NEEDS_REVIEW', label: 'To review' },
@@ -310,13 +311,13 @@ export function DraftReviewView({ campaign }: { campaign: CampaignSetup }) {
             {passingCount === 1 ? ' has' : 's have'} no issues at all.
             {otherToReview > 0 && ` ${otherToReview} others need a look.`}
           </p>
-          <Button
+          <OnlineButton
             className="h-11 w-full sm:h-9 sm:w-auto"
             onClick={() => setPassingOpen(true)}
             disabled={passing.isPending}
           >
             <CheckCircle2 aria-hidden /> Approve all that pass ({passingCount})
-          </Button>
+          </OnlineButton>
         </div>
       )}
       <ConfirmDialog
@@ -326,6 +327,7 @@ export function DraftReviewView({ campaign }: { campaign: CampaignSetup }) {
         consequence={`Approves every draft with no warnings, no blocking issue and nothing suspicious in its inputs. ${s?.withWarnings ?? 0} with warnings, ${s?.blocking ?? 0} blocked and ${s?.suspected ?? 0} flagged drafts stay for you to check. Approved drafts are sent on the campaign's schedule.`}
         confirmLabel={`Approve ${passingCount}`}
         destructive={false}
+        needsOnline
         pending={passing.isPending}
         onConfirm={() => passing.mutate(passingCount)}
       />
@@ -400,7 +402,7 @@ export function DraftReviewView({ campaign }: { campaign: CampaignSetup }) {
       {list.isPending ? (
         <TableSkeleton rows={6} columns={2} />
       ) : list.isError ? (
-        <ErrorPanel onRetry={() => void list.refetch()} />
+        <ErrorPanel error={list.error} onRetry={() => void list.refetch()} />
       ) : rows.length === 0 ? (
         <EmptyState
           icon={FileText}
@@ -437,14 +439,14 @@ export function DraftReviewView({ campaign }: { campaign: CampaignSetup }) {
                   />
                   {selected.size > 0 ? `${selected.size} selected` : 'Select all'}
                 </label>
-                <Button
+                <OnlineButton
                   size="sm"
                   disabled={approvable.length === 0 || bulk.isPending}
                   onClick={() => bulk.mutate(approvable)}
                 >
                   {bulk.isPending && <Loader2 className="animate-spin" aria-hidden />}
                   Approve {approvable.length} selected
-                </Button>
+                </OnlineButton>
               </div>
             )}
             <ul aria-label="Drafts" className="max-h-[70dvh] space-y-1 overflow-y-auto pr-1">
@@ -615,6 +617,7 @@ function DraftPane({
   onChanged: () => void;
   onReplaced: (id: string) => void;
 }) {
+  const { localDateTime } = useLocalDates();
   const { base: wsBase } = useWorkspace();
   const qc = useQueryClient();
   const key = ['draft', draftId];
@@ -682,7 +685,8 @@ function DraftPane({
       e.preventDefault();
       if (action === 'next') onNext();
       else if (action === 'previous') onPrevious();
-      else if (action === 'approve' && mayApprove && d && !approve.isPending) approve.mutate(d);
+      else if (action === 'approve' && mayApprove && d && !approve.isPending && navigator.onLine)
+        approve.mutate(d);
       else if (action === 'edit' && canEdit && reviewable) setEditing(true);
       else if (action === 'regenerate' && mayRegenerate) setRegenerating(true);
     };
@@ -694,7 +698,7 @@ function DraftPane({
     return <div className="h-96 animate-pulse rounded-lg bg-muted" aria-label="Loading draft" />;
   }
   if (detail.isError || !d) {
-    return <ErrorPanel onRetry={() => void detail.refetch()} />;
+    return <ErrorPanel error={detail.error} onRetry={() => void detail.refetch()} />;
   }
 
   const blocking = d.lintIssues.filter((i) => i.severity === 'BLOCK');
@@ -791,9 +795,9 @@ function DraftPane({
           {(d.editedAt || d.approvedAt) && (
             <p className="text-xs text-muted-foreground">
               {d.editedAt &&
-                `Edited by ${d.editedBy?.name ?? 'a teammate'} ${formatDateTime(d.editedAt)}. `}
+                `Edited by ${d.editedBy?.name ?? 'a teammate'} ${localDateTime(d.editedAt)}. `}
               {d.approvedAt &&
-                `Approved by ${d.approvedBy?.name ?? 'a teammate'} ${formatDateTime(d.approvedAt)}.`}
+                `Approved by ${d.approvedBy?.name ?? 'a teammate'} ${localDateTime(d.approvedAt)}.`}
             </p>
           )}
         </div>
@@ -835,7 +839,7 @@ function DraftPane({
             Skip
           </Button>
           {canApprove && d.status === 'NEEDS_REVIEW' && (
-            <Button
+            <OnlineButton
               className="h-11 sm:h-9"
               disabled={!mayApprove || approve.isPending}
               onClick={() => approve.mutate(d)}
@@ -847,7 +851,7 @@ function DraftPane({
                 <Check aria-hidden />
               )}
               Approve <Kbd>A</Kbd>
-            </Button>
+            </OnlineButton>
           )}
         </div>
       )}
@@ -881,14 +885,6 @@ function DraftPane({
   );
 }
 
-function Kbd({ children }: { children: ReactNode }) {
-  return (
-    <kbd className="ml-1 hidden rounded border px-1 font-mono text-[10px] text-muted-foreground lg:inline">
-      {children}
-    </kbd>
-  );
-}
-
 function IssueList({
   title,
   tone,
@@ -915,7 +911,7 @@ function IssueList({
             <Icon
               className={cn(
                 'mt-0.5 size-4 shrink-0',
-                tone === 'block' ? 'text-destructive' : 'text-warning',
+                tone === 'block' ? 'text-destructive-text' : 'text-warning-text',
               )}
               aria-hidden
             />
@@ -950,7 +946,7 @@ function FactsPanel({ draft }: { draft: DraftDetail }) {
                 href={f.sourceUrl}
                 target="_blank"
                 rel="noopener noreferrer nofollow"
-                className="inline-flex min-h-11 items-center gap-1 text-xs text-muted-foreground underline-offset-4 hover:underline sm:min-h-0"
+                className="inline-flex min-h-11 items-center gap-1 text-xs text-muted-foreground underline-offset-4 hover:underline sm:min-h-6"
               >
                 {f.sourceTitle ?? safeHost(f.sourceUrl)}
                 <ExternalLink className="size-3" aria-hidden />
@@ -973,192 +969,4 @@ function safeHost(url: string): string {
   } catch {
     return url;
   }
-}
-
-function DraftEditor({
-  draft,
-  canApprove,
-  onCancel,
-  onSaved,
-  onError,
-}: {
-  draft: DraftDetail;
-  canApprove: boolean;
-  onCancel: () => void;
-  onSaved: (next: DraftDetail, approved: boolean) => void;
-  onError: (e: unknown) => void;
-}) {
-  const { base } = useWorkspace();
-  const [subject, setSubject] = useState(draft.subject);
-  const [body, setBody] = useState(draft.bodyText);
-  const [errors, setErrors] = useState<{ subject?: string; bodyText?: string }>({});
-  const save = useMutation({
-    mutationFn: (approve: boolean) => {
-      const parsed = EditDraftRequestSchema.safeParse({ subject, bodyText: body, approve });
-      if (!parsed.success) {
-        const out: { subject?: string; bodyText?: string } = {};
-        for (const i of parsed.error.issues) {
-          const k = i.path[0] as 'subject' | 'bodyText';
-          out[k] ??= i.message;
-        }
-        setErrors(out);
-        return Promise.reject(new Error('invalid'));
-      }
-      setErrors({});
-      return api(`${base}/drafts/${draft.id}`, DraftDetailSchema, {
-        method: 'PATCH',
-        body: parsed.data,
-        headers: { 'if-match': `W/"${draft.rowVersion}"` },
-      });
-    },
-    onSuccess: (next, approve) => {
-      if (next.hasBlockingIssues) {
-        toast.warning('Saved. Some problems still need fixing before it can be approved.');
-      } else toast.success(approve ? 'Saved and approved.' : 'Saved.');
-      onSaved(next, approve && next.status === 'APPROVED');
-    },
-    onError: (e) => {
-      if (e instanceof Error && e.message === 'invalid') return;
-      onError(e);
-    },
-  });
-  const words = useMemo(() => body.trim().split(/\s+/).filter(Boolean).length, [body]);
-  return (
-    <form
-      method="post"
-      className="space-y-3 rounded-lg border p-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        save.mutate(false);
-      }}
-    >
-      <Field label="Subject" error={errors.subject}>
-        {(p) => (
-          <Input
-            {...p}
-            value={subject}
-            maxLength={MAX_DRAFT_SUBJECT}
-            onChange={(e) => setSubject(e.target.value)}
-            className="h-11 sm:h-9"
-            autoFocus
-          />
-        )}
-      </Field>
-      <Field label="Email" error={errors.bodyText} hint={`${words} words (150 at most)`}>
-        {(p) => (
-          <Textarea
-            {...p}
-            value={body}
-            maxLength={MAX_DRAFT_BODY}
-            onChange={(e) => setBody(e.target.value)}
-            className="min-h-64"
-          />
-        )}
-      </Field>
-      <p className="text-xs text-muted-foreground">
-        Saving checks the email again. The unsubscribe footer is added when it is sent.
-      </p>
-      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-        <Button type="button" variant="ghost" className="h-11 sm:h-9" onClick={onCancel}>
-          Cancel <Kbd>Esc</Kbd>
-        </Button>
-        <Button
-          type="submit"
-          variant={canApprove ? 'outline' : 'default'}
-          className="h-11 sm:h-9"
-          disabled={save.isPending}
-        >
-          {save.isPending && save.variables === false && (
-            <Loader2 className="animate-spin" aria-hidden />
-          )}
-          Save
-        </Button>
-        {canApprove && (
-          <Button
-            type="button"
-            className="h-11 sm:h-9"
-            disabled={save.isPending}
-            onClick={() => save.mutate(true)}
-          >
-            {save.isPending && save.variables === true && (
-              <Loader2 className="animate-spin" aria-hidden />
-            )}
-            Save and approve
-          </Button>
-        )}
-      </div>
-    </form>
-  );
-}
-
-function RegenerateDialog({
-  draft,
-  open,
-  onOpenChange,
-  free,
-  credits,
-  onDone,
-}: {
-  draft: DraftDetail;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  free: boolean;
-  credits: number;
-  onDone: (next: DraftDetail) => void;
-}) {
-  const { base } = useWorkspace();
-  const [instructions, setInstructions] = useState('');
-  const regenerate = useMutation({
-    mutationFn: () =>
-      api(`${base}/drafts/${draft.id}/regenerate`, DraftDetailSchema, {
-        method: 'POST',
-        body: free ? {} : { instructions: instructions.trim() || null },
-        headers: { 'idempotency-key': idempotencyKey() },
-      }),
-    onSuccess: (next) => {
-      setInstructions('');
-      toast.success('Writing a new version…');
-      onDone(next);
-    },
-    onError: (e) => toast.error(errorMessage(e)),
-  });
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>
-            {draft.status === 'GENERATION_FAILED' ? 'Try again?' : 'Write a new version?'}
-          </DialogTitle>
-          <DialogDescription>
-            {free
-              ? 'The template is filled in again for this lead. Templates use no credits.'
-              : `A new version replaces this one. It uses ${credits} credit${credits === 1 ? '' : 's'}; nothing is charged if it can't be written or still needs fixing.`}
-          </DialogDescription>
-        </DialogHeader>
-        {!free && (
-          <Field label="What should change? (optional)">
-            {(p) => (
-              <Textarea
-                {...p}
-                value={instructions}
-                maxLength={MAX_REGENERATE_INSTRUCTION}
-                onChange={(e) => setInstructions(e.target.value)}
-                placeholder="For example: shorter, and lead with their new clinic."
-                className="min-h-20"
-              />
-            )}
-          </Field>
-        )}
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Cancel
-          </Button>
-          <Button onClick={() => regenerate.mutate()} disabled={regenerate.isPending}>
-            {regenerate.isPending && <Loader2 className="animate-spin" aria-hidden />}
-            {free ? 'Fill again' : `Regenerate (${credits} credit${credits === 1 ? '' : 's'})`}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
 }

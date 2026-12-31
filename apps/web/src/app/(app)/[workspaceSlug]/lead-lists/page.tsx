@@ -1,6 +1,6 @@
 import { LeadListItemSchema, Page } from '@lga/contracts';
 import type { Metadata } from 'next';
-import { LeadListsView } from '@/features/records';
+import { LeadListsView } from '@/features/records/lead-lists';
 import { serverApi, wsPath } from '@/lib/api/server';
 import { loadWorkspace } from '@/lib/auth/session';
 

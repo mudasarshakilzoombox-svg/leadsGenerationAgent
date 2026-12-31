@@ -3,48 +3,36 @@
 // PRD WS-08 (P1.4, ADR-0043): the guided first run. Website → review the profile → review the
 // proposed ICPs → activate one, with a one-time milestone at the end. The step comes from the
 // server on every load (derived from the records), so leaving and coming back resumes.
-import {
-  BusinessProfileDetailSchema,
-  EMPLOYEE_RANGES,
-  type IcpDetail,
-  IcpDetailSchema,
-  type OnboardingState,
-  OnboardingStateSchema,
-  ProfileIcpsSchema,
-} from '@lga/contracts';
+import { StepLoading } from '@/components/lazy-dialog';
+import dynamic from 'next/dynamic';
+import { type OnboardingState, OnboardingStateSchema } from '@lga/contracts';
 import { Button } from '@lga/ui/components/button';
-import { Card, CardContent } from '@lga/ui/components/card';
 import { cn } from '@lga/ui/lib/utils';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  ArrowLeft,
-  ArrowRight,
-  Check,
-  CheckCircle2,
-  Loader2,
-  MailCheck,
-  Pencil,
-  Sparkles,
-  Target,
-} from 'lucide-react';
-import Link from 'next/link';
+import { Check, Loader2, MailCheck } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { FormMessage } from '@/components/forms';
-import { Milestones } from '@/components/milestone';
-import { CardSkeleton, EmptyState, ErrorPanel } from '@/components/states';
+import { EmptyState } from '@/components/states';
+import { CreateProfileForm } from './create-profile';
 import { api } from '@/lib/api/client';
 import { errorMessage } from '@/lib/api/errors';
 import { useCan, useWorkspace } from '@/lib/workspace-context';
-import { CreateProfileForm, ProfileAnalysisPanel } from './business-profiles';
-import {
-  countryName,
-  GenerateIcpsDialog,
-  generationPoll,
-  IcpGenerationProgress,
-  isGenerating,
-} from './icps';
+import { StepTitle } from './onboarding-title';
+
+const DoneStep = dynamic(() => import('./onboarding-done').then((m) => m.DoneStep), {
+  loading: StepLoading,
+});
+const ActivateStep = dynamic(() => import('./onboarding-activate').then((m) => m.ActivateStep), {
+  loading: StepLoading,
+});
+const IcpsStep = dynamic(() => import('./onboarding-icps').then((m) => m.IcpsStep), {
+  loading: StepLoading,
+});
+const ProfileStep = dynamic(() => import('./onboarding-profile').then((m) => m.ProfileStep), {
+  loading: StepLoading,
+});
 
 export const SETUP_STEPS = ['Add your website', 'Review your business', 'Review ICPs', 'Activate'];
 
@@ -215,17 +203,6 @@ function Stepper({ current }: { current: number }) {
   );
 }
 
-function StepTitle({ title, text }: { title: string; text: string }) {
-  return (
-    <div className="space-y-1">
-      <h2 id="step-title" className="text-lg font-semibold">
-        {title}
-      </h2>
-      <p className="text-sm text-muted-foreground">{text}</p>
-    </div>
-  );
-}
-
 // ------------------------------------------------------------------ 0. verify email
 
 function VerifyEmailStep({ onChecked }: { onChecked: () => void }) {
@@ -271,340 +248,5 @@ function VerifyEmailStep({ onChecked }: { onChecked: () => void }) {
         Confirm your email
       </h2>
     </section>
-  );
-}
-
-// ------------------------------------------------------------------ 2. review the profile
-
-function ProfileStep({ profileId, onConfirmed }: { profileId: string; onConfirmed: () => void }) {
-  const { base, membership } = useWorkspace();
-  // Same key as the profile page, so both share one cached copy.
-  const query = useQuery({
-    queryKey: ['ws', membership.workspace.id, 'business-profile', profileId],
-    queryFn: () => api(`${base}/business-profiles/${profileId}`, BusinessProfileDetailSchema),
-  });
-  if (query.isError) return <ErrorPanel onRetry={() => void query.refetch()} />;
-  if (!query.data) return <CardSkeleton className="h-64" />;
-  return (
-    <ProfileAnalysisPanel
-      initial={query.data}
-      onChange={(p) => {
-        if (p.status === 'READY') onConfirmed();
-      }}
-    />
-  );
-}
-
-// ------------------------------------------------------------------ 3. review ICPs
-
-function IcpsStep({ profileId, onChoose }: { profileId: string; onChoose: (id: string) => void }) {
-  const { base, membership } = useWorkspace();
-  const canEdit = useCan('icp.edit');
-  const queryClient = useQueryClient();
-  // Same key as Project docs, so both share one cached copy.
-  const key = ['ws', membership.workspace.id, 'profile-icps', profileId];
-  const query = useQuery({
-    queryKey: key,
-    queryFn: () => api(`${base}/business-profiles/${profileId}/icps`, ProfileIcpsSchema),
-    refetchInterval: (q) => generationPoll(q.state.data?.latestGeneration),
-  });
-  const [selected, setSelected] = useState<string | null>(null);
-  const [hintsOpen, setHintsOpen] = useState(false);
-  const data = query.data;
-  const generation = data?.latestGeneration ?? null;
-  const generating = isGenerating(generation);
-  const proposals = (data?.data ?? []).filter((l) => l.latest.status !== 'ARCHIVED');
-
-  return (
-    <section aria-labelledby="step-title" className="space-y-4">
-      <StepTitle
-        title="Review your ideal customer profiles"
-        text="The agent proposed who to sell to. Pick the one to start with; you can edit it before activating, and add more later."
-      />
-      {query.isError ? (
-        <ErrorPanel onRetry={() => void query.refetch()} />
-      ) : !data ? (
-        <CardSkeleton className="h-40" />
-      ) : (
-        <>
-          {generating && generation && <IcpGenerationProgress generation={generation} />}
-          {generation?.status === 'FAILED' && (
-            <ErrorPanel
-              title="ICPs could not be generated"
-              message={`${generation.errorMessage ?? 'Try again in a moment.'} No credits were used.`}
-              {...(canEdit ? { onRetry: () => setHintsOpen(true) } : {})}
-            />
-          )}
-          {proposals.length === 0 && !generating && generation?.status !== 'FAILED' && (
-            <EmptyState
-              icon={Target}
-              title="No ICPs yet"
-              description="Generate ideal customer profiles from your confirmed business."
-              action={
-                canEdit ? (
-                  <Button className="min-h-11 sm:min-h-9" onClick={() => setHintsOpen(true)}>
-                    <Sparkles aria-hidden /> Generate ICPs
-                  </Button>
-                ) : undefined
-              }
-            />
-          )}
-          {proposals.length > 0 && (
-            <fieldset className="space-y-3">
-              <legend className="sr-only">Choose an ICP to start with</legend>
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                {proposals.map((l) => {
-                  const id = l.latest.id;
-                  const checked = selected === id;
-                  return (
-                    <label
-                      key={l.lineageId}
-                      className={cn(
-                        'flex min-h-11 cursor-pointer gap-3 rounded-xl border bg-card p-4 transition-colors hover:border-brand/60 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring',
-                        checked && 'border-brand bg-brand-soft/40',
-                        !canEdit && 'cursor-default',
-                      )}
-                    >
-                      <input
-                        type="radio"
-                        name="icp"
-                        value={id}
-                        checked={checked}
-                        disabled={!canEdit}
-                        onChange={() => setSelected(id)}
-                        className="mt-1 size-4 shrink-0 accent-[var(--brand)]"
-                      />
-                      <span className="min-w-0 space-y-1">
-                        <span className="block font-medium break-words">{l.latest.name}</span>
-                        {(l.industries.length > 0 || l.countries.length > 0) && (
-                          <span className="block text-sm break-words text-muted-foreground">
-                            {[
-                              ...l.industries.slice(0, 3),
-                              ...l.countries.slice(0, 3).map(countryName),
-                            ].join(' · ')}
-                          </span>
-                        )}
-                        <span className="block text-xs text-muted-foreground">
-                          {l.personas} buyer persona{l.personas === 1 ? '' : 's'}
-                        </span>
-                      </span>
-                    </label>
-                  );
-                })}
-              </div>
-            </fieldset>
-          )}
-          {canEdit && (proposals.length > 0 || generating) && (
-            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-              {!generating && (
-                <Button
-                  variant="outline"
-                  className="min-h-11 sm:min-h-9"
-                  onClick={() => setHintsOpen(true)}
-                >
-                  <Sparkles aria-hidden /> Generate different ICPs
-                </Button>
-              )}
-              <Button
-                className="min-h-11 sm:min-h-9"
-                disabled={!selected}
-                title={selected ? undefined : 'Choose an ICP first'}
-                onClick={() => selected && onChoose(selected)}
-              >
-                Continue <ArrowRight aria-hidden />
-              </Button>
-            </div>
-          )}
-          <GenerateIcpsDialog
-            open={hintsOpen}
-            onOpenChange={setHintsOpen}
-            profileId={profileId}
-            cost={data.nextGeneration}
-            onStarted={() => void queryClient.invalidateQueries({ queryKey: key })}
-          />
-        </>
-      )}
-    </section>
-  );
-}
-
-// ------------------------------------------------------------------ 4. activate
-
-const sizeLabel = (ranges: string[]) => {
-  if (ranges.length === 0) return null;
-  const ordered = EMPLOYEE_RANGES.filter((r) => ranges.includes(r));
-  return `${ordered.join(', ')} employees`;
-};
-
-function ActivateStep({
-  icpId,
-  onBack,
-  onActivated,
-}: {
-  icpId: string;
-  onBack: () => void;
-  onActivated: () => void;
-}) {
-  const { base, href } = useWorkspace();
-  const canEdit = useCan('icp.edit');
-  const [busy, setBusy] = useState(false);
-  const query = useQuery({
-    queryKey: ['icp', icpId],
-    queryFn: () => api(`${base}/icps/${icpId}`, IcpDetailSchema),
-  });
-  const activate = async (icp: IcpDetail) => {
-    setBusy(true);
-    try {
-      await api(`${base}/icps/${icp.id}/activate`, IcpDetailSchema, {
-        method: 'POST',
-        headers: { 'If-Match': `W/"${icp.rowVersion}"` },
-      });
-      toast.success(`${icp.name} is now active`);
-      onActivated();
-    } catch (error) {
-      toast.error(errorMessage(error));
-      void query.refetch();
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <section aria-labelledby="step-title" className="space-y-4">
-      <StepTitle
-        title="Activate your ICP"
-        text="Activating tells the agent who to look for. You can edit it or switch to another ICP at any time."
-      />
-      {query.isError ? (
-        <ErrorPanel onRetry={() => void query.refetch()} />
-      ) : !query.data ? (
-        <CardSkeleton className="h-64" />
-      ) : (
-        <>
-          <IcpSummary icp={query.data} />
-          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center">
-            <Button variant="ghost" className="min-h-11 sm:min-h-9" onClick={onBack}>
-              <ArrowLeft aria-hidden /> Choose another
-            </Button>
-            <div className="flex flex-col-reverse gap-2 sm:ml-auto sm:flex-row">
-              <Button variant="outline" className="min-h-11 sm:min-h-9" asChild>
-                <Link href={href(`icps/${query.data.id}?from=onboarding`)}>
-                  <Pencil aria-hidden /> Edit details
-                </Link>
-              </Button>
-              {canEdit && (
-                <Button
-                  className="min-h-11 sm:min-h-9"
-                  disabled={busy}
-                  onClick={() => void activate(query.data)}
-                >
-                  {busy ? (
-                    <Loader2 className="animate-spin" aria-hidden />
-                  ) : (
-                    <CheckCircle2 aria-hidden />
-                  )}
-                  {busy ? 'Activating…' : 'Activate this ICP'}
-                </Button>
-              )}
-            </div>
-          </div>
-        </>
-      )}
-    </section>
-  );
-}
-
-function IcpSummary({ icp }: { icp: IcpDetail }) {
-  const f = icp.firmographics;
-  const rows: Array<[string, string | null]> = [
-    ['Industries', f.industries.join(', ') || null],
-    ['Company size', sizeLabel(f.employeeRanges)],
-    ['Countries', f.countries.map(countryName).join(', ') || null],
-    ['Pain points', icp.painPoints.join('; ') || null],
-  ];
-  return (
-    <Card className="py-5">
-      <CardContent className="space-y-4 px-5">
-        <div className="space-y-1">
-          <h3 className="text-base font-semibold break-words">{icp.name}</h3>
-          {icp.rationale && <p className="text-sm text-muted-foreground">{icp.rationale}</p>}
-        </div>
-        <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {rows
-            .filter(([, v]) => v)
-            .map(([label, value]) => (
-              <div key={label} className="min-w-0">
-                <dt className="text-xs font-medium text-muted-foreground uppercase">{label}</dt>
-                <dd className="text-sm break-words">{value}</dd>
-              </div>
-            ))}
-        </dl>
-        {icp.personas.length > 0 && (
-          <div className="space-y-2">
-            <h4 className="text-xs font-medium text-muted-foreground uppercase">Buyer personas</h4>
-            <ul className="space-y-1.5">
-              {icp.personas.map((p) => (
-                <li key={p.id} className="text-sm break-words">
-                  <span className="font-medium">{p.name}</span>
-                  <span className="text-muted-foreground"> · {p.titleKeywords.join(', ')}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-      </CardContent>
-    </Card>
-  );
-}
-
-// ------------------------------------------------------------------ done
-
-function DoneStep({ state }: { state: OnboardingState }) {
-  const { href } = useWorkspace();
-  return (
-    <section aria-label="Setup complete" className="space-y-4">
-      {state.milestones.length > 0 ? (
-        <Milestones items={state.milestones} />
-      ) : (
-        <FormMessage tone="success">Your ICP is active.</FormMessage>
-      )}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <NextLink
-          href={href('icp')}
-          title="Project docs"
-          text="Your business, offers and ICPs in one place."
-        />
-        {state.activeIcpId && (
-          <NextLink
-            href={href(`icps/${state.activeIcpId}`)}
-            title="Fine-tune your ICP"
-            text="Edit industries, sizes, countries and personas."
-          />
-        )}
-        <NextLink
-          href={href('campaigns/new')}
-          title="Start your first campaign"
-          text="Quick start finds leads and drafts emails for you to review."
-        />
-      </div>
-    </section>
-  );
-}
-
-function NextLink({ href, title, text }: { href: string; title: string; text: string }) {
-  return (
-    <Link
-      href={href}
-      className="group flex min-h-11 flex-col gap-1 rounded-xl border bg-card p-4 transition-transform hover:-translate-y-0.5 hover:border-brand/60"
-    >
-      <span className="flex items-center justify-between gap-2 font-medium">
-        {title}
-        <ArrowRight
-          className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5"
-          aria-hidden
-        />
-      </span>
-      <span className="text-sm text-muted-foreground">{text}</span>
-    </Link>
   );
 }

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // PRD BIL-03 (P2.2, ADR-0046): the Billing credits section and the in-app low/empty notices.
 import type { CreditBalance, CreditHistoryPage, MembershipSummary } from '@lga/contracts';
-import { TooltipProvider } from '@lga/ui/components/misc';
+import { TooltipProvider } from '@lga/ui/components/tooltip';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';

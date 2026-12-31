@@ -13,6 +13,7 @@
     ".next/types/**/*.ts",
     "next.config.ts",
     "vitest.config.ts",
+    "vitest.setup.ts",
     "playwright.config.ts",
     "e2e/**/*.ts"
   ],

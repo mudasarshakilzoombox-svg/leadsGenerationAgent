@@ -42,7 +42,7 @@ export function PolicyChecklist() {
         </div>
         <span className="font-mono text-xs text-muted-foreground">09:42:07</span>
       </div>
-      <ol className="mt-4 grid gap-x-6 gap-y-2 sm:grid-cols-2">
+      <ol className="mt-4 grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-2">
         {CHECKS.map((check, i) => (
           <li key={check} className="flex items-start gap-2.5 text-sm">
             <span
@@ -91,7 +91,7 @@ export function SendDay() {
   const play = inView && !reduced;
   const cap = MAILBOX_DAILY_LIMIT.default;
   return (
-    <div ref={ref} className="grid gap-4">
+    <div ref={ref} className="grid grid-cols-1 gap-4">
       <div className="rounded-2xl border bg-card p-5 shadow-sm sm:p-6">
         <div className="flex items-baseline justify-between gap-3">
           <p className="text-sm font-medium">Send window</p>
@@ -115,7 +115,7 @@ export function SendDay() {
           ))}
         </div>
         <div
-          className="mt-2 flex justify-between font-mono text-[11px] text-muted-foreground"
+          className="mt-2 flex justify-between font-mono text-[0.6875rem] text-muted-foreground"
           aria-hidden
         >
           <span>09:00</span>
@@ -128,8 +128,8 @@ export function SendDay() {
         </p>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="rounded-2xl border bg-card p-5 shadow-sm">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className="min-w-0 rounded-2xl border bg-card p-5 shadow-sm">
           <p className="text-sm font-medium">Daily cap</p>
           <p className="tabular mt-3 text-2xl font-semibold">
             {SENDS.length}
@@ -145,7 +145,7 @@ export function SendDay() {
             {cap} a day by default, at most {MAILBOX_DAILY_LIMIT.hardMax}.
           </p>
         </div>
-        <div className="rounded-2xl border bg-card p-5 shadow-sm">
+        <div className="min-w-0 rounded-2xl border bg-card p-5 shadow-sm">
           <p className="text-sm font-medium">New mailbox ramp-up</p>
           <div className="mt-3 flex h-[4.5rem] items-end gap-1" aria-hidden>
             {RAMP.map((n, i) => (

@@ -2,9 +2,9 @@
 // PRD BIZ-02 AC2 (progress that updates at least every 5 s) and BIZ-03 (review, "edited" marks,
 // If-Match saves, Looks right) for the Website Analyst screens.
 import type { AnalysisRun, BusinessProfileDetail, MembershipSummary } from '@lga/contracts';
-import { TooltipProvider } from '@lga/ui/components/misc';
+import { TooltipProvider } from '@lga/ui/components/tooltip';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { JobProgress } from '@/components/job-progress';
@@ -162,11 +162,12 @@ describe('analysis progress', () => {
 
   it('shows the step, page counts and percent, announced politely', () => {
     render(<JobProgress title="Analysing your website" {...progressOf(run())} />);
-    expect(screen.getByText('Reading site')).toBeTruthy();
+    // Once in the list of steps, once for screen readers.
+    expect(screen.getAllByText('Reading site')).toHaveLength(2);
     expect(screen.getAllByText('5 of 20 pages').length).toBeGreaterThan(0);
     expect(screen.getByText('Understanding business')).toBeTruthy();
     const live = document.querySelector('[aria-live="polite"]');
-    expect(live?.textContent).toBe('Reading site, 5 of 20 pages');
+    expect(live?.textContent).toBe('Reading site');
     expect(screen.getByText('19%')).toBeTruthy();
   });
 
@@ -360,7 +361,8 @@ describe('profile editor (P1.2)', () => {
     );
     withWorkspace(<BusinessProfileView initial={profile()} />);
     fireEvent.click(screen.getByRole('button', { name: /Add offering/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Add offering', hidden: false }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Add offering' }));
     expect(await screen.findByText('Enter the offering name.')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Consulting' } });
     fireEvent.click(screen.getAllByRole('button', { name: 'Add offering' }).at(-1)!);

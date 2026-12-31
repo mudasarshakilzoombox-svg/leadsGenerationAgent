@@ -2,21 +2,18 @@
 // PRD DISC-05, DISC-06, CMP-03 (P2.5, ADR-0049): grid selection and bulk actions per role, the
 // filter chips, manual add with a required lawful basis, edit with If-Match, the data sources panel.
 import type { ContactDetail, ContactItem, MembershipSummary } from '@lga/contracts';
-import { TooltipProvider } from '@lga/ui/components/misc';
+import { TooltipProvider } from '@lga/ui/components/tooltip';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WorkspaceProvider } from '@/lib/workspace-context';
-import { ContactDetailView, ContactsView } from './records';
-import {
-  activeFilterCount,
-  AddContactButton,
-  bulkToast,
-  EditContactDialog,
-  FilterBar,
-  filterParams,
-} from './records-tools';
+import { ContactDetailView } from './records/contact-detail';
+import { ContactsView } from './records/contacts';
+import { activeFilterCount, FilterBar, filterParams } from './records/filters';
+import { AddContactButton } from './records/add-buttons';
+import { bulkToast } from './records/use-bulk';
+import { EditContactDialog } from './records/edit-contact';
 
 vi.setConfig({ testTimeout: 30_000 });
 const push = vi.fn();
@@ -173,7 +170,7 @@ describe('ContactsView (DISC-05)', () => {
     const bar = screen.getByRole('region', { name: 'Bulk actions' });
     expect(within(bar).getByText('1 selected')).toBeTruthy();
     for (const name of [/Add to list/, /Exclude/, /Delete/]) {
-      expect(within(bar).getByRole('button', { name })).toBeTruthy();
+      expect(await within(bar).findByRole('button', { name })).toBeTruthy();
     }
     // Page select-all, then delete through the confirmation.
     fireEvent.click(screen.getByRole('checkbox', { name: 'Select all on this page' }));
@@ -193,21 +190,23 @@ describe('ContactsView (DISC-05)', () => {
     await waitFor(() => expect(screen.queryByRole('region', { name: 'Bulk actions' })).toBeNull());
   });
 
-  it('Members edit but cannot delete, restore or export', () => {
+  it('Members edit but cannot delete, restore or export', async () => {
     wrap(<ContactsView initial={initial} />, MEMBER);
     expect(screen.queryByRole('button', { name: /Export CSV/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Recently deleted' })).toBeNull();
     fireEvent.click(screen.getAllByRole('checkbox', { name: 'Select Bo Chen' })[0]!);
     const bar = screen.getByRole('region', { name: 'Bulk actions' });
-    expect(within(bar).getByRole('button', { name: /Exclude/ })).toBeTruthy();
+    expect(await within(bar).findByRole('button', { name: /Exclude/ })).toBeTruthy();
     expect(within(bar).queryByRole('button', { name: /Delete/ })).toBeNull();
   });
 
-  it('Read-only sees no write actions', () => {
+  it('Read-only sees no write actions', async () => {
     wrap(<ContactsView initial={initial} />, READ_ONLY);
     expect(screen.queryByRole('button', { name: /Add contact/ })).toBeNull();
     fireEvent.click(screen.getAllByRole('checkbox', { name: 'Select Ann Lee' })[0]!);
     const bar = screen.getByRole('region', { name: 'Bulk actions' });
+    // The actions load on demand: be sure they had the chance to appear.
+    await act(async () => void (await import('./records/bulk-actions')));
     expect(within(bar).queryByRole('button', { name: /Exclude|Delete|Add to list/ })).toBeNull();
   });
 
@@ -236,7 +235,7 @@ describe('ContactsView (DISC-05)', () => {
     );
     fireEvent.click((await screen.findAllByRole('checkbox', { name: 'Select Ann Lee' }))[0]!);
     const bar = screen.getByRole('region', { name: 'Bulk actions' });
-    expect(within(bar).getByRole('button', { name: /Restore/ })).toBeTruthy();
+    expect(await within(bar).findByRole('button', { name: /Restore/ })).toBeTruthy();
     expect(within(bar).queryByRole('button', { name: /Delete|Exclude/ })).toBeNull();
   });
 });

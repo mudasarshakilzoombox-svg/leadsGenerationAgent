@@ -49,7 +49,7 @@ const CARDS: Array<{ label: string; title: string; body: ReactNode }> = [
             <span className="min-w-0 flex-1 truncate">
               {name} <span className="text-muted-foreground">· {company}</span>
             </span>
-            <span className="inline-flex items-center gap-1 rounded-full bg-success/15 px-2 py-0.5 text-[11px] font-medium text-success-text">
+            <span className="inline-flex items-center gap-1 rounded-full bg-success/15 px-2 py-0.5 text-[0.6875rem] font-medium text-success-text">
               <BadgeCheck className="size-3" /> Valid
             </span>
             <span className="w-3 text-xs font-semibold">{tier}</span>
@@ -141,7 +141,7 @@ export function AuthShowcase() {
               }}
             >
               <div className={cn('transition-opacity duration-500', offset !== 0 && 'opacity-0')}>
-                <p className="flex items-center gap-2 text-xs font-medium text-brand">
+                <p className="flex items-center gap-2 text-xs font-medium text-brand-text">
                   <span className="size-1.5 rounded-full bg-brand" />
                   {card.label}
                 </p>
@@ -164,7 +164,7 @@ export function AuthShowcase() {
               aria-current={i === index ? 'step' : undefined}
               className="group flex h-11 flex-1 items-center focus-visible:outline-none"
             >
-              <span className="relative h-1 w-full overflow-hidden rounded-full bg-white/15 group-focus-visible:ring-[3px] group-focus-visible:ring-ring/50">
+              <span className="relative h-1 w-full overflow-hidden rounded-full bg-white/15 group-focus-visible:ring-[3px] group-focus-visible:ring-ring">
                 {i === index && (
                   <span
                     key={`${index}-${playing}`}
@@ -186,7 +186,7 @@ export function AuthShowcase() {
             onClick={() => setPaused((p) => !p)}
             aria-pressed={paused}
             aria-label={paused ? 'Play the animation' : 'Pause the animation'}
-            className="inline-flex size-11 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-white/10 hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+            className="inline-flex size-11 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-white/10 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
           >
             {paused ? (
               <Play className="size-4" aria-hidden />

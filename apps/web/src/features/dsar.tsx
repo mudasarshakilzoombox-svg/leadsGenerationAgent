@@ -1,94 +1,34 @@
 'use client';
 
+import { LocalTime, useLocalDates } from '@/components/local-time';
+import { lazyDialog } from '@/components/lazy-dialog';
 import {
-  type CreateDsarRequest,
   DSAR_NOTES_MAX,
-  DSAR_RECEIVED_MAX_AGE_DAYS,
-  DSAR_REJECTION_REASON_MAX,
   type DsarDetail,
   DsarDetailSchema,
-  type DsarItem,
-  DsarItemSchema,
   type DsarPreview,
-  type DsarStatus,
   type DsarType,
-  type DsarView,
-  dsarDueState,
-  SuppressionEmailSchema,
 } from '@lga/contracts';
-import { Badge } from '@lga/ui/components/badge';
 import { Button } from '@lga/ui/components/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@lga/ui/components/card';
 import { Checkbox } from '@lga/ui/components/checkbox';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@lga/ui/components/dialog';
-import { Input, Textarea } from '@lga/ui/components/input';
-import { cn } from '@lga/ui/lib/utils';
+import { Textarea } from '@lga/ui/components/input';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  CheckCircle2,
-  Download,
-  FileLock2,
-  Loader2,
-  Plus,
-  ShieldOff,
-  Trash2,
-  UserCheck,
-} from 'lucide-react';
-import { type FormEvent, useId, useState } from 'react';
+import { CheckCircle2, Download, Loader2, ShieldOff, Trash2, UserCheck } from 'lucide-react';
+import { useState } from 'react';
 import { toast } from 'sonner';
-import {
-  type Column,
-  DataTable,
-  DetailList,
-  FilterPills,
-  LoadMore,
-  PageHeader,
-} from '@/components/data';
+import { DetailList, PageHeader } from '@/components/data';
 import { Field, SubmitButton } from '@/components/forms';
 import { ReauthDialog } from '@/components/reauth-dialog';
-import {
-  ConfirmDialog,
-  EmptyState,
-  ErrorPanel,
-  PageSkeleton,
-  PermissionPanel,
-  TableSkeleton,
-} from '@/components/states';
+import { ConfirmDialog, ErrorPanel, PageSkeleton, PermissionPanel } from '@/components/states';
 import { api, idempotencyKey } from '@/lib/api/client';
 import { ApiError, errorMessage } from '@/lib/api/errors';
-import { formatDate, formatDateTime } from '@/lib/format';
-import { useWorkspaceList } from '@/lib/use-list';
+
 import { useCan, useWorkspace } from '@/lib/workspace-context';
+import { DSAR_TYPE_LABEL, DsarStatusBadge, DueBadge, AddressCell } from './dsar-parts';
+import { DSAR_TYPE_HINT } from './dsar-parts';
 
-// ------------------------------------------------------------------ labels
-
-export const DSAR_TYPE_LABEL: Record<DsarType, string> = {
-  ACCESS: 'Access',
-  ERASURE: 'Erasure',
-  OBJECTION: 'Objection',
-};
-
-const DSAR_TYPE_HINT: Record<DsarType, string> = {
-  ACCESS: 'The person wants a copy of the data you hold about them.',
-  ERASURE:
-    'The person wants their data deleted. Only a one-way hash is kept so they are never re-added.',
-  OBJECTION: 'The person objects to being contacted. They are suppressed and outreach stops.',
-};
-
-export const DSAR_STATUS_LABEL: Record<DsarStatus, string> = {
-  RECEIVED: 'Received',
-  VERIFYING: 'Waiting for identity',
-  IN_PROGRESS: 'Identity confirmed',
-  COMPLETED: 'Completed',
-  REJECTED: 'Rejected',
-};
+const RejectDialog = lazyDialog(() => import('./dsar-reject').then((m) => m.RejectDialog));
 
 const RESULT_LABEL: Record<string, string> = {
   exported: 'Data export downloaded',
@@ -112,51 +52,6 @@ const RESULT_LABEL: Record<string, string> = {
 };
 
 const etag = (rowVersion: number) => ({ 'If-Match': `W/"${rowVersion}"` });
-
-export function DueBadge({ request }: { request: Pick<DsarItem, 'status' | 'dueAt'> }) {
-  const state = dsarDueState(request, new Date());
-  if (state.kind === 'closed') return null;
-  const text =
-    state.kind === 'overdue'
-      ? `Overdue by ${state.days} ${state.days === 1 ? 'day' : 'days'}`
-      : state.days === 0
-        ? 'Due today'
-        : `Due in ${state.days} ${state.days === 1 ? 'day' : 'days'}`;
-  return (
-    <Badge
-      variant="outline"
-      suppressHydrationWarning
-      className={cn(
-        'font-medium',
-        state.kind === 'due_soon' &&
-          'border-amber-500/60 bg-amber-50 text-amber-900 dark:bg-amber-950 dark:text-amber-200',
-        state.kind === 'overdue' &&
-          'border-red-500/60 bg-red-50 text-red-900 dark:bg-red-950 dark:text-red-200',
-      )}
-    >
-      {text}
-    </Badge>
-  );
-}
-
-export function DsarStatusBadge({ status }: { status: DsarStatus }) {
-  return (
-    <Badge
-      variant={status === 'COMPLETED' ? 'secondary' : 'outline'}
-      className={cn('font-medium', status === 'REJECTED' && 'text-muted-foreground')}
-    >
-      {DSAR_STATUS_LABEL[status]}
-    </Badge>
-  );
-}
-
-function AddressCell({ email }: { email: string | null }) {
-  return email ? (
-    <span className="break-all">{email}</span>
-  ) : (
-    <span className="text-muted-foreground italic">Address removed</span>
-  );
-}
 
 /** Retries an action after the password step-up when the API asks for it (REAUTH_REQUIRED). */
 function useReauth() {
@@ -184,302 +79,6 @@ function useReauth() {
     />
   );
   return { guard, dialog };
-}
-
-// ------------------------------------------------------------------ log a request
-
-const todayIso = () => new Date().toISOString().slice(0, 10);
-const daysAgoIso = (days: number) =>
-  new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
-
-/** A past day is sent as the end of that day, so it stays inside the 30-day window. */
-function receivedAtOf(day: string): string | undefined {
-  if (!day || day >= todayIso()) return undefined;
-  return new Date(`${day}T23:59:00`).toISOString();
-}
-
-function LogRequestDialog({
-  open,
-  onOpenChange,
-  onLogged,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  onLogged: (detail: DsarDetail) => Promise<void>;
-}) {
-  const { base } = useWorkspace();
-  const groupId = useId();
-  const [type, setType] = useState<DsarType>('ACCESS');
-  const [email, setEmail] = useState('');
-  const [day, setDay] = useState(todayIso());
-  const [notes, setNotes] = useState('');
-  const [errors, setErrors] = useState<{ email?: string; day?: string }>({});
-  const [pending, setPending] = useState(false);
-  const [key, setKey] = useState(idempotencyKey);
-
-  const reset = () => {
-    setType('ACCESS');
-    setEmail('');
-    setDay(todayIso());
-    setNotes('');
-    setErrors({});
-    setKey(idempotencyKey());
-  };
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    const parsed = SuppressionEmailSchema.safeParse(email);
-    if (!parsed.success) {
-      setErrors({ email: parsed.error.issues[0]?.message ?? 'Enter an email address.' });
-      return;
-    }
-    setPending(true);
-    try {
-      const receivedAt = receivedAtOf(day);
-      const body: CreateDsarRequest = {
-        type,
-        email: parsed.data,
-        ...(receivedAt ? { receivedAt } : {}),
-        ...(notes.trim() ? { notes: notes.trim() } : {}),
-      };
-      const detail = await api(`${base}/dsar-requests`, DsarDetailSchema, {
-        method: 'POST',
-        body,
-        headers: { 'Idempotency-Key': key },
-      });
-      toast.success(`${DSAR_TYPE_LABEL[type]} request logged`);
-      reset();
-      onOpenChange(false);
-      await onLogged(detail);
-    } catch (err) {
-      if (err instanceof ApiError && err.extensions.reason === 'DSAR_RECEIVED_AT_RANGE') {
-        setErrors({ day: errorMessage(err) });
-      } else if (err instanceof ApiError && err.fieldErrors.length > 0) {
-        setErrors({ email: err.fieldErrors[0]?.message ?? errorMessage(err) });
-      } else toast.error(errorMessage(err));
-      setKey(idempotencyKey());
-    } finally {
-      setPending(false);
-    }
-  };
-
-  return (
-    <Dialog open={open} onOpenChange={(o) => (onOpenChange(o), o || reset())}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>Log a data request</DialogTitle>
-          <DialogDescription>
-            Record a request a person sent you by email or another channel. You have 30 days from
-            the day it arrived to answer.
-          </DialogDescription>
-        </DialogHeader>
-        <form method="post" onSubmit={(e) => void submit(e)} noValidate className="space-y-4">
-          <fieldset className="space-y-2">
-            <legend className="mb-2 text-sm font-medium">Type of request</legend>
-            {(['ACCESS', 'ERASURE', 'OBJECTION'] as const).map((t) => (
-              <label
-                key={t}
-                htmlFor={`${groupId}-${t}`}
-                className={cn(
-                  'flex min-h-11 cursor-pointer items-start gap-3 rounded-md border p-3 text-sm',
-                  type === t && 'border-primary bg-accent/40',
-                )}
-              >
-                <input
-                  id={`${groupId}-${t}`}
-                  type="radio"
-                  name={`${groupId}-type`}
-                  value={t}
-                  checked={type === t}
-                  onChange={() => setType(t)}
-                  className="mt-0.5 size-4 accent-[var(--primary)]"
-                />
-                <span>
-                  <span className="font-medium">{DSAR_TYPE_LABEL[t]}</span>
-                  <span className="block text-muted-foreground">{DSAR_TYPE_HINT[t]}</span>
-                </span>
-              </label>
-            ))}
-          </fieldset>
-          <Field label="Email address of the person" error={errors.email}>
-            {(p) => (
-              <Input
-                {...p}
-                type="email"
-                autoComplete="off"
-                placeholder="name@company.com"
-                value={email}
-                onChange={(e) => {
-                  setEmail(e.target.value);
-                  setErrors({});
-                }}
-              />
-            )}
-          </Field>
-          <Field
-            label="Received on"
-            hint={`Today or up to ${DSAR_RECEIVED_MAX_AGE_DAYS} days ago. The due date counts from this day.`}
-            error={errors.day}
-          >
-            {(p) => (
-              <Input
-                {...p}
-                type="date"
-                min={daysAgoIso(DSAR_RECEIVED_MAX_AGE_DAYS - 1)}
-                max={todayIso()}
-                value={day}
-                onChange={(e) => {
-                  setDay(e.target.value);
-                  setErrors({});
-                }}
-                className="sm:w-48"
-              />
-            )}
-          </Field>
-          <Field
-            label="Notes (optional)"
-            hint="How the request arrived and what you checked. Don't put personal details here."
-          >
-            {(p) => (
-              <Textarea
-                {...p}
-                rows={3}
-                maxLength={DSAR_NOTES_MAX}
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-              />
-            )}
-          </Field>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-              Cancel
-            </Button>
-            <SubmitButton pending={pending} pendingLabel="Logging…">
-              Log request
-            </SubmitButton>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-// ------------------------------------------------------------------ list (Compliance tab)
-
-const VIEW_OPTIONS: { value: DsarView; label: string }[] = [
-  { value: 'open', label: 'Open' },
-  { value: 'completed', label: 'Completed' },
-  { value: 'rejected', label: 'Rejected' },
-  { value: 'all', label: 'All' },
-];
-
-export function DataRequestsTab() {
-  const { href, membership } = useWorkspace();
-  const queryClient = useQueryClient();
-  const [view, setView] = useState<DsarView>('open');
-  const [logging, setLogging] = useState(false);
-  const list = useWorkspaceList('dsar-requests', DsarItemSchema, { view });
-  const refresh = () =>
-    queryClient.invalidateQueries({ queryKey: ['ws', membership.workspace.id, 'dsar-requests'] });
-
-  const columns: Column<DsarItem>[] = [
-    {
-      key: 'email',
-      header: 'Email address',
-      mobile: 'title',
-      cell: (r) => <AddressCell email={r.email} />,
-    },
-    {
-      key: 'type',
-      header: 'Type',
-      mobile: 'subtitle',
-      cell: (r) => DSAR_TYPE_LABEL[r.type],
-    },
-    {
-      key: 'received',
-      header: 'Received',
-      priority: 2,
-      cell: (r) => (
-        <time dateTime={r.receivedAt} suppressHydrationWarning className="text-muted-foreground">
-          {formatDate(r.receivedAt)}
-        </time>
-      ),
-    },
-    {
-      key: 'due',
-      header: 'Due',
-      mobile: 'meta',
-      cell: (r) =>
-        dsarDueState(r, new Date()).kind === 'closed' ? (
-          <span className="text-muted-foreground">—</span>
-        ) : (
-          <DueBadge request={r} />
-        ),
-    },
-    {
-      key: 'status',
-      header: 'Status',
-      mobile: 'meta',
-      cell: (r) => <DsarStatusBadge status={r.status} />,
-    },
-  ];
-
-  return (
-    <div className="space-y-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <FilterPills<DsarView>
-          label="Show"
-          options={VIEW_OPTIONS}
-          value={view}
-          onChange={(v) => v && setView(v)}
-        />
-        <Button onClick={() => setLogging(true)} className="min-h-11 sm:min-h-9">
-          <Plus aria-hidden /> Log request
-        </Button>
-      </div>
-
-      {list.isPending ? (
-        <TableSkeleton rows={4} columns={5} />
-      ) : list.isError ? (
-        <ErrorPanel onRetry={() => void list.refetch()} />
-      ) : list.rows.length === 0 ? (
-        view === 'open' ? (
-          <EmptyState
-            icon={FileLock2}
-            title="No open data requests"
-            description="When someone asks for a copy of their data, its deletion or to stop being contacted, log it here. Each request must be answered within 30 days."
-            action={<Button onClick={() => setLogging(true)}>Log a request</Button>}
-          />
-        ) : (
-          <EmptyState
-            icon={FileLock2}
-            title="Nothing here yet"
-            description="Requests appear here once they are handled."
-            action={
-              <Button variant="outline" onClick={() => setView('open')}>
-                Show open requests
-              </Button>
-            }
-          />
-        )
-      ) : (
-        <DataTable
-          columns={columns}
-          rows={list.rows}
-          href={(r) => href(`settings/compliance/requests/${r.id}`)}
-          caption="Data requests"
-          footer={
-            <LoadMore
-              hasMore={list.hasNextPage}
-              loading={list.isFetchingNextPage}
-              onClick={() => void list.fetchNextPage()}
-            />
-          }
-        />
-      )}
-
-      <LogRequestDialog open={logging} onOpenChange={setLogging} onLogged={() => refresh()} />
-    </div>
-  );
 }
 
 // ------------------------------------------------------------------ detail page
@@ -548,7 +147,7 @@ function ResultCard({ request }: { request: DsarDetail }) {
         </CardTitle>
         <CardDescription>
           {request.handledBy?.name ?? 'A team member'} completed this request on{' '}
-          {formatDateTime(request.completedAt)}.
+          <LocalTime iso={request.completedAt} time />.
           {request.type === 'ERASURE' &&
             ' The address was removed from this request too; only its hash is kept.'}
         </CardDescription>
@@ -573,6 +172,7 @@ const fileNameOf = (disposition: string | null, fallback: string) =>
   /filename="([^"]+)"/.exec(disposition ?? '')?.[1] ?? fallback;
 
 export function DataRequestView({ requestId }: { requestId: string }) {
+  const { localDateTime } = useLocalDates();
   const { base, href, membership } = useWorkspace();
   const canManage = useCan('compliance.manage');
   const queryClient = useQueryClient();
@@ -724,19 +324,24 @@ export function DataRequestView({ requestId }: { requestId: string }) {
           <DetailList
             items={[
               { label: 'Email address', value: <AddressCell email={r.email} /> },
-              { label: 'Received', value: formatDate(r.receivedAt) },
-              { label: 'Due', value: formatDate(r.dueAt) },
+              { label: 'Received', value: <LocalTime iso={r.receivedAt} /> },
+              { label: 'Due', value: <LocalTime iso={r.dueAt} /> },
               { label: 'Logged by', value: r.createdBy?.name ?? '—' },
               ...(r.identityConfirmedAt
                 ? [
                     {
                       label: 'Identity confirmed',
-                      value: `${formatDateTime(r.identityConfirmedAt)} by ${r.identityConfirmedBy?.name ?? 'a team member'}`,
+                      value: `${localDateTime(r.identityConfirmedAt)} by ${r.identityConfirmedBy?.name ?? 'a team member'}`,
                     },
                   ]
                 : []),
               ...(r.exportedAt
-                ? [{ label: 'Data export downloaded', value: formatDateTime(r.exportedAt) }]
+                ? [
+                    {
+                      label: 'Data export downloaded',
+                      value: <LocalTime iso={r.exportedAt} time />,
+                    },
+                  ]
                 : []),
             ]}
           />
@@ -749,7 +354,7 @@ export function DataRequestView({ requestId }: { requestId: string }) {
             <CardTitle className="text-base">Rejected</CardTitle>
             <CardDescription>
               {r.handledBy?.name ?? 'A team member'} rejected this request on{' '}
-              {formatDateTime(r.rejectedAt)}.
+              <LocalTime iso={r.rejectedAt} time />.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -981,78 +586,5 @@ export function DataRequestView({ requestId }: { requestId: string }) {
       />
       {reauthDialog}
     </div>
-  );
-}
-
-function RejectDialog({
-  open,
-  onOpenChange,
-  onReject,
-  pending,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  onReject: (reason: string) => Promise<unknown>;
-  pending: boolean;
-}) {
-  const [reason, setReason] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={(o) => {
-        onOpenChange(o);
-        if (!o) {
-          setReason('');
-          setError(null);
-        }
-      }}
-    >
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Reject this request?</DialogTitle>
-          <DialogDescription>
-            For example when the person could not prove who they are. Tell them why yourself;
-            nothing is sent from here.
-          </DialogDescription>
-        </DialogHeader>
-        <form
-          method="post"
-          noValidate
-          className="space-y-4"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!reason.trim()) {
-              setError('Say why the request is refused.');
-              return;
-            }
-            void onReject(reason.trim());
-          }}
-        >
-          <Field label="Reason" error={error ?? undefined}>
-            {(p) => (
-              <Textarea
-                {...p}
-                rows={3}
-                maxLength={DSAR_REJECTION_REASON_MAX}
-                value={reason}
-                onChange={(e) => {
-                  setReason(e.target.value);
-                  setError(null);
-                }}
-              />
-            )}
-          </Field>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-              Cancel
-            </Button>
-            <SubmitButton pending={pending} pendingLabel="Rejecting…">
-              Reject request
-            </SubmitButton>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
   );
 }

@@ -38,7 +38,7 @@ export function PersonalBookingLinkCard() {
         {links.isPending ? (
           <CardSkeleton />
         ) : links.isError ? (
-          <ErrorPanel onRetry={() => void links.refetch()} />
+          <ErrorPanel error={links.error} onRetry={() => void links.refetch()} />
         ) : (
           <LinkForm personal={links.data.personal} workspace={links.data.workspace} />
         )}

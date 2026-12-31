@@ -34,7 +34,7 @@ export function LegalPage({
           Last updated {updated}
         </p>
       </PageHero>
-      <div className="mx-auto grid max-w-6xl gap-12 px-5 pb-24 sm:px-8 lg:grid-cols-[14rem_1fr]">
+      <div className="mx-auto grid grid-cols-1 max-w-6xl gap-12 px-5 pb-24 sm:px-8 lg:grid-cols-[14rem_1fr]">
         <nav aria-label="On this page" className="hidden lg:block">
           <div className="sticky top-24">
             <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
@@ -70,7 +70,7 @@ export function LegalPage({
                   </span>
                   {s.title}
                 </h2>
-                <div className="mt-4 space-y-4 text-[15px] leading-relaxed text-muted-foreground [&_li]:pl-1 [&_strong]:font-medium [&_strong]:text-foreground [&_ul]:list-disc [&_ul]:space-y-2 [&_ul]:pl-5 [&_a]:font-medium [&_a]:text-foreground [&_a]:underline [&_a]:underline-offset-4">
+                <div className="mt-4 space-y-4 text-[0.9375rem] leading-relaxed text-muted-foreground [&_li]:pl-1 [&_strong]:font-medium [&_strong]:text-foreground [&_ul]:list-disc [&_ul]:space-y-2 [&_ul]:pl-5 [&_a]:font-medium [&_a]:text-foreground [&_a]:underline [&_a]:underline-offset-4">
                   {s.body}
                 </div>
               </section>

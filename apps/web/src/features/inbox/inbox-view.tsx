@@ -2,11 +2,13 @@
 
 // The unified inbox (PRD INB-01, INB-04; ADR-0066): conversations of every mailbox, starting with
 // the ones a person has to act on. Three panes from 1280 px, two from 1024 px, one on phones.
+import { RelativeTime } from '@/components/local-time';
 import {
   type ConversationFilter,
   type ConversationItem,
   ConversationItemSchema,
   type Mailbox,
+  type MailboxList,
   MailboxListSchema,
   REPLY_CATEGORIES,
   REPLY_CATEGORY_LABELS,
@@ -23,17 +25,23 @@ import { cn } from '@lga/ui/lib/utils';
 import { useQuery } from '@tanstack/react-query';
 import { CircleAlert, Inbox, SlidersHorizontal } from 'lucide-react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
+import { StepLoading } from '@/components/lazy-dialog';
 import { EmptyState, ErrorPanel, TableSkeleton } from '@/components/states';
-import { FilterPills, LoadMore, PageHeader, SearchInput } from '@/components/data';
+import { FilterPills, PageHeader, SearchInput } from '@/components/data';
+import { LoadMore } from '@/components/data-table';
 import { api } from '@/lib/api/client';
-import { formatRelative, initials } from '@/lib/format';
+import { initials } from '@/lib/format';
 import { useWorkspaceList } from '@/lib/use-list';
 import { useWorkspace } from '@/lib/workspace-context';
 import { NeedsReviewBadge, ReplyCategoryBadge } from '../reply-card';
 import { inboxShortcut } from './conversation-state';
-import { ThreadPane } from './thread';
+
+const ThreadPane = dynamic(() => import('./thread').then((m) => m.ThreadPane), {
+  loading: StepLoading,
+});
 
 const VIEWS: { value: ConversationFilter; label: string }[] = [
   { value: 'needs_attention', label: 'Needs attention' },
@@ -62,8 +70,10 @@ type Narrow = Partial<Record<'category' | 'mailbox' | 'campaign' | 'project' | '
 
 export function InboxView({
   initial,
+  initialMailboxes,
 }: {
   initial: { data: ConversationItem[]; nextCursor: string | null };
+  initialMailboxes?: MailboxList;
 }) {
   const pathname = usePathname();
   const search = useSearchParams();
@@ -83,6 +93,7 @@ export function InboxView({
   const mailboxes = useQuery({
     queryKey: ['ws', membership.workspace.id, 'mailboxes'],
     queryFn: () => api(`${base}/mailboxes`, MailboxListSchema),
+    initialData: initialMailboxes,
   });
   const boxes = mailboxes.data?.items ?? [];
   // Shallow URL update (Next keeps useSearchParams in sync): no server re-render per click.
@@ -146,14 +157,25 @@ export function InboxView({
           {query.isPending ? (
             <TableSkeleton rows={6} columns={1} />
           ) : query.isError ? (
-            <ErrorPanel onRetry={() => void query.refetch()} />
+            <ErrorPanel error={query.error} onRetry={() => void query.refetch()} />
           ) : query.rows.length === 0 ? (
             <EmptyState
               icon={Inbox}
               title={empty?.title ?? 'Nothing matches'}
               description={empty?.description ?? 'Try another filter.'}
               action={
-                filter === 'needs_attention' ? (
+                q || narrowed > 0 ? (
+                  <Button
+                    variant="outline"
+                    className="h-11 sm:h-9"
+                    onClick={() => {
+                      setQ('');
+                      setNarrow({});
+                    }}
+                  >
+                    Clear filters
+                  </Button>
+                ) : filter === 'needs_attention' ? (
                   <Button
                     variant="outline"
                     className="h-11 sm:h-9"
@@ -234,7 +256,7 @@ function Row({
             {c.contact?.fullName ?? c.contact?.email ?? 'Unknown sender'}
           </span>
           <span className="shrink-0 text-xs text-muted-foreground">
-            {formatRelative(c.lastMessageAt)}
+            <RelativeTime iso={c.lastMessageAt} />
           </span>
         </span>
         <span className="block truncate text-sm">{c.subject ?? '(no subject)'}</span>

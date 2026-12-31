@@ -4,11 +4,12 @@
 import { SystemHealthSchema } from '@lga/contracts';
 import { Card, CardContent, CardHeader, CardTitle } from '@lga/ui/components/card';
 import { useQuery } from '@tanstack/react-query';
-import { type Column, DataTable, DetailList, StatusBadge } from '@/components/data';
+import { type Column, DataTable } from '@/components/data-table';
+import { DetailList, StatusBadge } from '@/components/data';
 import { ErrorPanel, PageSkeleton } from '@/components/states';
 import { api } from '@/lib/api/client';
 import { formatCount, formatPercent, humanize } from '@/lib/format';
-import { reasonOf } from './shared';
+import { reasonOf } from './admin-data';
 
 const SERVICE = { database: 'Database', valkey: 'Queue store', worker: 'Worker' } as const;
 

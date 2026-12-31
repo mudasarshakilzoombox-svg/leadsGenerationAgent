@@ -5,8 +5,8 @@ import type { WorkspaceAccess } from '../../../tenancy/workspace-access.service.
 import { onboardingStep, pendingMilestones } from '../domain/index.js';
 
 /**
- * Guided onboarding read model (PRD WS-08, ADR-0043). Reads profiles, analyses and ICPs through
- * the tenant client (reads across modules are allowed for read models, ADR-0035); the only
+ * Guided onboarding read model (PRD WS-08, ADR-0043). Reads profiles, analyses, ICPs, campaigns
+ * and meetings through the tenant client (reads across modules are allowed for read models, ADR-0035); the only
  * table it owns is `user_milestones`.
  */
 @Injectable()
@@ -64,11 +64,16 @@ export class OnboardingQueries {
 
   /** Milestones the caller has not seen yet (shown once). */
   async pendingMilestones(access: WorkspaceAccess): Promise<Milestone[]> {
-    const [firstActivation, member, seen] = await Promise.all([
+    const [firstActivation, firstLaunch, firstMeeting, member, seen] = await Promise.all([
       access.db.icp.aggregate({
         where: { activatedAt: { not: null } },
         _min: { activatedAt: true },
       }),
+      access.db.campaign.aggregate({
+        where: { launchedAt: { not: null } },
+        _min: { launchedAt: true },
+      }),
+      access.db.meeting.aggregate({ _min: { createdAt: true } }),
       access.db.workspaceMember.findFirst({
         where: { userId: access.userId },
         select: { joinedAt: true },
@@ -80,7 +85,11 @@ export class OnboardingQueries {
     ]);
     if (!member) return [];
     return pendingMilestones({
-      achieved: { FIRST_ICP_ACTIVATED: firstActivation._min.activatedAt },
+      achieved: {
+        FIRST_ICP_ACTIVATED: firstActivation._min.activatedAt,
+        FIRST_CAMPAIGN_LAUNCHED: firstLaunch._min.launchedAt,
+        FIRST_MEETING_BOOKED: firstMeeting._min.createdAt,
+      },
       joinedAt: member.joinedAt,
       seen: new Set<MilestoneKey>(seen.map((s) => s.key)),
     });

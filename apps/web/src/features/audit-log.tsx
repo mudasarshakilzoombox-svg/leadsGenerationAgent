@@ -1,6 +1,7 @@
 'use client';
 
 // The workspace's audit log (PRD CMP-06, ADR-0071): who did what and when, in plain sentences.
+import { LocalTime } from '@/components/local-time';
 import {
   AUDIT_GROUP_KEYS,
   AUDIT_GROUPS,
@@ -8,6 +9,7 @@ import {
   AuditLogItemSchema,
   MemberSummarySchema,
 } from '@lga/contracts';
+import { Button } from '@lga/ui/components/button';
 import { Input } from '@lga/ui/components/input';
 import {
   Select,
@@ -20,11 +22,12 @@ import { useQuery } from '@tanstack/react-query';
 import { ScrollText } from 'lucide-react';
 import { useState } from 'react';
 import { z } from 'zod';
-import { type Column, DataTable, LoadMore, PageHeader } from '@/components/data';
+import { type Column, DataTable, LoadMore } from '@/components/data-table';
+import { PageHeader } from '@/components/data';
 import { EmptyState, ErrorPanel, PermissionPanel, TableSkeleton } from '@/components/states';
 import { api } from '@/lib/api/client';
 import { errorMessage } from '@/lib/api/errors';
-import { formatDateTime } from '@/lib/format';
+
 import { useWorkspaceList } from '@/lib/use-list';
 import { useCan, useWorkspace } from '@/lib/workspace-context';
 
@@ -57,7 +60,7 @@ const COLUMNS: Column<AuditLogItem>[] = [
     ),
     mobile: 'subtitle',
   },
-  { key: 'at', header: 'When', cell: (r) => formatDateTime(r.at), mobile: 'meta' },
+  { key: 'at', header: 'When', cell: (r) => <LocalTime iso={r.at} time />, mobile: 'meta' },
 ];
 
 export function AuditLogView() {
@@ -160,6 +163,24 @@ function AuditLogList() {
               ? 'Choose other dates, people or topics.'
               : 'Changes to settings, members, campaigns and data appear here.'
           }
+          {...(filtered
+            ? {
+                action: (
+                  <Button
+                    variant="outline"
+                    className="h-11 sm:h-9"
+                    onClick={() => {
+                      setGroup(ANY);
+                      setActor(ANY);
+                      setFrom('');
+                      setTo('');
+                    }}
+                  >
+                    Clear filters
+                  </Button>
+                ),
+              }
+            : {})}
         />
       ) : (
         <DataTable

@@ -3,21 +3,18 @@
 // debounced PATCH with If-Match, the reload prompt on 412, the sequence builder (add, reorder,
 // remove, 6-step cap, PUT with If-Match), review blockers and the "Add to campaign" dialog.
 import type { CampaignSetup, MembershipSummary } from '@lga/contracts';
-import { TooltipProvider } from '@lga/ui/components/misc';
+import { TooltipProvider } from '@lga/ui/components/tooltip';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WorkspaceProvider } from '@/lib/workspace-context';
 import { AddToCampaignDialog } from './add-to-campaign';
-import {
-  AUTOSAVE_MS,
-  CampaignEditor,
-  campaignBlockers,
-  EnrollmentPreviewPanel,
-  normalizeSequence,
-  sequenceDays,
-} from './campaign-wizard';
+import { AUTOSAVE_MS } from './wizard-common';
+import { CampaignEditor } from './campaign-wizard';
+import { campaignBlockers } from './review-step';
+import { normalizeSequence, sequenceDays } from './sequence-step';
+import { EnrollmentPreviewPanel } from './enrollment-preview';
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -237,7 +234,7 @@ describe('sequence builder (CAM-03)', () => {
       return json(200, setup({ rowVersion: 4, steps: setup().steps.slice(0, body.steps.length) }));
     });
     withWorkspace(<CampaignEditor initial={setup()} />);
-    const add = screen.getByRole('button', { name: 'Add step' });
+    const add = await screen.findByRole('button', { name: 'Add step' });
     for (let i = 0; i < 4; i++) fireEvent.click(add);
     expect(screen.getAllByRole('heading', { level: 3 })).toHaveLength(6);
     expect(screen.getByRole('button', { name: 'At most 6 steps' }).hasAttribute('disabled')).toBe(

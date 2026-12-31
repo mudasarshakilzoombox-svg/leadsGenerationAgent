@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
-import { NewCampaignTabs } from '@/features/campaign-quick-start';
+import { NewCampaignTabs } from '@/features/new-campaign-tabs';
 
 export const metadata: Metadata = { title: 'New campaign' };
 

@@ -2,7 +2,7 @@
 // INB-01, INB-04, INB-05 (ADR-0066): the suggestion never replaces typed text, one key per reply,
 // why a reply cannot be sent, failed replies, done/snooze/assign with rollback, the keyboard.
 import type { ConversationDetail, ReplySuggestion } from '@lga/contracts';
-import { TooltipProvider } from '@lga/ui/components/misc';
+import { TooltipProvider } from '@lga/ui/components/tooltip';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

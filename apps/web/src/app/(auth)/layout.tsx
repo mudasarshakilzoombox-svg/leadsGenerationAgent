@@ -4,6 +4,7 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { LogoMark } from '@/components/shell/logo';
 import { AuthShowcase } from '@/components/site/auth-showcase';
+import { DataProviders } from '@/lib/data-providers';
 
 /**
  * Public auth pages: the form on one side, a dark animated product panel on the other (wide
@@ -20,7 +21,7 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
         <header className="relative flex h-16 items-center px-5 sm:px-10">
           <Link
             href="/"
-            className="flex min-h-11 items-center gap-2.5 rounded-md font-semibold tracking-tight focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+            className="flex min-h-11 items-center gap-2.5 rounded-md font-semibold tracking-tight focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
           >
             <LogoMark />
             {APP_NAME}
@@ -30,26 +31,28 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
           id="main"
           className="relative flex flex-1 items-start justify-center px-5 pt-8 pb-12 sm:items-center sm:px-10 sm:pt-0"
         >
-          <div className="w-full max-w-sm">{children}</div>
+          <div className="w-full max-w-sm">
+            <DataProviders>{children}</DataProviders>
+          </div>
         </main>
         <footer className="relative flex flex-wrap items-center justify-center gap-x-5 gap-y-1 px-5 pb-6 text-xs text-muted-foreground sm:justify-between sm:px-10">
           <p>B2B prospecting and outreach from your own mailboxes.</p>
           <nav aria-label="Legal" className="flex gap-4">
             <Link
               href="/privacy"
-              className="inline-flex min-h-11 items-center hover:text-foreground sm:min-h-0"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center hover:text-foreground"
             >
               Privacy
             </Link>
             <Link
               href="/terms"
-              className="inline-flex min-h-11 items-center hover:text-foreground sm:min-h-0"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center hover:text-foreground"
             >
               Terms
             </Link>
             <Link
               href="/contact"
-              className="inline-flex min-h-11 items-center hover:text-foreground sm:min-h-0"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center hover:text-foreground"
             >
               Contact
             </Link>
@@ -65,7 +68,7 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
           <div aria-hidden className="mk-glow absolute inset-0 -z-10" />
           <div aria-hidden className="mk-grid absolute inset-0 -z-10" />
           <div className="mk-rise max-w-md" style={{ ['--mk-delay' as string]: '120ms' }}>
-            <p className="text-sm font-medium text-brand">From your website to a sent email</p>
+            <p className="text-sm font-medium text-brand-text">From your website to a sent email</p>
             <p className="mt-4 text-4xl leading-[1.1] font-semibold tracking-[-0.035em] text-balance xl:text-[2.75rem]">
               Every first email, approved by you.
             </p>

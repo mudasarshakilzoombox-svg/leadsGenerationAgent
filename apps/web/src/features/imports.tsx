@@ -10,10 +10,7 @@ import {
   type ImportBatch,
   ImportBatchSchema,
   type ImportField,
-  type ImportPage,
-  ImportPageSchema,
   type ImportPreview,
-  type ImportStatus,
   ImportUploadResultSchema,
   type LawfulBasis,
   type LimitInfo,
@@ -31,64 +28,23 @@ import {
 } from '@lga/ui/components/select';
 import { cn } from '@lga/ui/lib/utils';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, Download, FileUp, Monitor, Upload } from 'lucide-react';
+import { CheckCircle2, Download, Monitor, Upload } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { type DragEvent, type FormEvent, useMemo, useRef, useState } from 'react';
 import { DetailList, PageHeader, StatusBadge } from '@/components/data';
 import { applyApiError, Field, SubmitButton } from '@/components/forms';
 import { JobProgress } from '@/components/job-progress';
+import { LocalTime } from '@/components/local-time';
 import { ContactsLimitNotice, limitOfError, LimitReachedPanel } from '@/components/limits';
 import { ErrorPanel, PermissionPanel } from '@/components/states';
 import { api, idempotencyKey, uploadFile } from '@/lib/api/client';
-import { ApiError, errorMessage } from '@/lib/api/errors';
-import { formatDateTime, formatRelative } from '@/lib/format';
-import { Can, useCan, useWorkspace } from '@/lib/workspace-context';
+import { errorMessage } from '@/lib/api/errors';
+import { useCan, useWorkspace } from '@/lib/workspace-context';
+import { LAWFUL_BASIS_OPTIONS } from './lawful-basis';
+import { importPoll, ACTIVE, IMPORT_STATUS_LABEL, ImportCsvLink } from './import-list';
 
-/**
- * CSV import (PRD DISC-04, ADR-0030, ADR-0048): upload (≤ 20 MB, ≤ 50,000 rows) → map columns
- * with a 20-row preview → lawful basis and source → background import with live counters →
- * summary and error report. Rows become contacts; leads too when an ICP is chosen.
- */
-
-const ACTIVE = new Set<ImportStatus>(['QUEUED', 'PROCESSING']);
 const NONE = '__none__';
-
-export const IMPORT_STATUS_LABEL: Record<ImportStatus, string> = {
-  UPLOADED: 'Uploaded',
-  MAPPING: 'Mapping',
-  QUEUED: 'Queued',
-  PROCESSING: 'Importing',
-  COMPLETED: 'Completed',
-  FAILED: 'Failed',
-  EXPIRED: 'Expired',
-};
-
-export const LAWFUL_BASIS_OPTIONS: Array<{ value: LawfulBasis; label: string; help: string }> = [
-  {
-    value: 'LEGITIMATE_INTEREST',
-    label: 'Legitimate interest',
-    help: 'B2B contacts you may reasonably approach about relevant offers.',
-  },
-  {
-    value: 'CONSENT',
-    label: 'Consent',
-    help: 'These people agreed to hear from you (for example an opt-in form).',
-  },
-  {
-    value: 'CUSTOMER_PROVIDED',
-    label: 'Our own customer data',
-    help: 'Customers or contacts from your own CRM or business relationships.',
-  },
-];
-
-/** ADR-0028: every 3 s while active, every 10 s after 2 minutes, then stop. */
-export const importPoll = (batch: ImportBatch | undefined, now = Date.now()) =>
-  batch && ACTIVE.has(batch.status)
-    ? now - new Date(batch.startedAt ?? batch.createdAt).getTime() > 120_000
-      ? 10_000
-      : 3_000
-    : false;
 
 const fmt = (n: number) => n.toLocaleString('en-US');
 const MB = 1024 * 1024;
@@ -100,72 +56,6 @@ export function mappingReady(mapping: ColumnMapping): boolean {
     fields.has('email') ||
     fields.has('fullName') ||
     (fields.has('firstName') && fields.has('lastName'))
-  );
-}
-
-// ------------------------------------------------------------------ shared pieces
-
-export function ImportCsvLink({ variant = 'outline' }: { variant?: 'default' | 'outline' }) {
-  const { href } = useWorkspace();
-  return (
-    <Can permission="prospects.import">
-      <Button asChild variant={variant} className="min-h-11 sm:min-h-9">
-        <Link href={href('find-leads/import')}>
-          <FileUp aria-hidden />
-          Import CSV
-        </Link>
-      </Button>
-    </Can>
-  );
-}
-
-/** Recent imports on Find Leads (cards; each opens the import). */
-export function ImportsSection({ initial }: { initial: ImportPage | null }) {
-  const { membership, href } = useWorkspace();
-  const query = useQuery({
-    queryKey: ['ws', membership.workspace.id, 'imports'],
-    queryFn: () => api(`/workspaces/${membership.workspace.id}/imports?limit=5`, ImportPageSchema),
-    ...(initial ? { initialData: initial } : {}),
-    refetchInterval: (q) => (q.state.data?.data.some((i) => ACTIVE.has(i.status)) ? 5_000 : false),
-  });
-  if (query.isError) {
-    return <ErrorPanel title="Imports could not be loaded" onRetry={() => void query.refetch()} />;
-  }
-  const items = query.data?.data ?? [];
-  if (items.length === 0) return null;
-  return (
-    <section aria-labelledby="recent-imports" className="space-y-3">
-      <h2 id="recent-imports" className="text-base font-semibold">
-        CSV imports
-      </h2>
-      <ul className="grid gap-3 md:grid-cols-2">
-        {items.map((item) => (
-          <li key={item.id} className="min-w-0">
-            <Link
-              href={href(`find-leads/imports/${item.id}`)}
-              className="flex min-h-11 flex-col gap-2 rounded-lg border bg-card p-4 transition-colors hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-offset-2"
-            >
-              <span className="flex min-w-0 items-center justify-between gap-3">
-                <span className="min-w-0 truncate font-medium">{item.fileName}</span>
-                <StatusBadge status={item.status} label={IMPORT_STATUS_LABEL[item.status]} />
-              </span>
-              <span className="tabular text-sm text-muted-foreground">
-                {fmt(item.progress.imported)} imported · {fmt(item.progress.updated)} updated ·{' '}
-                {fmt(item.progress.failed + item.progress.skipped + item.progress.suppressed)} not
-                imported
-              </span>
-              <time
-                dateTime={item.createdAt}
-                suppressHydrationWarning
-                className="text-xs text-muted-foreground"
-              >
-                {formatRelative(item.createdAt)}
-              </time>
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </section>
   );
 }
 
@@ -306,6 +196,12 @@ function ImportFlow({ icps }: { icps: Array<{ id: string; name: string; profileN
   const descriptionOk =
     sourceDescription.trim().length >= 10 && sourceDescription.trim().length <= 300;
   const canStart = Boolean(batch && ready && lawfulBasis && descriptionOk);
+  /** Why Start import is closed (PRD §9.1: a closed action says what is missing). */
+  const missing = [
+    !ready && 'match the required columns',
+    !lawfulBasis && 'choose the lawful basis',
+    !descriptionOk && 'say where these contacts come from',
+  ].filter(Boolean);
   const onStart = (e: FormEvent) => {
     e.preventDefault();
     if (canStart) start.mutate();
@@ -360,7 +256,10 @@ function ImportFlow({ icps }: { icps: Array<{ id: string; name: string; profileN
             />
           </label>
           {progress !== null && (
-            <div className="space-y-2" aria-live="polite">
+            <div className="space-y-2">
+              <p className="sr-only" role="status">
+                {progress < 100 ? 'Uploading' : 'Checking the file'}
+              </p>
               <Progress value={progress} aria-label={`Uploading: ${progress}%`} />
               <p className="text-xs text-muted-foreground">
                 {progress < 100 ? `Uploading… ${progress}%` : 'Checking the file…'}
@@ -564,6 +463,9 @@ function ImportFlow({ icps }: { icps: Array<{ id: string; name: string; profileN
               )}
             </Field>
             {limit && <LimitReachedPanel limit={limit} />}
+            {missing.length > 0 && (
+              <p className="text-sm text-muted-foreground">To start: {missing.join(', ')}.</p>
+            )}
             <div className="flex flex-col gap-2 sm:flex-row">
               <SubmitButton
                 pending={start.isPending}
@@ -721,13 +623,7 @@ export function ImportRunView({ initial }: { initial: ImportBatch }) {
               { label: 'Source', value: batch.sourceDescription ?? '—' },
               {
                 label: 'Attested',
-                value: batch.attestedAt ? (
-                  <time dateTime={batch.attestedAt} suppressHydrationWarning>
-                    {formatDateTime(batch.attestedAt)}
-                  </time>
-                ) : (
-                  '—'
-                ),
+                value: batch.attestedAt ? <LocalTime iso={batch.attestedAt} time /> : '—',
               },
               { label: 'Leads for', value: batch.icp?.name ?? 'Contacts only' },
               { label: 'Rows in file', value: fmt(p.rowCount) },

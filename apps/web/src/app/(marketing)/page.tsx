@@ -180,7 +180,7 @@ function HowItWorks() {
           Four steps, each one you can check and change. Nothing reaches a prospect until you say
           so.
         </SectionHead>
-        <ol className="mt-14 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <ol className="mt-14 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <StepCard
             n={1}
             icon={Globe}
@@ -191,14 +191,14 @@ function HowItWorks() {
               <Globe className="size-3.5 text-muted-foreground" />
               routewise.example
             </div>
-            <div className="mt-3 flex items-center justify-between text-[11px] text-muted-foreground">
+            <div className="mt-3 flex items-center justify-between text-[0.6875rem] text-muted-foreground">
               <span>Reading pages</span>
               <span className="tabular">25 / 25</span>
             </div>
             <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-card">
               <div className="mk-loop mk-loop-fill h-full rounded-full bg-brand" />
             </div>
-            <ul className="mt-3 space-y-1.5 text-[11px]">
+            <ul className="mt-3 space-y-1.5 text-[0.6875rem]">
               {['Offer: route planning for fleets', 'Buyers: operations leads'].map((t, i) => (
                 <li
                   key={t}
@@ -222,12 +222,14 @@ function HowItWorks() {
               ['Countries', ['UK', 'IE', 'NL']],
             ].map(([label, chips], row) => (
               <div key={label as string} className="mb-2.5">
-                <p className="text-[10px] tracking-wide text-muted-foreground uppercase">{label}</p>
+                <p className="text-[0.625rem] tracking-wide text-muted-foreground uppercase">
+                  {label}
+                </p>
                 <div className="mt-1 flex flex-wrap gap-1">
                   {(chips as string[]).map((chip, i) => (
                     <span
                       key={chip}
-                      className="mk-loop mk-loop-pop rounded-full border bg-card px-2 py-0.5 text-[11px]"
+                      className="mk-loop mk-loop-pop rounded-full border bg-card px-2 py-0.5 text-[0.6875rem]"
                       style={delay(row * 300 + i * 120)}
                     >
                       {chip}
@@ -251,9 +253,9 @@ function HowItWorks() {
               ].map(([initials, name, tier], i) => (
                 <li
                   key={name}
-                  className="flex items-center gap-2 rounded-lg border bg-card px-2.5 py-1.5 text-[11px]"
+                  className="flex items-center gap-2 rounded-lg border bg-card px-2.5 py-1.5 text-[0.6875rem]"
                 >
-                  <span className="flex size-6 items-center justify-center rounded-full bg-accent text-[9px] font-semibold">
+                  <span className="flex size-6 items-center justify-center rounded-full bg-accent text-[0.5625rem] font-semibold">
                     {initials}
                   </span>
                   <span className="flex-1 truncate">{name}</span>
@@ -282,7 +284,7 @@ function HowItWorks() {
             title="Approve and send"
             text={`Drafts cite their sources and pass a lint check. You approve them; your mailbox sends them on schedule.`}
           >
-            <div className="rounded-lg border bg-card p-3 text-[11px] leading-relaxed">
+            <div className="rounded-lg border bg-card p-3 text-[0.6875rem] leading-relaxed">
               <p className="font-medium">Charging stops on Northgate routes</p>
               <p className="mt-1 text-muted-foreground">
                 Hi Grace, I read that Northgate{' '}
@@ -293,13 +295,13 @@ function HowItWorks() {
               </p>
             </div>
             <div className="mt-3 flex items-center gap-2">
-              <span className="inline-flex h-7 items-center gap-1 rounded-full bg-brand px-3 text-[11px] font-medium text-zinc-950">
+              <span className="inline-flex h-7 items-center gap-1 rounded-full bg-brand px-3 text-[0.6875rem] font-medium text-zinc-950">
                 <Check className="size-3" /> Approved
               </span>
               <span className="mk-loop mk-loop-fly inline-flex size-7 items-center justify-center rounded-full border bg-card">
                 <Send className="size-3.5 text-brand-text" />
               </span>
-              <span className="ml-auto truncate text-[10px] text-muted-foreground">
+              <span className="ml-auto truncate text-[0.625rem] text-muted-foreground">
                 from sam@routewise.example
               </span>
             </div>
@@ -332,7 +334,7 @@ function Review() {
   ];
   return (
     <section className="border-y bg-muted/40 py-24 sm:py-32">
-      <div className="mx-auto grid max-w-7xl items-center gap-14 px-5 sm:px-8 lg:grid-cols-2 lg:gap-20">
+      <div className="mx-auto grid grid-cols-1 max-w-7xl items-center gap-14 px-5 sm:px-8 lg:grid-cols-2 lg:gap-20">
         <div>
           <SectionHead eyebrow="Review queue" title="Nothing sends until you approve it">
             Your team reads each first email before it goes out. Try it: approve or reject these
@@ -374,7 +376,7 @@ function SafeSending() {
           verification, country rules, caps and your send window again, and hold the email if
           anything changed.
         </SectionHead>
-        <div className="mt-14 grid gap-4 lg:grid-cols-[1.1fr_1fr]">
+        <div className="mt-14 grid grid-cols-1 gap-4 lg:grid-cols-[1.1fr_1fr]">
           <PolicyChecklist />
           <SendDay />
         </div>
@@ -436,7 +438,7 @@ function Connections() {
           Leads come from licensed data providers. Email leaves from the mailboxes your team already
           sends from, never from our servers.
         </SectionHead>
-        <div className="mt-16 grid items-center gap-10 lg:grid-cols-[1fr_auto_1fr] lg:gap-16">
+        <div className="mt-16 grid grid-cols-1 items-center gap-10 lg:grid-cols-[1fr_auto_1fr] lg:gap-16">
           <div>
             <h3 className="mb-4 flex items-center gap-2 text-sm font-medium text-muted-foreground">
               <UserCheck className="size-4" aria-hidden /> Lead data
@@ -470,7 +472,7 @@ function Connections() {
             </ul>
           </div>
         </div>
-        <ul className="mx-auto mt-16 grid max-w-4xl gap-x-8 gap-y-3 text-sm text-muted-foreground sm:grid-cols-2">
+        <ul className="mx-auto mt-16 grid grid-cols-1 max-w-4xl gap-x-8 gap-y-3 text-sm text-muted-foreground sm:grid-cols-2">
           {[
             'No LinkedIn scraping or automation',
             'No probing of mail servers to guess addresses',
@@ -510,13 +512,13 @@ function PricingTeaser() {
             />
           </Link>
         </div>
-        <ul className="mt-12 grid gap-4 md:grid-cols-3">
+        <ul className="mt-12 grid grid-cols-1 gap-4 md:grid-cols-3">
           {plans.map((plan) => (
             <li key={plan.key}>
               <Link
                 href="/pricing"
                 className={cn(
-                  'group flex h-full flex-col rounded-2xl border bg-card p-6 shadow-sm transition-[transform,box-shadow] duration-300 hover:-translate-y-0.5 hover:shadow-lg focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none',
+                  'group flex h-full flex-col rounded-2xl border bg-card p-6 shadow-sm transition-[transform,box-shadow] duration-300 hover:-translate-y-0.5 hover:shadow-lg focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
                   plan.key === 'growth' && 'ring-1 ring-brand/50',
                 )}
               >

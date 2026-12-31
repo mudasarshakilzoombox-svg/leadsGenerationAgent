@@ -2,7 +2,7 @@
 // Explee-style project shell (ADR-0036): project switcher, sidebar campaigns, performance cards
 // and the floating "Get started" checklist.
 import type { MembershipSummary, Overview, PerformanceMetric, Project } from '@lga/contracts';
-import { TooltipProvider } from '@lga/ui/components/misc';
+import { TooltipProvider } from '@lga/ui/components/tooltip';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -176,7 +176,7 @@ describe('PerformanceCard', () => {
     expect(card.textContent).toContain('2.5');
     expect(card.textContent).toContain('credits');
     expect(card.textContent).toContain('Workspace');
-    expect(card.querySelector('.text-destructive, .text-success')).toBeNull();
+    expect(card.querySelector('.text-destructive-text, .text-success-text')).toBeNull();
   });
 });
 

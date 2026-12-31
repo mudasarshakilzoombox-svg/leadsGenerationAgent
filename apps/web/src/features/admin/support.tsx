@@ -1,6 +1,7 @@
 'use client';
 
 // Support access from the console (PRD SA-05, ADR-0071): start, the list of visits, end one.
+import { LocalTime } from '@/components/local-time';
 import {
   ActiveSupportSchema,
   type AdminWorkspaceDetail,
@@ -14,12 +15,15 @@ import { Eye } from 'lucide-react';
 import Link from 'next/link';
 import { toast } from 'sonner';
 import { z } from 'zod';
-import { type Column, DataTable, LoadMore, StatusBadge } from '@/components/data';
+import { type Column, DataTable, LoadMore } from '@/components/data-table';
+import { StatusBadge } from '@/components/data';
 import { EmptyState, ErrorPanel, TableSkeleton } from '@/components/states';
 import { api } from '@/lib/api/client';
-import { formatDateTime } from '@/lib/format';
+
 import { hardNavigate } from '@/lib/navigate';
-import { ActionDialog, reasonOf, useAdminAction, useAdminList } from './shared';
+import { ActionDialog } from './action-dialog';
+import { reasonOf, useAdminList } from './admin-data';
+import { useAdminAction } from './use-admin-action';
 
 export function StartSupportDialog({
   ws,
@@ -82,13 +86,16 @@ const columns = (end: (id: string) => void): Column<SupportSession>[] => [
     header: 'Reason',
     cell: (s) => <span className="block max-w-96 whitespace-normal">{s.reason}</span>,
   },
-  { key: 'started', header: 'Started', cell: (s) => formatDateTime(s.startedAt) },
+  { key: 'started', header: 'Started', cell: (s) => <LocalTime iso={s.startedAt} time /> },
   {
     key: 'state',
     header: 'State',
     cell: (s) =>
       s.endedAt ? (
-        <span title={formatDateTime(s.endedAt)}>{s.endReason ? END[s.endReason] : 'Ended'}</span>
+        <span>
+          {s.endReason ? END[s.endReason] : 'Ended'}{' '}
+          <LocalTime iso={s.endedAt} time className="text-muted-foreground" />
+        </span>
       ) : (
         <span className="flex items-center gap-2">
           <StatusBadge status="WARNING" label={s.writeUntil ? 'Open, with changes' : 'Open'} />

@@ -160,7 +160,7 @@ export function BusinessProfilesListView({ initial }: { initial: BusinessProfile
       />
 
       {query.isError ? (
-        <ErrorPanel onRetry={() => void query.refetch()} />
+        <ErrorPanel error={query.error} onRetry={() => void query.refetch()} />
       ) : query.isPending ? (
         <TableSkeleton rows={3} columns={5} />
       ) : rows.length === 0 ? (

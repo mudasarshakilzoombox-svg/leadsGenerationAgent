@@ -4,14 +4,15 @@
 // refusals, email status badges with plain hints, and the homepage facts card states. ADR-0055:
 // Find email and Enrich on our Hunter key ask first, with the most they can cost in credits.
 import type { CompanyFacts, DataSourceInfo, MembershipSummary } from '@lga/contracts';
-import { TooltipProvider } from '@lga/ui/components/misc';
+import { TooltipProvider } from '@lga/ui/components/tooltip';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EmailStatusBadge } from '@/components/data';
 import { WorkspaceProvider } from '@/lib/workspace-context';
-import { EnrichmentButton, HomepageFactsCard, resultSummary } from './enrichment';
+import { EnrichmentButton, resultSummary } from './enrichment';
+import { HomepageFactsCard } from './homepage-facts';
 
 vi.setConfig({ testTimeout: 30_000 });
 const push = vi.fn();

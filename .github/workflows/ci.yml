@@ -150,7 +150,7 @@ jobs:
     name: End-to-end and accessibility (Playwright)
     runs-on: ubuntu-latest
     needs: verify
-    timeout-minutes: 30
+    timeout-minutes: 45
 
     services:
       postgres:
@@ -178,6 +178,10 @@ jobs:
       APP_ORIGIN: http://localhost:3300
       INTERNAL_API_URL: http://localhost:4000
       E2E_BASE_URL: http://localhost:3300
+      # The console tests come from this machine (ADR-0071).
+      ADMIN_IP_ALLOWLIST: 127.0.0.1,::1
+      # The contact form exists only with a support address (ADR-0072).
+      SUPPORT_EMAIL: support@example.com
       DATABASE_URL: postgresql://lga_owner:ci-only-password@localhost:5432/lga
       DATABASE_MIGRATOR_URL: postgresql://lga_owner:ci-only-password@localhost:5432/lga
       VALKEY_URL: redis://localhost:6379/0
@@ -205,6 +209,9 @@ jobs:
       - name: Build
         run: pnpm build
 
+      - name: JavaScript budget per page (ADR-0072)
+        run: node infra/scripts/bundle-budget.mjs
+
       - name: Database
         run: pnpm db:deploy && pnpm db:seed
 
@@ -226,8 +233,18 @@ jobs:
       - name: Install Chromium
         run: pnpm --filter @lga/web exec playwright install --with-deps chromium
 
-      - name: Playwright (Desktop Chrome, Pixel 7, iPhone 14) + axe
+      - name: Playwright (journeys, keyboard, every screen in both themes) + axe
         run: pnpm e2e
+        env:
+          UX_SHOTS: ux-screens
+
+      - name: Upload the pictures of every screen
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ux-screens
+          path: apps/web/ux-screens
+          retention-days: 14
 
       - name: Upload report and logs
         if: failure()

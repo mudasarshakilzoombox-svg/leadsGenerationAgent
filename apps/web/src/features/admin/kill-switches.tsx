@@ -1,6 +1,7 @@
 'use client';
 
 // Kill switches (PRD SA-03, ADR-0062): stop sending, AI or a provider at once.
+import { LocalTime, useLocalDates } from '@/components/local-time';
 import {
   KILL_SWITCH_SCOPES,
   KillSwitchSchema,
@@ -20,8 +21,10 @@ import { StatusBadge } from '@/components/data';
 import { Field } from '@/components/forms';
 import { ConfirmDialog, EmptyState, ErrorPanel, TableSkeleton } from '@/components/states';
 import { api, toQuery } from '@/lib/api/client';
-import { formatDateTime } from '@/lib/format';
-import { ActionDialog, reasonOf, useAdminAction } from './shared';
+
+import { ActionDialog } from './action-dialog';
+import { reasonOf } from './admin-data';
+import { useAdminAction } from './use-admin-action';
 import { Pick } from './workspaces';
 
 export const SCOPE_LABEL: Record<KillSwitchScope, string> = {
@@ -148,6 +151,7 @@ export function ClearSwitchDialog({
 }
 
 export function KillSwitchesView() {
+  const { localDateTime } = useLocalDates();
   const [includeCleared, setIncludeCleared] = useState(false);
   const [setting, setSetting] = useState(false);
   const [clearing, setClearing] = useState<string | null>(null);
@@ -198,8 +202,8 @@ export function KillSwitchesView() {
                 </p>
                 <p>{k.reason}</p>
                 <p className="text-muted-foreground">
-                  On since {formatDateTime(k.setAt)}
-                  {k.clearedAt && `, off since ${formatDateTime(k.clearedAt)}`}
+                  On since <LocalTime iso={k.setAt} time />
+                  {k.clearedAt && `, off since ${localDateTime(k.clearedAt)}`}
                   {k.target && ` · ${k.target}`}
                   {k.workspaceId && (
                     <>

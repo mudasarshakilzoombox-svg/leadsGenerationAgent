@@ -13,7 +13,7 @@ export default function WorkspaceError({
   return (
     <ErrorPanel
       title="This page could not be loaded"
-      message="Something went wrong while loading this page. Try again, and contact support if it keeps happening."
+      message="Something went wrong while loading this page. Try again."
       requestId={error.digest}
       onRetry={retry}
     />

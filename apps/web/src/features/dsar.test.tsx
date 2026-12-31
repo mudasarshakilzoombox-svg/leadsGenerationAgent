@@ -3,13 +3,14 @@
 // and the request page (identity step, preview, erasure with confirmation and re-auth, access
 // export before completion, permission state).
 import type { DsarDetail, DsarItem, MembershipSummary } from '@lga/contracts';
-import { TooltipProvider } from '@lga/ui/components/misc';
+import { TooltipProvider } from '@lga/ui/components/tooltip';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WorkspaceProvider } from '@/lib/workspace-context';
-import { DataRequestsTab, DataRequestView } from './dsar';
+import { DataRequestsTab } from './dsar-list';
+import { DataRequestView } from './dsar';
 
 vi.setConfig({ testTimeout: 30_000 });
 vi.mock('next/navigation', () => ({
@@ -294,6 +295,7 @@ describe('Data request page (CMP-04 AC2)', () => {
   it('shows the permission state without compliance.manage, with no request', () => {
     wrap(<DataRequestView requestId={ID} />, ['contacts.edit']);
     expect(screen.getByText(/have access to data requests/)).toBeTruthy();
-    expect(fetchMock).not.toHaveBeenCalled();
+    // Only who can help is asked for (the panel names the admins).
+    expect(fetchMock.mock.calls.filter(([url]) => !String(url).endsWith('/members'))).toEqual([]);
   });
 });

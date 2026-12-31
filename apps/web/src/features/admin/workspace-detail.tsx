@@ -2,49 +2,29 @@
 
 // One workspace for a Super Admin (PRD SA-01 to SA-05): numbers, standing, credits, custom limits,
 // kill switches and support access. Never contacts or messages: those need support access.
+import { LocalTime, RelativeTime, useLocalDates } from '@/components/local-time';
 import {
   type AdminWorkspaceDetail,
   AdminWorkspaceDetailSchema,
-  AdjustCreditsResultSchema,
   CUSTOM_LIMIT_KEYS,
   CUSTOM_LIMIT_LABELS,
   type CustomLimitKey,
-  SetStandingResultSchema,
 } from '@lga/contracts';
 import { Button } from '@lga/ui/components/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@lga/ui/components/card';
-import { Checkbox } from '@lga/ui/components/checkbox';
-import { Input } from '@lga/ui/components/input';
 import { useQuery } from '@tanstack/react-query';
 import { Eye } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
-import { toast } from 'sonner';
 import { DetailList, PageHeader, StatusBadge } from '@/components/data';
-import { Field } from '@/components/forms';
 import { CardSkeleton, ErrorPanel } from '@/components/states';
-import { formatCredits } from '@/features/billing-credits';
-import { api, idempotencyKey } from '@/lib/api/client';
-import {
-  formatCount,
-  formatDate,
-  formatDateTime,
-  formatPercent,
-  formatRelative,
-  humanize,
-} from '@/lib/format';
+import { formatCredits } from '@/features/credit-balance';
+import { api } from '@/lib/api/client';
+import { formatCount, formatPercent, humanize } from '@/lib/format';
 import { ClearSwitchDialog, SCOPE_LABEL, SetSwitchDialog } from './kill-switches';
-import { ActionDialog, endOfDay, reasonOf, tomorrow } from './shared';
+import { reasonOf, STANDING_TEXT } from './admin-data';
 import { StartSupportDialog } from './support';
-import { Pick } from './workspaces';
-
-const STANDING_TEXT = {
-  GOOD: 'Everything works.',
-  WARNING: 'Sending goes on. The workspace sees a notice.',
-  RESTRICTED: 'No launch or resume, and mailboxes send at most half their daily limit.',
-  SUSPENDED: 'Campaigns pause and credit actions stop. Replies and unsubscribes keep working.',
-} as const;
-type Standing = keyof typeof STANDING_TEXT;
+import { StandingDialog, CreditsDialog, LimitDialog, EndLimitDialog } from './workspace-dialogs';
 
 type Open =
   | { kind: 'standing' | 'credits' | 'support' | 'switch' }
@@ -104,12 +84,12 @@ export function WorkspaceDetailView({ workspaceId }: { workspaceId: string }) {
                 },
                 {
                   label: ws.trialEndsAt ? 'Trial ends' : 'Signed up',
-                  value: formatDate(ws.trialEndsAt ?? ws.createdAt),
+                  value: <LocalTime iso={ws.trialEndsAt ?? ws.createdAt} />,
                 },
                 { label: 'People', value: formatCount(ws.members) },
                 { label: 'Contacts', value: formatCount(ws.contacts) },
                 { label: 'Sent, last 7 days', value: formatCount(ws.sends7d) },
-                { label: 'Last activity', value: formatRelative(ws.lastActivityAt) },
+                { label: 'Last activity', value: <RelativeTime iso={ws.lastActivityAt} /> },
                 {
                   label: 'Hard bounces, last 7 days',
                   value: `${formatCount(ws.hardBounces7d)} · ${formatPercent(ws.bounceRate)}`,
@@ -178,7 +158,7 @@ export function WorkspaceDetailView({ workspaceId }: { workspaceId: string }) {
                       <span className="min-w-0">
                         <span className="block font-medium">{SCOPE_LABEL[k.scope]}</span>
                         <span className="block truncate text-muted-foreground">
-                          {k.reason} · {formatDateTime(k.setAt)}
+                          {k.reason} · <LocalTime iso={k.setAt} time />
                         </span>
                       </span>
                       <Button
@@ -218,6 +198,7 @@ const limitText = (value: number | null | undefined) =>
   value === null ? 'Unlimited' : formatCount(value);
 
 function Limits({ ws, onOpen }: { ws: AdminWorkspaceDetail; onOpen: (o: Open) => void }) {
+  const { localDate } = useLocalDates();
   // Trial-only limits have no value on paid plans, and the other way round.
   const keys = CUSTOM_LIMIT_KEYS.filter((k) => k in ws.limits);
   return (
@@ -240,7 +221,7 @@ function Limits({ ws, onOpen }: { ws: AdminWorkspaceDetail; onOpen: (o: Open) =>
                 </span>
                 <span className="min-w-0 flex-1 truncate text-muted-foreground">
                   {custom &&
-                    `Custom ${custom.expiresAt ? `until ${formatDate(custom.expiresAt)}` : 'with no end date'}${custom.reason ? ` · ${custom.reason}` : ''}`}
+                    `Custom ${custom.expiresAt ? `until ${localDate(custom.expiresAt)}` : 'with no end date'}${custom.reason ? ` · ${custom.reason}` : ''}`}
                 </span>
                 {custom && (
                   <Button
@@ -266,180 +247,5 @@ function Limits({ ws, onOpen }: { ws: AdminWorkspaceDetail; onOpen: (o: Open) =>
         </ul>
       </CardContent>
     </Card>
-  );
-}
-
-interface DialogProps {
-  ws: AdminWorkspaceDetail;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-}
-
-function StandingDialog({ ws, ...dialog }: DialogProps) {
-  const [standing, setStanding] = useState<Standing>(ws.standing);
-  return (
-    <ActionDialog
-      {...dialog}
-      title="Change standing"
-      description={STANDING_TEXT[standing]}
-      submitLabel="Save"
-      destructive={standing === 'SUSPENDED' || standing === 'RESTRICTED'}
-      valid={standing !== ws.standing}
-      reasonHint="The customer reads it, in the app and by email."
-      onSubmit={async (reason) => {
-        const res = await api(`/admin/workspaces/${ws.id}/standing`, SetStandingResultSchema, {
-          method: 'PATCH',
-          body: { standing, reason },
-        });
-        toast.success(
-          `Standing is now ${humanize(res.standing)}.${res.campaignsPaused > 0 ? ` Campaigns paused: ${res.campaignsPaused}.` : ''}`,
-        );
-      }}
-    >
-      <Pick
-        label="New standing"
-        value={standing}
-        onChange={(v) => setStanding(v as Standing)}
-        options={Object.keys(STANDING_TEXT).map((s) => [s, humanize(s)])}
-      />
-    </ActionDialog>
-  );
-}
-
-function CreditsDialog({ ws, ...dialog }: DialogProps) {
-  const [amount, setAmount] = useState('');
-  const [until, setUntil] = useState('');
-  // One key per intent: a retry of the same change is never applied twice (03-api §6).
-  const [key, setKey] = useState(idempotencyKey);
-  const credits = Number(amount);
-  const adding = credits > 0;
-  return (
-    <ActionDialog
-      {...dialog}
-      title="Add or remove credits"
-      description={`${formatCredits(ws.creditsAvailable)} available now. Removing never touches credits held by work in progress.`}
-      submitLabel={credits < 0 ? 'Remove credits' : 'Add credits'}
-      destructive={credits < 0}
-      valid={Number.isInteger(credits) && credits !== 0}
-      reasonHint="The Owner reads it in the credit history."
-      done="Credits updated."
-      onSubmit={async (reason) => {
-        await api(`/admin/workspaces/${ws.id}/credits`, AdjustCreditsResultSchema, {
-          method: 'POST',
-          headers: { 'Idempotency-Key': key },
-          body: { credits, reason, ...(adding && until ? { expiresAt: endOfDay(until) } : {}) },
-        });
-        setKey(idempotencyKey());
-        setAmount('');
-        setUntil('');
-      }}
-    >
-      <Field label="Credits" hint="500 adds, -500 removes.">
-        {(p) => (
-          <Input
-            {...p}
-            type="number"
-            step={1}
-            value={amount}
-            onChange={(e) => {
-              setAmount(e.target.value);
-              setKey(idempotencyKey());
-            }}
-          />
-        )}
-      </Field>
-      {adding && (
-        <Field label="Expire on (optional)" hint="12 months from today when left empty.">
-          {(p) => (
-            <Input
-              {...p}
-              type="date"
-              min={tomorrow()}
-              value={until}
-              onChange={(e) => {
-                setUntil(e.target.value);
-                setKey(idempotencyKey());
-              }}
-            />
-          )}
-        </Field>
-      )}
-    </ActionDialog>
-  );
-}
-
-function LimitDialog({ ws, limitKey, ...dialog }: DialogProps & { limitKey: CustomLimitKey }) {
-  const [value, setValue] = useState(String(ws.limits[limitKey] ?? ''));
-  const [unlimited, setUnlimited] = useState(false);
-  const [until, setUntil] = useState('');
-  const n = Number(value);
-  return (
-    <ActionDialog
-      {...dialog}
-      title={`${CUSTOM_LIMIT_LABELS[limitKey]}: custom limit`}
-      description="It replaces what the plan and add-ons give, until it ends."
-      submitLabel="Set limit"
-      valid={unlimited || (value !== '' && Number.isInteger(n) && n >= 0)}
-      reasonHint="The Owner and Admins read it in the audit log."
-      done="Limit set."
-      onSubmit={async (reason) => {
-        await api(`/admin/workspaces/${ws.id}/limits/${limitKey}`, AdminWorkspaceDetailSchema, {
-          method: 'PUT',
-          body: {
-            value: unlimited ? null : n,
-            expiresAt: until ? endOfDay(until) : null,
-            reason,
-          },
-        });
-      }}
-    >
-      <Field label="Limit">
-        {(p) => (
-          <Input
-            {...p}
-            type="number"
-            min={0}
-            step={1}
-            disabled={unlimited}
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-          />
-        )}
-      </Field>
-      <label className="flex items-center gap-2 text-sm">
-        <Checkbox checked={unlimited} onChange={(e) => setUnlimited(e.target.checked)} />
-        Unlimited
-      </label>
-      <Field label="Ends on (optional)" hint="Stays until you end it when left empty.">
-        {(p) => (
-          <Input
-            {...p}
-            type="date"
-            min={tomorrow()}
-            value={until}
-            onChange={(e) => setUntil(e.target.value)}
-          />
-        )}
-      </Field>
-    </ActionDialog>
-  );
-}
-
-function EndLimitDialog({ ws, limitKey, ...dialog }: DialogProps & { limitKey: CustomLimitKey }) {
-  return (
-    <ActionDialog
-      {...dialog}
-      title={`End the custom limit: ${CUSTOM_LIMIT_LABELS[limitKey]}`}
-      description="The plan and add-ons decide again from now on. Nothing is deleted."
-      submitLabel="End limit"
-      reasonHint="The Owner and Admins read it in the audit log."
-      done="Custom limit ended."
-      onSubmit={async (reason) => {
-        await api(`/admin/workspaces/${ws.id}/limits/${limitKey}/end`, AdminWorkspaceDetailSchema, {
-          method: 'POST',
-          body: { reason },
-        });
-      }}
-    />
   );
 }

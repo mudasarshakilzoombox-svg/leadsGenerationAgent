@@ -3,6 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "sideEffects": false,
   "description": "Zod schemas and types shared by web, api and worker (ADR-0004).",
   "exports": {
     ".": {

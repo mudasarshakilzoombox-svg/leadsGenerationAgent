@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // PRD ICP-01 to ICP-03 (P1.3): searchable selects, hints, the versioned editor.
 import type { IcpDetail, MembershipSummary } from '@lga/contracts';
-import { TooltipProvider } from '@lga/ui/components/misc';
+import { TooltipProvider } from '@lga/ui/components/tooltip';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
@@ -9,7 +9,9 @@ import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChipInput, MultiSelect } from '@/components/multi-select';
 import { WorkspaceProvider } from '@/lib/workspace-context';
-import { countryOptions, GenerateIcpsDialog, IcpEditorView, icpPatch } from './icps';
+import { countryOptions } from '@/lib/countries';
+import { GenerateIcpsDialog } from './icp-hints-dialog';
+import { IcpEditorView, icpPatch } from './icps';
 
 // The editor is the heaviest form in the app; under a full parallel `pnpm check` it needs headroom.
 vi.setConfig({ testTimeout: 60_000 });

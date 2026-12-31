@@ -66,7 +66,7 @@ export function NotificationPreferencesCard() {
         {prefs.isPending ? (
           <CardSkeleton />
         ) : !prefs.data ? (
-          <ErrorPanel onRetry={() => void prefs.refetch()} />
+          <ErrorPanel error={prefs.error} onRetry={() => void prefs.refetch()} />
         ) : (
           <ul className="divide-y">
             <Choice

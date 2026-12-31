@@ -25,10 +25,34 @@ export default defineConfig({
   },
   projects: [
     { name: 'setup', testMatch: /auth\.setup\.ts/ },
-    { name: 'desktop-chrome', use: { ...devices['Desktop Chrome'] }, dependencies: ['setup'] },
-    { name: 'pixel-7', use: { ...devices['Pixel 7'] }, dependencies: ['setup'] },
+    // Every screen at three widths and in both themes (P6.2): sizes and themes are set per check.
+    {
+      name: 'ux',
+      testMatch: /ux\.spec\.ts/,
+      // Far from the server's time zone, so a page that shows the server's hour is found.
+      use: {
+        ...devices['Desktop Chrome'],
+        trace: 'off',
+        timezoneId: 'America/Los_Angeles',
+        locale: 'en-GB',
+      },
+      dependencies: ['setup'],
+    },
+    {
+      name: 'desktop-chrome',
+      testIgnore: /ux\.spec\.ts/,
+      use: { ...devices['Desktop Chrome'] },
+      dependencies: ['setup'],
+    },
+    {
+      name: 'pixel-7',
+      testIgnore: /ux\.spec\.ts/,
+      use: { ...devices['Pixel 7'] },
+      dependencies: ['setup'],
+    },
     {
       name: 'iphone-14',
+      testIgnore: /ux\.spec\.ts/,
       use: { ...devices['iPhone 14'], browserName: 'chromium' },
       dependencies: ['setup'],
     },

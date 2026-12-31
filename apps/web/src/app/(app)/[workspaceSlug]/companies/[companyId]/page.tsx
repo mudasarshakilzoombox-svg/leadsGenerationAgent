@@ -1,6 +1,6 @@
 import { CompanyDetailSchema } from '@lga/contracts';
 import type { Metadata } from 'next';
-import { CompanyDetailView } from '@/features/records';
+import { CompanyDetailView } from '@/features/records/company-detail';
 import { loadDetail } from '@/lib/load-detail';
 
 export const metadata: Metadata = { title: 'Company' };

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { CREDIT_PACKS, PLAN_KEYS } from './plans.js';
+import { OverLimitSchema } from './plan-usage.js';
 
 /**
  * Credit ledger read API (P2.2, PRD BIL-03, 10-billing §5.5, ADR-0046). Amounts are credits
@@ -111,49 +112,6 @@ export const CheckoutStateSchema = z.object({
   credits: z.number().nullable(),
 });
 export type CheckoutState = z.infer<typeof CheckoutStateSchema>;
-
-/** Limits a plan change must respect (BIL-02 AC2). */
-export const PLAN_LIMIT_KEYS = [
-  'seats',
-  'mailboxes',
-  'businessProfiles',
-  'contactsStored',
-  'activeCampaigns',
-] as const;
-export type PlanLimitKey = (typeof PLAN_LIMIT_KEYS)[number];
-export const OverLimitSchema = z.object({
-  key: z.enum(PLAN_LIMIT_KEYS),
-  used: z.number().int(),
-  limit: z.number().int(),
-});
-export type OverLimit = z.infer<typeof OverLimitSchema>;
-
-/** What a QUOTA_EXCEEDED error and a failed limit check carry (PRD §9.1). */
-export const LimitInfoSchema = OverLimitSchema;
-export type LimitInfo = OverLimit;
-
-/** Use of one limit; `limit` null = unlimited. */
-export const UsageMeterSchema = z.object({
-  used: z.number().int(),
-  limit: z.number().int().nullable(),
-});
-export type UsageMeter = z.infer<typeof UsageMeterSchema>;
-
-/** When a limit counts as nearly used up, in percent (PRD §8.3; ADR-0070). */
-export const USAGE_WARN_PERCENT = 80;
-export const CONTACTS_WARN_PERCENT = 90;
-
-export type UsageLevel = 'ok' | 'high' | 'full';
-
-/** `full` at the limit or above, `high` from the warning percentage. */
-export function usageLevel(
-  { used, limit }: UsageMeter,
-  warnPercent: number = USAGE_WARN_PERCENT,
-): UsageLevel {
-  if (limit === null) return 'ok';
-  if (used >= limit) return 'full';
-  return used * 100 >= limit * warnPercent ? 'high' : 'ok';
-}
 
 export const ChangePreviewSchema = z.object({
   /** NOW: paid and applied right away. PERIOD_END: applies when the paid period ends. */

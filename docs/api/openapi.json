@@ -84561,7 +84561,9 @@
                           "key": {
                             "type": "string",
                             "enum": [
-                              "FIRST_ICP_ACTIVATED"
+                              "FIRST_ICP_ACTIVATED",
+                              "FIRST_CAMPAIGN_LAUNCHED",
+                              "FIRST_MEETING_BOOKED"
                             ]
                           },
                           "achievedAt": {
@@ -84982,7 +84984,9 @@
                           "key": {
                             "type": "string",
                             "enum": [
-                              "FIRST_ICP_ACTIVATED"
+                              "FIRST_ICP_ACTIVATED",
+                              "FIRST_CAMPAIGN_LAUNCHED",
+                              "FIRST_MEETING_BOOKED"
                             ]
                           },
                           "achievedAt": {

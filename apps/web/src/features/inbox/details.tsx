@@ -8,7 +8,7 @@ import { DetailList, ScoreBadge } from '@/components/data';
 import { humanize } from '@/lib/format';
 import { useWorkspace } from '@/lib/workspace-context';
 
-const link = 'inline-flex min-h-11 items-center underline underline-offset-4 sm:min-h-0';
+const link = 'inline-flex min-h-11 items-center underline underline-offset-4 sm:min-h-6';
 
 export function ConversationDetails({ data }: { data: ConversationDetail }) {
   const { href } = useWorkspace();

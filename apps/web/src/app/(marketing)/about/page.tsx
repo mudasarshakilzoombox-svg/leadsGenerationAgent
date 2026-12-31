@@ -60,7 +60,7 @@ export default function AboutPage() {
       />
 
       <section className="py-20 sm:py-24">
-        <div className="mx-auto grid max-w-7xl gap-10 px-5 sm:px-8 lg:grid-cols-2 lg:gap-20">
+        <div className="mx-auto grid grid-cols-1 max-w-7xl gap-10 px-5 sm:px-8 lg:grid-cols-2 lg:gap-20">
           <h2 className="text-3xl leading-tight font-semibold tracking-[-0.03em] text-balance sm:text-4xl">
             Cold email has a volume problem. We built the opposite.
           </h2>
@@ -85,7 +85,7 @@ export default function AboutPage() {
       <section className="border-y bg-muted/40 py-20 sm:py-24">
         <div className="mx-auto max-w-7xl px-5 sm:px-8">
           <h2 className="text-3xl font-semibold tracking-[-0.03em]">How we work</h2>
-          <ul className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <ul className="mt-10 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {PRINCIPLES.map(({ icon: Icon, title, text }) => (
               <li
                 key={title}

@@ -1,6 +1,6 @@
 import { IcpOverviewSchema } from '@lga/contracts';
 import type { Metadata } from 'next';
-import { IcpView } from '@/features/records';
+import { IcpView } from '@/features/records/icp-overview';
 import { serverApi, wsPath } from '@/lib/api/server';
 import { loadWorkspace } from '@/lib/auth/session';
 

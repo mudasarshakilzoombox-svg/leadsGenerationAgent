@@ -3,397 +3,53 @@
 // PRD ICP-01 to ICP-03 (P1.3, ADR-0042): generate ICP proposals with hints, edit them with
 // structured inputs, version (editing an active ICP creates the next version), activate, history
 // and compare. Countries: the client chooses from all countries (owner decision 2026-11-30).
+import dynamic from 'next/dynamic';
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
-  COUNTRY_CODES,
   DEPARTMENTS,
   EMPLOYEE_RANGES,
   ExclusionsSchema,
   FirmographicsSchema,
-  type IcpCompare,
-  IcpCompareSchema,
   type IcpDetail,
   IcpDetailSchema,
-  type IcpGeneration,
-  IcpGenerationSchema,
-  IcpVersionsSchema,
   INDUSTRIES,
   type OfferingSummary,
   PersonaSchema,
-  type ProfileIcps,
-  ProfileIcpsSchema,
   SENIORITIES,
   SENIORITY_LABELS,
-  type ScoringWeights,
   ScoringWeightsSchema,
   UpdateIcpRequestSchema,
 } from '@lga/contracts';
-import { Badge } from '@lga/ui/components/badge';
 import { Button } from '@lga/ui/components/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@lga/ui/components/card';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@lga/ui/components/dialog';
 import { Input, Textarea } from '@lga/ui/components/input';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  Archive,
-  ArrowLeft,
-  CheckCircle2,
-  GitCompare,
-  History,
-  Plus,
-  Sparkles,
-  Target,
-  Trash2,
-} from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
+import { Archive, ArrowLeft, CheckCircle2, Plus, Sparkles, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Controller, useFieldArray, useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 import { z } from 'zod';
 import { PageHeader, StatusBadge } from '@/components/data';
 import { applyApiError, Field, FormMessage, SubmitButton } from '@/components/forms';
-import { JobProgress } from '@/components/job-progress';
 import { ChipInput, MultiSelect, type Option } from '@/components/multi-select';
-import { EmptyState, ErrorPanel } from '@/components/states';
-import { api, idempotencyKey } from '@/lib/api/client';
+import { api } from '@/lib/api/client';
 import { ApiError, errorMessage } from '@/lib/api/errors';
-import { formatDate } from '@/lib/format';
+import { countryOptions } from '@/lib/countries';
 import { useUnsavedGuard } from '@/lib/use-unsaved-guard';
 import { useCan, useWorkspace } from '@/lib/workspace-context';
-import { IcpScoringCard, ScoringWeightsField } from './scoring';
+import { ScoringWeightsField } from './scoring';
+
+const IcpScoringCard = dynamic(() => import('./icp-scoring-card').then((m) => m.IcpScoringCard), {
+  ssr: false,
+});
+const IcpHistory = dynamic(() => import('./icp-history').then((m) => m.IcpHistory), { ssr: false });
 
 // ------------------------------------------------------------------ options
 
-let countryCache: Option[] | null = null;
-export function countryOptions(): Option[] {
-  if (countryCache) return countryCache;
-  const names = new Intl.DisplayNames(['en'], { type: 'region' });
-  countryCache = COUNTRY_CODES.map((code) => ({ value: code, label: names.of(code) ?? code })).sort(
-    (a, b) => a.label.localeCompare(b.label),
-  );
-  return countryCache;
-}
 const industryOptions: Option[] = INDUSTRIES.map((i) => ({ value: i, label: i }));
 const departmentOptions: Option[] = DEPARTMENTS.map((d) => ({ value: d, label: d }));
-export const countryName = (code: string) =>
-  countryOptions().find((c) => c.value === code)?.label ?? code;
-
-const ACTIVE_GEN = new Set(['QUEUED', 'RUNNING']);
-export const generationPoll = (g: IcpGeneration | null | undefined, now = Date.now()) =>
-  g && ACTIVE_GEN.has(g.status)
-    ? now - new Date(g.createdAt).getTime() > 120_000
-      ? 5_000
-      : 3_000
-    : false;
-
-export const isGenerating = (g: IcpGeneration | null | undefined) =>
-  Boolean(g && ACTIVE_GEN.has(g.status));
-
-/** ICP-01: progress of a generation (Reading your profile → Proposing ICPs → Done). */
-export function IcpGenerationProgress({ generation }: { generation: IcpGeneration }) {
-  return (
-    <JobProgress
-      title={generation.trigger === 'AUTO' ? 'Proposing ICPs for your business' : 'Generating ICPs'}
-      description="The agent reads your confirmed profile and proposes 1 to 3 ideal customer profiles."
-      steps={[
-        { key: 'reading', label: 'Reading your profile' },
-        { key: 'proposing', label: 'Proposing ICPs' },
-        { key: 'done', label: 'Done' },
-      ]}
-      currentStep={generation.status === 'QUEUED' ? 'reading' : 'proposing'}
-      percent={generation.status === 'QUEUED' ? 15 : 60}
-    />
-  );
-}
-
-// ------------------------------------------------------------------ Project docs section
-
-/** One business's ICPs on Project docs: generate (with hints), progress, lineage cards. */
-export function ProfileIcpsSection({
-  profileId,
-  profileStatus,
-}: {
-  profileId: string;
-  profileStatus: string;
-}) {
-  const { base, href, membership } = useWorkspace();
-  const canEdit = useCan('icp.edit');
-  const queryClient = useQueryClient();
-  const key = ['ws', membership.workspace.id, 'profile-icps', profileId];
-  const query = useQuery({
-    queryKey: key,
-    queryFn: () => api(`${base}/business-profiles/${profileId}/icps`, ProfileIcpsSchema),
-    refetchInterval: (q) => generationPoll(q.state.data?.latestGeneration),
-  });
-  const [hintsOpen, setHintsOpen] = useState(false);
-  const data = query.data;
-  const generation = data?.latestGeneration ?? null;
-  const generating = Boolean(generation && ACTIVE_GEN.has(generation.status));
-  const ready = profileStatus === 'READY';
-
-  if (query.isError) return <ErrorPanel onRetry={() => void query.refetch()} />;
-  if (!data) return <p className="text-sm text-muted-foreground">Loading ICPs…</p>;
-
-  return (
-    <div className="space-y-3">
-      {generating && generation && <IcpGenerationProgress generation={generation} />}
-      {generation?.status === 'FAILED' && (
-        <ErrorPanel
-          title="ICPs could not be generated"
-          message={generation.errorMessage ?? 'Try again in a moment.'}
-          {...(canEdit && ready ? { onRetry: () => setHintsOpen(true) } : {})}
-        />
-      )}
-      {data.data.length === 0 && !generating ? (
-        <EmptyState
-          icon={Target}
-          title="No ICPs yet"
-          description={
-            ready
-              ? 'Generate ideal customer profiles from this business. You review every proposal before it is used.'
-              : 'Confirm the business profile ("Looks right") first; ICPs are proposed from it.'
-          }
-          action={
-            canEdit && ready ? (
-              <Button className="min-h-11 sm:min-h-9" onClick={() => setHintsOpen(true)}>
-                <Sparkles aria-hidden /> Generate ICPs
-              </Button>
-            ) : !ready ? (
-              <Button variant="outline" className="min-h-11 sm:min-h-9" asChild>
-                <Link href={href(`business-profiles/${profileId}`)}>Review the profile</Link>
-              </Button>
-            ) : undefined
-          }
-        />
-      ) : (
-        <>
-          <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            {data.data.map((l) => (
-              <li key={l.lineageId}>
-                <Card className="h-full gap-3 py-4">
-                  <CardContent className="space-y-2 px-4">
-                    <div className="flex items-start justify-between gap-2">
-                      <Link
-                        href={href(`icps/${l.latest.id}`)}
-                        className="min-h-11 font-medium underline-offset-2 hover:underline sm:min-h-0"
-                      >
-                        {l.latest.name}
-                      </Link>
-                      <StatusBadge status={l.latest.status} />
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                      Version {l.latest.version}
-                      {l.active && l.active.id !== l.latest.id
-                        ? ` · v${l.active.version} is active`
-                        : ''}{' '}
-                      · {l.personas} persona{l.personas === 1 ? '' : 's'}
-                    </p>
-                    {(l.industries.length > 0 || l.countries.length > 0) && (
-                      <p className="text-sm text-muted-foreground">
-                        {[
-                          ...l.industries.slice(0, 3),
-                          ...l.countries.slice(0, 3).map(countryName),
-                        ].join(' · ')}
-                      </p>
-                    )}
-                  </CardContent>
-                </Card>
-              </li>
-            ))}
-          </ul>
-          {canEdit && ready && !generating && (
-            <Button
-              variant="outline"
-              className="min-h-11 sm:min-h-9"
-              onClick={() => setHintsOpen(true)}
-            >
-              <Sparkles aria-hidden /> Generate more ICPs
-            </Button>
-          )}
-        </>
-      )}
-      <GenerateIcpsDialog
-        open={hintsOpen}
-        onOpenChange={setHintsOpen}
-        profileId={profileId}
-        cost={data.nextGeneration}
-        onStarted={() => void queryClient.invalidateQueries({ queryKey: key })}
-      />
-    </div>
-  );
-}
-
-// ------------------------------------------------------------------ hints dialog (ICP-01 AC3)
-
-const HintsFormSchema = z.object({
-  bestCustomers: z.array(z.string()),
-  dealSize: z.string().max(120),
-  countries: z.array(z.string()),
-  excludeCompanies: z.array(z.string()),
-  notes: z.string().max(500, 'Keep notes under 500 characters.'),
-});
-type HintsForm = z.infer<typeof HintsFormSchema>;
-
-export function GenerateIcpsDialog({
-  open,
-  onOpenChange,
-  profileId,
-  cost,
-  onStarted,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  profileId: string;
-  cost: ProfileIcps['nextGeneration'];
-  onStarted: () => void;
-}) {
-  const { base } = useWorkspace();
-  const [intentKey, setIntentKey] = useState(idempotencyKey);
-  const form = useForm<HintsForm>({
-    resolver: zodResolver(HintsFormSchema),
-    defaultValues: {
-      bestCustomers: [],
-      dealSize: '',
-      countries: [],
-      excludeCompanies: [],
-      notes: '',
-    },
-  });
-  const { errors, isSubmitting } = form.formState;
-  const submit = form.handleSubmit(async (v) => {
-    try {
-      await api(`${base}/business-profiles/${profileId}/icp-generations`, IcpGenerationSchema, {
-        method: 'POST',
-        body: {
-          hints: {
-            bestCustomers: v.bestCustomers,
-            dealSize: v.dealSize.trim() || null,
-            countries: v.countries,
-            excludeCompanies: v.excludeCompanies,
-            notes: v.notes.trim() || null,
-          },
-        },
-        headers: { 'Idempotency-Key': intentKey },
-      });
-      toast.success('Generating ICPs');
-      form.reset();
-      onOpenChange(false);
-      onStarted();
-    } catch (error) {
-      if (error instanceof ApiError && error.fieldErrors.some((f) => f.pointer === '/hints/notes'))
-        form.setError('notes', { type: 'server', message: error.fieldErrors[0]!.message });
-      else toast.error(errorMessage(error));
-    } finally {
-      setIntentKey(idempotencyKey());
-    }
-  });
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>Generate ICPs</DialogTitle>
-          <DialogDescription>
-            Optional hints make the proposals sharper. You review and edit every ICP before it is
-            used.
-          </DialogDescription>
-        </DialogHeader>
-        <form method="post" noValidate className="space-y-4" onSubmit={(e) => void submit(e)}>
-          <Field label="Best current customers" hint="Names or domains">
-            {(p) => (
-              <Controller
-                control={form.control}
-                name="bestCustomers"
-                render={({ field }) => (
-                  <ChipInput
-                    id={p.id}
-                    label="Best current customers"
-                    value={field.value}
-                    onChange={field.onChange}
-                    max={20}
-                    maxLength={120}
-                  />
-                )}
-              />
-            )}
-          </Field>
-          <Field label="Typical deal size">
-            {(p) => <Input {...p} placeholder="$10k a year" {...form.register('dealSize')} />}
-          </Field>
-          <Field label="Target countries" hint="Choose any countries you sell to">
-            {(p) => (
-              <Controller
-                control={form.control}
-                name="countries"
-                render={({ field }) => (
-                  <MultiSelect
-                    id={p.id}
-                    label="Target countries"
-                    options={countryOptions()}
-                    value={field.value}
-                    onChange={field.onChange}
-                    placeholder="Search countries…"
-                    max={60}
-                  />
-                )}
-              />
-            )}
-          </Field>
-          <Field label="Companies to exclude" hint="Names or domains">
-            {(p) => (
-              <Controller
-                control={form.control}
-                name="excludeCompanies"
-                render={({ field }) => (
-                  <ChipInput
-                    id={p.id}
-                    label="Companies to exclude"
-                    value={field.value}
-                    onChange={field.onChange}
-                    max={50}
-                    maxLength={120}
-                  />
-                )}
-              />
-            )}
-          </Field>
-          <Field label="Notes" error={errors.notes?.message} hint="Up to 500 characters">
-            {(p) => <Textarea {...p} rows={3} maxLength={500} {...form.register('notes')} />}
-          </Field>
-          <FormMessage tone="info">
-            {cost.free
-              ? `Free: ${cost.freeRemaining} free generation${cost.freeRemaining === 1 ? '' : 's'} left for this business.`
-              : `This generation uses ${cost.credits} credits.`}
-          </FormMessage>
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              className="min-h-11 sm:min-h-9"
-              onClick={() => onOpenChange(false)}
-            >
-              Cancel
-            </Button>
-            <SubmitButton
-              className="min-h-11 sm:min-h-9"
-              pending={isSubmitting}
-              pendingLabel="Starting…"
-            >
-              {cost.free ? 'Generate ICPs' : `Use ${cost.credits} credits`}
-            </SubmitButton>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
-}
 
 // ------------------------------------------------------------------ editor (ICP-02, ICP-03)
 
@@ -455,8 +111,10 @@ export function IcpEditorView({
   const canEdit = useCan('icp.edit');
   const canStartCampaign = useCan('campaigns.edit');
   const router = useRouter();
+  const queryClient = useQueryClient();
+  const refreshHistory = () =>
+    void queryClient.invalidateQueries({ queryKey: ['icp-versions', icp.id] });
   const [icp, setIcp] = useState(initial);
-  const [compareOpen, setCompareOpen] = useState(false);
   const [busy, setBusy] = useState<'activate' | 'archive' | null>(null);
   const readOnly = !canEdit || icp.status === 'ARCHIVED';
   const form = useForm<IcpForm>({
@@ -467,11 +125,6 @@ export function IcpEditorView({
   const personas = useFieldArray({ control: form.control, name: 'personas' });
   const { isDirty, dirtyFields, isSubmitting, errors } = form.formState;
   useUnsavedGuard(isDirty && !readOnly);
-
-  const versions = useQuery({
-    queryKey: ['icp-versions', icp.id],
-    queryFn: () => api(`${base}/icps/${icp.id}/versions`, IcpVersionsSchema),
-  });
 
   const save = form.handleSubmit(async (values) => {
     const parsed = UpdateIcpRequestSchema.safeParse(
@@ -497,7 +150,7 @@ export function IcpEditorView({
         setIcp(next);
         toast.success('ICP saved');
       }
-      void versions.refetch();
+      refreshHistory();
     } catch (error) {
       if (error instanceof ApiError && error.code === 'PRECONDITION_FAILED')
         toast.error('This ICP changed since you opened it. Reload to see the latest version.');
@@ -525,7 +178,7 @@ export function IcpEditorView({
       });
       setIcp(next);
       form.reset(toForm(next));
-      void versions.refetch();
+      refreshHistory();
       router.refresh();
       toast.success(
         action === 'activate' ? `Version ${next.version} is now active` : 'ICP archived',
@@ -1003,7 +656,7 @@ export function IcpEditorView({
                                 type="button"
                                 size="sm"
                                 variant={on ? 'default' : 'outline'}
-                                className="min-h-11 sm:min-h-8"
+                                className="min-h-11 min-w-11 sm:min-h-8"
                                 aria-pressed={on}
                                 disabled={disabled}
                                 onClick={() =>
@@ -1123,126 +776,9 @@ export function IcpEditorView({
 
         <aside className="space-y-3" aria-label="Version history">
           {icp.status === 'ACTIVE' && <IcpScoringCard icpId={icp.id} />}
-          <Card className="gap-3 py-4">
-            <CardHeader className="px-4">
-              <CardTitle className="flex items-center gap-2 text-base">
-                <History className="size-4" aria-hidden /> History
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2 px-4">
-              {versions.data?.data.map((v) => (
-                <Link
-                  key={v.id}
-                  href={href(`icps/${v.id}`)}
-                  className={`flex min-h-11 items-center justify-between gap-2 rounded-md px-2 text-sm hover:bg-accent ${v.id === icp.id ? 'bg-accent font-medium' : ''}`}
-                  aria-current={v.id === icp.id ? 'page' : undefined}
-                >
-                  <span>Version {v.version}</span>
-                  <span className="flex items-center gap-2">
-                    <span className="text-xs text-muted-foreground">{formatDate(v.createdAt)}</span>
-                    <Badge variant="outline">
-                      {v.status === 'ACTIVE'
-                        ? 'Active'
-                        : v.status === 'DRAFT'
-                          ? 'Draft'
-                          : 'Archived'}
-                    </Badge>
-                  </span>
-                </Link>
-              )) ?? <p className="text-sm text-muted-foreground">Loading…</p>}
-              {icp.previousVersionId && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="min-h-11 w-full sm:min-h-8"
-                  onClick={() => setCompareOpen(true)}
-                >
-                  <GitCompare aria-hidden /> Compare with previous
-                </Button>
-              )}
-            </CardContent>
-          </Card>
+          <IcpHistory icp={icp} />
         </aside>
       </div>
-      {compareOpen && <CompareDialog icpId={icp.id} onClose={() => setCompareOpen(false)} />}
     </div>
-  );
-}
-
-const FIELD_LABELS: Record<string, string> = {
-  name: 'Name',
-  offeringIds: 'Offerings',
-  'firmographics.industries': 'Industries',
-  'firmographics.employeeRanges': 'Company size',
-  'firmographics.revenueRanges': 'Revenue',
-  'firmographics.countries': 'Countries',
-  'firmographics.technologies': 'Technologies',
-  'firmographics.keywords': 'Keywords',
-  'exclusions.industries': 'Excluded industries',
-  'exclusions.countries': 'Excluded countries',
-  'exclusions.domains': 'Excluded domains',
-  painPoints: 'Pain points',
-  buyingTriggers: 'Buying triggers',
-  rationale: 'Rationale',
-  personas: 'Personas',
-  scoringWeights: 'Scoring weights',
-};
-
-function show(field: string, value: unknown): string {
-  if (value === null || value === undefined || (Array.isArray(value) && !value.length)) return '—';
-  if (field === 'scoringWeights' && typeof value === 'object') {
-    const w = value as Partial<ScoringWeights>;
-    return `Fit ${w.fit ?? '?'} · Persona ${w.persona ?? '?'} · Data quality ${w.dataQuality ?? '?'}`;
-  }
-  if (field === 'personas' && Array.isArray(value))
-    return value.map((p) => (p as { name?: string }).name ?? '').join(', ');
-  if (field.endsWith('countries') && Array.isArray(value))
-    return value.map((c) => countryName(String(c))).join(', ');
-  return Array.isArray(value) ? value.join(', ') : String(value);
-}
-
-function CompareDialog({ icpId, onClose }: { icpId: string; onClose: () => void }) {
-  const { base } = useWorkspace();
-  const query = useQuery({
-    queryKey: ['icp-compare', icpId],
-    queryFn: () => api(`${base}/icps/${icpId}/compare`, IcpCompareSchema),
-  });
-  const data: IcpCompare | undefined = query.data;
-  const rows = useMemo(() => data?.changes ?? [], [data]);
-  return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>Compare with version {data?.previous?.version ?? '…'}</DialogTitle>
-          <DialogDescription>Only the fields that changed are listed.</DialogDescription>
-        </DialogHeader>
-        {query.isError ? (
-          <ErrorPanel onRetry={() => void query.refetch()} />
-        ) : !data ? (
-          <p className="text-sm text-muted-foreground">Loading…</p>
-        ) : rows.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No changes.</p>
-        ) : (
-          <dl className="space-y-3">
-            {rows.map((c) => (
-              <div key={c.field} className="rounded-md border p-3 text-sm">
-                <dt className="font-medium">{FIELD_LABELS[c.field] ?? c.field}</dt>
-                <dd className="mt-1 grid grid-cols-1 gap-1 sm:grid-cols-2">
-                  <span className="text-muted-foreground">
-                    <span className="sr-only">Before: </span>
-                    {show(c.field, c.before)}
-                  </span>
-                  <span>
-                    <span className="sr-only">After: </span>
-                    {show(c.field, c.after)}
-                  </span>
-                </dd>
-              </div>
-            ))}
-          </dl>
-        )}
-      </DialogContent>
-    </Dialog>
   );
 }

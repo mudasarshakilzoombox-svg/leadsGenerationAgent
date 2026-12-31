@@ -25,8 +25,8 @@ export async function until<T>(
   }
 }
 
-/** An Active one-lead campaign of the Owner's, launched through the API. */
-export async function launchedCampaign(
+/** A Draft campaign of the Owner's with one verified lead and a healthy mailbox, made through the API. */
+export async function enrolledCampaign(
   page: Page,
   run: string,
   settings: { sendWindow?: { days: number[]; start: string; end: string } } = {},
@@ -115,9 +115,22 @@ export async function launchedCampaign(
     200,
   );
 
+  return { base, campaignId: campaign.id, mailboxId: mailbox.id, name, lead };
+}
+
+/** An Active one-lead campaign of the Owner's, launched through the API. */
+export async function launchedCampaign(
+  page: Page,
+  run: string,
+  settings: Parameters<typeof enrolledCampaign>[2] = {},
+) {
+  const api = page.request;
+  const made = await enrolledCampaign(page, run, settings);
+  const { base, campaignId } = made;
+
   // The fake Copywriter writes the first email; the Owner approves it.
   await json(
-    await api.post(`${base}/campaigns/${campaign.id}/drafts/generate`, {
+    await api.post(`${base}/campaigns/${campaignId}/drafts/generate`, {
       data: {},
       headers: { ...HEADERS, 'idempotency-key': `e2e-controls-drafts-${run}` },
     }),
@@ -126,7 +139,7 @@ export async function launchedCampaign(
   const drafts = await until(
     async () =>
       json<{ data: Array<{ id: string; status: string }> }>(
-        await api.get(`${base}/campaigns/${campaign.id}/drafts?limit=50`, { headers: HEADERS }),
+        await api.get(`${base}/campaigns/${campaignId}/drafts?limit=50`, { headers: HEADERS }),
         200,
       ),
     (p) => p.data.some((d) => d.status === 'NEEDS_REVIEW'),
@@ -140,10 +153,10 @@ export async function launchedCampaign(
     200,
   );
 
-  const setup = await api.get(`${base}/campaigns/${campaign.id}/setup`, { headers: HEADERS });
+  const setup = await api.get(`${base}/campaigns/${campaignId}/setup`, { headers: HEADERS });
   expect(setup.ok(), await setup.text()).toBe(true);
   const launched = await json<{ campaign: { status: string } }>(
-    await api.post(`${base}/campaigns/${campaign.id}/launch`, {
+    await api.post(`${base}/campaigns/${campaignId}/launch`, {
       headers: {
         ...HEADERS,
         'if-match': setup.headers().etag!,
@@ -153,5 +166,5 @@ export async function launchedCampaign(
     200,
   );
   expect(launched.campaign.status).toBe('ACTIVE');
-  return { base, campaignId: campaign.id, mailboxId: mailbox.id, name, lead };
+  return made;
 }

@@ -1,5 +1,6 @@
 'use client';
 
+import { LocalTime, useLocalDates } from '@/components/local-time';
 import {
   CONTACTS_WARN_PERCENT,
   type Billing,
@@ -20,7 +21,7 @@ import { toast } from 'sonner';
 import { Meter, PageHeader, StatusBadge } from '@/components/data';
 import { CreditsSection } from '@/features/billing-credits';
 import { api, idempotencyKey } from '@/lib/api/client';
-import { emailsLabel, formatDate, formatMoney, humanize } from '@/lib/format';
+import { emailsLabel, formatMoney, humanize } from '@/lib/format';
 import { useCan, useWorkspace } from '@/lib/workspace-context';
 import { PacksDialog } from './packs-dialog';
 import { PlanDialog } from './plan-dialog';
@@ -44,6 +45,7 @@ export function BillingView({
   credits: CreditBalance;
   history: CreditHistoryPage;
 }) {
+  const { localDate } = useLocalDates();
   const isOwner = useCan('billing.manage');
   const state = useSubscription(initialState).data;
   const portal = usePortal();
@@ -100,11 +102,11 @@ export function BillingView({
           <CardContent className="space-y-3 text-sm">
             <p className="text-muted-foreground">
               {state.workspaceStatus === 'TRIALING' && state.trialEndsAt
-                ? `Trial ends ${formatDate(state.trialEndsAt)}.`
+                ? `Trial ends ${localDate(state.trialEndsAt)}.`
                 : running
-                  ? `${facts.join(' · ')} · ${sub.cancelAt ? 'ends' : 'renews'} ${formatDate(sub.cancelAt ?? sub.currentPeriodEnd)}`
+                  ? `${facts.join(' · ')} · ${sub.cancelAt ? 'ends' : 'renews'} ${localDate(sub.cancelAt ?? sub.currentPeriodEnd)}`
                   : state.readOnly
-                    ? `Ended ${formatDate(state.readOnly.since)}.`
+                    ? `Ended ${localDate(state.readOnly.since)}.`
                     : `${formatMoney(plan.priceMonthlyCents)} per month`}
             </p>
             <StatusBadge status={state.workspaceStatus} />
@@ -348,14 +350,17 @@ function PlannedChange({ state, canUndo }: { state: SubscriptionState; canUndo: 
         <span>
           {sub.cancelAt ? (
             <>
-              <span className="font-medium">Your plan ends on {formatDate(sub.cancelAt)}.</span>{' '}
+              <span className="font-medium">
+                Your plan ends on <LocalTime iso={sub.cancelAt} />.
+              </span>{' '}
               Everything works until then. After that you can view and export, but not send.
             </>
           ) : (
             <>
               <span className="font-medium">
                 Your plan changes to {humanize(change!.planKey)} (
-                {change!.interval === 'ANNUAL' ? 'yearly' : 'monthly'}) on {formatDate(change!.at)}.
+                {change!.interval === 'ANNUAL' ? 'yearly' : 'monthly'}) on{' '}
+                <LocalTime iso={change!.at} />.
               </span>{' '}
               {plural(change!.extraSeats, 'extra seat')} and{' '}
               {plural(change!.extraMailboxes, 'extra mailbox', 'extra mailboxes')}.

@@ -1,17 +1,26 @@
 import '@lga/ui/globals.css';
 import { APP_NAME } from '@lga/shared';
-import { GeistMono } from 'geist/font/mono';
 import { GeistSans } from 'geist/font/sans';
+import localFont from 'next/font/local';
 import type { Metadata, Viewport } from 'next';
 import { headers } from 'next/headers';
 import type { ReactNode } from 'react';
 import { serverEnv } from '@/env';
 import { SENTRY_META } from '@/lib/observability/sentry-options';
-import { Providers } from '@/lib/providers';
+import { RootProviders } from '@/lib/root-providers';
 
 // Every page renders per request: the CSP nonce must be applied to Next's inline scripts,
 // and tenant data must never be cached (01-frontend §4).
 export const dynamic = 'force-dynamic';
+
+// The package's own export preloads its 70 KB on every page; few show any monospace text.
+const geistMono = localFont({
+  src: '../../node_modules/geist/dist/fonts/geist-mono/GeistMono-Variable.woff2',
+  variable: '--font-geist-mono',
+  weight: '100 900',
+  preload: false,
+  adjustFontFallback: false,
+});
 
 export const metadata: Metadata = {
   title: { default: APP_NAME, template: `%s · ${APP_NAME}` },
@@ -34,7 +43,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     // next-themes sets the theme class before paint; the attribute differs from the server render.
     <html
       lang="en"
-      className={`${GeistSans.variable} ${GeistMono.variable}`}
+      className={`${GeistSans.variable} ${geistMono.variable}`}
       suppressHydrationWarning
     >
       {serverEnv.SENTRY_DSN && (
@@ -57,7 +66,9 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         >
           Skip to content
         </a>
-        <Providers nonce={nonce}>{children}</Providers>
+        <RootProviders nonce={nonce} supportEmail={serverEnv.SUPPORT_EMAIL ?? null}>
+          {children}
+        </RootProviders>
       </body>
     </html>
   );

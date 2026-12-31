@@ -1,24 +1,16 @@
-// Public site configuration (ADR-0061). Contact addresses are placeholders until the owner sets
-// the real ones; change them here only.
-
-export const SITE_CONTACT = {
-  general: 'hello@example.com',
-  support: 'support@example.com',
-  privacy: 'privacy@example.com',
-  security: 'security@example.com',
-} as const;
+// Public site configuration (ADR-0061). The contact address is the server setting `SUPPORT_EMAIL`
+// (ADR-0072), not a value in this file.
 
 export type ContactTopic = 'sales' | 'support' | 'privacy' | 'partnership';
 
 export const CONTACT_TOPICS: ReadonlyArray<{
   value: ContactTopic;
   label: string;
-  to: string;
 }> = [
-  { value: 'sales', label: 'Plans and pricing', to: SITE_CONTACT.general },
-  { value: 'support', label: 'Help with my workspace', to: SITE_CONTACT.support },
-  { value: 'privacy', label: 'Privacy or data request', to: SITE_CONTACT.privacy },
-  { value: 'partnership', label: 'Partnership', to: SITE_CONTACT.general },
+  { value: 'sales', label: 'Plans and pricing' },
+  { value: 'support', label: 'Help with my workspace' },
+  { value: 'privacy', label: 'Privacy or data request' },
+  { value: 'partnership', label: 'Partnership' },
 ];
 
 export const SITE_NAV = [

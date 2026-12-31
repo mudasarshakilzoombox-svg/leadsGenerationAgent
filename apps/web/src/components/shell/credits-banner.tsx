@@ -5,7 +5,7 @@ import { cn } from '@lga/ui/lib/utils';
 import { Coins, X } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { useCreditBalance } from '@/features/billing-credits';
+import { useCreditBalance } from '@/features/credit-balance';
 import { useCan, useWorkspace } from '@/lib/workspace-context';
 
 /**

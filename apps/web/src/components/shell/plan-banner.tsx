@@ -1,11 +1,13 @@
 'use client';
 
+import { useLocalDates } from '@/components/local-time';
+import { formatDate } from '@/lib/format';
 import type { MembershipSummary } from '@lga/contracts';
 import { Button } from '@lga/ui/components/button';
 import { cn } from '@lga/ui/lib/utils';
 import { CreditCard } from 'lucide-react';
 import Link from 'next/link';
-import { formatDate } from '@/lib/format';
+
 import { useCan, useWorkspace } from '@/lib/workspace-context';
 
 const DAY = 86_400_000;
@@ -29,7 +31,11 @@ interface Message {
   path: string;
 }
 
-export function planMessage(ws: MembershipSummary['workspace'], now = Date.now()): Message | null {
+export function planMessage(
+  ws: MembershipSummary['workspace'],
+  now = Date.now(),
+  localDate: (iso: string | null | undefined) => string = formatDate,
+): Message | null {
   if (ws.status === 'READ_ONLY') {
     return {
       severe: true,
@@ -54,7 +60,7 @@ export function planMessage(ws: MembershipSummary['workspace'], now = Date.now()
       : {
           severe: false,
           title: 'The last payment failed.',
-          effect: `Everything works until ${formatDate(end)}. After that, campaigns and credits pause.`,
+          effect: `Everything works until ${localDate(end)}. After that, campaigns and credits pause.`,
           action: 'Fix the payment',
           path: 'billing',
         };
@@ -64,7 +70,7 @@ export function planMessage(ws: MembershipSummary['workspace'], now = Date.now()
     if (left === null || left > TRIAL_WARNING_DAYS) return null;
     return {
       severe: false,
-      title: `Your trial ends on ${formatDate(ws.trialEndsAt)}.`,
+      title: `Your trial ends on ${localDate(ws.trialEndsAt)}.`,
       effect: 'Choose a plan to keep sending.',
       action: 'Choose a plan',
       path: 'billing#plans',
@@ -75,9 +81,10 @@ export function planMessage(ws: MembershipSummary['workspace'], now = Date.now()
 
 /** Trial, payment and plan state for every member (BIL-05, BIL-06, ADR-0069). */
 export function PlanBanner() {
+  const { localDate } = useLocalDates();
   const { membership, href } = useWorkspace();
   const isOwner = useCan('billing.manage');
-  const message = planMessage(membership.workspace);
+  const message = planMessage(membership.workspace, undefined, localDate);
   if (!message) return null;
   // Only the Owner can act on the coming end of the trial.
   if (membership.workspace.status === 'TRIALING' && !isOwner) return null;

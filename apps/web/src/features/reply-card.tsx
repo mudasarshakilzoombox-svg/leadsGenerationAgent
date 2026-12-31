@@ -3,6 +3,7 @@
 // What a reply means and what was done because of it (PRD INB-02, INB-03, ADR-0065): category
 // with confidence, the summary, what the classifier read, the automatic actions, and the menu
 // that corrects or confirms the category.
+import { LocalTime, useLocalDates } from '@/components/local-time';
 import {
   type ConversationDetail,
   ConversationDetailSchema,
@@ -36,7 +37,7 @@ import { toast } from 'sonner';
 import { StatusBadge } from '@/components/data';
 import { api } from '@/lib/api/client';
 import { errorMessage } from '@/lib/api/errors';
-import { formatDate, formatDateTime, humanize } from '@/lib/format';
+import { formatDate, humanize } from '@/lib/format';
 import { useCan, useWorkspace } from '@/lib/workspace-context';
 
 export function ReplyCategoryBadge({ category }: { category: string }) {
@@ -53,12 +54,15 @@ export function NeedsReviewBadge() {
 }
 
 /** One automatic action in plain words. */
-export function describeReplyAction(action: ReplyAction): string {
+export function describeReplyAction(
+  action: ReplyAction,
+  localDate: (iso: string | null | undefined) => string = formatDate,
+): string {
   switch (action.type) {
     case 'SEQUENCE_STOPPED':
       return 'Follow-up emails stopped';
     case 'SEQUENCE_PAUSED':
-      return `Follow-up emails paused until ${formatDate(action.until)}`;
+      return `Follow-up emails paused until ${localDate(action.until)}`;
     case 'SUPPRESSED':
       return 'Unsubscribed: this person will not be emailed again';
     case 'BOUNCE_RECORDED':
@@ -128,6 +132,7 @@ export function ReplyCard({
   messageId: string;
   classification: ReplyClassificationView;
 }) {
+  const { localDate } = useLocalDates();
   const { base } = useWorkspace();
   const canOverride = useCan('classifications.override');
   const cache = useConversationCache(conversationId);
@@ -165,8 +170,8 @@ export function ReplyCard({
         <span className="text-xs text-muted-foreground">
           {c.overriddenAt
             ? c.originalCategory
-              ? `Changed by a person on ${formatDate(c.overriddenAt)} (was ${REPLY_CATEGORY_LABELS[c.originalCategory].toLowerCase()})`
-              : `Confirmed by a person on ${formatDate(c.overriddenAt)}`
+              ? `Changed by a person on ${localDate(c.overriddenAt)} (was ${REPLY_CATEGORY_LABELS[c.originalCategory].toLowerCase()})`
+              : `Confirmed by a person on ${localDate(c.overriddenAt)}`
             : c.source === 'AI'
               ? `${Math.round(c.confidence * 100)}% confidence`
               : 'Detected automatically, without AI'}
@@ -213,15 +218,17 @@ export function ReplyCard({
               <Check
                 className={cn(
                   'mt-0.5 size-4 shrink-0',
-                  a.undoneAt ? 'text-muted-foreground' : 'text-success',
+                  a.undoneAt ? 'text-muted-foreground' : 'text-success-text',
                 )}
                 aria-hidden
               />
               <span className="min-w-0">
-                <span className={cn(a.undoneAt && 'line-through')}>{describeReplyAction(a)}</span>{' '}
+                <span className={cn(a.undoneAt && 'line-through')}>
+                  {describeReplyAction(a, localDate)}
+                </span>{' '}
                 <span className="text-xs text-muted-foreground">
-                  {formatDateTime(a.at)}
-                  {a.undoneAt && ` · taken back on ${formatDate(a.undoneAt)}`}
+                  <LocalTime iso={a.at} time />
+                  {a.undoneAt && ` · taken back on ${localDate(a.undoneAt)}`}
                 </span>
               </span>
             </li>

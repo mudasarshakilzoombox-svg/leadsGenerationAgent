@@ -6,7 +6,11 @@ import { z } from 'zod';
  */
 
 /** One-time celebrations (PRD §9 "Success: milestone"). */
-export const MILESTONE_KEYS = ['FIRST_ICP_ACTIVATED'] as const;
+export const MILESTONE_KEYS = [
+  'FIRST_ICP_ACTIVATED',
+  'FIRST_CAMPAIGN_LAUNCHED',
+  'FIRST_MEETING_BOOKED',
+] as const;
 export const MilestoneKeySchema = z.enum(MILESTONE_KEYS);
 export type MilestoneKey = z.infer<typeof MilestoneKeySchema>;
 

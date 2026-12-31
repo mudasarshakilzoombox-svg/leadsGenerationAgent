@@ -2,13 +2,14 @@
 // Quick start (PRD CAM-13, ADR-0064): estimate first, then create and prepare with the estimated
 // run, the confirmation above the threshold, and the preparing card's stages.
 import type { CampaignLeadRun, DiscoveryRun, MembershipSummary } from '@lga/contracts';
-import { TooltipProvider } from '@lga/ui/components/misc';
+import { TooltipProvider } from '@lga/ui/components/tooltip';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WorkspaceProvider } from '@/lib/workspace-context';
-import { LeadRunCard, QuickStartForm } from './campaign-quick-start';
+import { LeadRunCard } from './lead-run-card';
+import { QuickStartForm } from './campaign-quick-start';
 
 vi.setConfig({ testTimeout: 30_000 });
 

@@ -1,6 +1,10 @@
 import { z } from 'zod';
-import { DisplayNameSchema, EmailSchema, RoleKeySchema, TimezoneSchema } from './auth.js';
-import { ComplianceAttestationsSchema, CountryPolicyOverridesSchema } from './compliance.js';
+import { DisplayNameSchema, EmailSchema } from './auth.js';
+import { RoleKeySchema } from './roles.js';
+import { TimezoneSchema } from './timezone.js';
+import { ComplianceAttestationsSchema, CountryPolicyOverridesSchema } from './attestations.js';
+import { BookingUrlSchema } from './booking-url.js';
+import { SendWindowSchema, DEFAULT_SEND_WINDOW } from './send-window.js';
 
 /** Roles that can be granted through invitations and role changes. OWNER only via transfer. */
 export const ASSIGNABLE_ROLE_VALUES = ['ADMIN', 'MEMBER', 'READ_ONLY'] as const;
@@ -52,60 +56,10 @@ export const PhysicalAddressSchema = z.strictObject({
 });
 export type PhysicalAddress = z.infer<typeof PhysicalAddressSchema>;
 
-const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
-
-/** ISO weekdays (1 = Monday … 7 = Sunday) and local start/end times, like campaign send windows. */
-export const SendWindowSchema = z
-  .strictObject({
-    days: z
-      .array(z.number().int().min(1).max(7))
-      .min(1, 'Pick at least one day.')
-      .max(7)
-      .refine((d) => new Set(d).size === d.length, 'Each day once.')
-      .transform((d) => [...d].sort((a, b) => a - b)),
-    start: z.string().regex(CLOCK, 'Use HH:MM.'),
-    end: z.string().regex(CLOCK, 'Use HH:MM.'),
-  })
-  .refine((w) => w.start < w.end, { message: 'End after start.', path: ['end'] });
-export type SendWindow = z.infer<typeof SendWindowSchema>;
-
-/** PRD CAM-06 default: Monday to Friday, 09:00 to 17:00. */
-export const DEFAULT_SEND_WINDOW: SendWindow = {
-  days: [1, 2, 3, 4, 5],
-  start: '09:00',
-  end: '17:00',
-};
-
 /**
  * Typed view of `workspaces.settings`. Unknown keys are kept for forward compatibility, and a
  * malformed field falls back to its safe default instead of failing the whole read.
  */
-/**
- * A booking link (PRD MTG-01, ADR-0066): inserted into replies as text, never fetched by us. https
- * only, a real host name, no user info.
- */
-export const BookingUrlSchema = z
-  .string()
-  .trim()
-  .max(2048)
-  .refine(
-    (v) => {
-      try {
-        const url = new URL(v);
-        return (
-          url.protocol === 'https:' &&
-          !url.username &&
-          !url.password &&
-          /^(?=.{4,253}$)[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/i.test(url.hostname) &&
-          !/[\s<>"']/.test(v)
-        );
-      } catch {
-        return false;
-      }
-    },
-    { message: 'Use a full https:// link, for example https://cal.com/your-name.' },
-  );
-
 export const WorkspaceSettingsSchema = z.looseObject({
   /** PRD WS-06 AC2: Members need approval to launch. Defaults to ON. */
   launchRequiresApproval: z.boolean().default(true).catch(true),
@@ -189,16 +143,6 @@ export const WorkspaceDetailSchema = WorkspaceSummarySchema.extend({
   permissions: z.array(z.string()),
 });
 export type WorkspaceDetail = z.infer<typeof WorkspaceDetailSchema>;
-
-export const MemberSummarySchema = z.object({
-  id: z.uuid(),
-  userId: z.uuid(),
-  name: z.string().nullable(),
-  email: z.string(),
-  roleKey: RoleKeySchema,
-  joinedAt: z.iso.datetime(),
-});
-export type MemberSummary = z.infer<typeof MemberSummarySchema>;
 
 export const ChangeMemberRoleRequestSchema = z.strictObject({ roleKey: AssignableRoleSchema });
 export type ChangeMemberRoleRequest = z.infer<typeof ChangeMemberRoleRequestSchema>;

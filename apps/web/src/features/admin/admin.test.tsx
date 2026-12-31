@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Super Admin console (PRD SA-01 to SA-06, ADR-0071): the two-step lock, changes with a reason and
 // a fresh code, the support bar, and the customer's audit log.
-import { TooltipProvider } from '@lga/ui/components/misc';
+import { TooltipProvider } from '@lga/ui/components/tooltip';
 import type { ActiveSupport, MembershipSummary } from '@lga/contracts';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -295,7 +295,7 @@ describe('SupportBar', () => {
     });
     bar();
     fireEvent.click(screen.getByRole('button', { name: 'Write mode' }));
-    const allow = screen.getByRole<HTMLButtonElement>('button', { name: 'Allow changes' });
+    const allow = await screen.findByRole<HTMLButtonElement>('button', { name: 'Allow changes' });
     expect(allow.disabled).toBe(true);
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Acme' } });
     fireEvent.click(allow);
@@ -383,6 +383,7 @@ describe('AuditLogView', () => {
   it('is closed to people without the permission', () => {
     view([]);
     expect(screen.getByText(/have access to the audit log/)).toBeTruthy();
-    expect(calls).toHaveLength(0);
+    // Only who can help is asked for (the panel names the admins).
+    expect(calls.filter((c) => !c.path.endsWith('/members'))).toEqual([]);
   });
 });

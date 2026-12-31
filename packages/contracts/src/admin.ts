@@ -2,7 +2,7 @@
 // an allow-listed address with a two-step check from the last 12 hours.
 import { z } from 'zod';
 import { AUDIT_ACTION_KEYS } from './audit.js';
-import { SendingStandingSchema } from './auth.js';
+import { SendingStandingSchema } from './account.js';
 import { PLAN_KEYS } from './plans.js';
 
 const id = z.uuid();

@@ -116,7 +116,7 @@ export default function PricingPage() {
       </section>
 
       <section className="border-y bg-muted/40 py-24">
-        <div className="mx-auto grid max-w-7xl gap-12 px-5 sm:px-8 lg:grid-cols-[1fr_1.6fr]">
+        <div className="mx-auto grid grid-cols-1 max-w-7xl gap-12 px-5 sm:px-8 lg:grid-cols-[1fr_1.6fr]">
           <div>
             <h2 className="text-3xl font-semibold tracking-[-0.03em]">What credits pay for</h2>
             <p className="mt-4 text-muted-foreground">
@@ -175,7 +175,7 @@ export default function PricingPage() {
           <p className="mt-4 max-w-2xl text-muted-foreground">
             One-time top-ups, valid for {CREDIT_PACK_VALIDITY_MONTHS} months.
           </p>
-          <ul className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <ul className="mt-10 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {creditPacks().map((pack) => (
               <li
                 key={pack.key}
@@ -193,7 +193,7 @@ export default function PricingPage() {
       </section>
 
       <section className="border-t bg-muted/40 py-24">
-        <div className="mx-auto grid max-w-7xl gap-12 px-5 sm:px-8 lg:grid-cols-[1fr_1.6fr]">
+        <div className="mx-auto grid grid-cols-1 max-w-7xl gap-12 px-5 sm:px-8 lg:grid-cols-[1fr_1.6fr]">
           <div>
             <h2 className="text-3xl font-semibold tracking-[-0.03em]">Pricing questions</h2>
             <p className="mt-4 text-muted-foreground">
@@ -210,7 +210,7 @@ export default function PricingPage() {
           <div className="divide-y rounded-2xl border bg-card shadow-sm">
             {FAQ.map((item) => (
               <details key={item.q} className="mk-details group px-5">
-                <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 py-4 font-medium focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
+                <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 py-4 font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
                   {item.q}
                   <ChevronDown
                     aria-hidden

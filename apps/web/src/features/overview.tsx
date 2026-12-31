@@ -3,7 +3,7 @@
 import type { Overview, PerformanceMetric } from '@lga/contracts';
 import { Button } from '@lga/ui/components/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@lga/ui/components/card';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@lga/ui/components/misc';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@lga/ui/components/tooltip';
 import {
   Select,
   SelectContent,
@@ -210,7 +210,7 @@ export function PerformanceCard({ metric, range }: { metric: PerformanceMetric; 
           </TooltipContent>
         </Tooltip>
         {metric.scope === 'workspace' && (
-          <span className="ml-auto rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">
+          <span className="ml-auto rounded bg-muted px-1.5 py-0.5 text-[0.6875rem] text-muted-foreground">
             Workspace
           </span>
         )}
@@ -226,8 +226,8 @@ export function PerformanceCard({ metric, range }: { metric: PerformanceMetric; 
           <p
             className={cn(
               'tabular text-sm',
-              tone === 'good' && 'text-success',
-              tone === 'bad' && 'text-destructive',
+              tone === 'good' && 'text-success-text',
+              tone === 'bad' && 'text-destructive-text',
               tone === 'neutral' && 'text-muted-foreground',
             )}
           >
@@ -304,7 +304,9 @@ function Attention({ data }: { data: Overview['attention'] }) {
                 <span
                   className={cn(
                     'tabular min-w-7 rounded-full px-2 py-0.5 text-center text-xs font-medium',
-                    i.count > 0 ? 'bg-brand-soft text-brand' : 'bg-muted text-muted-foreground',
+                    i.count > 0
+                      ? 'bg-brand-soft text-brand-text'
+                      : 'bg-muted text-muted-foreground',
                   )}
                 >
                   {i.count}

@@ -1,13 +1,8 @@
 'use client';
 
-import { ApprovalPageSchema, type Project } from '@lga/contracts';
-import {
-  Avatar,
-  AvatarFallback,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from '@lga/ui/components/misc';
+import type { Project } from '@lga/contracts';
+import { Avatar, AvatarFallback } from '@lga/ui/components/misc';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@lga/ui/components/tooltip';
 import { Button } from '@lga/ui/components/button';
 import {
   DropdownMenu,
@@ -46,11 +41,13 @@ import {
   ShieldCheck,
   Sun,
 } from 'lucide-react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useTheme } from 'next-themes';
 import { type ReactNode, useEffect, useState } from 'react';
 import { toast } from 'sonner';
+import { z } from 'zod';
 import { OfflineBanner } from '@/components/states';
 import { api } from '@/lib/api/client';
 import { errorMessage } from '@/lib/api/errors';
@@ -71,9 +68,19 @@ import { useCan, useWorkspace } from '@/lib/workspace-context';
 import { NotificationBell } from '@/features/notifications/bell';
 import { CreditsBanner } from './credits-banner';
 import { PlanBanner, trialDaysLeft } from './plan-banner';
-import { PendingDeletionBanner } from './pending-deletion-banner';
 import { SendingStandingBanner } from './sending-standing-banner';
-import { SupportBar } from './support-bar';
+
+// Most visits never show these (JavaScript budget, ADR-0072).
+const PendingDeletionBanner = dynamic(
+  () => import('./pending-deletion-banner').then((m) => m.PendingDeletionBanner),
+  { loading: () => null },
+);
+const SupportBar = dynamic(() => import('./support-bar').then((m) => m.SupportBar), {
+  loading: () => null,
+});
+
+/** Only counted here; the page itself reads the whole contract, which the shell need not load. */
+const WaitingSchema = z.object({ data: z.array(z.object({ id: z.string() })) });
 
 export { LogoMark };
 
@@ -126,7 +133,7 @@ function ProjectMark({ project, className }: { project: Project; className?: str
   return (
     <span
       className={cn(
-        'flex size-7 shrink-0 items-center justify-center rounded-md bg-brand-soft text-[11px] font-semibold text-brand uppercase',
+        'flex size-7 shrink-0 items-center justify-center rounded-md bg-brand-soft text-[0.6875rem] font-semibold text-brand-text uppercase',
         className,
       )}
       aria-hidden
@@ -177,7 +184,7 @@ export function ProjectSwitcher({ compact = false }: { compact?: boolean }) {
           </span>
           <span
             className={cn(
-              'min-w-0 flex-1 truncate text-[15px] font-semibold',
+              'min-w-0 flex-1 truncate text-[0.9375rem] font-semibold',
               compact && 'sr-only',
             )}
           >
@@ -237,14 +244,17 @@ function NavLink({ item, rail, badge }: { item: NavItem; rail: boolean; badge?: 
               : 'text-sidebar-foreground hover:bg-sidebar-accent/70 hover:text-foreground',
           )}
         >
-          <item.icon className={cn('size-[18px] shrink-0', active && 'text-brand')} aria-hidden />
+          <item.icon
+            className={cn('size-[18px] shrink-0', active && 'text-brand-text')}
+            aria-hidden
+          />
           <span className={cn('flex-1 truncate', rail ? 'sr-only' : 'sr-only lg:not-sr-only')}>
             {item.label}
           </span>
           {badge ? (
             <span
               className={cn(
-                'tabular rounded-full bg-destructive px-1.5 text-[11px] leading-5 font-semibold text-white',
+                'tabular rounded-full bg-destructive px-1.5 text-[0.6875rem] leading-5 font-semibold text-white',
                 rail
                   ? 'absolute top-0.5 right-0.5 min-w-4 text-center'
                   : 'max-lg:absolute max-lg:top-0.5 max-lg:right-0.5',
@@ -354,7 +364,7 @@ function LaunchRequestsCount() {
   const isActive = useActive();
   const pending = useQuery({
     queryKey: ['campaign-approvals', 'PENDING', 'count'],
-    queryFn: () => api(`${base}/campaign-approvals?status=PENDING&limit=100`, ApprovalPageSchema),
+    queryFn: () => api(`${base}/campaign-approvals?status=PENDING&limit=100`, WaitingSchema),
     staleTime: 60_000,
   });
   const count = pending.data?.data.length ?? 0;
@@ -368,7 +378,7 @@ function LaunchRequestsCount() {
         <ShieldCheck className="size-4" aria-hidden />
         <span className="min-w-0 flex-1 truncate">Launch requests</span>
         {count > 0 && (
-          <span className="tabular rounded-full bg-destructive px-1.5 text-[11px] leading-5 font-semibold text-white">
+          <span className="tabular rounded-full bg-destructive px-1.5 text-[0.6875rem] leading-5 font-semibold text-white">
             {count >= 100 ? '99+' : count}
             <span className="sr-only"> waiting</span>
           </span>
@@ -457,7 +467,7 @@ function Sidebar() {
             {group.label && (
               <p
                 className={cn(
-                  'mb-1 px-2.5 text-[11px] font-medium tracking-wider text-muted-foreground uppercase',
+                  'mb-1 px-2.5 text-[0.6875rem] font-medium tracking-wider text-muted-foreground uppercase',
                   rail ? 'sr-only' : 'sr-only lg:not-sr-only lg:block',
                 )}
               >
@@ -554,7 +564,7 @@ export function AccountMenu({ compact = false }: { compact?: boolean }) {
         {memberships.map((m) => (
           <DropdownMenuItem key={m.workspace.id} asChild>
             <Link href={`/${m.workspace.slug}`}>
-              <span className="flex size-6 shrink-0 items-center justify-center rounded bg-muted text-[11px] font-semibold">
+              <span className="flex size-6 shrink-0 items-center justify-center rounded bg-muted text-[0.6875rem] font-semibold">
                 {initials(m.workspace.name)}
               </span>
               <span className="min-w-0 flex-1">
@@ -672,7 +682,7 @@ function BottomNav() {
   const more = NAV_ITEMS.filter((i) => !BOTTOM_NAV_PATHS.includes(i.path));
   const moreActive = more.some((i) => isActive(i.path));
   const cell =
-    'relative flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-[11px]';
+    'relative flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-[0.6875rem]';
   return (
     <nav
       aria-label="Main"
@@ -748,7 +758,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="flex min-w-0 flex-1 flex-col">
         {support && <SupportBar support={support} workspaceName={membership.workspace.name} />}
         <OfflineBanner />
-        <PendingDeletionBanner />
+        {membership.workspace.status === 'PENDING_DELETION' && <PendingDeletionBanner />}
         <PlanBanner />
         <SendingStandingBanner />
         <CreditsBanner />

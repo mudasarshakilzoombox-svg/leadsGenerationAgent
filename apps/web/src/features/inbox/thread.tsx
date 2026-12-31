@@ -1,6 +1,7 @@
 'use client';
 
 // One conversation (PRD INB-04): the messages, what each reply means, the actions and the answer.
+import { LocalTime, useLocalDates } from '@/components/local-time';
 import {
   type ConversationDetail,
   ConversationDetailSchema,
@@ -36,12 +37,9 @@ import { CardSkeleton, ErrorPanel } from '@/components/states';
 import { api } from '@/lib/api/client';
 import { formatDateTime } from '@/lib/format';
 import { useCan, useWorkspace } from '@/lib/workspace-context';
-import {
-  LogMeetingButton,
-  MeetingActions,
-  meetingWhen,
-  useMeetingForm,
-} from '../meetings/meeting-dialog';
+import { LogMeetingButton, MeetingActions } from '../meetings/meeting-actions';
+import { meetingWhen } from '../meetings/meeting-time';
+import { useMeetingForm } from '../meetings/use-meeting';
 import { NeedsReviewBadge, ReplyCard, ReplyCategoryBadge } from '../reply-card';
 import { Composer, failureText, PendingReplies, reuseText } from './composer';
 import { inboxShortcut, snoozeOptions, useConversationChange } from './conversation-state';
@@ -104,7 +102,7 @@ export function ThreadPane({
           </div>
         ) : !data ? (
           <div className="p-4">
-            <ErrorPanel onRetry={() => void thread.refetch()} />
+            <ErrorPanel error={thread.error} onRetry={() => void thread.refetch()} />
           </div>
         ) : (
           <Thread data={data} images={images} onBack={onBack} />
@@ -375,7 +373,9 @@ function MessageBubble({
     >
       <p className="mb-1 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
         <span className="break-all">{sender}</span>
-        <span>{formatDateTime(m.at)}</span>
+        <span>
+          <LocalTime iso={m.at} time />
+        </span>
       </p>
       {html && formatted ? (
         <SafeEmailFrame html={html} images={shown} title={`Message from ${sender}`} />
@@ -441,13 +441,14 @@ function SnoozeMenu({
   onOpenChange,
   onPick,
 }: MenuProps & { onPick: (until: Date | null) => void }) {
+  const { localDateTime } = useLocalDates();
   const snoozed = data.snoozedUntil !== null;
   return (
     <DropdownMenu open={open} onOpenChange={onOpenChange}>
       <DropdownMenuTrigger asChild>
         <Button size="sm" variant="outline" className="min-h-11 sm:min-h-8">
           <AlarmClock aria-hidden />
-          {data.snoozedUntil ? `Until ${formatDateTime(data.snoozedUntil)}` : 'Snooze'}
+          {data.snoozedUntil ? `Until ${localDateTime(data.snoozedUntil)}` : 'Snooze'}
           <ChevronDown aria-hidden />
         </Button>
       </DropdownMenuTrigger>
@@ -461,7 +462,7 @@ function SnoozeMenu({
           <DropdownMenuItem key={o.label} className={item} onSelect={() => onPick(o.until)}>
             {o.label}
             <span className="ml-auto pl-4 text-xs text-muted-foreground">
-              {formatDateTime(o.until.toISOString())}
+              <LocalTime iso={o.until.toISOString()} time />
             </span>
           </DropdownMenuItem>
         ))}

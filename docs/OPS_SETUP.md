@@ -79,6 +79,7 @@ LGA_LINKS_DOMAIN=links.<links-domain>
 COMPOSE_PROFILES=ops
 INTEGRATIONS_MODE=real              # only once the real providers are configured
 SENTRY_DSN=...                      # step 9
+SUPPORT_EMAIL=support@<product-domain>   # shown on error screens, the contact, privacy and security pages
 BACKUP_AGE_RECIPIENT=age1...        # step 8 (public key only)
 BACKUP_REMOTE=b2:<bucket-name>
 B2_KEY_ID=...  B2_APPLICATION_KEY=...           # step 7, the write-only key
@@ -86,6 +87,10 @@ GRAFANA_LOKI_URL=...  GRAFANA_LOKI_USER=...  GRAFANA_PROM_URL=...  GRAFANA_PROM_
 ```
 Staging: `APP_ENV=staging`, `INTEGRATIONS_MODE=fake`, `STACK_APP_ORIGIN=http://127.0.0.1:8081`,
 its own passwords and key rings, and no backup, Grafana or Sentry lines.
+
+**Set `SUPPORT_EMAIL` before the public launch** (ADR-0072). While it is empty, the contact form, the
+error screens and the privacy page show no address at all, and a privacy notice needs one. Use a
+mailbox someone reads.
 
 CSV imports (ADR-0048) use the private `files` Docker volume, which compose creates and mounts on
 api and worker at `/data/files` (`FILE_STORAGE_DIR` is set by compose). Nothing to configure; it is

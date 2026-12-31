@@ -2,13 +2,13 @@
 // PRD WS-08 (P1.4, ADR-0043): the guided setup's stepper, one-time milestones, and the Owner's
 // checklist dismissal.
 import type { MembershipSummary, OnboardingState } from '@lga/contracts';
-import { TooltipProvider } from '@lga/ui/components/misc';
+import { TooltipProvider } from '@lga/ui/components/tooltip';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GetStarted } from '@/components/get-started';
-import { MilestoneCard } from '@/components/milestone';
+import { MilestoneCard, PendingMilestone } from '@/components/milestone';
 import { WorkspaceProvider } from '@/lib/workspace-context';
 import { OnboardingView, visibleStep } from './onboarding';
 
@@ -117,7 +117,7 @@ describe('guided setup (WS-08)', () => {
     expect(screen.queryByLabelText('Website')).toBeNull();
   });
 
-  it('celebrates the first active ICP when done', () => {
+  it('celebrates the first active ICP when done', async () => {
     fetchMock.mockImplementation(noContent);
     wrap(
       <OnboardingView
@@ -130,7 +130,7 @@ describe('guided setup (WS-08)', () => {
       />,
     );
     expect(screen.getByRole('heading', { level: 1, name: 'Your agent is set up' })).toBeTruthy();
-    expect(screen.getByRole('heading', { name: 'Your first ICP is live' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Your first ICP is live' })).toBeTruthy();
     expect(screen.getByRole('link', { name: /Find leads/ }).getAttribute('href')).toBe(
       '/acme/find-leads',
     );
@@ -149,6 +149,29 @@ describe('MilestoneCard (shown once)', () => {
     expect(fetchMock.mock.calls[0]![1]?.method).toBe('POST');
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('Your first ICP is live')).toBeNull();
+  });
+
+  it.each([
+    ['FIRST_CAMPAIGN_LAUNCHED', 'Your first campaign is launched', '/acme/campaigns'],
+    ['FIRST_MEETING_BOOKED', 'Your first meeting is booked', '/acme/meetings'],
+  ] as const)('celebrates %s with a next step (PRD §9.2)', (key, title, next) => {
+    fetchMock.mockImplementation(noContent);
+    wrap(<MilestoneCard milestone={{ ...milestone, key }} />);
+    expect(screen.getByRole('heading', { name: title })).toBeTruthy();
+    expect(screen.getByRole('link').getAttribute('href')).toBe(next);
+  });
+
+  it('PendingMilestone shows only the milestone it is about', async () => {
+    fetchMock.mockImplementation(async (url) =>
+      String(url).endsWith('/onboarding')
+        ? Response.json(
+            state({ milestones: [milestone, { ...milestone, key: 'FIRST_CAMPAIGN_LAUNCHED' }] }),
+          )
+        : noContent(),
+    );
+    wrap(<PendingMilestone milestone="FIRST_CAMPAIGN_LAUNCHED" />);
+    expect(await screen.findByText('Your first campaign is launched')).toBeTruthy();
     expect(screen.queryByText('Your first ICP is live')).toBeNull();
   });
 });

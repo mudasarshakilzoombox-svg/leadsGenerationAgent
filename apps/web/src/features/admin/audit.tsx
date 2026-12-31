@@ -1,6 +1,7 @@
 'use client';
 
 // The platform audit log (SECURITY.md §12): who did what from the console or on the server.
+import { LocalTime } from '@/components/local-time';
 import {
   auditText,
   PLATFORM_AUDIT_ACTIONS,
@@ -13,10 +14,10 @@ import { ScrollText } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
-import { type Column, DataTable, LoadMore } from '@/components/data';
+import { type Column, DataTable, LoadMore } from '@/components/data-table';
 import { EmptyState, ErrorPanel, TableSkeleton } from '@/components/states';
-import { formatDateTime } from '@/lib/format';
-import { reasonOf, useAdminList } from './shared';
+
+import { reasonOf, useAdminList } from './admin-data';
 import { Pick } from './workspaces';
 
 const ANY = 'any';
@@ -25,7 +26,7 @@ const sentence = (action: string) => {
   return text.charAt(0).toUpperCase() + text.slice(1);
 };
 const COLUMNS: Column<PlatformAuditItem>[] = [
-  { key: 'at', header: 'When', cell: (r) => formatDateTime(r.at) },
+  { key: 'at', header: 'When', cell: (r) => <LocalTime iso={r.at} time /> },
   { key: 'who', header: 'Who', cell: (r) => r.actor.name },
   { key: 'what', header: 'What', cell: (r) => sentence(r.action), mobile: 'title' },
   {

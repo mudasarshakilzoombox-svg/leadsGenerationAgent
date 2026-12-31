@@ -54,13 +54,13 @@ export function MultiSelect({
             <li key={v} className="max-w-full">
               <Badge
                 variant="outline"
-                className="h-auto max-w-full gap-1 py-1 pr-1 text-left text-sm font-normal whitespace-normal break-words"
+                className="h-auto max-w-full gap-1 py-0 pr-0 text-left sm:py-1 sm:pr-1 text-sm font-normal whitespace-normal break-words"
               >
                 {byValue.get(v)?.label ?? v}
                 {!disabled && (
                   <button
                     type="button"
-                    className="inline-flex size-6 items-center justify-center rounded-sm hover:bg-accent"
+                    className="inline-flex size-11 shrink-0 items-center justify-center rounded-sm hover:bg-accent sm:size-6"
                     aria-label={`Remove ${byValue.get(v)?.label ?? v}`}
                     onClick={() => toggle(v)}
                   >
@@ -166,13 +166,13 @@ export function ChipInput({
             <li key={v} className="max-w-full">
               <Badge
                 variant="outline"
-                className="h-auto max-w-full gap-1 py-1 pr-1 text-left text-sm font-normal whitespace-normal break-words"
+                className="h-auto max-w-full gap-1 py-0 pr-0 text-left sm:py-1 sm:pr-1 text-sm font-normal whitespace-normal break-words"
               >
                 {v}
                 {!disabled && (
                   <button
                     type="button"
-                    className="inline-flex size-6 items-center justify-center rounded-sm hover:bg-accent"
+                    className="inline-flex size-11 shrink-0 items-center justify-center rounded-sm hover:bg-accent sm:size-6"
                     aria-label={`Remove ${v}`}
                     onClick={() => onChange(value.filter((x) => x !== v))}
                   >

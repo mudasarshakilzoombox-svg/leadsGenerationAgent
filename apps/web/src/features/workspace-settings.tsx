@@ -3,6 +3,7 @@
 // Settings → Workspace (PRD WS-06, WS-07). Each card saves only its own fields with the row
 // version it was loaded with (If-Match, 03-api §7); a concurrent edit shows a reload prompt
 // instead of silently overwriting someone else's change.
+import { LocalTime } from '@/components/local-time';
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
   PrivacyNoticeUrlSchema,
@@ -15,13 +16,7 @@ import {
 import { Button } from '@lga/ui/components/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@lga/ui/components/card';
 import { Input } from '@lga/ui/components/input';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@lga/ui/components/select';
+import { NativeSelect } from '@lga/ui/components/native-select';
 import { cn } from '@lga/ui/lib/utils';
 import {
   CalendarDays,
@@ -42,10 +37,10 @@ import { z } from 'zod';
 import { DetailList, StatusBadge } from '@/components/data';
 import { applyApiError, Field, FormMessage, SubmitButton } from '@/components/forms';
 import { ReauthDialog } from '@/components/reauth-dialog';
-import { TypedConfirmDialog } from '@/components/states';
+import { TypedConfirmDialog } from '@/components/typed-confirm-dialog';
 import { api } from '@/lib/api/client';
 import { ApiError } from '@/lib/api/errors';
-import { formatDate, humanize } from '@/lib/format';
+import { humanize } from '@/lib/format';
 import { timeZones } from '@/lib/timezones';
 import { useWorkspace } from '@/lib/workspace-context';
 import { BookingFormSchema } from './booking-link';
@@ -180,8 +175,8 @@ function OverviewCard() {
             { label: 'URL', value: `/${detail.slug}` },
             { label: 'Plan', value: humanize(detail.planKey) },
             { label: 'Status', value: <StatusBadge status={detail.status} /> },
-            { label: 'Trial ends', value: formatDate(detail.trialEndsAt) },
-            { label: 'Created', value: formatDate(detail.createdAt) },
+            { label: 'Trial ends', value: <LocalTime iso={detail.trialEndsAt} /> },
+            { label: 'Created', value: <LocalTime iso={detail.createdAt} /> },
           ]}
         />
         <div
@@ -450,29 +445,13 @@ function DefaultsCard({ onStale }: { onStale: () => void }) {
         <fieldset disabled={!editable} className="space-y-4">
           <Field label="Default time zone" error={errors.defaultTimezone?.message}>
             {(p) => (
-              <Controller
-                control={form.control}
-                name="defaultTimezone"
-                render={({ field }) => (
-                  <Select value={field.value} onValueChange={field.onChange} disabled={!editable}>
-                    <SelectTrigger
-                      id={p.id}
-                      aria-invalid={p['aria-invalid']}
-                      aria-describedby={p['aria-describedby']}
-                      className="h-11 w-full sm:h-9"
-                    >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent className="max-h-72">
-                      {zones.map((zone) => (
-                        <SelectItem key={zone} value={zone}>
-                          {zone.replaceAll('_', ' ')}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-              />
+              <NativeSelect {...p} disabled={!editable} {...form.register('defaultTimezone')}>
+                {zones.map((zone) => (
+                  <option key={zone} value={zone}>
+                    {zone.replaceAll('_', ' ')}
+                  </option>
+                ))}
+              </NativeSelect>
             )}
           </Field>
           <div className="space-y-2">
@@ -505,7 +484,7 @@ function DefaultsCard({ onStale }: { onStale: () => void }) {
                         }
                         className={cn(
                           'h-11 min-w-12 rounded-md border px-3 text-sm font-medium transition-colors sm:h-9',
-                          'focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none',
+                          'focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
                           'disabled:cursor-not-allowed disabled:opacity-60',
                           on
                             ? 'border-[var(--brand)] bg-[var(--brand)]/10 text-foreground'
@@ -519,7 +498,7 @@ function DefaultsCard({ onStale }: { onStale: () => void }) {
                 </div>
               )}
             />
-            {errors.days && <p className="text-sm text-destructive">{errors.days.message}</p>}
+            {errors.days && <p className="text-sm text-destructive-text">{errors.days.message}</p>}
           </div>
           <div className="grid grid-cols-2 gap-4">
             <Field label="From" error={errors.start?.message}>
@@ -781,7 +760,7 @@ function DangerZone({ onChanged }: { onChanged: (detail: WorkspaceDetail) => voi
   return (
     <Card className="gap-4 border-destructive/40">
       <CardHeader className="space-y-1">
-        <CardTitle className="flex items-center gap-2 text-base text-destructive">
+        <CardTitle className="flex items-center gap-2 text-base text-destructive-text">
           <Trash2 className="size-4" aria-hidden /> Danger zone
         </CardTitle>
         <CardDescription>Only the Owner can do this.</CardDescription>
@@ -791,7 +770,7 @@ function DangerZone({ onChanged }: { onChanged: (detail: WorkspaceDetail) => voi
           <>
             <p className="text-sm">
               <span className="font-medium">
-                Scheduled for permanent deletion on {formatDate(detail.purgeAfter)}.
+                Scheduled for permanent deletion on <LocalTime iso={detail.purgeAfter} />.
               </span>{' '}
               <span className="text-muted-foreground">
                 Restore it to start sending and editing again.
@@ -849,7 +828,7 @@ function DangerZone({ onChanged }: { onChanged: (detail: WorkspaceDetail) => voi
               Sending stops now and the workspace becomes read-only for everyone.
             </span>
             <span className="block">
-              On {formatDate(purgeOn)} all its contacts, campaigns, messages and history are
+              On <LocalTime iso={purgeOn} /> all its contacts, campaigns, messages and history are
               permanently deleted. You can restore it until then.
             </span>
           </>

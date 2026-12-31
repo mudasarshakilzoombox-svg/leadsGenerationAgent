@@ -1,7 +1,7 @@
 // Quick start and lead refill (PRD CAM-13, CAM-14, ADR-0064). A campaign lead run chains
 // find leads → verify and score → enroll → write step-1 drafts for one campaign.
 import { z } from 'zod';
-import { DiscoveryProgressSchema, DiscoveryRunStatusSchema } from './discovery.js';
+import { DiscoveryProgressSchema, DiscoveryRunStatusSchema } from './discovery-status.js';
 import type { DataCredentialSource } from './integrations.js';
 import { CREDIT_COSTS_MILLI, MILLICREDITS_PER_CREDIT } from './plans.js';
 import { TIERS } from './scoring.js';

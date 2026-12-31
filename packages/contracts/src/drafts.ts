@@ -1,9 +1,9 @@
 // Copywriter drafts, lint, review queue and launch approval (P3.3: PRD CAM-04, CAM-05, APR-01 to
 // APR-04; ADR-0017, ADR-0058).
 import { z } from 'zod';
-import { LimitInfoSchema } from './billing.js';
+import { LimitInfoSchema } from './plan-usage.js';
 import { CampaignSetupSchema, STEP_INTENTS } from './campaigns.js';
-import { CAMPAIGN_STATUSES, Page } from './dashboard.js';
+import { CAMPAIGN_STATUSES, Page } from './paging.js';
 import { TIERS } from './scoring.js';
 
 const id = z.uuid();

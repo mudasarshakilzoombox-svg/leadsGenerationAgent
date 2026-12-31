@@ -1,6 +1,6 @@
 import { z } from 'zod';
+import { CountryCodeSchema } from './country-codes.js';
 import {
-  CountryCodeSchema,
   DepartmentSchema,
   EmployeeRangeSchema,
   IndustrySchema,

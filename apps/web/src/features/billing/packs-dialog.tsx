@@ -11,7 +11,7 @@ import {
   DialogTitle,
 } from '@lga/ui/components/dialog';
 import { Loader2 } from 'lucide-react';
-import { formatCredits } from '@/features/billing-credits';
+import { formatCredits } from '@/features/credit-balance';
 import { formatMoney } from '@/lib/format';
 import { useCheckout } from './shared';
 

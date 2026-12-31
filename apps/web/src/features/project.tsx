@@ -1,5 +1,6 @@
 'use client';
 
+import { RelativeTime } from '@/components/local-time';
 import { type SentItem, SentItemSchema, type Sequences } from '@lga/contracts';
 import { Badge } from '@lga/ui/components/badge';
 import { Button } from '@lga/ui/components/button';
@@ -16,16 +17,10 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
-import {
-  type Column,
-  DataTable,
-  LoadMore,
-  PageHeader,
-  SearchInput,
-  StatusBadge,
-} from '@/components/data';
+import { type Column, DataTable, LoadMore } from '@/components/data-table';
+import { PageHeader, SearchInput, StatusBadge } from '@/components/data';
 import { EmptyState, ErrorPanel, TableSkeleton } from '@/components/states';
-import { formatRelative, humanize } from '@/lib/format';
+import { humanize } from '@/lib/format';
 import { useWorkspaceList } from '@/lib/use-list';
 import { useCan, useWorkspace } from '@/lib/workspace-context';
 
@@ -105,7 +100,11 @@ const sentColumns: Column<SentItem>[] = [
     header: 'Sent',
     align: 'right',
     mobile: 'meta',
-    cell: (m) => <time dateTime={m.sentAt}>{formatRelative(m.sentAt)}</time>,
+    cell: (m) => (
+      <time dateTime={m.sentAt}>
+        <RelativeTime iso={m.sentAt} />
+      </time>
+    ),
   },
 ];
 
@@ -129,7 +128,7 @@ export function SentView({ initial }: { initial: Initial<SentItem> }) {
       {query.isPending ? (
         <TableSkeleton />
       ) : query.isError ? (
-        <ErrorPanel onRetry={() => void query.refetch()} />
+        <ErrorPanel error={query.error} onRetry={() => void query.refetch()} />
       ) : query.rows.length === 0 ? (
         q ? (
           <EmptyState

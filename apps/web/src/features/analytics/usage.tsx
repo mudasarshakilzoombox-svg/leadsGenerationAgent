@@ -5,7 +5,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@lga/
 import Link from 'next/link';
 import { MiniLineChart } from '@/components/charts/charts';
 import { Meter } from '@/components/data';
-import { creditActionLabel } from '@/features/billing-credits';
+import { creditActionLabel } from '@/features/credit-labels';
 import { emailsLabel } from '@/lib/format';
 import { useWorkspace } from '@/lib/workspace-context';
 import { AnalyticsHeader } from './shared';
@@ -62,7 +62,7 @@ export function UsageView({ data }: { data: Usage }) {
             <Meter label="Seats (incl. pending invites)" used={seats.used} limit={seats.limit} />
             <Link
               href={href('billing')}
-              className="inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-4 sm:min-h-0"
+              className="inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-4 sm:min-h-6"
             >
               Open billing
             </Link>

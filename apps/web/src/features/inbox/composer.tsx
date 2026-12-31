@@ -29,6 +29,7 @@ import Link from 'next/link';
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Field } from '@/components/forms';
+import { OnlineButton } from '@/components/states';
 import { api, idempotencyKey } from '@/lib/api/client';
 import { errorMessage } from '@/lib/api/errors';
 import { useCan, useWorkspace } from '@/lib/workspace-context';
@@ -252,7 +253,7 @@ function OpenComposer({
       className="space-y-2 border-t bg-card p-3"
       onSubmit={(e) => {
         e.preventDefault();
-        if (text && !send.isPending && !waiting) send.mutate(text);
+        if (text && !send.isPending && !waiting && navigator.onLine) send.mutate(text);
       }}
     >
       <p className="text-xs break-words text-muted-foreground">
@@ -304,14 +305,18 @@ function OpenComposer({
         >
           <Sparkles aria-hidden /> {suggestion ? 'Write another' : 'Suggest reply'}
         </Button>
-        <Button type="submit" className="h-11 sm:h-9" disabled={!text || send.isPending || waiting}>
+        <OnlineButton
+          type="submit"
+          className="h-11 sm:h-9"
+          disabled={!text || send.isPending || waiting}
+        >
           {send.isPending || waiting ? (
             <Loader2 className="motion-safe:animate-spin" aria-hidden />
           ) : (
             <Send aria-hidden />
           )}
           {send.isPending || waiting ? 'Sending…' : 'Send reply'}
-        </Button>
+        </OnlineButton>
       </div>
       {asking && (
         <AskDialog

@@ -57,7 +57,7 @@ export function SiteHeader({ signedIn }: { signedIn: boolean }) {
         <div className="mx-auto flex h-16 max-w-7xl items-center gap-6 px-5 sm:px-8">
           <Link
             href="/"
-            className="flex min-h-11 items-center gap-2.5 rounded-md font-semibold tracking-tight focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+            className="flex min-h-11 items-center gap-2.5 rounded-md font-semibold tracking-tight focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
           >
             <LogoMark className="size-7 transition-transform duration-300 hover:rotate-[-6deg]" />
             <span>{APP_NAME}</span>
@@ -71,7 +71,7 @@ export function SiteHeader({ signedIn }: { signedIn: boolean }) {
                     href={item.href}
                     aria-current={isActive(item.href) ? 'page' : undefined}
                     className={cn(
-                      'group relative inline-flex h-10 items-center rounded-md px-3 text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none',
+                      'group relative inline-flex h-10 items-center rounded-md px-3 text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
                       isActive(item.href) && 'text-foreground',
                     )}
                   >
@@ -106,7 +106,7 @@ export function SiteHeader({ signedIn }: { signedIn: boolean }) {
 
           <button
             type="button"
-            className="ml-auto inline-flex size-11 items-center justify-center rounded-md text-foreground transition-colors hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none lg:hidden"
+            className="ml-auto inline-flex size-11 items-center justify-center rounded-md text-foreground transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none lg:hidden"
             aria-expanded={open}
             aria-controls="site-menu"
             aria-label={open ? 'Close menu' : 'Open menu'}

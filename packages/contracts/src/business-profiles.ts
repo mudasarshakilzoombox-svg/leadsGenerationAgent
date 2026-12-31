@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { UsageMeterSchema } from './billing.js';
+import { UsageMeterSchema } from './plan-usage.js';
 
 /**
  * Business profiles and website analysis (PRD BIZ-01 to BIZ-03, ADR-0041). A business profile is

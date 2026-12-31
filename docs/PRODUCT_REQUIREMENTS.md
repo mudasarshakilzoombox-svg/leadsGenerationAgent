@@ -970,6 +970,7 @@ Minimum supported width: **360 px**. No horizontal page scrolling at any breakpo
 ### 10.4 Accessibility and quality
 
 - WCAG 2.2 AA: contrast ≥ 4.5:1 for text, visible focus states, full keyboard navigation, screen-reader labels for icon-only buttons, `aria-live` for job progress and toasts.
+- As built (P6.2, ADR-0072): every screen is checked in CI at 360, 768 and 1280 px in both themes, and the main journeys are played with the keyboard alone. Results and the screen-reader script are in `docs/reviews/UX-PASS.md`.
 - Respect `prefers-reduced-motion` and `prefers-color-scheme` (light and dark themes).
 - Text resizable to 200% without loss of content or function.
 - Performance on mid-range mobile over 4G: Largest Contentful Paint < 2.5 s and Interaction to Next Paint < 200 ms on dashboard and inbox.

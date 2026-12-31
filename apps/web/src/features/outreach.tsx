@@ -1,43 +1,21 @@
 'use client';
 
-import {
-  CAMPAIGN_PAUSE_REASON_LABELS,
-  type CampaignDetail,
-  CampaignDetailSchema,
-  type CampaignItem,
-  CampaignItemSchema,
-  type LaunchCheck,
-} from '@lga/contracts';
+import { LocalTime, useLocalDates } from '@/components/local-time';
+import { type CampaignDetail, CampaignDetailSchema, type LaunchCheck } from '@lga/contracts';
 import { Button } from '@lga/ui/components/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@lga/ui/components/card';
-
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus, Send } from 'lucide-react';
 import Link from 'next/link';
-
 import { useEffect, useState } from 'react';
-import {
-  type Column,
-  DataTable,
-  DetailList,
-  FilterPills,
-  LoadMore,
-  PageHeader,
-  SearchInput,
-  StatusBadge,
-} from '@/components/data';
-import { EmptyState, ErrorPanel, TableSkeleton } from '@/components/states';
+import { DetailList, PageHeader, StatusBadge } from '@/components/data';
 import { api } from '@/lib/api/client';
-import { formatDate, formatDateTime, formatPercent, humanize } from '@/lib/format';
-import { useWorkspaceList } from '@/lib/use-list';
+import { formatPercent, humanize } from '@/lib/format';
 import { useCan, useWorkspace } from '@/lib/workspace-context';
-import { CampaignLeads, PausedBanner, PauseResumeAction, pauseReason } from './campaign-controls';
-import { OutOfCreditsBanner, useDraftSummary } from './campaign-launch';
-import { LeadRunCard } from './campaign-quick-start';
-import { EditCampaignLink } from './campaign-wizard';
+import { CampaignLeads, PausedBanner, PauseResumeAction } from './campaign-controls';
+import { OutOfCreditsBanner, useDraftSummary } from './campaign-drafts';
+import { LeadRunCard } from './lead-run-card';
+import { EditCampaignLink } from './edit-campaign-link';
 import { LeadRefillCard } from './lead-refill';
-
-type Initial<T> = { data: T[]; nextCursor: string | null };
 
 /**
  * Launch vs submit-for-approval depends on the caller's permissions (01-frontend §6). Both happen
@@ -81,146 +59,6 @@ function CampaignDraftsStrip({ campaignId }: { campaignId: string }) {
           </Link>
         </Button>
       </div>
-    </div>
-  );
-}
-
-/** Opens the campaign wizard (CAM-01); hidden without `campaigns.edit`. */
-function NewCampaignButton() {
-  const { href } = useWorkspace();
-  const canEdit = useCan('campaigns.edit');
-  if (!canEdit) return null;
-  return (
-    <Button asChild className="h-11 sm:h-9">
-      <Link href={href('campaigns/new')}>
-        <Plus aria-hidden /> New campaign
-      </Link>
-    </Button>
-  );
-}
-
-// ------------------------------------------------------------------ campaigns
-
-const campaignColumns: Column<CampaignItem>[] = [
-  { key: 'name', header: 'Campaign', mobile: 'title', cell: (c) => c.name },
-  {
-    key: 'status',
-    header: 'Status',
-    mobile: 'meta',
-    cell: (c) => {
-      const reason = c.status === 'PAUSED' ? pauseReason(c.pausedReason) : null;
-      return (
-        <span className="inline-flex flex-col items-start gap-1">
-          <StatusBadge status={c.status} />
-          {reason && (
-            <span className="text-xs text-muted-foreground">
-              {CAMPAIGN_PAUSE_REASON_LABELS[reason].replace(/^Paused: /, '')}
-            </span>
-          )}
-        </span>
-      );
-    },
-  },
-  {
-    key: 'icp',
-    header: 'ICP',
-    priority: 3,
-    mobile: 'subtitle',
-    cell: (c) => <span className="text-muted-foreground">{c.icpName}</span>,
-  },
-  {
-    key: 'recipients',
-    header: 'Recipients',
-    priority: 2,
-    align: 'right',
-    cell: (c) => c.recipients,
-  },
-  { key: 'sent', header: 'Sent', align: 'right', mobile: 'meta', cell: (c) => `${c.sent} sent` },
-  { key: 'replies', header: 'Replies', align: 'right', priority: 2, cell: (c) => c.replies },
-  { key: 'meetings', header: 'Meetings', align: 'right', priority: 2, cell: (c) => c.meetings },
-  {
-    key: 'launched',
-    header: 'Launched',
-    align: 'right',
-    priority: 3,
-    cell: (c) => formatDate(c.launchedAt),
-  },
-];
-
-type CampaignStatusFilter = '' | 'DRAFT' | 'PENDING_APPROVAL' | 'ACTIVE' | 'PAUSED' | 'COMPLETED';
-
-export function CampaignsView({ initial }: { initial: Initial<CampaignItem> }) {
-  const { href, project } = useWorkspace();
-  const [status, setStatus] = useState<CampaignStatusFilter>('');
-  const [q, setQ] = useState('');
-  // Campaigns are project-scoped (ADR-0036): the selected project from the sidebar.
-  const query = useWorkspaceList(
-    'campaigns',
-    CampaignItemSchema,
-    { project: project?.id, status: status || undefined, q: q || undefined },
-    { ...initial, params: { project: project?.id, status: undefined, q: undefined } },
-  );
-  return (
-    <div className="space-y-6">
-      <PageHeader
-        title="Campaigns"
-        description={
-          project
-            ? `Personalized email sequences for ${project.domain}, sent from your own mailboxes.`
-            : 'Personalized email sequences sent from your own mailboxes.'
-        }
-        actions={<NewCampaignButton />}
-      />
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <SearchInput value={q} onChange={setQ} placeholder="Search campaigns" />
-        <FilterPills
-          label="Status"
-          value={status}
-          onChange={setStatus}
-          options={[
-            { value: '', label: 'All' },
-            { value: 'DRAFT', label: 'Draft' },
-            { value: 'PENDING_APPROVAL', label: 'Pending approval' },
-            { value: 'ACTIVE', label: 'Active' },
-            { value: 'PAUSED', label: 'Paused' },
-            { value: 'COMPLETED', label: 'Completed' },
-          ]}
-        />
-      </div>
-      {query.isPending ? (
-        <TableSkeleton />
-      ) : query.isError ? (
-        <ErrorPanel onRetry={() => void query.refetch()} />
-      ) : query.rows.length === 0 ? (
-        status || q ? (
-          <EmptyState
-            icon={Send}
-            title="No campaigns match your filters"
-            description="Try another status or search."
-          />
-        ) : (
-          <EmptyState
-            icon={Send}
-            title="Your campaigns will appear here"
-            description="Turn a lead list into a personalized sequence. Every email is reviewed before it sends."
-            action={<NewCampaignButton />}
-          />
-        )
-      ) : (
-        <DataTable
-          columns={campaignColumns}
-          rows={query.rows}
-          caption="Campaigns"
-          href={(c) => href(`campaigns/${c.id}`)}
-          footer={
-            <LoadMore
-              hasMore={Boolean(query.hasNextPage)}
-              loading={query.isFetchingNextPage}
-              onClick={() => void query.fetchNextPage()}
-            />
-          }
-        />
-      )}
     </div>
   );
 }
@@ -339,7 +177,7 @@ export function CampaignDetailView({ campaign: initial }: { campaign: CampaignDe
               <DetailList
                 items={[
                   { label: 'Autonomy', value: campaign.autonomyLevel },
-                  { label: 'Launched', value: formatDate(campaign.launchedAt) },
+                  { label: 'Launched', value: <LocalTime iso={campaign.launchedAt} /> },
                   {
                     label: 'Approval',
                     value: campaign.approval ? (
@@ -387,7 +225,7 @@ function SequenceProgress({ campaign }: { campaign: CampaignDetail }) {
           {campaign.steps.map((s) => (
             <li key={s.id} className="rounded-lg border p-3">
               <div className="flex items-center gap-3">
-                <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-brand-soft text-sm font-semibold text-brand">
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-brand-soft text-sm font-semibold text-brand-text">
                   {s.stepOrder}
                 </span>
                 <div className="min-w-0 flex-1">
@@ -416,6 +254,7 @@ function SequenceProgress({ campaign }: { campaign: CampaignDetail }) {
 
 /** The next 24 hours of sends (SND-08); an estimated time has no slot reserved yet. */
 function UpcomingSends({ campaign }: { campaign: CampaignDetail }) {
+  const { localDateTime } = useLocalDates();
   const upcoming = campaign.upcoming ?? [];
   const live = ['ACTIVE', 'SCHEDULED'].includes(campaign.status);
   if (!live && upcoming.length === 0) return null;
@@ -431,7 +270,7 @@ function UpcomingSends({ campaign }: { campaign: CampaignDetail }) {
           <p className="mb-3 text-sm text-muted-foreground">
             No emails sent yet.
             {first
-              ? ` First send scheduled ${formatDateTime(first.at)}.`
+              ? ` First send scheduled ${localDateTime(first.at)}.`
               : campaign.status === 'SCHEDULED'
                 ? ' Sending starts at the scheduled start time.'
                 : ''}
@@ -460,7 +299,7 @@ function UpcomingSends({ campaign }: { campaign: CampaignDetail }) {
                 </div>
                 <p className="tabular text-sm">
                   {u.estimated && <span className="text-muted-foreground">About </span>}
-                  {formatDateTime(u.at)}
+                  <LocalTime iso={u.at} time />
                 </p>
               </li>
             ))}

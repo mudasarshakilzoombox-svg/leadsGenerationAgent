@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // PRD BIZ-06 (P1.2): businesses against the plan limit, archive with confirmation.
 import type { BusinessProfileList, MembershipSummary } from '@lga/contracts';
-import { TooltipProvider } from '@lga/ui/components/misc';
+import { TooltipProvider } from '@lga/ui/components/tooltip';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

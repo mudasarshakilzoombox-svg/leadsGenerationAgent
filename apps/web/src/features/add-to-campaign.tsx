@@ -27,17 +27,17 @@ import {
   SelectValue,
 } from '@lga/ui/components/select';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Loader2, Send } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import Link from 'next/link';
-import { type ComponentProps, useState } from 'react';
+import { useState } from 'react';
 import { toast } from 'sonner';
 import { Field, FormMessage } from '@/components/forms';
 import { ErrorPanel } from '@/components/states';
 import { api, idempotencyKey } from '@/lib/api/client';
 import { errorMessage } from '@/lib/api/errors';
 import { humanize } from '@/lib/format';
-import { useCan, useWorkspace } from '@/lib/workspace-context';
-import { EnrollmentPreviewPanel } from './campaign-wizard';
+import { useWorkspace } from '@/lib/workspace-context';
+import { EnrollmentPreviewPanel } from './enrollment-preview';
 
 const enrollable = new Set<string>(ENROLLABLE_CAMPAIGN_STATUSES);
 
@@ -111,7 +111,7 @@ export function AddToCampaignDialog({
             <Loader2 className="size-4 animate-spin" aria-hidden /> Loading campaigns…
           </p>
         ) : campaigns.isError ? (
-          <ErrorPanel onRetry={() => void campaigns.refetch()} />
+          <ErrorPanel error={campaigns.error} onRetry={() => void campaigns.refetch()} />
         ) : items.length === 0 ? (
           <FormMessage>
             No campaign takes new leads right now.{' '}
@@ -168,39 +168,5 @@ export function AddToCampaignDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
-  );
-}
-
-/** A button that opens the dialog; hidden without `campaigns.edit`. */
-export function EnrollButton({
-  source,
-  what,
-  label = 'Enroll in campaign',
-  onDone,
-  ...button
-}: {
-  source: EnrollmentSource;
-  what: string;
-  label?: string;
-  onDone?: () => void;
-} & Omit<ComponentProps<typeof Button>, 'onClick'>) {
-  const canEdit = useCan('campaigns.edit');
-  const [open, setOpen] = useState(false);
-  if (!canEdit) return null;
-  return (
-    <>
-      <Button {...button} onClick={() => setOpen(true)}>
-        <Send aria-hidden /> {label}
-      </Button>
-      {open && (
-        <AddToCampaignDialog
-          open={open}
-          onOpenChange={setOpen}
-          source={source}
-          what={what}
-          {...(onDone ? { onDone } : {})}
-        />
-      )}
-    </>
   );
 }

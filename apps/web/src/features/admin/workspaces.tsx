@@ -1,6 +1,7 @@
 'use client';
 
 // Workspace directory and the standing list (PRD SA-01, SA-02). Names and numbers only.
+import { RelativeTime } from '@/components/local-time';
 import {
   type AdminWorkspace,
   AdminWorkspacePageSchema,
@@ -16,11 +17,12 @@ import {
 } from '@lga/ui/components/select';
 import { Building2, ShieldCheck } from 'lucide-react';
 import { useState } from 'react';
-import { type Column, DataTable, LoadMore, SearchInput, StatusBadge } from '@/components/data';
+import { type Column, DataTable, LoadMore } from '@/components/data-table';
+import { SearchInput, StatusBadge } from '@/components/data';
 import { EmptyState, ErrorPanel, TableSkeleton } from '@/components/states';
-import { formatCredits } from '@/features/billing-credits';
-import { formatCount, formatPercent, formatRelative, humanize } from '@/lib/format';
-import { reasonOf, useAdminList } from './shared';
+import { formatCredits } from '@/features/credit-balance';
+import { formatCount, formatPercent, humanize } from '@/lib/format';
+import { reasonOf, useAdminList } from './admin-data';
 
 const rate = (value: number | null, count: number) =>
   value === null ? '—' : `${formatPercent(value)} (${formatCount(count)})`;
@@ -72,7 +74,11 @@ const DIRECTORY: Column<AdminWorkspace>[] = [
     align: 'right',
     cell: (w) => formatCredits(w.creditsAvailable),
   },
-  { key: 'activity', header: 'Last activity', cell: (w) => formatRelative(w.lastActivityAt) },
+  {
+    key: 'activity',
+    header: 'Last activity',
+    cell: (w) => <RelativeTime iso={w.lastActivityAt} />,
+  },
 ];
 const STANDING: Column<AdminWorkspace>[] = [
   name,

@@ -2,6 +2,7 @@
 
 // Lead refill (PRD CAM-14, ADR-0064): a running campaign's leads are refilled within a monthly
 // credit cap. Shared by the campaign page and the wizard's Leads step (If-Match on the campaign).
+import { LocalTime, useLocalDates } from '@/components/local-time';
 import {
   type CampaignSetup,
   CampaignSetupSchema,
@@ -10,7 +11,6 @@ import {
   LEAD_REFILL_MIN_CAP,
   LEAD_REFILL_STOP_LABELS,
   LEAD_RUN_FAILURE_LABELS,
-  LEAD_RUN_TIERS,
   type LeadRunTier,
 } from '@lga/contracts';
 import { Badge } from '@lga/ui/components/badge';
@@ -25,55 +25,9 @@ import { Field, FormMessage, SubmitButton } from '@/components/forms';
 import { ErrorPanel, TableSkeleton } from '@/components/states';
 import { api } from '@/lib/api/client';
 import { ApiError, errorMessage } from '@/lib/api/errors';
-import { formatDateTime } from '@/lib/format';
+
 import { useCan, useWorkspace } from '@/lib/workspace-context';
-
-const TIER_LABELS: Record<LeadRunTier, string> = {
-  A: 'Tier A',
-  B: 'Tier B',
-  C: 'Tier C',
-  D: 'Tier D',
-  UNSCORED: 'Not scored',
-};
-
-// ------------------------------------------------------------------ tiers
-
-export function TierPicker({
-  value,
-  onChange,
-  disabled,
-  legend,
-}: {
-  value: LeadRunTier[];
-  onChange: (next: LeadRunTier[]) => void;
-  disabled?: boolean;
-  legend: string;
-}) {
-  return (
-    <fieldset className="space-y-2">
-      <legend className="text-sm font-medium">{legend}</legend>
-      <div className="flex flex-wrap gap-x-5 gap-y-1">
-        {LEAD_RUN_TIERS.map((t) => {
-          const id = `tier-${legend.replace(/\W+/g, '-')}-${t}`;
-          const on = value.includes(t);
-          return (
-            <label key={t} htmlFor={id} className="flex min-h-11 items-center gap-2 text-sm">
-              <Checkbox
-                id={id}
-                checked={on}
-                disabled={disabled || (on && value.length === 1)}
-                onChange={(e) =>
-                  onChange(e.target.checked ? [...value, t] : value.filter((x) => x !== t))
-                }
-              />
-              {TIER_LABELS[t]}
-            </label>
-          );
-        })}
-      </div>
-    </fieldset>
-  );
-}
+import { TierPicker } from './tier-picker';
 
 // ------------------------------------------------------------------ lead refill
 
@@ -91,7 +45,7 @@ export function LeadRefillCard({ campaignId }: { campaignId: string }) {
     queryFn: () => api(`${base}/campaigns/${campaignId}/setup`, CampaignSetupSchema),
   });
   if (setup.isPending) return <TableSkeleton rows={2} columns={2} />;
-  if (setup.isError) return <ErrorPanel onRetry={() => void setup.refetch()} />;
+  if (setup.isError) return <ErrorPanel error={setup.error} onRetry={() => void setup.refetch()} />;
   const refill = setup.data.leadRefill;
   if (!refill) return null;
   return (
@@ -141,6 +95,7 @@ export function LeadRefillEditor({
   onSaved: (next: CampaignSetup) => void;
   onStale: () => void;
 }) {
+  const { localDateTime } = useLocalDates();
   const { base } = useWorkspace();
   const refill = setup.leadRefill!;
   const [enabled, setEnabled] = useState(refill.enabled && !refill.stoppedReason);
@@ -212,7 +167,7 @@ export function LeadRefillEditor({
         {refill.stoppedReason && (
           <FormMessage tone="error">
             Refill turned itself off
-            {refill.stoppedAt ? ` on ${formatDateTime(refill.stoppedAt)}` : ''}:{' '}
+            {refill.stoppedAt ? ` on ${localDateTime(refill.stoppedAt)}` : ''}:{' '}
             {LEAD_REFILL_STOP_LABELS[refill.stoppedReason]}
           </FormMessage>
         )}
@@ -261,7 +216,8 @@ export function LeadRefillEditor({
         </form>
         {last && (
           <p className="text-sm text-muted-foreground">
-            Last refill {formatDateTime(last.createdAt)}: found {last.found}, added {last.enrolled}
+            Last refill <LocalTime iso={last.createdAt} time />: found {last.found}, added{' '}
+            {last.enrolled}
             {last.creditBudget !== null ? `, up to ${last.creditBudget} credits` : ''}
             {last.status === 'FAILED' && last.failureCode
               ? `. ${LEAD_RUN_FAILURE_LABELS[last.failureCode]}`

@@ -2,14 +2,13 @@
 
 // Campaign controls on the campaign page (SND-07, ADR-0062): Pause and Resume with If-Match, the
 // paused-reason banner, and the leads card with Stop and Remove.
+import { LocalTime, useLocalDates } from '@/components/local-time';
 import {
   CAMPAIGN_PAUSE_REASON_LABELS,
   CAMPAIGN_PAUSE_REASON_TEXT,
-  CAMPAIGN_PAUSE_REASONS,
   type CampaignDetail,
   type CampaignEnrollmentItem,
   CampaignEnrollmentItemSchema,
-  type CampaignPauseReason,
   type LaunchCheck,
   MAX_ENROLLMENT_STOP,
   Page,
@@ -24,26 +23,27 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { z } from 'zod';
-import { type Column, DataTable, LoadMore, StatusBadge } from '@/components/data';
-import { ConfirmDialog, EmptyState, ErrorPanel, TableSkeleton } from '@/components/states';
+import { type Column, DataTable, LoadMore } from '@/components/data-table';
+import { StatusBadge } from '@/components/data';
+import {
+  ConfirmDialog,
+  EmptyState,
+  ErrorPanel,
+  OnlineButton,
+  TableSkeleton,
+} from '@/components/states';
 import { api } from '@/lib/api/client';
 import { ApiError, errorMessage } from '@/lib/api/errors';
-import { formatDate, formatDateTime, humanize } from '@/lib/format';
+import { formatDate, humanize } from '@/lib/format';
 import { useCan, useWorkspace } from '@/lib/workspace-context';
-import { failedChecks, LaunchChecklist } from './campaign-launch';
-import { BulkBar, SelectToggle, useSelection } from './records-tools';
+import { failedChecks, LaunchChecklist } from './launch-checklist';
+import { BulkBar, SelectToggle, useSelection } from './records/selection';
+import { pauseReason } from './pause-reason';
 
 const plural = (n: number, one: string, many = `${one}s`) =>
   `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
 
 const LIVE = new Set(['PENDING', 'ACTIVE', 'PAUSED']);
-
-/** The pause reason as a known value, or null (older rows or a reason added later). */
-export function pauseReason(value: string | null | undefined): CampaignPauseReason | null {
-  return (CAMPAIGN_PAUSE_REASONS as readonly string[]).includes(value ?? '')
-    ? (value as CampaignPauseReason)
-    : null;
-}
 
 /** Members control only the campaigns they created; Owners and Admins control all. */
 function useControls(createdByUserId: string | null | undefined): boolean {
@@ -113,7 +113,7 @@ export function PauseResumeAction({
   }
   return (
     <>
-      <Button
+      <OnlineButton
         variant={action === 'pause' ? 'outline' : 'default'}
         className="h-11 sm:h-9"
         disabled={mutation.isPending}
@@ -127,7 +127,7 @@ export function PauseResumeAction({
           <Play aria-hidden />
         )}
         {action === 'pause' ? 'Pause' : 'Resume'}
-      </Button>
+      </OnlineButton>
       <ConfirmDialog
         open={confirming}
         onOpenChange={setConfirming}
@@ -225,10 +225,11 @@ const HOLD_TEXT: Record<string, string> = {
 /** A stop reason or a SendPolicy hold in words. */
 export function leadReason(
   row: Pick<CampaignEnrollmentItem, 'status' | 'stopReason' | 'lastBlockReason' | 'pausedUntil'>,
+  localDate: (iso: string) => string = formatDate,
 ): string | null {
   if (!LIVE.has(row.status)) return row.stopReason ? humanize(row.stopReason) : null;
   if (row.status === 'PAUSED' && row.pausedUntil) {
-    return `Out of office until ${formatDate(row.pausedUntil)}`;
+    return `Out of office until ${localDate(row.pausedUntil)}`;
   }
   const code = row.lastBlockReason;
   if (!code) return null;
@@ -243,6 +244,7 @@ const ResultSchema = z.object({ removed: z.number().int() });
  * has gone to yet can be removed (SND-07). Bulk actions take up to 500 leads at a time.
  */
 export function CampaignLeads({ campaign }: { campaign: CampaignDetail }) {
+  const { localDate } = useLocalDates();
   const { base, membership } = useWorkspace();
   const router = useRouter();
   const qc = useQueryClient();
@@ -341,7 +343,7 @@ export function CampaignLeads({ campaign }: { campaign: CampaignDetail }) {
           {r.stepsSent ?? 0}
           {r.lastSentAt && (
             <span className="block text-xs text-muted-foreground">
-              {formatDateTime(r.lastSentAt)}
+              <LocalTime iso={r.lastSentAt} time />
             </span>
           )}
         </span>
@@ -352,7 +354,7 @@ export function CampaignLeads({ campaign }: { campaign: CampaignDetail }) {
       header: 'Status',
       mobile: 'meta',
       cell: (r) => {
-        const reason = leadReason(r);
+        const reason = leadReason(r, localDate);
         return (
           <span className="inline-flex flex-col items-start gap-1">
             <StatusBadge status={r.status} />
@@ -374,7 +376,7 @@ export function CampaignLeads({ campaign }: { campaign: CampaignDetail }) {
       {query.isPending ? (
         <TableSkeleton rows={3} columns={4} />
       ) : query.isError ? (
-        <ErrorPanel onRetry={() => void query.refetch()} />
+        <ErrorPanel error={query.error} onRetry={() => void query.refetch()} />
       ) : rows.length === 0 ? (
         <EmptyState
           icon={Users}

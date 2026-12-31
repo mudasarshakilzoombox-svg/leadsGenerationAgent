@@ -333,7 +333,8 @@ describe('send engine worker', () => {
           where: { id: { in: [a.recipientId, b.recipientId] } },
         });
       },
-      (rows) => rows.every((r) => r.status !== 'PENDING'),
+      // A tick activates first and picks the mailbox right after: wait for both.
+      (rows) => rows.every((r) => r.status !== 'PENDING' && r.inboxConnectionId !== null),
     );
     expect(activated.every((r) => r.inboxConnectionId === t.mailboxId)).toBe(true);
 

@@ -157,7 +157,7 @@ gantt
 | Area | Deliverables |
 |------|-------------|
 | Platform admin | SA-01 workspace directory, SA-02 standing and auto-flagging, SA-04 credit adjustments and limit overrides, SA-05 impersonation, SA-06 system health, CMP-06 audit log page. **Built (P6.1, ADR-0071, owner decisions 2026-12-31); the first sign-in on the server is the owner's (OPS_SETUP step 12)** |
-| UX quality | Pass over every screen against the PRD §9 state matrix and the §10 responsive requirements (360 px → wide), plus an accessibility audit (WCAG 2.2 AA) |
+| UX quality | Pass over every screen against the PRD §9 state matrix and the §10 responsive requirements (360 px → wide), plus an accessibility audit (WCAG 2.2 AA). **Built (P6.2, ADR-0072, owner decisions 2026-12-31); the screen-reader run is the owner's (`docs/reviews/UX-PASS.md`)** |
 | Security | Walk through the launch gate (SECURITY.md §15), cross-tenant suite audit for every endpoint, dependency and container scan clean, secrets review, billing and credit abuse tests |
 | Performance | k6 load test at launch capacity (PRD §11). Index review with `EXPLAIN` on seeded 1M contacts |
 | Reliability | Restore drill (timed against RTO), runbooks written, alert tuning, kill-switch drill |

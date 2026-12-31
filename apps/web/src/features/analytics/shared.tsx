@@ -12,7 +12,7 @@ import {
 import { cn } from '@lga/ui/lib/utils';
 import { Download, Loader2 } from 'lucide-react';
 import Link from 'next/link';
-import type { Column } from '@/components/data';
+import type { Column } from '@/components/data-table';
 import { PageHeader } from '@/components/data';
 import { RangeSwitch } from '@/components/range-switch';
 import { formatCount, formatDay, formatPercent } from '@/lib/format';

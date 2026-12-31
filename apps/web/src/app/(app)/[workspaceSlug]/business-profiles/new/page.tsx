@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { NewBusinessProfileView } from '@/features/business-profiles';
+import { NewBusinessProfileView } from '@/features/create-profile';
 import { loadWorkspace } from '@/lib/auth/session';
 
 export const metadata: Metadata = { title: 'Add your website' };

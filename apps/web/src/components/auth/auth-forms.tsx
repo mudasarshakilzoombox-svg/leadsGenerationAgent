@@ -39,7 +39,7 @@ export function AuthCard({
         <div className="mk-rise space-y-2">
           <h1 className="text-3xl font-semibold tracking-[-0.03em]">{title}</h1>
           {description && (
-            <p className="text-[15px] leading-relaxed text-muted-foreground">{description}</p>
+            <p className="text-[0.9375rem] leading-relaxed text-muted-foreground">{description}</p>
           )}
         </div>
         <div className="mk-rise" style={{ ['--mk-delay' as string]: '90ms' }}>
@@ -66,7 +66,7 @@ function PasswordInput(props: React.ComponentProps<typeof Input>) {
       <button
         type="button"
         onClick={() => setVisible((v) => !v)}
-        className="absolute top-1/2 right-1 inline-flex size-9 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:text-foreground"
+        className="absolute top-1/2 right-0 inline-flex size-11 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:text-foreground"
         aria-label={visible ? 'Hide password' : 'Show password'}
       >
         {visible ? (
@@ -166,7 +166,7 @@ export function LoginForm_({
       <div className="-mt-1 flex justify-end">
         <Link
           href="/forgot-password"
-          className="text-sm text-muted-foreground hover:text-foreground hover:underline"
+          className="tap inline-block text-sm text-muted-foreground hover:text-foreground hover:underline"
         >
           Forgot password?
         </Link>
@@ -266,7 +266,7 @@ export function SignupForm_({
           </span>
         </label>
         {errors.acceptTerms && (
-          <p className="text-sm text-destructive">{errors.acceptTerms.message}</p>
+          <p className="text-sm text-destructive-text">{errors.acceptTerms.message}</p>
         )}
       </div>
       <Turnstile siteKey={siteKey} nonce={nonce} onToken={setToken} />

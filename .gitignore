@@ -32,6 +32,7 @@ Thumbs.db
 # Playwright
 playwright-report/
 test-results/
+ux-screens/
 apps/web/e2e/.auth/
 
 # Local deploy rehearsal state (infra/scripts/deploy.sh --local)

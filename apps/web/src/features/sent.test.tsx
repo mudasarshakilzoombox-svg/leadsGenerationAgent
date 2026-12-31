@@ -2,7 +2,7 @@
 // SND-01 AC3, ADR-0023/ADR-0060: a send recorded after a crash without confirmation is marked on
 // the Sent page, next to the subject (the Sent column can scroll out of view on laptops).
 import type { MembershipSummary, SentItem } from '@lga/contracts';
-import { TooltipProvider } from '@lga/ui/components/misc';
+import { TooltipProvider } from '@lga/ui/components/tooltip';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

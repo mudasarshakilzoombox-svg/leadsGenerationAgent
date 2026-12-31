@@ -1,5 +1,6 @@
 'use client';
 
+import { LocalTime } from '@/components/local-time';
 import {
   type Billing,
   ChangePreviewSchema,
@@ -25,7 +26,7 @@ import { ExternalLink, Loader2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { formatCredits } from '@/features/billing-credits';
+import { formatCredits } from '@/features/credit-balance';
 import { api, idempotencyKey } from '@/lib/api/client';
 import { ApiError } from '@/lib/api/errors';
 import { formatDate, formatMoney } from '@/lib/format';
@@ -283,8 +284,10 @@ export function PlanDialog({
                 ) : (
                   <p>
                     You pay nothing today. The change starts on{' '}
-                    <strong>{formatDate(ready.effectiveAt)}</strong>, when the period you paid for
-                    ends. You can undo it until then.
+                    <strong>
+                      <LocalTime iso={ready.effectiveAt} />
+                    </strong>
+                    , when the period you paid for ends. You can undo it until then.
                   </p>
                 )}
               </div>

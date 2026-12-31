@@ -1,11 +1,11 @@
 // Campaign model (P3.2: CAM-01 wizard, CAM-02 enrollment, CAM-03 sequence, CAM-06 schedule,
 // CAM-07 rotation; ADR-0057). Drafts, lint and launch approval are in drafts.ts (P3.3, ADR-0058).
 import { z } from 'zod';
-import { TimezoneSchema } from './auth.js';
-import { CAMPAIGN_STATUSES, Page } from './dashboard.js';
+import { TimezoneSchema } from './timezone.js';
+import { CAMPAIGN_STATUSES, Page } from './paging.js';
 import { LeadRefillViewSchema } from './lead-runs.js';
 import { TIERS } from './scoring.js';
-import { SendWindowSchema } from './workspaces.js';
+import { SendWindowSchema } from './send-window.js';
 
 const id = z.uuid();
 const iso = z.iso.datetime();
