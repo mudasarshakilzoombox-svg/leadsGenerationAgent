@@ -79,6 +79,7 @@ import {
   StatusBadge,
   type TableSelection,
 } from '@/components/data';
+import { ContactsLimitNotice } from '@/components/limits';
 import { applyApiError, Field, SubmitButton } from '@/components/forms';
 import type { Option } from '@/components/multi-select';
 import { ConfirmDialog, EmptyState, ErrorPanel, TableSkeleton } from '@/components/states';
@@ -316,6 +317,7 @@ export function FindLeadsView({
           </>
         }
       />
+      <ContactsLimitNotice />
       <DiscoveryRunsSection initial={runs} />
       <ImportsSection initial={imports} />
       {(runId || importId) && (
@@ -1099,6 +1101,7 @@ export function ContactsView({ initial }: { initial: Initial<ContactItem> }) {
           </>
         }
       />
+      <ContactsLimitNotice onManagePage />
       {companyId && (
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <Badge variant="outline">Contacts at one company</Badge>

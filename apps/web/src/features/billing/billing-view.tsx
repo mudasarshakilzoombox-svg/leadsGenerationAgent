@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  CONTACTS_WARN_PERCENT,
   type Billing,
   ChangeResultSchema,
   type CreditBalance,
@@ -19,7 +20,7 @@ import { toast } from 'sonner';
 import { Meter, PageHeader, StatusBadge } from '@/components/data';
 import { CreditsSection } from '@/features/billing-credits';
 import { api, idempotencyKey } from '@/lib/api/client';
-import { formatDate, formatMoney, humanize } from '@/lib/format';
+import { emailsLabel, formatDate, formatMoney, humanize } from '@/lib/format';
 import { useCan, useWorkspace } from '@/lib/workspace-context';
 import { PacksDialog } from './packs-dialog';
 import { PlanDialog } from './plan-dialog';
@@ -138,7 +139,7 @@ export function BillingView({
         <Card className="gap-4 lg:col-span-2">
           <CardHeader>
             <CardTitle className="text-base">Usage</CardTitle>
-            <CardDescription>Period {usage.emails.period}</CardDescription>
+            <CardDescription>What you use of your plan right now.</CardDescription>
           </CardHeader>
           <CardContent className="grid grid-cols-1 gap-5 sm:grid-cols-2">
             <Meter
@@ -146,12 +147,19 @@ export function BillingView({
               used={usage.seats.used}
               limit={usage.seats.limit}
             />
+            <Meter label="Mailboxes" {...usage.mailboxes} />
+            <Meter label="Businesses" {...usage.businessProfiles} />
+            <Meter label="Active campaigns" {...usage.activeCampaigns} />
             <Meter
               label="Contacts stored"
-              used={usage.contacts.used}
-              limit={usage.contacts.limit}
+              {...usage.contacts}
+              warnPercent={CONTACTS_WARN_PERCENT}
             />
-            <Meter label="Emails sent" used={usage.emails.used} limit={usage.emails.limit} />
+            <Meter
+              label={emailsLabel(usage.emails.period)}
+              used={usage.emails.used}
+              limit={usage.emails.limit}
+            />
           </CardContent>
         </Card>
       </div>

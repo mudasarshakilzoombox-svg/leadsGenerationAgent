@@ -23,7 +23,7 @@ import {
   WorkspaceAccessService,
 } from '../../../tenancy/workspace-access.service.js';
 import { AuditService, type RequestMeta } from '../../audit/index.js';
-import { limitLockKey, PlanLimitPolicy } from '../../billing/index.js';
+import { EntitlementService } from '../../billing/index.js';
 import {
   type MailboxAccount,
   MailboxCredentials,
@@ -127,7 +127,7 @@ export class MailboxOAuthService {
     private readonly workspaces: WorkspaceAccessService,
     private readonly client: OAuthMailboxClient,
     private readonly credentials: MailboxCredentials,
-    private readonly limits: PlanLimitPolicy,
+    private readonly entitlements: EntitlementService,
     private readonly limiter: RateLimiter,
     private readonly audit: AuditService,
     private readonly jobs: MailboxJobs,
@@ -323,8 +323,9 @@ export class MailboxOAuthService {
       select: { id: true },
     });
     if (existing) throw new Outcome('DUPLICATE');
-    const limit = await this.limits.limitFor(access.workspaceId, 'mailboxes');
-    if ((await this.used(access.db)) >= limit) throw new Outcome('QUOTA_EXCEEDED');
+    const { mailboxes: limit } = await this.entitlements.fresh(access.workspaceId);
+    if (limit !== null && (await this.used(access.db)) >= limit)
+      throw new Outcome('QUOTA_EXCEEDED');
 
     const mailboxId = uuidv7();
     const connectionId = uuidv7();
@@ -333,8 +334,13 @@ export class MailboxOAuthService {
     let sendingDomainId: string;
     try {
       sendingDomainId = await access.db.$transaction(async (tx) => {
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${limitLockKey(access.workspaceId, 'mailboxes')}, 0))`;
-        this.limits.assertWithin('mailboxes', await this.used(tx), limit, LIMIT_HINT);
+        await this.entitlements.assertRoom(
+          tx,
+          access.workspaceId,
+          'mailboxes',
+          () => this.used(tx),
+          LIMIT_HINT,
+        );
         await this.credentials.createOAuth(tx, {
           id: connectionId,
           workspaceId: access.workspaceId,
@@ -441,13 +447,17 @@ export class MailboxOAuthService {
     if (!sameAccount || !row.providerConnectionId) throw new Outcome('ACCOUNT_MISMATCH');
     const connectionId = row.providerConnectionId;
 
-    const limit = await this.limits.limitFor(access.workspaceId, 'mailboxes');
     try {
       await access.db.$transaction(async (tx) => {
         if (row.status === 'DISCONNECTED') {
           // A disconnected mailbox does not count against the plan; reconnecting it does.
-          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${limitLockKey(access.workspaceId, 'mailboxes')}, 0))`;
-          this.limits.assertWithin('mailboxes', await this.used(tx), limit, LIMIT_HINT);
+          await this.entitlements.assertRoom(
+            tx,
+            access.workspaceId,
+            'mailboxes',
+            () => this.used(tx),
+            LIMIT_HINT,
+          );
         }
         await this.credentials.replaceOAuth(
           tx,

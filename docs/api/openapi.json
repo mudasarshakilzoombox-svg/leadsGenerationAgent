@@ -6298,9 +6298,16 @@
                               "maximum": 9007199254740991
                             },
                             "limit": {
-                              "type": "integer",
-                              "minimum": -9007199254740991,
-                              "maximum": 9007199254740991
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             }
                           },
                           "required": [
@@ -6318,9 +6325,16 @@
                               "maximum": 9007199254740991
                             },
                             "limit": {
-                              "type": "integer",
-                              "minimum": -9007199254740991,
-                              "maximum": 9007199254740991
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             }
                           },
                           "required": [
@@ -6489,9 +6503,70 @@
                               "maximum": 9007199254740991
                             },
                             "limit": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "used",
+                            "limit"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "mailboxes": {
+                          "type": "object",
+                          "properties": {
+                            "used": {
                               "type": "integer",
                               "minimum": -9007199254740991,
                               "maximum": 9007199254740991
+                            },
+                            "limit": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "used",
+                            "limit"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "businessProfiles": {
+                          "type": "object",
+                          "properties": {
+                            "used": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "limit": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             }
                           },
                           "required": [
@@ -6509,9 +6584,43 @@
                               "maximum": 9007199254740991
                             },
                             "limit": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "used",
+                            "limit"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "activeCampaigns": {
+                          "type": "object",
+                          "properties": {
+                            "used": {
                               "type": "integer",
                               "minimum": -9007199254740991,
                               "maximum": 9007199254740991
+                            },
+                            "limit": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             }
                           },
                           "required": [
@@ -6570,7 +6679,10 @@
                       },
                       "required": [
                         "seats",
+                        "mailboxes",
+                        "businessProfiles",
                         "contacts",
+                        "activeCampaigns",
                         "emails",
                         "credits"
                       ],
@@ -8774,13 +8886,20 @@
                       "properties": {
                         "used": {
                           "type": "integer",
-                          "minimum": 0,
+                          "minimum": -9007199254740991,
                           "maximum": 9007199254740991
                         },
                         "limit": {
-                          "type": "integer",
-                          "minimum": 0,
-                          "maximum": 9007199254740991
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         }
                       },
                       "required": [
@@ -14495,6 +14614,37 @@
                                       "type": "null"
                                     }
                                   ]
+                                },
+                                "limit": {
+                                  "type": "object",
+                                  "properties": {
+                                    "key": {
+                                      "type": "string",
+                                      "enum": [
+                                        "seats",
+                                        "mailboxes",
+                                        "businessProfiles",
+                                        "contactsStored",
+                                        "activeCampaigns"
+                                      ]
+                                    },
+                                    "used": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "limit": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "key",
+                                    "used",
+                                    "limit"
+                                  ],
+                                  "additionalProperties": false
                                 }
                               },
                               "required": [
@@ -23499,6 +23649,37 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "limit": {
+                            "type": "object",
+                            "properties": {
+                              "key": {
+                                "type": "string",
+                                "enum": [
+                                  "seats",
+                                  "mailboxes",
+                                  "businessProfiles",
+                                  "contactsStored",
+                                  "activeCampaigns"
+                                ]
+                              },
+                              "used": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "limit": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": [
+                              "key",
+                              "used",
+                              "limit"
+                            ],
+                            "additionalProperties": false
                           }
                         },
                         "required": [
@@ -27113,6 +27294,37 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "limit": {
+                            "type": "object",
+                            "properties": {
+                              "key": {
+                                "type": "string",
+                                "enum": [
+                                  "seats",
+                                  "mailboxes",
+                                  "businessProfiles",
+                                  "contactsStored",
+                                  "activeCampaigns"
+                                ]
+                              },
+                              "used": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "limit": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": [
+                              "key",
+                              "used",
+                              "limit"
+                            ],
+                            "additionalProperties": false
                           }
                         },
                         "required": [
@@ -34727,7 +34939,8 @@
                               "EMAIL_TAKEN",
                               "DOMAIN_TAKEN",
                               "RESTORE_EXPIRED",
-                              "SUPPRESSED"
+                              "SUPPRESSED",
+                              "CONTACT_LIMIT"
                             ]
                           }
                         },
@@ -34737,12 +34950,18 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "contactsNotRestored": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
                     }
                   },
                   "required": [
                     "action",
                     "updated",
-                    "skipped"
+                    "skipped",
+                    "contactsNotRestored"
                   ],
                   "additionalProperties": false
                 }
@@ -41822,7 +42041,8 @@
                               "EMAIL_TAKEN",
                               "DOMAIN_TAKEN",
                               "RESTORE_EXPIRED",
-                              "SUPPRESSED"
+                              "SUPPRESSED",
+                              "CONTACT_LIMIT"
                             ]
                           }
                         },
@@ -41832,12 +42052,18 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "contactsNotRestored": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
                     }
                   },
                   "required": [
                     "action",
                     "updated",
-                    "skipped"
+                    "skipped",
+                    "contactsNotRestored"
                   ],
                   "additionalProperties": false
                 }
@@ -75097,9 +75323,16 @@
                           "maximum": 9007199254740991
                         },
                         "limit": {
-                          "type": "integer",
-                          "minimum": -9007199254740991,
-                          "maximum": 9007199254740991
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         }
                       },
                       "required": [
@@ -80306,7 +80539,10 @@
                           "campaign.drafts_out_of_credits",
                           "campaign.lead_run_done",
                           "campaign.lead_run_failed",
-                          "campaign.lead_refill_stopped"
+                          "campaign.lead_refill_stopped",
+                          "credits.low",
+                          "usage.emails_low",
+                          "usage.contacts_high"
                         ]
                       },
                       "additionalProperties": {
@@ -80318,7 +80554,10 @@
                         "campaign.drafts_out_of_credits",
                         "campaign.lead_run_done",
                         "campaign.lead_run_failed",
-                        "campaign.lead_refill_stopped"
+                        "campaign.lead_refill_stopped",
+                        "credits.low",
+                        "usage.emails_low",
+                        "usage.contacts_high"
                       ]
                     }
                   },
@@ -80396,7 +80635,10 @@
                         "campaign.drafts_out_of_credits",
                         "campaign.lead_run_done",
                         "campaign.lead_run_failed",
-                        "campaign.lead_refill_stopped"
+                        "campaign.lead_refill_stopped",
+                        "credits.low",
+                        "usage.emails_low",
+                        "usage.contacts_high"
                       ]
                     },
                     "additionalProperties": {
@@ -80430,7 +80672,10 @@
                           "campaign.drafts_out_of_credits",
                           "campaign.lead_run_done",
                           "campaign.lead_run_failed",
-                          "campaign.lead_refill_stopped"
+                          "campaign.lead_refill_stopped",
+                          "credits.low",
+                          "usage.emails_low",
+                          "usage.contacts_high"
                         ]
                       },
                       "additionalProperties": {
@@ -80442,7 +80687,10 @@
                         "campaign.drafts_out_of_credits",
                         "campaign.lead_run_done",
                         "campaign.lead_run_failed",
-                        "campaign.lead_refill_stopped"
+                        "campaign.lead_refill_stopped",
+                        "credits.low",
+                        "usage.emails_low",
+                        "usage.contacts_high"
                       ]
                     }
                   },
@@ -80550,6 +80798,9 @@
                               "billing.plan_changed",
                               "billing.credits_added",
                               "credits.low",
+                              "usage.emails_low",
+                              "usage.emails_reached",
+                              "usage.contacts_high",
                               "credits.empty",
                               "analysis.finished",
                               "discovery.finished",

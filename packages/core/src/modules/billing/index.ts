@@ -11,8 +11,12 @@ export * from './application/fake-stripe-delivery.js';
 export * from './application/payments.js';
 export * from './application/plan-credits.js';
 export * from './application/subscription-sync.js';
+export * from './application/usage-alerts.js';
 export * from './infrastructure/billing-jobs.js';
 export {
+  type CountedLimit,
+  type Entitlements,
+  type LimitRoom,
   paymentBlocks,
   PRICE_CATALOG,
   PriceMap,
@@ -24,4 +28,4 @@ export * from './application/credit-reconcilers.js';
 export * from './application/credit.queries.js';
 export * from './application/credits.service.js';
 export * from './application/email-allowance.js';
-export * from './plan-limits.js';
+export * from './application/entitlement.service.js';

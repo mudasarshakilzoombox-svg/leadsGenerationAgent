@@ -80,6 +80,7 @@ const ROLLUP_PASSES = [
 const BILLING_PASSES = [
   { id: 'billing-trial-expiry', name: JOB_NAMES.billingTrialExpiry, pattern: '5 * * * *' },
   { id: 'billing-period-rollover', name: JOB_NAMES.billingPeriodRollover, pattern: '20 * * * *' },
+  { id: 'billing-usage-alerts', name: JOB_NAMES.billingUsageAlerts, pattern: '35 * * * *' },
   { id: 'billing-reconcile', name: JOB_NAMES.billingReconcile, pattern: '30 2 * * *' },
 ] as const;
 

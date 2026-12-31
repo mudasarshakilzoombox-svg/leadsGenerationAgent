@@ -98,6 +98,8 @@ export const JOB_NAMES = {
   billingTrialExpiry: 'billing.trial-expiry',
   /** Hourly: monthly credits of yearly plans and grants a webhook missed (platform entity). */
   billingPeriodRollover: 'billing.period-rollover',
+  /** Hourly: tells Owners who are close to a plan limit or out of credits (platform entity). */
+  billingUsageAlerts: 'billing.usage-alerts',
   /** Nightly: compares every subscription with Stripe and fixes drift (platform entity). */
   billingReconcile: 'billing.reconcile',
 } as const;
@@ -165,6 +167,11 @@ export const EMAIL_TEMPLATES = [
   'billing.plan_ended',
   'billing.payment_failed',
   'billing.sending_paused',
+  // Sent to a `user` (the Owner); the numbers come from the notification (BIL-03 AC4, ADR-0070).
+  'credits.low',
+  'usage.emails_low',
+  'usage.emails_reached',
+  'usage.contacts_high',
   // Sent to a Super Admin; the job envelope carries the workspace (SA-02 auto-flag, ADR-0062).
   'admin.workspace_flagged',
 ] as const;

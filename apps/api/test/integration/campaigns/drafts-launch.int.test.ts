@@ -17,7 +17,7 @@ import {
   LaunchResultSchema,
   QUEUE_NAMES,
 } from '@lga/contracts';
-import { QueueRegistry } from '@lga/core';
+import { CAMPAIGN_SLOT_WHERE, QueueRegistry } from '@lga/core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Harness, type TestUser } from '../auth/harness.js';
 
@@ -109,6 +109,19 @@ async function generateAndStore(user: TestUser, campaignId: string, blockingFor:
   return simulateGeneration(campaignId, blockingFor);
 }
 
+/** A campaign with every check green: footer set, one lead, its first email approved. */
+async function readyCampaign(user: TestUser, mailbox: string, lead: string, name: string) {
+  const id = await campaignWith(user, mailbox, [lead], name);
+  const [draft] = await generateAndStore(user, id);
+  const ok = await admin.client.post(
+    path(`/drafts/${draft}/approve`),
+    {},
+    ifMatch(await draftEtag(admin, draft!)),
+  );
+  expect(ok.status, JSON.stringify(ok.body)).toBe(200);
+  return id;
+}
+
 async function draftEtag(user: TestUser, draftId: string) {
   const res = await user.client.get(path(`/drafts/${draftId}`));
   expect(res.status, JSON.stringify(res.body)).toBe(200);
@@ -185,7 +198,7 @@ beforeAll(async () => {
   const company = (
     await p.company.create({ data: { workspaceId: ws, name: 'Acme', domain: 'acme-drf.example' } })
   ).id;
-  for (let i = 1; i <= 16; i++) {
+  for (let i = 1; i <= 18; i++) {
     const key = `l${i}`;
     const email = `${key}@acme-drf.example`;
     c[key] = (
@@ -451,19 +464,6 @@ describe('review queue (APR-01, APR-02, CAM-05)', () => {
 });
 
 describe('launch checks and approval (APR-03, APR-04, ADR-0017)', () => {
-  /** A campaign with every check green: footer set, one lead, its first email approved. */
-  async function readyCampaign(user: TestUser, mailbox: string, lead: string, name: string) {
-    const id = await campaignWith(user, mailbox, [lead], name);
-    const [draft] = await generateAndStore(user, id);
-    const ok = await admin.client.post(
-      path(`/drafts/${draft}/approve`),
-      {},
-      ifMatch(await draftEtag(admin, draft!)),
-    );
-    expect(ok.status, JSON.stringify(ok.body)).toBe(200);
-    return id;
-  }
-
   beforeAll(async () => {
     await setFooter(true);
   });
@@ -664,6 +664,57 @@ describe('launch checks and approval (APR-03, APR-04, ADR-0017)', () => {
     } finally {
       await h.prisma.workspace.update({ where: { id: ws }, data: { planKey: 'starter' } });
     }
+  });
+});
+
+describe('active-campaign slots (PRD §8.3, ADR-0070)', () => {
+  const launch = async (id: string) =>
+    owner.client.post(
+      path(`/campaigns/${id}/launch`),
+      {},
+      { ...ifMatch(await etagOf(owner, id)), ...idem() },
+    );
+  const used = () =>
+    h.prisma.campaign.count({ where: { workspaceId: ws, ...CAMPAIGN_SLOT_WHERE } });
+  const setLimit = async (value: number) => {
+    await h.prisma.entitlement.deleteMany({ where: { workspaceId: ws, key: 'activeCampaigns' } });
+    await h.prisma.entitlement.create({
+      data: { workspaceId: ws, key: 'activeCampaigns', value: BigInt(value), source: 'OVERRIDE' },
+    });
+  };
+  afterAll(async () => {
+    await h.prisma.entitlement.deleteMany({ where: { workspaceId: ws, key: 'activeCampaigns' } });
+  });
+
+  it('uses the custom limit, gives the last slot to one of two launches, and names the limit', async () => {
+    const [a, b] = [
+      await readyCampaign(owner, box.owner!, 'l17', 'Slot one'),
+      await readyCampaign(owner, box.owner!, 'l18', 'Slot two'),
+    ];
+    const before = await used();
+    await setLimit(before + 1);
+    const results = await Promise.all([launch(a), launch(b)]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 422]);
+    expect(await used()).toBe(before + 1);
+    const refused = results.find((r) => r.status === 422)!;
+    const check = (refused.body.checks as Array<{ id: string; limit?: unknown }>).find(
+      (x) => x.id === 'ACTIVE_CAMPAIGN_LIMIT',
+    );
+    expect(check?.limit).toEqual({
+      key: 'activeCampaigns',
+      used: before + 1,
+      limit: before + 1,
+    });
+
+    // Paused by the system until the emails reset: the slot stays taken. Paused by a person: free.
+    const [won, lost] = results[0].status === 200 ? [a, b] : [b, a];
+    const pause = (pausedReason: 'EMAIL_LIMIT_REACHED' | 'MANUAL') =>
+      h.prisma.campaign.update({ where: { id: won }, data: { status: 'PAUSED', pausedReason } });
+    await pause('EMAIL_LIMIT_REACHED');
+    expect(checkIds((await launch(lost)).body)).toContain('ACTIVE_CAMPAIGN_LIMIT');
+    await pause('MANUAL');
+    const now = await launch(lost);
+    expect(now.status, JSON.stringify(now.body)).toBe(200);
   });
 });
 

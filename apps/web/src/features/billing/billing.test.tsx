@@ -126,6 +126,9 @@ const data: Billing = {
   plan: { ...catalog[2]! },
   usage: {
     seats: { used: 1, limit: 2 },
+    mailboxes: { used: 0, limit: 3 },
+    businessProfiles: { used: 1, limit: 1 },
+    activeCampaigns: { used: 0, limit: null },
     contacts: { used: 10, limit: 5_000 },
     emails: { used: 5, limit: 1_000, period: '2027-01' },
   },

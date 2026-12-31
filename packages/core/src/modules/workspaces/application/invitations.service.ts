@@ -22,7 +22,7 @@ import {
   SessionService,
 } from '../../identity/index.js';
 import { NotificationDispatcher } from '../../notifications/index.js';
-import { seatLockKey, SeatPolicy } from './seat-policy.js';
+import { SeatPolicy } from './seat-policy.js';
 import { WorkspaceService } from './workspace.service.js';
 
 const INVITE_LIMIT = { scope: 'ws:invite', limit: 30, windowSeconds: 60 * 60 } as const;
@@ -95,10 +95,9 @@ export class InvitationsService {
       'Too many invitations sent recently. Try again later.',
     );
     const emailNormalized = normalizeEmail(input.email);
-    const limit = await this.seats.limitFor(access.workspaceId);
 
     const invitation = await access.db.$transaction(async (tx) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${seatLockKey(access.workspaceId)}, 0))`;
+      await this.seats.lock(tx, access.workspaceId);
       const alreadyMember = await tx.workspaceMember.count({
         where: { user: { emailNormalized, deletedAt: null } },
       });
@@ -119,11 +118,13 @@ export class InvitationsService {
       if (existing)
         await tx.invitation.update({ where: { id: existing.id }, data: { revokedAt: new Date() } });
 
-      const [members, invites] = await Promise.all([
-        tx.workspaceMember.count(),
-        tx.invitation.count({ where: { ...pending, expiresAt: { gt: new Date() } } }),
-      ]);
-      this.seats.assertWithin(members + invites, limit);
+      await this.seats.assertRoom(tx, access.workspaceId, async () => {
+        const members = await tx.workspaceMember.count();
+        const invites = await tx.invitation.count({
+          where: { ...pending, expiresAt: { gt: new Date() } },
+        });
+        return members + invites;
+      });
 
       const created = await tx.invitation.create({
         data: {
@@ -275,12 +276,11 @@ export class InvitationsService {
       );
     }
     const workspaceId = invitation.workspaceId;
-    const limit = await this.seats.limitFor(workspaceId);
     const now = new Date();
 
     try {
       await this.prisma.$transaction(async (tx) => {
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${seatLockKey(workspaceId)}, 0))`;
+        await this.seats.lock(tx, workspaceId);
         const claimed = await tx.invitation.updateMany({
           where: { id: invitation.id, workspaceId, ...pending, expiresAt: { gt: now } },
           data: { acceptedAt: now, acceptedByUserId: session.userId },
@@ -292,9 +292,8 @@ export class InvitationsService {
         });
         if (!alreadyMember) {
           // Only members count here: this invitation's own pending seat is being converted.
-          this.seats.assertWithin(
-            await tx.workspaceMember.count({ where: { workspaceId } }),
-            limit,
+          await this.seats.assertRoom(tx, workspaceId, () =>
+            tx.workspaceMember.count({ where: { workspaceId } }),
           );
           await tx.workspaceMember.create({
             data: {

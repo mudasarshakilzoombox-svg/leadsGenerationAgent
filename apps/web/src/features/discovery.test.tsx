@@ -28,7 +28,11 @@ vi.mock('next/navigation', () => ({
 
 const fetchMock = vi.fn<typeof fetch>();
 beforeEach(() => {
-  vi.stubGlobal('fetch', fetchMock);
+  // The contact meter asks by itself: unanswered here, so it takes no other answer (limits.test.tsx).
+  vi.stubGlobal('fetch', ((url, init) =>
+    String(url).endsWith('/billing')
+      ? new Promise<Response>(() => undefined)
+      : fetchMock(url, init)) as typeof fetch);
   fetchMock.mockReset();
   push.mockReset();
 });

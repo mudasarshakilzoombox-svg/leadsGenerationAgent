@@ -1,6 +1,7 @@
 // Read-only dashboard contracts (ADR-0035). The API returns these and the web parses them.
 import { z } from 'zod';
 import { ProviderCatalogEntrySchema, ProviderConnectionSchema } from './integrations.js';
+import { UsageMeterSchema } from './billing.js';
 import { METRIC_KEYS, RangeKeySchema } from './metrics.js';
 import { LAWFUL_BASES } from './imports.js';
 import { CountryPolicyEvaluationSchema } from './compliance.js';
@@ -734,13 +735,13 @@ export const BillingSchema = z.object({
     .object({ status: z.string(), billingInterval: z.string(), currentPeriodEnd: iso.nullable() })
     .nullable(),
   usage: z.object({
-    seats: z.object({ used: z.number().int(), limit: z.number().int() }),
-    contacts: z.object({ used: z.number().int(), limit: z.number().int() }),
-    emails: z.object({
-      used: z.number().int(),
-      limit: z.number().int().nullable(),
-      period: z.string(),
-    }),
+    seats: UsageMeterSchema,
+    mailboxes: UsageMeterSchema,
+    businessProfiles: UsageMeterSchema,
+    contacts: UsageMeterSchema,
+    activeCampaigns: UsageMeterSchema,
+    /** `period` is the calendar month (YYYY-MM), or `total` when the limit covers all sends (trial). */
+    emails: UsageMeterSchema.extend({ period: z.string() }),
     credits: z.object({ remaining: z.number(), monthlyIncluded: z.number() }),
   }),
   catalog: z.array(

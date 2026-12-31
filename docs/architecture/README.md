@@ -63,7 +63,7 @@
 | `SignedTokens` / `UnsubscribeTokens` | Utility | `packages/core/src/security/signed-token.ts` | Stateless HMAC tokens with key rotation (ADR-0024) |
 | `AiGateway` | Service | `platform/ai` | The only path to LLM providers |
 | `AiActionPipeline` | Service | `platform/ai` | Wraps every AI action with the AIC-* checks (doc 15) |
-| `CreditService` / `EntitlementService` | Services | `platform/billing` | Reserve/settle/release credits. Effective plan limits |
+| `CreditsService` / `EntitlementService` | Services | `modules/billing` | Reserve/settle/release credits. Effective plan limits |
 | `PaymentProvider` | Port | `platform/billing` | Stripe or merchant-of-record adapter |
 | `MailboxProvider` | Port | `modules/email-engine` | SMTP/IMAP, Graph and Gmail adapters |
 | `SendPolicy` | Domain service | `modules/email-engine` | Last-mile deterministic checks before any email is sent |

@@ -36,6 +36,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { z } from 'zod';
+import { LimitReachedPanel } from '@/components/limits';
 import { ConfirmDialog, ErrorPanel } from '@/components/states';
 import { api, idempotencyKey } from '@/lib/api/client';
 import { ApiError, errorMessage } from '@/lib/api/errors';
@@ -323,47 +324,49 @@ export function LaunchChecklist({
         const Icon =
           c.status === 'PASS' ? CheckCircle2 : c.status === 'WARN' ? AlertTriangle : CircleAlert;
         return (
-          <li
-            key={c.id}
-            className="flex flex-col gap-2 p-3 sm:flex-row sm:items-center sm:justify-between"
-          >
-            <div className="flex min-w-0 items-start gap-2">
-              <Icon
-                className={cn(
-                  'mt-0.5 size-4 shrink-0',
-                  c.status === 'PASS' && 'text-success',
-                  c.status === 'WARN' && 'text-warning',
-                  c.status === 'FAIL' && 'text-destructive',
-                )}
-                aria-hidden
-              />
-              <div className="min-w-0">
-                <p className="text-sm font-medium">
-                  {LAUNCH_CHECK_LABELS[c.id]}
-                  <span className="sr-only">
-                    : {c.status === 'PASS' ? 'passed' : c.status === 'WARN' ? 'warning' : 'failed'}
-                  </span>
-                </p>
-                {c.detail && (
-                  <p className="text-sm break-words text-muted-foreground">{c.detail}</p>
-                )}
+          <li key={c.id} className="space-y-3 p-3">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex min-w-0 items-start gap-2">
+                <Icon
+                  className={cn(
+                    'mt-0.5 size-4 shrink-0',
+                    c.status === 'PASS' && 'text-success',
+                    c.status === 'WARN' && 'text-warning',
+                    c.status === 'FAIL' && 'text-destructive',
+                  )}
+                  aria-hidden
+                />
+                <div className="min-w-0">
+                  <p className="text-sm font-medium">
+                    {LAUNCH_CHECK_LABELS[c.id]}
+                    <span className="sr-only">
+                      :{' '}
+                      {c.status === 'PASS' ? 'passed' : c.status === 'WARN' ? 'warning' : 'failed'}
+                    </span>
+                  </p>
+                  {c.detail && !c.limit && (
+                    <p className="text-sm break-words text-muted-foreground">{c.detail}</p>
+                  )}
+                </div>
               </div>
+              {fix &&
+                !c.limit &&
+                (fix.step ? (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-11 shrink-0 sm:h-8"
+                    onClick={() => onSelect?.(fix.step!)}
+                  >
+                    Fix
+                  </Button>
+                ) : (
+                  <Button asChild variant="outline" size="sm" className="h-11 shrink-0 sm:h-8">
+                    <Link href={fix.href!}>Fix</Link>
+                  </Button>
+                ))}
             </div>
-            {fix &&
-              (fix.step ? (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="h-11 shrink-0 sm:h-8"
-                  onClick={() => onSelect?.(fix.step!)}
-                >
-                  Fix
-                </Button>
-              ) : (
-                <Button asChild variant="outline" size="sm" className="h-11 shrink-0 sm:h-8">
-                  <Link href={fix.href!}>Fix</Link>
-                </Button>
-              ))}
+            {c.limit && <LimitReachedPanel limit={c.limit} />}
           </li>
         );
       })}

@@ -11,7 +11,7 @@ import {
 } from '../../../platform/events/domain-events.js';
 import { createTenantClient, type TenantClient } from '../../../tenancy/tenant-client.js';
 import { CREDIT_COSTS_MILLI } from '../../../platform/billing/plans.js';
-import { CreditsService, PlanLimitPolicy } from '../../billing/index.js';
+import { CreditsService, EntitlementService } from '../../billing/index.js';
 import { SuppressionChecker } from '../../compliance/index.js';
 import { normalizeEmail } from '../../identity/domain/index.js';
 import {
@@ -99,9 +99,21 @@ interface CompanyOutcome {
   duplicate: number;
   suppressed: number;
   excluded: number;
+  /** Some people were left out because the plan's contact limit was reached. */
+  limited: boolean;
 }
 
-const ZERO: CompanyOutcome = { found: 0, new: 0, duplicate: 0, suppressed: 0, excluded: 0 };
+const ZERO: CompanyOutcome = {
+  found: 0,
+  new: 0,
+  duplicate: 0,
+  suppressed: 0,
+  excluded: 0,
+  limited: false,
+};
+
+/** Admission may wait for an import batch that holds the contact limit's lock. */
+const TX_OPTIONS = { maxWait: 10_000, timeout: 60_000 };
 
 /** The balance cannot pay for one more contact: the run stops with what it has. */
 const NO_CREDITS = Symbol('NO_CREDITS');
@@ -127,7 +139,7 @@ export class DiscoveryRunner {
     private readonly prisma: PrismaService,
     private readonly caller: ProviderCaller,
     private readonly suppressions: SuppressionChecker,
-    private readonly limits: PlanLimitPolicy,
+    private readonly entitlements: EntitlementService,
     private readonly credits: CreditsService,
     private readonly events: EventEmitter2,
     @InjectPinoLogger(DiscoveryRunner.name) private readonly logger: PinoLogger,
@@ -179,10 +191,7 @@ export class DiscoveryRunner {
     try {
       const candidates = await this.candidates(db, ref, plan, ctx, run);
       const personas = await this.personas(db, ref.workspaceId, run.icpId, run.personaIds);
-      const limit = await this.limits.limitFor(ref.workspaceId, 'contactsStored');
-      let used = await db.contact.count({
-        where: { workspaceId: ref.workspaceId, deletedAt: null },
-      });
+      let limited = false;
 
       for (let i = run.companiesProcessed; i < candidates.list.length; i++) {
         const fresh = await db.discoveryRun.findFirst({
@@ -191,16 +200,20 @@ export class DiscoveryRunner {
         });
         if (!fresh || fresh.status !== 'RUNNING') return 'skipped';
         if (fresh.cancelRequestedAt) return this.finish(db, ref, 'CANCELED');
-        if (used >= limit) return this.finish(db, ref, 'COMPLETED', 'CONTACT_LIMIT');
+        // Counted again before every paid search: nobody pays for contacts they cannot store.
+        const room = await this.entitlements.roomNow(ref.workspaceId, 'contactsStored', () =>
+          db.contact.count({ where: { deletedAt: null } }),
+        );
+        if (room.left < 1) return this.finish(db, ref, 'COMPLETED', 'CONTACT_LIMIT');
 
         const outcome = await this.company(db, ref, run.icpId, plan, ctx, candidates.list[i]!, {
           personas,
           companyDataSourceId: candidates.dataSourceId,
-          capacity: limit - used,
+          capacity: room.left,
           charge: platform ? { index: i, actorUserId: run.createdByUserId } : null,
         });
         if (outcome === NO_CREDITS) return this.finish(db, ref, 'COMPLETED', 'NO_CREDITS');
-        used += outcome.new;
+        limited = outcome.limited;
         const advanced = await db.discoveryRun.updateMany({
           where: { ...where, status: 'RUNNING', companiesProcessed: i },
           data: {
@@ -215,7 +228,7 @@ export class DiscoveryRunner {
         // Another delivery of this job advanced the run: let it finish.
         if (advanced.count === 0) return 'skipped';
       }
-      return this.finish(db, ref, 'COMPLETED');
+      return this.finish(db, ref, 'COMPLETED', limited ? 'CONTACT_LIMIT' : undefined);
     } catch (error) {
       if (!(error instanceof ProviderError)) throw error;
       if (error.kind === 'RATE_LIMITED') throw new DiscoveryDeferred(error.retryAfterSeconds ?? 60);
@@ -509,13 +522,15 @@ export class DiscoveryRunner {
     const allowed = people.filter((p) => !check.emails.has(p.email));
     const suppressed = people.length - allowed.length;
 
-    const admitted = await db.$transaction(async (tx) =>
-      this.admit(tx as unknown as TenantClient, ref, icpId, candidate, result.value, allowed, {
-        personas: opts.personas,
-        companyDataSourceId: opts.companyDataSourceId,
-        peopleDataSourceId: result.dataSourceId,
-        capacity: opts.capacity,
-      }),
+    const admitted = await db.$transaction(
+      async (tx) =>
+        this.admit(tx as unknown as TenantClient, ref, icpId, candidate, result.value, allowed, {
+          personas: opts.personas,
+          companyDataSourceId: opts.companyDataSourceId,
+          peopleDataSourceId: result.dataSourceId,
+          capacity: opts.capacity,
+        }),
+      TX_OPTIONS,
     );
     return {
       found: people.length,
@@ -523,6 +538,7 @@ export class DiscoveryRunner {
       duplicate: admitted.duplicate,
       suppressed,
       excluded: 0,
+      limited: admitted.limited,
     };
   }
 
@@ -539,8 +555,14 @@ export class DiscoveryRunner {
       peopleDataSourceId: string | null;
       capacity: number;
     },
-  ): Promise<{ new: number; duplicate: number }> {
+  ): Promise<{ new: number; duplicate: number; limited: boolean }> {
     const now = new Date();
+    // Another job may have filled the space since the search: only what fits now is stored, and
+    // only that is charged.
+    const room = await this.entitlements.room(tx, ref.workspaceId, 'contactsStored', () =>
+      tx.contact.count({ where: { deletedAt: null } }),
+    );
+    const capacity = Math.min(opts.capacity, room.left);
     const target: AdmissionTarget = {
       workspaceId: ref.workspaceId,
       lawfulBasis: 'LEGITIMATE_INTEREST',
@@ -558,13 +580,17 @@ export class DiscoveryRunner {
     );
     let added = 0;
     let duplicate = 0;
+    let limited = false;
     for (const person of people) {
-      const outcome = await admitContact(tx, target, companyId, person, added < opts.capacity, now);
-      if (outcome === 'limit') break;
+      const outcome = await admitContact(tx, target, companyId, person, added < capacity, now);
+      if (outcome === 'limit') {
+        limited = added >= room.left;
+        break;
+      }
       if (outcome === 'new') added++;
       else duplicate++;
     }
-    return { new: added, duplicate };
+    return { new: added, duplicate, limited };
   }
 }
 

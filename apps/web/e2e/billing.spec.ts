@@ -137,5 +137,6 @@ test('a plan arranged with us says so, and an unknown payment is not found', asy
   await page.goto(
     `/${SEED.workspace}/billing/return?checkout=00000000-0000-7000-8000-000000000001`,
   );
+  await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
   await expect(page.getByText(/Payment confirmed/)).toHaveCount(0);
 });

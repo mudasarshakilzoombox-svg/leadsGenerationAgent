@@ -39,7 +39,11 @@ vi.mock('sonner', () => ({
 
 const fetchMock = vi.fn<typeof fetch>();
 beforeEach(() => {
-  vi.stubGlobal('fetch', fetchMock);
+  // The contact meter asks by itself: unanswered here, so it takes no other answer (limits.test.tsx).
+  vi.stubGlobal('fetch', ((url, init) =>
+    String(url).endsWith('/billing')
+      ? new Promise<Response>(() => undefined)
+      : fetchMock(url, init)) as typeof fetch);
   fetchMock.mockReset();
   push.mockReset();
   refresh.mockReset();
@@ -136,7 +140,7 @@ describe('pure helpers', () => {
   });
 
   it('summarises a bulk result with the skip reasons (PRD §9.2)', () => {
-    bulkToast({ action: 'delete', updated: 3, skipped: [] }, 'contact');
+    bulkToast({ action: 'delete', updated: 3, skipped: [], contactsNotRestored: 0 }, 'contact');
     expect(toastSuccess).toHaveBeenCalledWith(
       '3 contacts deleted. You can restore them for 30 days.',
     );
@@ -148,10 +152,15 @@ describe('pure helpers', () => {
           { id: ID1, reason: 'EMAIL_TAKEN' },
           { id: ID2, reason: 'EMAIL_TAKEN' },
         ],
+        contactsNotRestored: 0,
       },
       'contact',
     );
     expect(toastWarning.mock.calls[0]![0]).toMatch(/^1 contact restored\. 2 skipped: /);
+    // A restored company whose contacts did not all fit in the plan (P5.3).
+    toastWarning.mockClear();
+    bulkToast({ action: 'restore', updated: 1, skipped: [], contactsNotRestored: 3 }, 'company');
+    expect(toastWarning.mock.calls[0]![0]).toMatch(/3 contacts/);
   });
 });
 
@@ -169,7 +178,9 @@ describe('ContactsView (DISC-05)', () => {
     // Page select-all, then delete through the confirmation.
     fireEvent.click(screen.getByRole('checkbox', { name: 'Select all on this page' }));
     expect(within(bar).getByText('2 selected')).toBeTruthy();
-    fetchMock.mockImplementationOnce(() => reply({ action: 'delete', updated: 2, skipped: [] }));
+    fetchMock.mockImplementationOnce(() =>
+      reply({ action: 'delete', updated: 2, skipped: [], contactsNotRestored: 0 }),
+    );
     fireEvent.click(within(bar).getByRole('button', { name: /Delete/ }));
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Delete 2 contacts' }));

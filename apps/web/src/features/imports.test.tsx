@@ -51,7 +51,11 @@ class FakeXhr {
 }
 
 beforeEach(() => {
-  vi.stubGlobal('fetch', fetchMock);
+  // The contact meter asks by itself: unanswered here, so it takes no other answer (limits.test.tsx).
+  vi.stubGlobal('fetch', ((url, init) =>
+    String(url).endsWith('/billing')
+      ? new Promise<Response>(() => undefined)
+      : fetchMock(url, init)) as typeof fetch);
   vi.stubGlobal('XMLHttpRequest', FakeXhr);
   fetchMock.mockReset();
   push.mockReset();
@@ -290,6 +294,7 @@ describe('ImportRunView (DISC-04 AC3/AC4)', () => {
   });
 
   it('shows the plan limit when the import stopped at it', async () => {
+    vi.stubGlobal('fetch', fetchMock);
     fetchMock.mockImplementation(() =>
       reply({
         plan: {
@@ -302,6 +307,9 @@ describe('ImportRunView (DISC-04 AC3/AC4)', () => {
         subscription: null,
         usage: {
           seats: { used: 1, limit: 2 },
+          mailboxes: { used: 0, limit: 1 },
+          businessProfiles: { used: 1, limit: 1 },
+          activeCampaigns: { used: 0, limit: 1 },
           contacts: { used: 1000, limit: 1000 },
           emails: { used: 0, limit: 100, period: '2026-12' },
           credits: { remaining: 150, monthlyIncluded: 0 },
@@ -311,7 +319,9 @@ describe('ImportRunView (DISC-04 AC3/AC4)', () => {
       }),
     );
     wrap(<ImportRunView initial={batch({ status: 'COMPLETED', errorCode: 'CONTACT_LIMIT' })} />);
-    expect(await screen.findByText(/Stored contacts limit reached \(1000 of 1000\)/)).toBeTruthy();
+    expect(
+      await screen.findByText(/Stored contacts limit reached \(1,000 of 1,000\)/),
+    ).toBeTruthy();
   });
 
   it('polls only while queued or importing', () => {

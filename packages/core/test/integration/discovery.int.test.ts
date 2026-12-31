@@ -12,7 +12,7 @@ import type { BaseServerEnv } from '../../src/config/env.js';
 import { uuidv7 } from '../../src/database/uuidv7.js';
 import type { PrismaClient } from '../../src/generated/prisma/client.js';
 import { AuditService } from '../../src/modules/audit/index.js';
-import { CreditsService, PlanLimitPolicy } from '../../src/modules/billing/index.js';
+import { CreditsService, EntitlementService } from '../../src/modules/billing/index.js';
 import { SuppressionChecker, suppressionEmailHash } from '../../src/modules/compliance/index.js';
 import { createApolloFake } from '../../src/modules/integrations/infrastructure/providers/apollo/apollo.fake.js';
 import { createHunterFake } from '../../src/modules/integrations/infrastructure/providers/hunter/hunter.fake.js';
@@ -202,7 +202,7 @@ beforeEach(async () => {
     service,
     caller,
     new SuppressionChecker(service, env),
-    new PlanLimitPolicy(service),
+    new EntitlementService(service, redis, env, logger),
     credits,
     new EventEmitter2(),
     logger,
@@ -594,7 +594,7 @@ describe('DiscoveryRunner on our own Hunter key (ADR-0055)', () => {
       service,
       quotaCaller,
       new SuppressionChecker(service, env),
-      new PlanLimitPolicy(service),
+      new EntitlementService(service, redis, env, logger),
       credits,
       new EventEmitter2(),
       logger,

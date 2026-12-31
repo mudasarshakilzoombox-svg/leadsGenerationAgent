@@ -7,6 +7,7 @@ import {
   ReportRangeSchema,
   SeriesPointSchema,
 } from './dashboard.js';
+import { UsageMeterSchema } from './billing.js';
 import { INBOX_STATUSES, MAILBOX_STATUS_REASONS } from './mailboxes.js';
 import { RangeKeySchema } from './metrics.js';
 
@@ -100,8 +101,8 @@ export const UsageSchema = ReportRangeSchema.extend({
   /** Use against the plan now; emails count the calendar month (UTC) or the whole trial. */
   limits: z.object({
     emails: z.object({ used: count, limit: count.nullable(), period: z.string() }),
-    mailboxes: z.object({ used: count, limit: count }),
-    seats: z.object({ used: count, limit: count }),
+    mailboxes: UsageMeterSchema,
+    seats: UsageMeterSchema,
   }),
 });
 export type Usage = z.infer<typeof UsageSchema>;

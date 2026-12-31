@@ -24,7 +24,7 @@ import { staleVersion } from '../../../platform/http/etag.js';
 import type { TenantClient } from '../../../tenancy/tenant-client.js';
 import type { WorkspaceAccess } from '../../../tenancy/workspace-access.service.js';
 import { AuditService, type RequestMeta } from '../../audit/index.js';
-import { limitLockKey, PlanLimitPolicy } from '../../billing/index.js';
+import { EntitlementService } from '../../billing/index.js';
 import { normalizeDomain, SuppressionChecker } from '../../compliance/index.js';
 import { normalizeEmail } from '../../identity/domain/index.js';
 import { ProspectsQueries } from '../../prospects/index.js';
@@ -78,6 +78,13 @@ class BulkTally {
   }
 }
 
+function storedContacts(tx: Pick<TenantClient, 'contact'>): Promise<number> {
+  return tx.contact.count({ where: { deletedAt: null } });
+}
+
+/** Adding or restoring may wait for an import batch that holds the contact limit's lock. */
+const TX_OPTIONS = { maxWait: 10_000, timeout: 30_000 };
+
 /**
  * Manual record management (PRD DISC-05 AC3, DISC-06, ADR-0049): add a contact (lawful basis
  * required) or a company, edit fields with If-Match (each change recorded as MANUAL provenance
@@ -87,7 +94,7 @@ class BulkTally {
 export class RecordsService {
   constructor(
     private readonly queries: ProspectsQueries,
-    private readonly limits: PlanLimitPolicy,
+    private readonly entitlements: EntitlementService,
     private readonly suppression: SuppressionChecker,
     private readonly audit: AuditService,
     private readonly events: EventEmitter2,
@@ -142,15 +149,11 @@ export class RecordsService {
     const contactId = await access.db.$transaction(async (raw) => {
       const tx = raw as unknown as TenantClient;
       // Plan limit (PRD §8.3): serialised so two adds cannot both take the last slot.
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${limitLockKey(workspaceId, 'contactsStored')}, 0))`;
-      const [used, limit] = await Promise.all([
-        tx.contact.count({ where: { workspaceId, deletedAt: null } }),
-        this.limits.limitFor(workspaceId, 'contactsStored'),
-      ]);
-      this.limits.assertWithin(
+      await this.entitlements.assertRoom(
+        tx,
+        workspaceId,
         'contactsStored',
-        used,
-        limit,
+        () => storedContacts(tx),
         'Delete contacts you no longer need, or upgrade, to add more.',
       );
       const sourceId = await this.manualSource(tx, access, body.lawfulBasis, now);
@@ -346,6 +349,7 @@ export class RecordsService {
     const tally = new BulkTally();
     const updated = await access.db.$transaction(async (raw) => {
       const tx = raw as unknown as TenantClient;
+      const room = body.action === 'restore' ? await this.contactRoom(tx, workspaceId) : 0;
       const rows = await tx.contact.findMany({
         where: { workspaceId, id: { in: body.ids } },
         select: { id: true, status: true, deletedAt: true, emailNormalized: true, companyId: true },
@@ -406,7 +410,9 @@ export class RecordsService {
             active.map((r) => r.id),
             'ALREADY',
           );
-          ids = await this.restoreContacts(tx, workspaceId, deleted, now, tally);
+          const order = new Map(body.ids.map((id, i) => [id, i]));
+          deleted.sort((a, b) => order.get(a.id)! - order.get(b.id)!);
+          ids = await this.restoreContacts(tx, workspaceId, deleted, now, tally, room);
           count = ids.length;
           break;
         }
@@ -423,8 +429,8 @@ export class RecordsService {
         tx,
       );
       return count;
-    });
-    return { action: body.action, updated, skipped: tally.skipped };
+    }, TX_OPTIONS);
+    return { action: body.action, updated, skipped: tally.skipped, contactsNotRestored: 0 };
   }
 
   // ---------------------------------------------------------------- companies
@@ -587,8 +593,10 @@ export class RecordsService {
     const workspaceId = access.workspaceId;
     const now = new Date();
     const tally = new BulkTally();
+    let contactsNotRestored = 0;
     const updated = await access.db.$transaction(async (raw) => {
       const tx = raw as unknown as TenantClient;
+      const room = body.action === 'restore' ? await this.contactRoom(tx, workspaceId) : 0;
       const rows = await tx.company.findMany({
         where: { workspaceId, id: { in: body.ids } },
         select: { id: true, status: true, deletedAt: true, domain: true },
@@ -652,9 +660,10 @@ export class RecordsService {
             active.map((r) => r.id),
             'ALREADY',
           );
-          const result = await this.restoreCompanies(tx, workspaceId, deleted, now, tally);
+          const result = await this.restoreCompanies(tx, workspaceId, deleted, now, tally, room);
           ids = result.ids;
           contactsAffected = result.contacts;
+          contactsNotRestored = result.notRestored;
           break;
         }
       }
@@ -675,11 +684,19 @@ export class RecordsService {
         tx,
       );
       return ids.length;
-    });
-    return { action: body.action, updated, skipped: tally.skipped };
+    }, TX_OPTIONS);
+    return { action: body.action, updated, skipped: tally.skipped, contactsNotRestored };
   }
 
   // ---------------------------------------------------------------- helpers
+
+  /** How many contacts may come back (PRD §8.3), under the limit's lock for the rest of `tx`. */
+  private async contactRoom(tx: TenantClient, workspaceId: string): Promise<number> {
+    const room = await this.entitlements.room(tx, workspaceId, 'contactsStored', () =>
+      storedContacts(tx),
+    );
+    return room.left;
+  }
 
   private assertBulkPermission(
     access: WorkspaceAccess,
@@ -784,7 +801,8 @@ export class RecordsService {
   /**
    * Restores deleted contacts within 30 days, unless their email now belongs to an active
    * contact. A contact whose company was deleted is re-attached to an active company with the
-   * same domain, else its company is restored too.
+   * same domain, else its company is restored too. At the plan's contact limit only what fits
+   * comes back (`room`, owner decision 2026-12-30); the rest stay restorable.
    */
   private async restoreContacts(
     tx: TenantClient,
@@ -797,6 +815,7 @@ export class RecordsService {
     }>,
     now: Date,
     tally: BulkTally,
+    room: number,
   ): Promise<string[]> {
     const cutoff = restoreCutoff(now);
     const fresh = deleted.filter((r) => r.deletedAt && r.deletedAt >= cutoff);
@@ -840,6 +859,10 @@ export class RecordsService {
       }
       if (row.emailNormalized && taken.has(row.emailNormalized)) {
         tally.skip([row.id], 'EMAIL_TAKEN');
+        continue;
+      }
+      if (restore.length >= room) {
+        tally.skip([row.id], 'CONTACT_LIMIT');
         continue;
       }
       if (row.emailNormalized) taken.add(row.emailNormalized); // two deleted copies: restore one
@@ -889,7 +912,8 @@ export class RecordsService {
     deleted: ReadonlyArray<{ id: string; deletedAt: Date | null; domain: string }>,
     now: Date,
     tally: BulkTally,
-  ): Promise<{ ids: string[]; contacts: number }> {
+    room: number,
+  ): Promise<{ ids: string[]; contacts: number; notRestored: number }> {
     const cutoff = restoreCutoff(now);
     const fresh = deleted.filter((r) => r.deletedAt && r.deletedAt >= cutoff);
     tally.skip(
@@ -908,6 +932,7 @@ export class RecordsService {
     );
     const ids: string[] = [];
     let contacts = 0;
+    let notRestored = 0;
     for (const company of fresh) {
       if (takenDomains.has(company.domain)) {
         tally.skip([company.id], 'DOMAIN_TAKEN');
@@ -923,6 +948,7 @@ export class RecordsService {
       const withIt = await tx.contact.findMany({
         where: { workspaceId, companyId: company.id, deletedAt: company.deletedAt },
         select: { id: true, emailNormalized: true },
+        orderBy: { id: 'asc' },
       });
       const emails = withIt.flatMap((c) => (c.emailNormalized ? [c.emailNormalized] : []));
       const taken = new Set(
@@ -935,7 +961,9 @@ export class RecordsService {
             ).map((c) => c.emailNormalized)
           : [],
       );
-      const back = withIt.filter((c) => !c.emailNormalized || !taken.has(c.emailNormalized));
+      const eligible = withIt.filter((c) => !c.emailNormalized || !taken.has(c.emailNormalized));
+      const back = eligible.slice(0, Math.max(0, room - contacts));
+      notRestored += eligible.length - back.length;
       if (back.length > 0) {
         contacts += (
           await tx.contact.updateMany({
@@ -945,6 +973,6 @@ export class RecordsService {
         ).count;
       }
     }
-    return { ids, contacts };
+    return { ids, contacts, notRestored };
   }
 }

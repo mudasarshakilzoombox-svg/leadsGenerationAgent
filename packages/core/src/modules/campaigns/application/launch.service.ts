@@ -13,16 +13,17 @@ import { APP_CONFIG } from '../../../config/config.module.js';
 import type { ApiEnv } from '../../../config/env.js';
 import { PrismaService } from '../../../database/prisma.service.js';
 import { DomainError } from '../../../errors/domain-error.js';
-import { CREDIT_COSTS_MILLI, isPlanKey, PLANS } from '../../../platform/billing/plans.js';
+import { CREDIT_COSTS_MILLI } from '../../../platform/billing/plans.js';
 import { staleVersion } from '../../../platform/http/etag.js';
 import { afterDesc, decodeCursor, pageOf } from '../../../platform/pagination/cursor.js';
 import type { TenantClient } from '../../../tenancy/tenant-client.js';
 import type { WorkspaceAccess } from '../../../tenancy/workspace-access.service.js';
 import { AuditService, type RequestMeta } from '../../audit/index.js';
-import { CreditsService, paymentBlocks } from '../../billing/index.js';
+import { CreditsService, EntitlementService, paymentBlocks } from '../../billing/index.js';
 import { Notifier } from '../../notifications/index.js';
 import { launchReadiness } from '../../workspaces/index.js';
 import {
+  activeCampaignLimitCheck,
   campaignConfigHash,
   campaignTransition,
   evaluateLaunchChecks,
@@ -32,21 +33,14 @@ import {
   type LaunchCheckResult,
   sequenceProblems,
 } from '../domain/index.js';
-import { campaignNotFound, releaseScheduledSends } from './campaign-guards.js';
+import { CAMPAIGN_SLOT_WHERE, campaignNotFound, releaseScheduledSends } from './campaign-guards.js';
 import { CampaignQueries } from './campaign.queries.js';
 import { campaignSenders } from './campaign-senders.js';
 import { personOf, userNames } from './people.js';
 
-/** Campaigns that use a plan slot (10-billing §4: ACTIVE + SCHEDULED). */
-/** Campaigns that take one of the plan's active-campaign slots. */
-export const SLOT_STATUSES: CampaignStatus[] = ['ACTIVE', 'SCHEDULED'];
 const APPROVER_ROLES = ['OWNER', 'ADMIN'];
 
 const approvalNotFound = () => new DomainError('NOT_FOUND', 'Launch request not found.');
-
-function activeLimitLock(workspaceId: string): string {
-  return `limit:activeCampaigns:${workspaceId}`;
-}
 
 function checksFailed(result: LaunchCheckResult): DomainError {
   return new DomainError(
@@ -83,6 +77,7 @@ export class LaunchService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly credits: CreditsService,
+    private readonly entitlements: EntitlementService,
     private readonly queries: CampaignQueries,
     private readonly notifier: Notifier,
   ) {}
@@ -126,7 +121,7 @@ export class LaunchService {
     });
     if (!campaign) throw campaignNotFound();
     const first = campaign.steps[0];
-    const [workspace, pendingLeads, senders, step1Approved, balance, used] = await Promise.all([
+    const [workspace, pendingLeads, senders, step1Approved, balance, slots] = await Promise.all([
       this.prisma.workspace.findUniqueOrThrow({
         where: { id: workspaceId },
         select: {
@@ -153,14 +148,9 @@ export class LaunchService {
           })
         : Promise.resolve(0),
       this.credits.balance(workspaceId),
-      access.db.campaign.count({
-        where: {
-          workspaceId,
-          deletedAt: null,
-          status: { in: SLOT_STATUSES },
-          id: { not: campaignId },
-        },
-      }),
+      this.entitlements.roomNow(workspaceId, 'activeCampaigns', () =>
+        access.db.campaign.count({ where: { ...CAMPAIGN_SLOT_WHERE, id: { not: campaignId } } }),
+      ),
     ]);
     const footer = launchReadiness(workspace);
     const steps = campaign.steps.map((s) => ({ ...s, intent: s.intent, threadMode: s.threadMode }));
@@ -190,10 +180,7 @@ export class LaunchService {
         available: Number(balance.availableMillicredits),
         perDraft: campaign.autonomyLevel === 'L0' ? 0 : CREDIT_COSTS_MILLI.AI_DRAFT,
       },
-      activeCampaigns: {
-        used,
-        limit: isPlanKey(workspace.planKey) ? PLANS[workspace.planKey].limits.activeCampaigns : 0,
-      },
+      activeCampaigns: { used: slots.used, limit: slots.limit },
     };
   }
 
@@ -722,35 +709,17 @@ export class LaunchService {
     campaignId: string,
     result: LaunchCheckResult,
   ): Promise<void> {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${activeLimitLock(workspaceId)}, 0))`;
-    const ws = await this.prisma.workspace.findUniqueOrThrow({
-      where: { id: workspaceId },
-      select: { planKey: true },
-    });
-    const limit = isPlanKey(ws.planKey) ? PLANS[ws.planKey].limits.activeCampaigns : 0;
-    if (limit === null) return;
-    const used = await tx.campaign.count({
-      where: {
-        workspaceId,
-        deletedAt: null,
-        status: { in: SLOT_STATUSES },
-        id: { not: campaignId },
-      },
-    });
-    if (used < limit) return;
-    const check = result.checks.find((c) => c.id === 'ACTIVE_CAMPAIGN_LIMIT');
+    const { used, limit, left } = await this.entitlements.room(
+      tx,
+      workspaceId,
+      'activeCampaigns',
+      () => tx.campaign.count({ where: { ...CAMPAIGN_SLOT_WHERE, id: { not: campaignId } } }),
+    );
+    if (left >= 1 || limit === null) return;
     throw checksFailed({
       ...result,
       ready: false,
-      checks: [
-        {
-          id: 'ACTIVE_CAMPAIGN_LIMIT',
-          status: 'FAIL',
-          blocking: true,
-          detail: check?.detail ?? `${used} of ${limit} active campaigns in use.`,
-          fix: 'campaigns',
-        },
-      ],
+      checks: [activeCampaignLimitCheck({ used, limit })],
     });
   }
 

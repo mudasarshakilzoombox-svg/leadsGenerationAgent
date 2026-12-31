@@ -36,6 +36,7 @@ import {
   type SendingDomainList,
   SendingDomainListSchema,
   SendingDomainSchema,
+  type LimitInfo,
 } from '@lga/contracts';
 import { Button } from '@lga/ui/components/button';
 import { Checkbox } from '@lga/ui/components/checkbox';
@@ -95,7 +96,8 @@ import { toast } from 'sonner';
 import { z } from 'zod';
 import { StatusBadge } from '@/components/data';
 import { Field, FormMessage, SubmitButton } from '@/components/forms';
-import { ConfirmDialog, ErrorPanel, LimitReachedPanel } from '@/components/states';
+import { limitOfError, LimitReachedPanel } from '@/components/limits';
+import { ConfirmDialog, ErrorPanel } from '@/components/states';
 import { api } from '@/lib/api/client';
 import { ApiError, errorMessage } from '@/lib/api/errors';
 import { formatRelative } from '@/lib/format';
@@ -258,7 +260,9 @@ function MailboxesSection({ data, Section }: { data: MailboxData; Section: Secti
   const [reconnecting, setReconnecting] = useState<Mailbox | null>(null);
   const [disconnecting, setDisconnecting] = useState<Mailbox | null>(null);
   const list = data.mailboxes.data;
-  const atLimit = list.usage.used >= list.usage.limit;
+  const { used, limit } = list.usage;
+  const reached: LimitInfo | null =
+    limit !== null && used >= limit ? { key: 'mailboxes', used, limit } : null;
 
   return (
     <Section
@@ -301,7 +305,7 @@ function MailboxesSection({ data, Section }: { data: MailboxData; Section: Secti
         </ul>
       )}
       <p className="text-xs text-muted-foreground">
-        {list.usage.used} of {list.usage.limit} mailboxes on your plan.
+        {limit === null ? `${used} mailboxes.` : `${used} of ${limit} mailboxes on your plan.`}
         {!canConnect && ' Your role can view mailboxes but not connect or change them.'}
       </p>
       {canConnect && (
@@ -310,8 +314,7 @@ function MailboxesSection({ data, Section }: { data: MailboxData; Section: Secti
             open={connecting}
             onOpenChange={setConnecting}
             data={data}
-            atLimit={atLimit}
-            usage={list.usage}
+            reached={reached}
           />
           <SettingsDialog mailbox={settings} data={data} onClose={() => setSettings(null)} />
           <ReconnectDialog
@@ -536,18 +539,16 @@ function ConnectMailboxDialog({
   open,
   onOpenChange,
   data,
-  atLimit,
-  usage,
+  reached,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   data: MailboxData;
-  atLimit: boolean;
-  usage: { used: number; limit: number };
+  /** The plan's mailboxes are all in use. */
+  reached: LimitInfo | null;
 }) {
-  const { membership } = useWorkspace();
   const [preset, setPreset] = useState<MailboxPresetKey | null>(null);
-  const [limitHit, setLimitHit] = useState<{ used: number; limit: number } | null>(null);
+  const [limitHit, setLimitHit] = useState<LimitInfo | null>(null);
   const form = useForm<ConnectSmtpImapRequest>({
     resolver: zodResolver(ConnectSmtpImapRequestSchema),
     defaultValues: defaultsFor('generic'),
@@ -581,17 +582,14 @@ function ConnectMailboxDialog({
       toast.success(`${mailbox.emailAddress} connected. Checking its domain's DNS records now.`);
       close(false);
     } catch (error) {
-      if (error instanceof ApiError && error.code === 'QUOTA_EXCEEDED') {
-        const limit = error.extensions.limit as { used: number; limit: number } | undefined;
-        setLimitHit(limit ?? usage);
-        return;
-      }
+      const limit = limitOfError(error);
+      if (limit) return setLimitHit(limit);
       applyFieldErrors(error, form.setError, CONNECT_FIELDS);
     }
   });
 
   const p = preset ? MAILBOX_PRESETS[preset] : null;
-  const limit = limitHit ?? (atLimit ? usage : null);
+  const limit = limitHit ?? reached;
 
   return (
     <Dialog open={open} onOpenChange={close}>
@@ -604,13 +602,7 @@ function ConnectMailboxDialog({
           </DialogDescription>
         </DialogHeader>
         {limit ? (
-          <LimitReachedPanel
-            label="Mailbox"
-            used={limit.used}
-            limit={limit.limit}
-            isOwner={membership.roleKey === 'OWNER'}
-            upgradeHref={`/${membership.workspace.slug}/billing#plans`}
-          />
+          <LimitReachedPanel limit={limit} onManagePage />
         ) : !p ? (
           <div className="space-y-4">
             <p className="text-sm font-medium">Sign in with your provider</p>

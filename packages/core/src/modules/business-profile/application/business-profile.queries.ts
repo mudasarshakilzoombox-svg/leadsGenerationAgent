@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { AnalysisRun, BusinessProfileDetail, BusinessProfileList } from '@lga/contracts';
-import { PlanLimitPolicy } from '../../billing/index.js';
+import { EntitlementService } from '../../billing/index.js';
 import { DomainError } from '../../../errors/domain-error.js';
 import type { WorkspaceAccess } from '../../../tenancy/workspace-access.service.js';
 import {
@@ -20,11 +20,11 @@ const notFound = () => new DomainError('NOT_FOUND', 'Business profile not found.
 /** Read side of the business-profile module. Every lookup is `{ id, workspaceId }`. */
 @Injectable()
 export class BusinessProfileQueries {
-  constructor(private readonly limits: PlanLimitPolicy) {}
+  constructor(private readonly entitlements: EntitlementService) {}
 
   /** BIZ-06: the workspace's profiles (active or archived) and the plan usage for the Meter. */
   async list(access: WorkspaceAccess, archived: boolean): Promise<BusinessProfileList> {
-    const [rows, used, limit] = await Promise.all([
+    const [rows, used, limits] = await Promise.all([
       access.db.businessProfile.findMany({
         where: {
           workspaceId: access.workspaceId,
@@ -53,7 +53,7 @@ export class BusinessProfileQueries {
       access.db.businessProfile.count({
         where: { workspaceId: access.workspaceId, deletedAt: null, archivedAt: null },
       }),
-      this.limits.limitFor(access.workspaceId, 'businessProfiles'),
+      this.entitlements.get(access.workspaceId),
     ]);
     return {
       data: rows.map((r) => ({
@@ -68,7 +68,7 @@ export class BusinessProfileQueries {
         latestAnalysisStatus: r.websiteAnalyses[0]?.status ?? null,
         rowVersion: r.rowVersion,
       })),
-      usage: { used, limit: Math.min(limit, 1_000_000) },
+      usage: { used, limit: limits.businessProfiles },
     };
   }
 

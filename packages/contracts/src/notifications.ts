@@ -94,9 +94,24 @@ export const NOTIFICATION_CATALOG = {
     description: 'A credit pack was paid and added.',
   },
   'credits.low': {
-    email: 'none',
+    email: 'optional',
     label: 'Credits running low',
     description: '80% of the credits are used.',
+  },
+  'usage.emails_low': {
+    email: 'optional',
+    label: 'Emails running low',
+    description: '80% of the emails in the plan are sent.',
+  },
+  'usage.emails_reached': {
+    email: 'always',
+    label: 'Email limit reached',
+    description: 'All emails in the plan are sent, so campaigns stopped.',
+  },
+  'usage.contacts_high': {
+    email: 'optional',
+    label: 'Contacts nearly full',
+    description: '90% of the contacts the plan can store are used.',
   },
   'credits.empty': {
     email: 'none',
@@ -157,6 +172,13 @@ export const NotificationRefsSchema = z.object({
   code: z
     .string()
     .regex(/^[A-Z0-9_]{1,64}$/)
+    .optional(),
+  /** `usage.*`: the numbers at that moment. `period` is `YYYY-MM`, or `total` for a trial. */
+  used: z.int().nonnegative().optional(),
+  limit: z.int().nonnegative().optional(),
+  period: z
+    .string()
+    .regex(/^(\d{4}-\d{2}|total)$/)
     .optional(),
 });
 export type NotificationRefs = z.infer<typeof NotificationRefsSchema>;

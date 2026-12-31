@@ -221,7 +221,7 @@ BullMQ OSS has no per-group concurrency, so fairness uses two mechanisms:
   - `mailbox-token-refresh-due`: enqueues `mailbox.token-refresh` for active MAILBOX connections whose `token_expires_at` is within 15 min (job id `mbx-token` + mailbox id + expiry + hour, IDs only). The job refreshes under `lock:mbx-token:<connectionId>` with an optimistic write guarded on the old expiry; `invalid_grant` marks the connection `EXPIRED` and the mailbox `DISCONNECTED`, a transient error retries and is caught by the next sweep (ADR-0054 §8).
   - `sending-domain-dns-due`: enqueues `domain.dns-check` for domains with an active mailbox not checked for 24 h.
   - `mailbox-throttle-resume`: resumes `THROTTLED` pauses whose `health.pausedUntil` has passed.
-  - `notification-email-pending` (P4.3, ADR-0067): queues notification emails whose job was lost. `notifications-purge`: deletes notifications after 90 days. `credit-notices`: writes the 80% and empty credit notices, once per credit period.
+  - `notification-email-pending` (P4.3, ADR-0067): queues notification emails whose job was lost. `notifications-purge`: deletes notifications after 90 days. (`credit-notices` became `billing.usage-alerts` in P5.3, ADR-0070.)
 
 ## 10. Repeatable schedules
 
@@ -237,7 +237,7 @@ BullMQ OSS has no per-group concurrency, so fairness uses two mechanisms:
 | `analytics.rollup` | hourly at minute 10 (what changed) + nightly 01:00 UTC (last 3 days and the consistency check) | ADR-0068 |
 | `billing.trial-expiry` | hourly at minute 5 | Ends trials; sends read-only and payment notices that are due (ADR-0069) |
 | `billing.period-rollover` | hourly at minute 20 | Credits of the running month that are missing (yearly plans, lost webhooks); payments nobody confirmed |
-| `billing.usage-alerts` | hourly | P5.3 |
+| `billing.usage-alerts` | hourly at minute 35 | Tells the Owner at 80% and 0 credits, 80% and 100% of the emails, and 90% of the contacts, once per period and limit (ADR-0070) |
 | `billing.reconcile` | nightly 02:30 UTC | Compares every plan with Stripe and repairs it. Drift is logged as an error |
 | Retention purges | nightly 02:00 UTC | [04-database.md](04-database.md) §10 |
 | `notify.digest-dispatch` | every 15 min | Enqueues `notify.digest` for members whose local time is 07:00 to 12:00 and who had none today (`digest_sent_on`, claimed before sending). ADR-0067 §3 |

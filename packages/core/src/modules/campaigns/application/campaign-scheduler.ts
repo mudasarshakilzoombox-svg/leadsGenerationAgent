@@ -10,7 +10,7 @@ import { KillSwitches } from '../../../platform/kill-switches/kill-switches.js';
 import { valkeyKey } from '../../../queue/jobs.js';
 import { REDIS } from '../../../redis/redis.module.js';
 import { createTenantClient, type TenantTx } from '../../../tenancy/tenant-client.js';
-import { EmailAllowance } from '../../billing/index.js';
+import { EmailAllowance, UsageAlerts } from '../../billing/index.js';
 import { paymentBlocks, startOfUtcDay } from '../../billing/domain/index.js';
 import { lockSendingMailbox, reserveMailboxSlot, standingDailyCap } from '../../mailboxes/index.js';
 import {
@@ -79,6 +79,7 @@ export class CampaignScheduler {
   constructor(
     private readonly prisma: PrismaService,
     private readonly allowance: EmailAllowance,
+    private readonly usageAlerts: UsageAlerts,
     private readonly jobs: SendJobs,
     private readonly killSwitches: KillSwitches,
     @Inject(REDIS) private readonly redis: Redis,
@@ -226,6 +227,7 @@ export class CampaignScheduler {
     });
     const perWorkspace = new Map<string, number>();
     const sends: ScheduledSend[] = [];
+    const outOfEmails = new Set<string>();
     const blocked = await this.killSwitches.sendingBlocked();
     for (const r of due) {
       const taken = perWorkspace.get(r.workspaceId) ?? 0;
@@ -234,13 +236,15 @@ export class CampaignScheduler {
       const send = await db.$transaction((tx) =>
         this.scheduleOne(tx, r.workspaceId, r.id, now, blocked),
       );
-      if (send) {
+      if (send === 'EMAIL_LIMIT') outOfEmails.add(r.workspaceId);
+      else if (send) {
         sends.push(send);
         perWorkspace.set(r.workspaceId, taken + 1);
       }
     }
     // After commit (rule 5); a lost enqueue is found by email-send-orphans.
     await this.jobs.enqueueMany(sends, now);
+    for (const workspaceId of outOfEmails) await this.usageAlerts.emailsReached(workspaceId);
     return sends.length;
   }
 
@@ -250,7 +254,7 @@ export class CampaignScheduler {
     recipientId: string,
     now: Date,
     blocked: { workspaces: Set<string>; mailboxes: Set<string> },
-  ): Promise<ScheduledSend | null> {
+  ): Promise<ScheduledSend | 'EMAIL_LIMIT' | null> {
     const locked = await tx.$queryRaw<Array<{ id: string }>>`
       SELECT id FROM campaign_recipients
       WHERE id = ${recipientId}::uuid AND workspace_id = ${workspaceId}::uuid
@@ -390,7 +394,13 @@ export class CampaignScheduler {
     if (exhausted) {
       if (workspaceScheduled === 0) {
         // Nothing left to send this period: pause until the allowance has room (PRD §8.3).
-        await pauseCampaignForReason(tx, workspaceId, r.campaignId, 'EMAIL_LIMIT_REACHED');
+        const paused = await pauseCampaignForReason(
+          tx,
+          workspaceId,
+          r.campaignId,
+          'EMAIL_LIMIT_REACHED',
+        );
+        if (paused) return 'EMAIL_LIMIT';
       }
       return null;
     }

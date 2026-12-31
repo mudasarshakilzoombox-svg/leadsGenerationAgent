@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { UsageMeterSchema } from './billing.js';
 
 /**
  * Business profiles and website analysis (PRD BIZ-01 to BIZ-03, ADR-0041). A business profile is
@@ -267,6 +268,6 @@ export type BusinessProfileListItem = z.infer<typeof BusinessProfileListItemSche
 export const BusinessProfileListSchema = z.object({
   data: z.array(BusinessProfileListItemSchema),
   /** Non-archived profiles against the plan limit (PRD §8.3). */
-  usage: z.object({ used: z.int().nonnegative(), limit: z.int().nonnegative() }),
+  usage: UsageMeterSchema,
 });
 export type BusinessProfileList = z.infer<typeof BusinessProfileListSchema>;

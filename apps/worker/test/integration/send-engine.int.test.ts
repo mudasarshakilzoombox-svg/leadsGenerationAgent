@@ -18,6 +18,7 @@ import {
   StandingAdmin,
   UnsubscribeService,
   UnsubscribeTokens,
+  UsageAlerts,
   WorkspaceStandingFlagReconciler,
   loadWorkerEnv,
   MAILBOX_PROVIDER,
@@ -647,6 +648,12 @@ describe('send engine worker', () => {
     expect(
       await prisma.campaignRecipient.findUniqueOrThrow({ where: { id: l.recipientId } }),
     ).toMatchObject({ status: 'ACTIVE', lastBlockReason: 'SP-11:EMAIL_LIMIT_REACHED' });
+    // The Owner is told when it happens (owner decision 2026-12-30, ADR-0070).
+    expect(
+      await prisma.notification.findMany({
+        where: { workspaceId: t.workspaceId, type: 'usage.emails_reached' },
+      }),
+    ).toMatchObject([{ refs: { used: 0, limit: 0 } }]);
 
     await app.get(CampaignAutoPauseResumeReconciler).run();
     expect((await prisma.campaign.findUniqueOrThrow({ where: { id: t.campaignId } })).status).toBe(
@@ -718,6 +725,7 @@ describe('send engine worker', () => {
     const offScheduler = new CampaignScheduler(
       prisma,
       app.get(EmailAllowance),
+      app.get(UsageAlerts),
       app.get(SendJobs),
       offSwitches,
       app.get(REDIS),

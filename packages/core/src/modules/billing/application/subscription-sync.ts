@@ -24,6 +24,7 @@ import {
   type WorkspaceBillingStore,
 } from './billing-ports.js';
 import { Payments } from './payments.js';
+import { EntitlementService } from './entitlement.service.js';
 import { type PaidPeriod, paidPeriod, PlanCredits } from './plan-credits.js';
 
 /** Something that must not change anything and needs a person: logged as an error. */
@@ -63,6 +64,7 @@ export class SubscriptionSync {
     private readonly prisma: PrismaService,
     private readonly payments: Payments,
     private readonly credits: PlanCredits,
+    private readonly entitlements: EntitlementService,
     private readonly audit: AuditService,
     private readonly notices: BillingNotices,
     @Inject(WORKSPACE_BILLING_STORE) private readonly workspaces: WorkspaceBillingStore,
@@ -176,6 +178,7 @@ export class SubscriptionSync {
         'billing.subscription_changed',
       );
     }
+    await this.entitlements.invalidate(workspaceId);
     await this.tell(workspaceId, sub, result);
     return 'applied';
   }

@@ -6,10 +6,10 @@ import type {
   UpdateCampaignRequest,
 } from '@lga/contracts';
 import { DomainError } from '../../../errors/domain-error.js';
-import { isPlanKey, PLANS } from '../../../platform/billing/plans.js';
 import { staleVersion } from '../../../platform/http/etag.js';
 import type { TenantClient } from '../../../tenancy/tenant-client.js';
 import type { WorkspaceAccess } from '../../../tenancy/workspace-access.service.js';
+import { EntitlementService } from '../../billing/index.js';
 import { AuditService, type RequestMeta } from '../../audit/index.js';
 import { campaignTransition, DEFAULT_SEQUENCE } from '../domain/index.js';
 import {
@@ -33,11 +33,6 @@ const SETTINGS_FIELDS = [
 const invalid = (pointer: string, message: string, code = 'invalid') =>
   new DomainError('VALIDATION_FAILED', message, { errors: [{ pointer, code, message }] });
 
-/** Autonomy levels the workspace's plan allows (PRD §8, 10-billing §4). */
-export function allowedAutonomy(planKey: string): CampaignAutonomyLevel[] {
-  return isPlanKey(planKey) ? [...PLANS[planKey].limits.autonomy] : ['L0', 'L1'];
-}
-
 /**
  * Campaign setup (CAM-01 wizard, CAM-06 schedule, CAM-07 senders; ADR-0057). Creates Draft
  * campaigns with the workspace defaults and the default sequence, autosaves settings with
@@ -45,7 +40,10 @@ export function allowedAutonomy(planKey: string): CampaignAutonomyLevel[] {
  */
 @Injectable()
 export class CampaignsService {
-  constructor(private readonly audit: AuditService) {}
+  constructor(
+    private readonly audit: AuditService,
+    private readonly entitlements: EntitlementService,
+  ) {}
 
   async create(
     access: WorkspaceAccess,
@@ -62,8 +60,10 @@ export class CampaignsService {
       body.icpId,
       body.offeringId ?? null,
     );
-    const allowed = allowedAutonomy(access.workspace.planKey);
-    const autonomyLevel: CampaignAutonomyLevel = allowed.includes('L1') ? 'L1' : allowed[0]!;
+    const { autonomy: allowed } = await this.entitlements.fresh(workspaceId);
+    const autonomyLevel: CampaignAutonomyLevel = allowed.includes('L1')
+      ? 'L1'
+      : (allowed[0] ?? 'L0');
     return access.db.$transaction(async (raw) => {
       const tx = raw as unknown as TenantClient;
       const campaign = await tx.campaign.create({
@@ -167,7 +167,8 @@ export class CampaignsService {
 
     if (body.name !== undefined) data.name = body.name;
     if (body.autonomyLevel !== undefined) {
-      if (!allowedAutonomy(access.workspace.planKey).includes(body.autonomyLevel)) {
+      const { autonomy } = await this.entitlements.fresh(workspaceId);
+      if (!autonomy.includes(body.autonomyLevel)) {
         const message = 'Your plan does not include this autonomy level.';
         throw new DomainError('UNPROCESSABLE', message, {
           errors: [{ pointer: '/autonomyLevel', code: 'not_in_plan', message }],

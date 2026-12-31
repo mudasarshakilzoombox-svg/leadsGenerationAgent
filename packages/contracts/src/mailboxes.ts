@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { UsageMeterSchema } from './billing.js';
 
 // Mailboxes and sending domains (PRD MBX-01 to MBX-06, ADR-0053, ADR-0054). Passwords and OAuth
 // tokens are write-only: requests carry passwords, responses never carry either, not even a hint
@@ -390,7 +391,7 @@ export type Mailbox = z.infer<typeof MailboxSchema>;
 export const MailboxListSchema = z.object({
   items: z.array(MailboxSchema),
   /** Plan usage: mailboxes not deleted and not DISCONNECTED (ADR-0053). */
-  usage: z.object({ used: z.int(), limit: z.int() }),
+  usage: UsageMeterSchema,
 });
 export type MailboxList = z.infer<typeof MailboxListSchema>;
 

@@ -7,8 +7,8 @@ import { JOB_NAMES, type JobEnvelope, QUEUE_NAMES } from '@lga/contracts';
 import {
   CaptureSystemMailer,
   createJobEnvelope,
-  CreditNoticesReconciler,
   DigestService,
+  EntitlementService,
   JobFinishedListener,
   loadWorkerEnv,
   NotificationEmailPendingReconciler,
@@ -17,6 +17,7 @@ import {
   QueueRegistry,
   SYSTEM_MAILER,
   type SystemMailer,
+  UsageAlerts,
 } from '@lga/core';
 import { localDate, sleep } from '@lga/shared';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -317,7 +318,7 @@ describe('notices from the worker (NOT-01 AC1)', () => {
   });
 
   it('credits running low, then empty, tell the Owner once per credit period', async () => {
-    const reconciler = app.get(CreditNoticesReconciler);
+    const alerts = app.get(UsageAlerts);
     const grant = await prisma.creditGrant.create({
       data: {
         workspaceId: ws,
@@ -332,8 +333,8 @@ describe('notices from the worker (NOT-01 AC1)', () => {
         where: { id: grant.id },
         data: { remainingMillicredits },
       });
-      await reconciler.run();
-      await reconciler.run();
+      await alerts.run();
+      await alerts.run();
       return [(await rows('credits.low')).length, (await rows('credits.empty')).length];
     };
     expect(await left(21_000n)).toEqual([0, 0]);
@@ -341,6 +342,130 @@ describe('notices from the worker (NOT-01 AC1)', () => {
     expect(await left(999n)).toEqual([1, 1]);
     expect((await rows('credits.empty'))[0]!.userId).toBe(users.owner.id);
     await prisma.creditGrant.deleteMany({ where: { workspaceId: ws } });
+  });
+
+  describe('usage warnings (PRD §8.3, BIL-03 AC4, ADR-0070)', () => {
+    const run = () => app.get(UsageAlerts).run();
+    const limit = async (key: string, value: bigint | null) => {
+      await prisma.entitlement.deleteMany({ where: { workspaceId: ws, key } });
+      await prisma.entitlement.create({
+        data: { workspaceId: ws, key, value, source: 'OVERRIDE' },
+      });
+      await app.get(EntitlementService).invalidate(ws);
+    };
+    const send = (quantity: number) =>
+      prisma.usageLedger.create({
+        data: {
+          workspaceId: ws,
+          metric: 'EMAIL_SENT',
+          action: 'EMAIL_SENT',
+          quantity: BigInt(quantity),
+          status: 'SETTLED',
+          period: new Date().toISOString().slice(0, 7),
+          idempotencyKey: `seed_${randomUUID()}`,
+        },
+      });
+
+    beforeEach(async () => {
+      await prisma.usageLedger.deleteMany({ where: { workspaceId: ws } });
+      await prisma.contact.deleteMany({
+        where: { workspaceId: ws, conversations: { none: {} }, messages: { none: {} } },
+      });
+      await limit('emailsPerMonth', 10n);
+      await limit('contactsStored', null);
+    });
+    afterAll(async () => {
+      await prisma.usageLedger.deleteMany({ where: { workspaceId: ws } });
+      await prisma.entitlement.deleteMany({ where: { workspaceId: ws } });
+      await app.get(EntitlementService).invalidate(ws);
+    });
+
+    it('emails: silent below 80%, once at 80%, again for a bigger limit; the Owner only', async () => {
+      await send(7);
+      await run();
+      expect(await rows('usage.emails_low')).toHaveLength(0);
+      await send(1);
+      await run();
+      await run();
+      const low = await rows('usage.emails_low');
+      expect(low).toHaveLength(1);
+      expect(low[0]).toMatchObject({ userId: users.owner.id, refs: { used: 8, limit: 10 } });
+      await limit('emailsPerMonth', 20n);
+      await send(8);
+      await run();
+      expect(await rows('usage.emails_low')).toHaveLength(2);
+    });
+
+    it('sends the email with numbers and a link, unless the Owner turned it off', async () => {
+      await send(8);
+      await run();
+      await sleep(1500);
+      const [email] = capture
+        .to(users.owner.email)
+        .filter((m) => m.template === 'usage.emails_low');
+      expect(email?.text).toContain('8 of 10 emails sent.');
+      expect(email?.text).toContain(`/digest-${tag}/billing`);
+
+      capture.clear();
+      await prisma.notification.deleteMany({ where: { workspaceId: ws } });
+      await prisma.workspaceMember.update({
+        where: { id: users.owner.memberId },
+        data: { notificationPreferences: { emails: { 'usage.emails_low': false } } },
+      });
+      await run();
+      expect(await rows('usage.emails_low')).toMatchObject([{ emailRequestedAt: null }]);
+      await sleep(1000);
+      expect(capture.to(users.owner.email)).toHaveLength(0);
+    });
+
+    it('at 100%: one email that cannot be turned off, and no late 80% notice', async () => {
+      await prisma.workspaceMember.update({
+        where: { id: users.owner.memberId },
+        data: { notificationPreferences: { emails: { 'usage.emails_reached': false } } },
+      });
+      await send(10);
+      await run();
+      // Nothing was paused yet, so nothing stopped.
+      expect(await rows('usage.emails_reached')).toHaveLength(0);
+      await Promise.all([1, 2].map(() => app.get(UsageAlerts).emailsReached(ws)));
+      await run();
+      expect(await rows('usage.emails_reached')).toHaveLength(1);
+      expect(await rows('usage.emails_low')).toHaveLength(0);
+      await sleep(1500);
+      expect(
+        capture.to(users.owner.email).filter((m) => m.template === 'usage.emails_reached'),
+      ).toHaveLength(1);
+      // A released send brings it back under the limit: still no 80% notice.
+      await prisma.usageLedger.updateMany({ where: { workspaceId: ws }, data: { quantity: 9n } });
+      await run();
+      expect(await rows('usage.emails_low')).toHaveLength(0);
+    });
+
+    it('contacts: from 90%, and nothing for a read-only workspace', async () => {
+      const stored = await prisma.contact.count({ where: { workspaceId: ws, deletedAt: null } });
+      const add = (n: number) =>
+        prisma.contact.createMany({
+          data: Array.from({ length: n }, (_, i) => ({
+            workspaceId: ws,
+            fullName: `C ${i}`,
+            lawfulBasis: 'LEGITIMATE_INTEREST' as const,
+            source: 'DISCOVERY' as const,
+          })),
+        });
+      await limit('contactsStored', BigInt(stored + 100));
+      const until = Math.ceil((stored + 100) * 0.9) - stored;
+      await add(until - 1);
+      await run();
+      expect(await rows('usage.contacts_high')).toHaveLength(0);
+      await add(1);
+      await prisma.workspace.update({ where: { id: ws }, data: { status: 'READ_ONLY' } });
+      await run();
+      expect(await rows('usage.contacts_high')).toHaveLength(0);
+      await prisma.workspace.update({ where: { id: ws }, data: { status: 'ACTIVE' } });
+      await run();
+      await run();
+      expect(await rows('usage.contacts_high')).toHaveLength(1);
+    });
   });
 
   it('queues lost emails, gives up after a day and purges after 90 days', async () => {

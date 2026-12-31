@@ -186,19 +186,30 @@ export function evaluateLaunchChecks(input: LaunchCheckInput): LaunchCheckResult
     add('CREDITS', 'PASS', null);
   }
 
-  const limit = input.activeCampaigns.limit;
-  const slotFree = limit === null || input.activeCampaigns.used < limit;
-  add(
-    'ACTIVE_CAMPAIGN_LIMIT',
-    slotFree ? 'PASS' : 'FAIL',
-    'campaigns',
-    slotFree
-      ? null
-      : `${input.activeCampaigns.used} of ${limit} active campaigns in use. Pause or complete one to free a slot.`,
-  );
+  const { used, limit } = input.activeCampaigns;
+  if (limit === null || used < limit) add('ACTIVE_CAMPAIGN_LIMIT', 'PASS', null);
+  else checks.push(activeCampaignLimitCheck({ used, limit }));
 
   const ready = checks.every((c) => !(c.blocking && c.status === 'FAIL'));
   return { ready, checks, firstDayVolume: volume };
+}
+
+/** The failed check when no active-campaign slot is free (PRD §8.3, §9.1). */
+export function activeCampaignLimitCheck({
+  used,
+  limit,
+}: {
+  used: number;
+  limit: number;
+}): LaunchCheck {
+  return {
+    id: 'ACTIVE_CAMPAIGN_LIMIT',
+    status: 'FAIL',
+    blocking: true,
+    detail: `${used} of ${limit} active campaigns in use. Pause or complete one to free a slot.`,
+    fix: 'campaigns',
+    limit: { key: 'activeCampaigns', used, limit },
+  };
 }
 
 /**

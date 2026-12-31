@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { MiniLineChart } from '@/components/charts/charts';
 import { Meter } from '@/components/data';
 import { creditActionLabel } from '@/features/billing-credits';
+import { emailsLabel } from '@/lib/format';
 import { useWorkspace } from '@/lib/workspace-context';
 import { AnalyticsHeader } from './shared';
 
@@ -56,11 +57,7 @@ export function UsageView({ data }: { data: Usage }) {
             <CardDescription>What you use of your plan right now.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-5">
-            <Meter
-              label={`Emails sent (${emails.period})`}
-              used={emails.used}
-              limit={emails.limit}
-            />
+            <Meter label={emailsLabel(emails.period)} used={emails.used} limit={emails.limit} />
             <Meter label="Mailboxes" used={mailboxes.used} limit={mailboxes.limit} />
             <Meter label="Seats (incl. pending invites)" used={seats.used} limit={seats.limit} />
             <Link

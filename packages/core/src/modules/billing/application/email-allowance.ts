@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import { isPlanKey, PLANS } from '../../../platform/billing/plans.js';
 import type { TenantTx } from '../../../tenancy/tenant-client.js';
 import {
   checkEmailAllowance,
+  effectiveLimits,
   type EmailAllowanceCheck,
   type EmailAllowanceLimits,
   type EmailAllowanceUsage,
@@ -12,14 +12,14 @@ import {
 
 type Tx = Pick<TenantTx, 'usageLedger' | 'entitlement' | '$executeRaw'>;
 
-const LIMIT_KEYS = ['emailsPerMonth', 'emailsTotal', 'emailsPerDay'] as const;
+const LIMIT_KEYS = ['emailsPerMonth', 'emailsTotal', 'emailsPerDay'];
 
 /**
  * The monthly email allowance and the trial limits (SendPolicy SP-11/SP-12, 10-billing §3,
  * ADR-0060), kept in `usage_records` as EMAIL_SENT rows: reserve before the provider call, settle
  * once sent, release when it was not. Everything runs in the caller's transaction under a
  * per-workspace advisory lock, so concurrent send workers never pass a limit. Plan values come
- * from plans.ts, with Super Admin OVERRIDE entitlements on top (null = unlimited).
+ * from the shared limit calculation (`effectiveLimits`, ADR-0070).
  */
 @Injectable()
 export class EmailAllowance {
@@ -29,29 +29,39 @@ export class EmailAllowance {
     planKey: string,
     now: Date,
   ): Promise<EmailAllowanceLimits> {
-    const plan = isPlanKey(planKey) ? PLANS[planKey] : PLANS.trial;
     const overrides = await tx.entitlement.findMany({
       where: {
         workspaceId,
         source: 'OVERRIDE',
-        key: { in: [...LIMIT_KEYS] },
+        key: { in: LIMIT_KEYS },
         OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
       },
-      select: { key: true, value: true },
+      select: { key: true, value: true, expiresAt: true },
     });
-    const pick = (key: (typeof LIMIT_KEYS)[number]): number | null => {
-      const override = overrides.find((o) => o.key === key);
-      if (override) return override.value === null ? null : Number(override.value);
-      return plan.limits[key];
-    };
+    const limits = effectiveLimits(
+      {
+        planKey,
+        extraSeats: 0,
+        extraMailboxes: 0,
+        overrides: overrides.map((o) => ({
+          ...o,
+          value: o.value === null ? null : Number(o.value),
+        })),
+      },
+      now,
+    );
     return {
-      perMonth: pick('emailsPerMonth'),
-      total: pick('emailsTotal'),
-      perDay: pick('emailsPerDay'),
+      perMonth: limits.emailsPerMonth,
+      total: limits.emailsTotal,
+      perDay: limits.emailsPerDay,
     };
   }
 
-  async usage(tx: Tx, workspaceId: string, now: Date): Promise<EmailAllowanceUsage> {
+  async usage(
+    tx: Pick<Tx, 'usageLedger'>,
+    workspaceId: string,
+    now: Date,
+  ): Promise<EmailAllowanceUsage> {
     const live = {
       workspaceId,
       metric: 'EMAIL_SENT' as const,
